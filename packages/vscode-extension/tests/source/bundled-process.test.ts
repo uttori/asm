@@ -162,7 +162,14 @@ for (const assembly of [undefined, "linked"] as const) {
         JSON.stringify({
           version: 1,
           requirements,
-          entries: [{ start: 0x20, end: 0x24, directive: paletteDirective }],
+          entries: [
+            {
+              start: 0x20,
+              end: 0x24,
+              directive: paletteDirective,
+              comment: "Shared actor colors.",
+            },
+          ],
         }),
       );
       await sourceGit(directory, ["add", "--all"]);
@@ -181,6 +188,7 @@ for (const assembly of [undefined, "linked"] as const) {
         await sourceGit(directory, ["show", `${preview.resultTree}:source/banks/bank-000.asm`])
       ).stdout.toString();
       t.true(bank.includes(paletteDirective));
+      t.true(bank.includes(`; Shared actor colors.\n  ${paletteDirective}`));
       t.false(bank.includes("dataStructs RequiredPalette"));
       const unwrapped = bank.replaceAll(/^\s*;\s?/gm, "").replaceAll(/\s+/g, " ");
       t.true(unwrapped.includes(explanation), "The explanation survives beyond 240 characters.");

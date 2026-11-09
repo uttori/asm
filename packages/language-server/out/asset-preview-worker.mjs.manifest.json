@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "d12cf70986ddc12dfb591ccc159ce5bddd82dade499d065290e6bbae92718c25"
+      "sha256": "4f067521de33e6959b1facbc0d92c6811133dca41262c7302841a94cfb8fc791"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",

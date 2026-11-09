@@ -15,7 +15,7 @@ acceptance targets latest stable as it advances. The extension uses VS Code's bu
 runtime. No separate Node.js installation is required. Live debugging needs a separately
 installed, manifest-matched emulator.
 
-Install **Uttori Assembly** (`matthewcallis.uttori-asm-vscode`) from Extensions, or use **Extensions: Install from VSIX** with the release VSIX.
+Install **Uttori Assembly** (`uttori.uttori-asm-vscode`) from Extensions, or use **Extensions: Install from VSIX** with the release VSIX.
 
 ## Quick Start
 

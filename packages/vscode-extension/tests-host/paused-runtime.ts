@@ -81,7 +81,7 @@ export async function runPausedRuntimeSmoke(folder: vscode.WorkspaceFolder): Pro
     await sample("paused-editor-relaunch");
     fs.writeFileSync(receipt, JSON.stringify({ version: 1, editor: vscode.version,
       node: process.version, runtime, secondsPerVariant: seconds,
-      installedExtension: vscode.extensions.getExtension("matthewcallis.uttori-asm-vscode")?.extensionPath,
+      installedExtension: vscode.extensions.getExtension("uttori.uttori-asm-vscode")?.extensionPath,
       note: "Editor restart creates a fresh native process; standalone soak separately covers same-process backend reconnect.",
       variants }, null, 2) + "\n");
   } finally {

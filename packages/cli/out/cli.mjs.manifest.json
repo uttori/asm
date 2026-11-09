@@ -4,7 +4,7 @@
   "source": "packages/cli/src/index.ts",
   "target": "node26",
   "notices": "packages/cli/out/cli.mjs.licenses.txt",
-  "sha256": "165ad51d2a082c3bcdca223ace685dddf09bbae50bc9c8bc708f1ff4f7b536bf",
+  "sha256": "40499d30920c5863c0e1cacffdd9ddf47faa99602219f98bc1c55cc9f27a051b",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "d12cf70986ddc12dfb591ccc159ce5bddd82dade499d065290e6bbae92718c25"
+      "sha256": "4831bca873d82b9ba3bf03550a375398835c6ebc8e30e212582c2e4d502a9c92"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -1713,7 +1713,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "a0fa814d98c0c17a8db8675383ceed2385a48ddc4ec48034a2a3f7935fe2347d"
+      "sha256": "cd134196fb95f34422fc5cd01652e5082f6989d2ab6dab76f29cca49d47f5ce1"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",

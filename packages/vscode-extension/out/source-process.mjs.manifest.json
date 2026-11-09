@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "ceb8753ae7e72b30233a0f87f03c9fbfc8b7cd84d48f1248f8adcf3a08b43fed",
+  "sha256": "7a499b3d0729fd56a2e16213cae75e8065c2507165764ee96ab6c673afdaa860",
   "noticesSha256": "634e985851324a39d6021f81d5c6971eec1ab80441f5fe82d6a7e74206215a0d",
   "inputs": [
     {
@@ -233,7 +233,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "3357428093100ad6e3aff2fcf0bb8f676b43c875679a6c80895d80cefb584bfa"
+      "sha256": "4831bca873d82b9ba3bf03550a375398835c6ebc8e30e212582c2e4d502a9c92"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -1661,7 +1661,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "a0fa814d98c0c17a8db8675383ceed2385a48ddc4ec48034a2a3f7935fe2347d"
+      "sha256": "cd134196fb95f34422fc5cd01652e5082f6989d2ab6dab76f29cca49d47f5ce1"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",

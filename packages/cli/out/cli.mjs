@@ -65504,7 +65504,7 @@ function isAssetIncludeEntry(value) {
     return false;
   }
   const { start, end, directive: directive3 } = value;
-  return typeof start === "number" && typeof end === "number" && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && typeof directive3 === "string" && /^includeAsset\([^\n\r]+\)$/.test(directive3);
+  return typeof start === "number" && typeof end === "number" && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && typeof directive3 === "string" && /^includeAsset\([^\n\r]+\)$/.test(directive3) && (!("comment" in value) || typeof value.comment === "string" && !/[\n\r]/.test(value.comment));
 }
 var loadAssetIncludeMap = (directory) => {
   const file = path20.join(directory, "asset-includes.json");
@@ -65569,7 +65569,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       );
     }
     let end = entry.start;
-    const entryComments2 = [];
+    const entryComments2 = entry.comment ? [entry.comment] : [];
     const interiorComments = [];
     while (index < spans.length && end < entry.end) {
       splitRawAt(entry.end);
@@ -65585,7 +65585,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       }
       const record7 = span.structRecord ?? span.structField?.record;
       const comment2 = record7?.binding.entryComments?.[record7.index];
-      if (record7?.start === span.start && comment2) {
+      if (entry.comment === void 0 && record7?.start === span.start && comment2) {
         entryComments2.push(`${record7.binding.name}[${record7.index}]: ${comment2}`);
       }
       end = span.end;

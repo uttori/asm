@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Added the Uttori U to the Marketplace listing, Activity Bar and assembly file icons.
+
 ## 1.0.0
 
 - SNES and 65xx syntax highlighting, completion, diagnostics, navigation, and builds.

@@ -101,7 +101,7 @@ export async function runLinkedBuildSmoke(folder: vscode.WorkspaceFolder): Promi
   assert.equal(adaptedBuild.ok, true, String(adaptedBuild.message));
   assert.deepEqual(fs.readFileSync(String(adaptedBuild.outputPath)), Buffer.from(adapted.original));
   console.log("Asar source adapter Build Binary matches the complete original ROM in the editor.");
-  const extension = vscode.extensions.getExtension("matthewcallis.uttori-asm-vscode");
+  const extension = vscode.extensions.getExtension("uttori.uttori-asm-vscode");
   assert(extension);
   const client = new SourceProcessClient(
     path.join(extension.extensionPath, "out/source-process.mjs"),

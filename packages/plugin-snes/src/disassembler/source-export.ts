@@ -242,6 +242,8 @@ interface AssetIncludeMap {
     readonly start: number;
     readonly end: number;
     readonly directive: string;
+    /** Curated asset caption replacing displaced entry captions; native annotations remain intact. */
+    readonly comment?: string;
   }[];
 }
 
@@ -283,7 +285,8 @@ function isAssetIncludeEntry(value: unknown): value is AssetIncludeMap["entries"
     start >= 0 &&
     end > start &&
     typeof directive === "string" &&
-    /^includeAsset\([^\n\r]+\)$/.test(directive)
+    /^includeAsset\([^\n\r]+\)$/.test(directive) &&
+    (!("comment" in value) || (typeof value.comment === "string" && !/[\n\r]/.test(value.comment)))
   );
 }
 
@@ -373,7 +376,7 @@ const applyAssetIncludes = (
       );
     }
     let end = entry.start;
-    const entryComments: string[] = [];
+    const entryComments: string[] = entry.comment ? [entry.comment] : [];
     const interiorComments: NonNullable<PlannedSpan["assetInteriorComments"]>[number][] = [];
     while (index < spans.length && end < entry.end) {
       splitRawAt(entry.end);
@@ -399,7 +402,9 @@ const applyAssetIncludes = (
       // belongs beside the bytes. Capture it once at the record start before dropping spans.
       const record = span.structRecord ?? span.structField?.record;
       const comment = record?.binding.entryComments?.[record.index];
-      if (record?.start === span.start && comment) {
+      // A curated asset caption identifies the whole carrier; detailed record identities
+      // remain in the struct map instead of expanding into a repeated preamble.
+      if (entry.comment === undefined && record?.start === span.start && comment) {
         entryComments.push(`${record.binding.name}[${record.index}]: ${comment}`);
       }
       end = span.end;

@@ -127,7 +127,7 @@ const liveSource = (value: unknown): LiveSource | undefined => {
   return source;
 };
 
-const EXTENSION_ID = "matthewcallis.uttori-asm-vscode";
+const EXTENSION_ID = "uttori.uttori-asm-vscode";
 const REQUIRED_COMMANDS = [
   "asm.source.init",
   "asm.source.initDiz",

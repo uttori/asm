@@ -1,7 +1,7 @@
 {
   "name": "uttori-asm-vscode",
   "displayName": "Uttori Assembly",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Assembly editing, builds, ROM analysis, and debugging for SNES and 65xx.",
   "categories": [

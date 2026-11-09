@@ -11,7 +11,7 @@ import { runAssetRecoverySmoke } from "./asset-recovery.js";
 
 /** Test-only driver registers during custom-editor activation, before workbench backup restoration. */
 export function activate(context: vscode.ExtensionContext) {
-  const extension = vscode.extensions.getExtension("matthewcallis.uttori-asm-vscode")!;
+  const extension = vscode.extensions.getExtension("uttori.uttori-asm-vscode")!;
   const drafts = new BinaryDrafts();
   const codec = new PngCodec(
     vscode.Uri.joinPath(extension.extensionUri, "out/png-worker.cjs").fsPath,

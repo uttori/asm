@@ -428,7 +428,7 @@ const main = async (): Promise<void> => {
         fs.mkdirSync(installed, { recursive: true });
         fs.symlinkSync(
           extensionDevelopmentPath,
-          path.join(installed, "matthewcallis.uttori-asm-vscode-1.0.0"),
+          path.join(installed, "uttori.uttori-asm-vscode-1.0.1"),
           "dir",
         );
         fs.symlinkSync(

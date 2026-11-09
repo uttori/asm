@@ -166,6 +166,27 @@ test("asset includes retain displaced record identities and their logical indexe
   t.true(bank.includes("; Reward chest\ndataStruct RoomActors[9],"));
   t.is(bank.match(/Polter Chair/g)?.length, 1);
   t.false(bank.includes("RoomActors[9]: Reward chest"));
+
+  const mapFile = path.join(directory, "asset-includes.json");
+  const map = {
+    version: 1,
+    entries: [
+      { start: 0x20, end: 0x24, directive, comment: "Castle hall: Elinee and Polter Chair." },
+    ],
+  };
+  fs.writeFileSync(mapFile, JSON.stringify(map));
+  renderSourceFixture(project, rom, directory, options);
+  const curated = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
+  t.true(curated.includes(`  ; ${map.entries[0].comment}\n  ${directive}`));
+  t.false(curated.includes("RoomActors[7]:"));
+  t.true(curated.includes("; Reward chest\ndataStruct RoomActors[9],"));
+
+  // Captions cannot inject assembly or change the neighboring record's identity.
+  map.entries[0].comment = "Castle hall\norg $808000";
+  fs.writeFileSync(mapFile, JSON.stringify(map));
+  t.throws(() => renderSourceFixture(project, rom, directory, options), {
+    message: "asset-includes.json has an invalid ROM span or includeAsset directive.",
+  });
 });
 
 test("project asset includes survive export and split native raw spans at exact bounds", (t) => {
