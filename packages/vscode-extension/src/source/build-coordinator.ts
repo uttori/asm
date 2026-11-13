@@ -224,7 +224,7 @@ export class SourceBuildCoordinator {
         path: overlayPath,
         bytes,
       }));
-      if (action === "preview") {
+      if (action === "preview" || action === "prepare") {
         for (const document of binaryBuffers) {
           overlays.push({
             path: path.relative(root, document.uri.fsPath).split(path.sep).join("/"),
@@ -244,11 +244,12 @@ export class SourceBuildCoordinator {
             candidate: ["status", "preview", "apply", "discard"].includes(action)
               ? this.session.candidate
               : undefined,
+            finishClean: action === "apply" ? true : undefined,
             capture,
             captures,
             objectId,
             expansionSize,
-            overlays: action === "preview" ? overlays : undefined,
+            overlays: action === "preview" || action === "prepare" ? overlays : undefined,
           }),
           {
             signal,
@@ -280,17 +281,31 @@ export class SourceBuildCoordinator {
         if (!isGenerationCommit(result)) {
           throw new Error("Invalid source generation.");
         }
+        if ("unchanged" in result && result.unchanged === true) {
+          await this.host.clearCandidate(root);
+          if (cancellation) {
+            void window.showInformationMessage("No regeneration changes. Ready to Build.");
+          }
+          return result;
+        }
         this.session.candidate = result.generation.commit;
         await this.host.context.workspaceState.update(
           `source.candidate:${root}`,
           this.session.candidate,
         );
-        this.session.preview = undefined;
+        if (!("previewRetained" in result && result.previewRetained === true)) {
+          this.session.preview = undefined;
+        }
       } else if (action === "preview") {
         if (!isSourceMergePreview(result)) {
           throw new Error("Invalid source preview.");
         }
         this.session.preview = result;
+        if (result.candidate === result.base) {
+          await this.host.clearCandidate(root);
+          void window.showInformationMessage("No regeneration changes. Ready to Build.");
+          return result;
+        }
         const review = await this.incoming();
         if (!review) {
           throw new Error("Selected source project changed during preview. Preview again.");
@@ -302,12 +317,12 @@ export class SourceBuildCoordinator {
           summary = `Preview: ${conflicts.length} ${fileLabel} with predicted merge conflicts: ${conflicts.join(", ")}.`;
         }
         let next =
-          "Apply Previewed Generation to see the changes in Source Control. Your existing commit is the starting point; no additional commit is needed before Apply.";
+          "Apply Reviewed Generation uses your existing commit as the starting point and includes the saved capture catalog.";
         if (review.localChanges.length) {
           // Only existing local edits need a checkpoint; generated changes are committed after review.
           next = `Before Apply, save and commit or move these existing local changes: ${review.localChanges.join(", ")}.`;
         }
-        const message = `${summary} Review ${review.files.length} changed files in Generation Preview. ${next} After applying, review/resolve and stage changes, then Finish; Finish builds and commits the merge.`;
+        const message = `${summary} Review ${review.files.length} changed files in Generation Preview. ${next} Apply builds and commits a clean merge. If conflicts remain, resolve and stage them, then choose Finish.`;
         // Persist every conflicting path and the next steps after the notification disappears.
         this.host.output.info(message);
         if (this.session.incoming.length > 0) {
@@ -393,23 +408,28 @@ export class SourceBuildCoordinator {
         this.session.buildStale = true;
         await commands.executeCommand("workbench.view.scm");
       } else if (action === "apply") {
+        if (isRecord(result) && result.phase === "verified") {
+          await this.host.clearCandidate(root);
+          void window.showInformationMessage("Regeneration built and committed.");
+          return result;
+        }
         await commands.executeCommand("workbench.view.scm");
         void window.showInformationMessage(
           "Generation applied. Resolve conflicts and stage the intended changes in Source Control, then Validate and Finish Regeneration. Finish builds and creates the merge commit.",
         );
-      } else if (action === "import" || action === "analyze") {
+      } else if (action === "import" || (action === "analyze" && !cancellation)) {
         let message =
-          "Capture imported. Next: Analyze Evidence, then Prepare Regeneration. Current source has not changed.";
+          "Capture imported. Choose Regenerate to analyze and review the proposed changes.";
         if (captures && isRecord(result) && Array.isArray(result.imports)) {
-          message = `${result.imports.length} captures imported. Next: Analyze Evidence, then Prepare Regeneration. Current source has not changed.`;
+          message = `${result.imports.length} captures imported. Choose Regenerate to analyze and review the proposed changes.`;
         }
-        let button = "Analyze Evidence";
-        let command = "asm.source.analyze";
+        const button = "Regenerate";
+        const command = "asm.source.regenerate";
         let warning = false;
         let reportFile: string | undefined;
         if (action === "analyze") {
           const summary = summarizeSourceAnalysis(result);
-          message = `${summary.message} Next: Prepare Regeneration, then Preview with Current Edits.`;
+          message = `${summary.message} Choose Regenerate to review the proposed changes.`;
           warning = summary.warning;
           this.host.output.info([summary.message, ...summary.details].join("\n"));
           // Persist every diagnostic outside authored source. Output stays readable even when
@@ -426,8 +446,6 @@ export class SourceBuildCoordinator {
             this.host.output.info(JSON.stringify(result, null, 2));
             reportFile = undefined;
           }
-          button = "Prepare Regeneration";
-          command = "asm.source.prepare";
         }
         // Keep navigation ranges in the generated report; Output needs their totals rather than every link.
         let loggedResult = result;
@@ -487,7 +505,7 @@ export class SourceBuildCoordinator {
         const file = error.message.slice(changedPrefix.length);
         failure = this.host.changedBuildError([path.relative(root, file)]);
       }
-      if (action === "build" || action === "finish") {
+      if (action === "build" || action === "finish" || action === "apply") {
         this.host.publishDiagnostics(failure);
       }
       throw failure;
@@ -511,7 +529,12 @@ export class SourceBuildCoordinator {
     const root = this.session.root,
       candidate = this.session.candidate;
     const preview = this.session.preview;
-    const review = await readSourceGenerationReview(root, candidate, preview);
+    const review = await readSourceGenerationReview(
+      root,
+      candidate,
+      preview,
+      this.session.configuration?.captures,
+    );
     // A selection or newer preview can arrive while Git is reading immutable trees.
     if (
       root !== this.session.root ||
@@ -530,13 +553,13 @@ export class SourceBuildCoordinator {
     }
     const rows: SourceRow[] = [];
     const label = review.previewed ? "Generation Preview" : "Generated";
-    for (const { status, path: file, conflict } of review.files) {
-      const left = this.session.files.uri(root, status === "A" ? null : review.before, file);
+    for (const { status, path: file, conflict, before = review.before } of review.files) {
+      const left = this.session.files.uri(root, status === "A" ? null : before, file);
       const right = this.session.files.uri(root, status === "D" ? null : review.after, file);
       const row = new SourceRow(file, [], "asm.source.diff", [
         left,
         right,
-        `${file} · ${label} ${review.before.slice(0, 7)} → ${review.after.slice(0, 7)}`,
+        `${file} · ${label} ${before.slice(0, 7)} → ${review.after.slice(0, 7)}`,
       ]);
       row.description = conflict ? "predicted conflict" : status;
       const count = stats.get(file);

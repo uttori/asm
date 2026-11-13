@@ -332,10 +332,16 @@
         "enablement": "isWorkspaceTrusted && uttori.projectMode == source && uttori.nextCommand == asm.source.catalog"
       },
       {
+        "command": "asm.source.regenerate",
+        "title": "Regenerate",
+        "category": "Assembly",
+        "enablement": "isWorkspaceTrusted && uttori.projectMode == source && (uttori.sourcePhase == idle || uttori.nextCommand == asm.source.regenerate)"
+      },
+      {
         "command": "asm.source.prepare",
         "title": "Prepare Regeneration",
         "category": "Assembly",
-        "enablement": "isWorkspaceTrusted && uttori.projectMode == source && uttori.nextCommand == asm.source.prepare"
+        "enablement": "isWorkspaceTrusted && uttori.projectMode == source && uttori.sourcePhase == idle"
       },
       {
         "command": "asm.source.migrate",
@@ -706,6 +712,11 @@
                 "type": "boolean",
                 "default": true,
                 "description": "Use ares fast boot."
+              },
+              "sourceOriginal": {
+                "type": "boolean",
+                "default": false,
+                "description": "Launch the Git source project's private original ROM with its original debug map."
               },
               "sourceProject": {
                 "type": "boolean",

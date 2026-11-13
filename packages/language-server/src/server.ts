@@ -9,6 +9,7 @@ import { crc32 } from "node:zlib";
 
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { createDebugMap } from "@uttori/asm-core/debug-map";
+import { discoverSourceProject, parseSourceProject } from "@uttori/asm-disassembler/source-project";
 import {
   discoverProjectConfigurationPath,
   PROJECT_CONFIG_FILENAME,
@@ -85,6 +86,8 @@ const reindexWorker = new IndexWorkerClient();
 const configurationIndexer = new IndexWorkerClient();
 let documentRevision = 0;
 let indexStale = false;
+/** A rejected configuration keeps the last complete index available to read-only providers. */
+let configurationRejected = false;
 let configurationRevision = 0;
 /** Owns the plugin lifecycle and keeps build and analysis environments in sync. */
 const environmentController = new ProjectEnvironmentController({
@@ -234,7 +237,10 @@ function isProjectConfigFile(file: string): boolean {
   if (settings.configFile && resolved === resolveAgainstWorkspace(settings.configFile)) {
     return true;
   }
-  return path.basename(file) === PROJECT_CONFIG_FILENAME;
+  return (
+    path.basename(file) === PROJECT_CONFIG_FILENAME ||
+    resolved.endsWith(path.join(".uttori", "project.json"))
+  );
 }
 
 /**
@@ -311,6 +317,19 @@ export function mergeServerSettings(previous: ServerSettings, value: unknown): S
  * @returns Effective settings with file-derived paths resolved beside the config.
  */
 function applyConfigFileDefaults(next: ServerSettings): ServerSettings {
+  // The Git manifest is also the build contract. Editor assembly overrides configure standalone
+  // workspaces, where the client can still supply folder-specific paths and plugins.
+  const source = discoverSourceProject(workspaceRoot());
+  if (source) {
+    let configFile = source.file;
+    try {
+      const configuration = parseSourceProject(JSON.parse(fs.readFileSync(source.file, "utf8")));
+      configFile = path.join(source.root, configuration.buildConfig);
+    } catch {
+      // Send the manifest path to the loader so its diagnostic stays actionable.
+    }
+    next = { ...defaultSettings, workspaceTrusted: next.workspaceTrusted, configFile };
+  }
   const discovered = discoverProjectConfigurationPath(workspaceRoot(), next.configFile);
   if (!discovered || !fs.existsSync(discovered)) {
     return next;
@@ -426,6 +445,7 @@ async function replaceProjectEnvironment(next: ServerSettings): Promise<void> {
       scheduleReindex();
     }
     settings = next;
+    configurationRejected = false;
     setConfigurationDiagnostic(next, state.trustNotice, DiagnosticSeverity.Warning);
     publishAllDiagnostics();
     notifyIndexUpdated();
@@ -435,7 +455,10 @@ async function replaceProjectEnvironment(next: ServerSettings): Promise<void> {
     }
     const message = error instanceof Error ? error.message : String(error);
     settings = next;
-    connection.console.error(`Assembly project configuration failed: ${message}`);
+    configurationRejected = true;
+    if (configurationDiagnostic?.message !== message) {
+      connection.console.error(`Assembly project configuration failed: ${message}`);
+    }
     setConfigurationDiagnostic(next, message);
     publishAllDiagnostics();
     throw error;
@@ -483,6 +506,9 @@ function enqueueProjectEnvironment(next: ServerSettings): void {
 /** Rebuild from a captured revision, then publish the complete snapshot with one pointer swap. */
 async function reindexNow(): Promise<void> {
   await configurationQueue;
+  if (configurationRejected) {
+    return;
+  }
   const active = requireIndex();
   const revision = documentRevision;
   const overlays = currentOverlays();
@@ -629,7 +655,8 @@ async function refreshConfiguration(): Promise<void> {
       section: "asm",
       scopeUri: pathToUri(workspaceRoot()),
     });
-    editorSettings = mergeServerSettings(editorSettings, config);
+    const pulled = mergeServerSettings(defaultSettings, config);
+    editorSettings = { ...pulled, workspaceTrusted: editorSettings.workspaceTrusted };
     enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
   } catch (error) {
     connection.console.warn(
@@ -639,11 +666,11 @@ async function refreshConfiguration(): Promise<void> {
 }
 
 connection.onDidChangeConfiguration((params) => {
-  if (hasConfigurationCapability) {
+  const changed: unknown = params.settings;
+  if (hasConfigurationCapability && !isRecord(changed)) {
     void refreshConfiguration();
     return;
   }
-  const changed: unknown = params.settings;
   const asm = isRecord(changed) ? (changed.asm ?? changed) : changed;
   editorSettings = mergeServerSettings(editorSettings, asm);
   enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
@@ -1039,7 +1066,7 @@ connection.onReferences((params) =>
 connection.onDocumentSymbol(async (params, token) => {
   // Editors cache an outline by document version. An empty/stale answer during indexing can remain
   // visible indefinitely, so this provider waits for current buffers while hover/completion stay live.
-  await flushCurrentIndex(token);
+  await flushCurrentIndex(token, true);
   return documentSymbolsFor(requireIndex(), uriToPath(params.textDocument.uri));
 });
 connection.onWorkspaceSymbol((params): SymbolInformation[] => {
@@ -1073,12 +1100,21 @@ connection.onSignatureHelp((params) => {
 /** Concurrent outline/F2 requests share one fresh pass instead of cancelling each other's workers. */
 let freshIndexRequest: Promise<void> | undefined;
 /** Wait until the current index is fresh, sharing one worker among concurrent outline and rename requests. */
-async function flushCurrentIndex(token: CancellationToken): Promise<void> {
+async function flushCurrentIndex(token: CancellationToken, allowPrevious = false): Promise<void> {
   while (true) {
     if (token.isCancellationRequested) {
       throw new ResponseError(LSPErrorCodes.RequestCancelled, "Index request cancelled.");
     }
     await configurationQueue;
+    if (configurationRejected) {
+      if (allowPrevious) {
+        return;
+      }
+      throw new ResponseError(
+        LSPErrorCodes.RequestFailed,
+        `Fix the assembly configuration before renaming: ${configurationDiagnostic?.message ?? ""}`,
+      );
+    }
     if (!indexStale) {
       return;
     }

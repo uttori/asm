@@ -315,7 +315,75 @@ try {
   const snesOutput = await build(snesClient, snesSource);
   assert.equal(path.extname(snesOutput), ".sfc");
   assert.ok(fs.statSync(snesOutput).size > 0);
+  const outline = () =>
+    snesClient.request("textDocument/documentSymbol", { textDocument: { uri: snesUri } });
+  const config = path.join(snesDirectory, "custom.json");
+  for (const contents of [undefined, "{ malformed"]) {
+    if (contents) {
+      fs.writeFileSync(config, contents);
+    }
+    snesClient.notify("workspace/didChangeConfiguration", {
+      settings: { asm: { configFile: "custom.json", workspaceTrusted: true } },
+    });
+    assert.deepEqual(await outline(), changedSymbols);
+    await assert.rejects(
+      snesClient.request("textDocument/prepareRename", {
+        textDocument: { uri: snesUri },
+        position: { line: 1, character: 1 },
+      }),
+      /Fix the assembly configuration/,
+    );
+  }
+  fs.writeFileSync(config, JSON.stringify({ target: "snes.sfc", entryPoints: ["main.asm"] }));
+  snesClient.notify("workspace/didChangeWatchedFiles", {
+    changes: [{ uri: pathToFileURL(config).href, type: 2 }],
+  });
+  assert.deepEqual(await outline(), changedSymbols);
+  snesClient.notify("workspace/didChangeConfiguration", {
+    settings: { asm: { configFile: "", workspaceTrusted: true } },
+  });
+  fs.unlinkSync(config);
+  assert.deepEqual(await outline(), changedSymbols);
   await snesClient.close();
+
+  const sourceRoot = path.join(directory, "source-project");
+  const sourceFolder = path.join(sourceRoot, "source");
+  fs.mkdirSync(sourceFolder, { recursive: true });
+  fs.mkdirSync(path.join(sourceRoot, ".uttori"));
+  fs.writeFileSync(
+    path.join(sourceRoot, ".uttori/project.json"),
+    JSON.stringify({
+      format: "uttori-source-project",
+      version: 1,
+      id: "snes-test",
+      target: "snes.sfc",
+      romSha256: "a".repeat(64),
+      sourceRoots: ["source"],
+      researchRoots: [".uttori/research"],
+      buildConfig: "source/build.json",
+      captures: ".uttori/captures.json",
+      layout: ".uttori/layout.json",
+    }),
+  );
+  const entry = path.join(sourceFolder, "entry.asm");
+  fs.writeFileSync(entry, "org $008000\nEntry:\nLDA #$12\n");
+  fs.writeFileSync(
+    path.join(sourceFolder, "build.json"),
+    JSON.stringify({
+      target: "snes.sfc",
+      architecture: "snes.65816",
+      entryPoints: ["entry.asm"],
+    }),
+  );
+  for (const opened of [sourceRoot, sourceFolder]) {
+    const client = new LspClient(server);
+    await initialize(client, opened, {
+      configFile: "disassembly/uttori-asm.config.json",
+      workspaceTrusted: true,
+    });
+    assert.equal(path.extname(await build(client, entry)), ".sfc");
+    await client.close();
+  }
 
   const nesDirectory = path.join(directory, "nes");
   fs.mkdirSync(nesDirectory);

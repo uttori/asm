@@ -8,6 +8,7 @@ import {
   openSourceProject,
   sourceGit,
   verifySourceGeneration,
+  SOURCE_INPUT_ARCHIVE_FILE,
   SOURCE_INPUT_SNAPSHOT_FILE,
 } from "@uttori/asm-disassembler/source-project";
 import { executeSourceOperation } from "@uttori/asm-workflows/source";
@@ -53,7 +54,12 @@ try {
     const generation = await verifySourceGeneration(project.repository, prepared.generation.commit);
     // Rebuilding an index publishes a new evidence revision. Only its retained input receipt should
     // change; source and assets generated from identical semantic records must remain byte-identical.
-    payloads.push(generation.files.filter((file) => file.path !== SOURCE_INPUT_SNAPSHOT_FILE));
+    payloads.push(
+      generation.files.filter(
+        (file) =>
+          file.path !== SOURCE_INPUT_SNAPSHOT_FILE && file.path !== SOURCE_INPUT_ARCHIVE_FILE,
+      ),
+    );
     const build = await executeSourceOperation({ directory, action: "build" });
     assert.equal(
       build.verification.outputSha256,

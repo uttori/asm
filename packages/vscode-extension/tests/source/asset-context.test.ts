@@ -37,10 +37,12 @@ test.serial(
     const session = new SourceProjectSession();
     session.root = root;
     session.worker = new SourceProcessClient(worker);
+    session.assetContextWorker = new SourceProcessClient(worker);
     t.teardown(() => {
       clearTimeout(session.assetContextTimer);
       session.assetContextAbort?.abort();
       session.worker.dispose();
+      session.assetContextWorker.dispose();
     });
     const coordinator = new SourceAssetCoordinator(session, {
       select: async () => {},
@@ -53,7 +55,7 @@ test.serial(
     const aborted = (): void => {
       cancellations++;
     };
-    session.worker.run = (async (
+    session.assetContextWorker.run = (async (
       _operation: SourceProcessOperation,
       options: SourceProcessOptions,
     ) => {

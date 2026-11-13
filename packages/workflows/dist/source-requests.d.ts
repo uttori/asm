@@ -35,6 +35,7 @@ export interface SourceRequestMap {
     /** Apply a previewed generation commit to the working tree. */
     apply: {
         readonly candidate: string;
+        readonly finishClean?: boolean;
     };
     /** Complete a multi-step operation with an optional status message. */
     finish: {

@@ -127,7 +127,7 @@ export class SourceAssetCoordinator {
           }
           // Byte checks may await disk while the cursor changes. Never launch an already-obsolete request.
           abort.signal.throwIfAborted();
-          const result = await this.session.worker.run(
+          const result = await this.session.assetContextWorker.run(
             {
               action: "asset-source-target",
               directory: root,

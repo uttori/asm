@@ -170,8 +170,11 @@ export const validateEditableMetadataRecord = (shard: MetadataShard, record: unk
       Array.isArray(points) &&
       points.some(
         (point) =>
-          (point !== "in" && point !== "out" && point !== "end" && point !== "read") ||
-          typeof point !== "string",
+          point !== "in" &&
+          point !== "out" &&
+          point !== "end" &&
+          point !== "read" &&
+          point !== "observed",
       )
     ) {
       throw new Error("Invalid entry-point metadata.");

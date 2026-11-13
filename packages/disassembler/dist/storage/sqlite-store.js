@@ -687,7 +687,7 @@ export class SqliteAnalysisStore {
         return this.#synchronizeResearchInputs(snapshot);
     }
     /** A revision-pinned analyzer view can validate publication without decoding metadata twice. */
-    #synchronizeResearchInputs(snapshot, view) {
+    #synchronizeResearchInputs(snapshot, view, publishRevision = true) {
         this.#requireTransaction();
         const manifest = this.manifest();
         if (snapshot.romSha256 !== manifest.rom.contentSha256) {
@@ -714,7 +714,7 @@ export class SqliteAnalysisStore {
         });
         // A deleted manual provenance record must not leave references dangling in retained evidence.
         this.validateRuntimeEvidence();
-        const published = this.publishManifest(manifest);
+        const published = publishRevision ? this.publishManifest(manifest) : manifest;
         this.#database
             .prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('research-index-revision',?)")
             .run(String(published.revision));
@@ -766,7 +766,10 @@ export class SqliteAnalysisStore {
         if (this.researchInputsIdentity() !== snapshot.hash) {
             throw new Error("Analysis publication requires the selected Git research snapshot.");
         }
+        const currentResearch = this.researchInputsAreCurrent(snapshot.hash);
+        const analysisWasDirty = Boolean(this.#database.prepare("SELECT 1 FROM meta WHERE k='analysis-dirty'").get());
         this.suspendResearchInputs();
+        let changed = false;
         const projected = {};
         for (const key of Object.keys(updates)) {
             if (!isResearchUpdate(key)) {
@@ -806,15 +809,16 @@ export class SqliteAnalysisStore {
                 }
             }
             // The collection determines the record type; replaceTables retains byte-identical rows.
-            this.replaceTables({ [collection]: records });
+            changed = this.replaceTables({ [collection]: records }) || changed;
             onProgress?.(collection);
         }
-        this.publishManifest(this.manifest());
         let view;
         if (baseView !== undefined) {
             view = { ...baseView, ...projected, runtime: [] };
         }
-        this.#synchronizeResearchInputs(snapshot, view);
+        // Reproject shadowed records even on a no-op, but advance the revision only for new inputs
+        // or changed derived rows. Readers pin that revision to the semantic contents of the store.
+        this.#synchronizeResearchInputs(snapshot, view, changed || !currentResearch || analysisWasDirty);
         // Publication used this exact selected snapshot. Reapplying its projection is not a new edit.
         this.#database.exec("DELETE FROM meta WHERE k='analysis-dirty'");
         return projected;
@@ -824,9 +828,11 @@ export class SqliteAnalysisStore {
      * memory and deletes removed rows without rewriting unchanged metadata or runtime history.
      * Semantic validation belongs to the project publication API. This method must run in its transaction.
      * @param shards Validated replacements for explicitly named tables.
+     * @returns Whether a supplied table's contents changed. Runtime replacement is reported conservatively.
      */
     replaceTables(shards) {
         this.#requireTransaction();
+        let changed = false;
         this.#database.exec(`CREATE TEMP TABLE IF NOT EXISTS replacement_ids
       (id TEXT PRIMARY KEY,ordinal INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TEMP TABLE IF NOT EXISTS replacement_deletes(id TEXT PRIMARY KEY) WITHOUT ROWID`);
@@ -837,6 +843,7 @@ export class SqliteAnalysisStore {
             const kind = key;
             if (kind === "runtime") {
                 this.#replaceRuntime(shards.runtime ?? []);
+                changed = true;
                 continue;
             }
             const records = shards[kind] ?? [];
@@ -845,10 +852,12 @@ export class SqliteAnalysisStore {
                 for (const record of records) {
                     this.#insertRecord(kind, record);
                 }
+                changed = records.length > 0 || changed;
                 continue;
             }
             if (records.length === 0) {
                 this.#database.exec(`DELETE FROM ${kind}`);
+                changed = true;
                 continue;
             }
             this.#database.exec("DELETE FROM temp.replacement_ids; DELETE FROM temp.replacement_deletes");
@@ -914,13 +923,18 @@ export class SqliteAnalysisStore {
             }
             flush(unchanged, true);
             flush(deleted, false);
-            this.#database.exec(`DELETE FROM ${kind} WHERE id IN (SELECT id FROM temp.replacement_deletes)`);
+            const removed = this.#database
+                .prepare(`DELETE FROM ${kind} WHERE id IN (SELECT id FROM temp.replacement_deletes)`)
+                .run();
+            changed = Number(removed.changes) > 0 || changed;
             for (const row of this.#database
                 .prepare("SELECT ordinal FROM temp.replacement_ids ORDER BY ordinal")
                 .iterate()) {
                 this.#insertRecord(kind, records[Number(row.ordinal)]);
+                changed = true;
             }
         }
+        return changed;
     }
     /**
      * Replace runtime by interned external identities, including virtual paired-state records.

@@ -121,10 +121,10 @@ export interface IntervalAnnotation {
     /** Compact register assumptions interpreted by readAnalysisTargetState using architecture as codec identity. */
     readonly state?: Readonly<Record<string, boolean | number>>;
     /**
-     * Control-flow hints imported from tools such as DiztinGUIsh.
-     * `in` seeds analysis at `start`.
+     * Control-flow hints. `in` marks a deliberate entry at `start`.
+     * `observed` seeds a reviewed opcode without claiming it starts a function.
      */
-    readonly points?: readonly ("in" | "out" | "end" | "read")[];
+    readonly points?: readonly ("in" | "out" | "end" | "read" | "observed")[];
     /** Version-pinned semantic codec supplied by core, a target, or a game plugin. */
     readonly asset?: ProjectAssetCodecAnnotation;
     /** Evidence identifiers justifying this interval classification. */

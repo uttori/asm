@@ -346,10 +346,10 @@ test.serial("startup discovery cannot replace an explicit project selection", as
   }
   const discovery = Promise.withResolvers<void>();
   const discoveryStarted = Promise.withResolvers<void>();
-  const originalAccess = fs.promises.access;
+  const originalRead = fs.promises.readFile;
   // Pause only automatic discovery; the explicit request must finish first without relying on timing.
-  fs.promises.access = new Proxy(originalAccess, {
-    async apply(target, thisArg, args: Parameters<typeof originalAccess>) {
+  fs.promises.readFile = new Proxy(originalRead, {
+    async apply(target, thisArg, args: Parameters<typeof originalRead>) {
       const result = await Reflect.apply(target, thisArg, args);
       if (args[0] === path.join(startup.directory, ".uttori/project.json")) {
         discoveryStarted.resolve();
@@ -365,7 +365,7 @@ test.serial("startup discovery cannot replace an explicit project selection", as
   );
   t.teardown(() => {
     discovery.resolve();
-    fs.promises.access = originalAccess;
+    fs.promises.readFile = originalRead;
     controller.dispose();
     host.folders = undefined;
     for (const subscription of context.subscriptions) {
@@ -377,7 +377,7 @@ test.serial("startup discovery cannot replace an explicit project selection", as
   discovery.resolve();
   // Drain the completed filesystem probe and restore continuation before inspecting selection ownership.
   await new Promise((resolve) => setImmediate(resolve));
-  t.deepEqual(selections, [explicit.directory]);
+  t.deepEqual(selections, [startup.directory, explicit.directory]);
   t.is(controller.root, explicit.directory);
 });
 

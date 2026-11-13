@@ -179,7 +179,12 @@ export function sourceHealth(
     kind: HEALTH_BY_COMMAND[next.command ?? ""] ?? "idle",
     label: next.label,
     reason: next.description,
-    next: next.command ? { command: next.command, title: next.label } : undefined,
+    next: next.command
+      ? {
+          command: next.command,
+          title: next.command === "asm.source.regenerate" ? "Regenerate" : next.label,
+        }
+      : undefined,
     escapes,
   };
 }
@@ -211,13 +216,13 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
     const ready = conflicts === 0 && state.unstaged === false && !state.unsaved;
     return [
       {
-        label: "5. Resolve and Stage Merge Changes",
+        label: "Resolve and Stage Merge Changes",
         description: `${conflicts} unresolved conflicts. Save editors and stage the intended result in Source Control.`,
         command: "workbench.view.scm",
         current: !ready,
       },
       {
-        label: "6. Validate and Finish Regeneration",
+        label: "Validate and Finish Regeneration",
         description: "Builds the staged merge, validates it, and creates the merge commit.",
         command: ready ? "asm.source.finish" : undefined,
         current: ready,
@@ -232,7 +237,7 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
   if (state.phase === "committed") {
     return [
       {
-        label: "6. Validate Committed Regeneration",
+        label: "Validate Committed Regeneration",
         description: "Validate the already committed merge before using it.",
         command: "asm.source.finish",
         current: true,
@@ -257,43 +262,30 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
       ];
     }
     steps.push({
-      label: "1. Analyze Evidence",
-      description: "Required after importing captures or changing analysis research.",
-      command: "asm.source.analyze",
-      current: state.analysisReady !== true,
+      label: state.analysisReady === false ? "Regenerate" : "Ready to Build",
+      description:
+        state.analysisReason ??
+        "Build saved source, or regenerate and review changes to evidence or research.",
+      command: "asm.source.regenerate",
+      current: true,
     });
-    if (state.analysisReady === false) {
-      steps.push({
-        label: "2. Prepare Regeneration · analysis required",
-        description:
-          state.analysisReason ??
-          "Run Analyze Evidence first. Building does not update generated source.",
-      });
-    } else {
-      steps.push({
-        label: "2. Prepare Regeneration",
-        description: "Generate a candidate from analyzed evidence; keeps current source edits.",
-        command: "asm.source.prepare",
-        current: state.analysisReady === true,
-      });
-    }
     return steps;
   }
   steps.push({
-    label: "3. Preview with Current Edits",
+    label: "Review Generation",
     description: "Show file diffs for the proposed merge before applying or committing it.",
     command: "asm.source.preview",
     current: !state.previewed,
   });
   if (!state.previewed) {
     steps.push({
-      label: "4. Apply · preview required",
+      label: "Apply · review required",
       description:
         "Review the generated file diffs first. A clean checkout can apply using its existing commit.",
     });
   } else if (state.dirty) {
     steps.push({
-      label: "4. Save and Commit Checkpoint",
+      label: "Save and Commit Checkpoint",
       description:
         "Review Generation Preview first. Preserve existing local edits by saving and committing or moving them before Apply.",
       command: "workbench.view.scm",
@@ -301,9 +293,9 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
     });
   } else {
     steps.push({
-      label: "4. Apply Previewed Generation",
+      label: "Apply Reviewed Generation",
       description:
-        "Apply the reviewed generation using the existing commit. Review and stage the result before Finish validates and commits it.",
+        "Apply builds and commits the reviewed generation when clean. Resolve and stage conflicts before choosing Finish.",
       command: "asm.source.apply",
       current: true,
     });

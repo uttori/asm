@@ -14,13 +14,17 @@ import {
   SOURCE_GENERATION_FILE,
   verifySourceGeneration,
   type SourceGeneration,
+  type SourceGenerationFile,
 } from "./generation.js";
 import {
   assertNoSourceOperation,
   assertSourceCheckpoint,
   assertSourceObjectId,
+  assertSourcePath,
   acquireSourceOperationLease,
   sourceGit,
+  sourceStatus,
+  sourceStatusPaths,
   type SourceRepository,
 } from "./git.js";
 import { registerSourcePinOwner } from "./pins.js";
@@ -34,7 +38,7 @@ export interface SourceMergePreview {
   readonly sourceTree: string;
   /** Pure generation commit proposed for merging. */
   readonly candidate: string;
-  /** Accepted generation commit in HEAD's ancestry; the candidate's sole generation parent. */
+  /** Accepted generation commit in HEAD's ancestry and first parent of a new candidate. */
   readonly base: string;
   /** Merged tree; equals `sourceTree` when the candidate is already the accepted generation. */
   readonly resultTree: string;
@@ -74,6 +78,8 @@ export interface SourceMergeJournal {
   readonly candidateRef: string;
   /** Full `refs/heads/` name of the branch the merge started on. */
   readonly branch: string;
+  /** Catalog saved by native autostash and staged from the exact reviewed working tree. */
+  readonly catalog?: { readonly path: string; readonly tree: string };
   /** Staged tree that passed build verification; absent until validation succeeds. */
   readonly validatedTree?: string;
   /** Build verification recorded for `validatedTree`. */
@@ -111,7 +117,8 @@ export async function prepareSourceGeneration<T extends { readonly generation: S
   repository: SourceRepository,
   render: () => Promise<T>,
   signal?: AbortSignal,
-): Promise<T> {
+  overlays: readonly SourceGenerationFile[] = [],
+): Promise<T & { readonly previewRetained: boolean }> {
   signal?.throwIfAborted();
   const lease = acquireSourceOperationLease(repository);
   try {
@@ -129,13 +136,51 @@ export async function prepareSourceGeneration<T extends { readonly generation: S
     // Retain and verify the replacement before releasing any older recovery root.
     // A killed renderer can leave an extra pin; the next successful Prepare retires it as well.
     await verifySourceGeneration(repository, prepared.generation.commit);
+    const previewRetained = await matchesPreparedPreview(
+      repository,
+      prepared.generation.commit,
+      overlays,
+    );
     signal?.throwIfAborted();
     await retireSupersededCandidates(repository, prepared.generation, signal);
-    await clearSourcePreview(repository);
-    return prepared;
+    if (!previewRetained) {
+      await clearSourcePreview(repository);
+    }
+    return { ...prepared, previewRetained };
   } finally {
     lease.release();
   }
+}
+
+/** A checkpoint can change HEAD without changing the reviewed tree or its accepted parent. */
+async function matchesPreparedPreview(
+  repository: SourceRepository,
+  candidate: string,
+  overlays: readonly SourceGenerationFile[],
+): Promise<boolean> {
+  let preview: unknown;
+  try {
+    preview = JSON.parse(
+      fs.readFileSync(path.join(repository.stateDirectory, "preview.json"), "utf8"),
+    );
+  } catch {
+    return false;
+  }
+  if (
+    typeof preview !== "object" ||
+    preview === null ||
+    !("candidate" in preview) ||
+    preview.candidate !== candidate ||
+    !("base" in preview) ||
+    !("sourceTree" in preview)
+  ) {
+    return false;
+  }
+  const head = (await sourceMergeStatus(repository)).head;
+  return (
+    preview.base === (await acceptedSourceGeneration(repository, head)) &&
+    preview.sourceTree === (await snapshotSourceTree(repository, overlays))
+  );
 }
 
 /** Caller owns the operation lease; the candidate lease serializes low-level pin admission too. */
@@ -209,6 +254,10 @@ function readJournal(repository: SourceRepository): SourceMergeJournal | undefin
   if (validatedTree) {
     assertSourceObjectId(gitObjectId(validatedTree));
   }
+  if (value.catalog) {
+    assertSourcePath(value.catalog.path);
+    assertSourceObjectId(value.catalog.tree);
+  }
   return value;
 }
 
@@ -247,7 +296,11 @@ function isMergeJournal(value: unknown): value is SourceMergeJournal {
     typeof branch === "string" &&
     branch.startsWith("refs/heads/") &&
     typeof candidateRef === "string" &&
-    /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef)
+    /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef) &&
+    (value.catalog === undefined ||
+      (isJournalRecord(value.catalog) &&
+        typeof value.catalog.path === "string" &&
+        typeof value.catalog.tree === "string"))
   );
 }
 
@@ -301,19 +354,28 @@ export async function previewSourceGeneration(
       messages: "",
     };
   }
-  const parents = (
-    await sourceGit(repository.root, ["rev-list", "--parents", "-n", "1", candidate])
-  ).stdout
-    .toString("utf8")
-    .trim()
-    .split(" ");
-  if (parents.length !== 2 || parents[1] !== base) {
+  const {
+    descriptor: incoming,
+    parent,
+    archive,
+  } = await verifySourceGeneration(repository, candidate);
+  if (parent !== base) {
     throw new SourceOperationError(
       "stale",
       "Generate the candidate from this source branch's accepted generation.",
     );
   }
-  const { descriptor: incoming } = await verifySourceGeneration(repository, candidate);
+  if (archive) {
+    // A manually attached archive can be a second common ancestor. Preview must use the
+    // accepted generation alone as the base for both its virtual merge and native Apply.
+    const mergeBase = await sourceGit(repository.root, ["merge-base", "--all", head, candidate]);
+    if (mergeBase.stdout.toString("utf8").trim() !== base) {
+      throw new SourceOperationError(
+        "stale",
+        "Candidate does not merge from the accepted generation alone.",
+      );
+    }
+  }
   const previous = await generationAt(repository, base);
   if (
     incoming.inputs.project !== previous.inputs.project ||
@@ -443,6 +505,7 @@ async function beginJournal(
   repository: SourceRepository,
   generation: SourceGeneration,
   kind: SourceMergeJournal["kind"],
+  catalog?: SourceMergeJournal["catalog"],
 ): Promise<SourceMergeJournal> {
   assertSourceObjectId(generation.commit);
   if (!/^refs\/uttori\/candidates\/[\w-]+$/.test(generation.ref)) {
@@ -456,7 +519,7 @@ async function beginJournal(
   if (["merging", "diverged"].includes(status.phase)) {
     throw new Error("Resolve the previous regeneration operation first.");
   }
-  const before = await assertSourceCheckpoint(repository);
+  const before = await assertSourceCheckpoint(repository, catalog?.path);
   const branch = (await sourceGit(repository.root, ["symbolic-ref", "-q", "HEAD"])).stdout
     .toString("utf8")
     .trim();
@@ -474,6 +537,7 @@ async function beginJournal(
     candidateRef: generation.ref,
     branch,
     kind,
+    catalog,
   };
   durableReplace(journalFile(repository), canonicalJson(journal));
   return journal;
@@ -532,21 +596,28 @@ export async function adoptSourceGeneration(
   }
 }
 
-/** Apply the previewed merge to a clean checkout using its existing HEAD; leave the result uncommitted. */
+/** Start a native merge at HEAD, retaining any reviewed catalog edit for the same merge commit. */
 export async function applySourceGeneration(
   repository: SourceRepository,
   generation: SourceGeneration,
   preview: SourceMergePreview,
+  captureCatalog?: string,
 ): Promise<SourceMergeStatus> {
   const lease = acquireFileLease(path.join(repository.stateDirectory, "operation.lock"));
   try {
-    const head = await assertSourceCheckpoint(repository);
+    if (captureCatalog) {
+      assertSourcePath(captureCatalog);
+    }
+    const head = await assertSourceCheckpoint(repository, captureCatalog);
     const tree = (await sourceGit(repository.root, ["rev-parse", `${head}^{tree}`])).stdout
       .toString("utf8")
       .trim();
+    const catalogChanged =
+      captureCatalog && sourceStatusPaths(await sourceStatus(repository)).includes(captureCatalog);
+    const sourceTree = catalogChanged ? await snapshotSourceTree(repository) : tree;
     if (
       generation.commit !== preview.candidate ||
-      tree !== preview.sourceTree ||
+      sourceTree !== preview.sourceTree ||
       (await acceptedSourceGeneration(repository, head)) !== preview.base
     ) {
       throw new SourceOperationError(
@@ -559,15 +630,132 @@ export async function applySourceGeneration(
     }
     // Receipts may arrive through an untyped CLI or editor message. Revalidate native ancestry
     // instead of trusting that the caller obtained its preview from this process.
-    await previewSourceGeneration(repository, generation.commit);
-    await beginJournal(repository, generation, "regenerate");
-    await sourceGit(repository.root, ["merge", "--no-ff", "--no-commit", generation.commit], {
-      acceptedCodes: [0, 1],
-    });
-    return await sourceMergeStatus(repository);
+    const fresh = await previewSourceGeneration(repository, generation.commit);
+    let catalog: SourceMergeJournal["catalog"];
+    if (catalogChanged && captureCatalog) {
+      // Autostash takes the whole checkout. Admit it only when the sole reviewed change is this
+      // catalog and the reviewed merge keeps that exact version.
+      const changed = await sourceGit(repository.root, [
+        "diff",
+        "--name-only",
+        "-z",
+        head,
+        fresh.sourceTree,
+      ]);
+      if (
+        fresh.sourceTree !== preview.sourceTree ||
+        !changed.stdout.equals(Buffer.from(captureCatalog + "\0")) ||
+        fresh.conflicts.includes(captureCatalog) ||
+        (
+          await sourceGit(
+            repository.root,
+            [
+              "--literal-pathspecs",
+              "diff",
+              "--quiet",
+              fresh.sourceTree,
+              fresh.resultTree,
+              "--",
+              captureCatalog,
+            ],
+            { acceptedCodes: [0, 1] },
+          )
+        ).code !== 0
+      ) {
+        throw new SourceOperationError(
+          "stale",
+          "The capture catalog differs from the reviewed merge. Preview it again or commit the catalog first.",
+        );
+      }
+      catalog = { path: captureCatalog, tree: fresh.sourceTree };
+    }
+    const journal = await beginJournal(repository, generation, "regenerate", catalog);
+    if (journal.before !== head) {
+      throw new SourceOperationError(
+        "stale",
+        "HEAD changed before the merge started. Preview it again.",
+      );
+    }
+    await sourceGit(
+      repository.root,
+      [
+        "merge",
+        "--no-ff",
+        "--no-commit",
+        catalog ? "--autostash" : "--no-autostash",
+        generation.commit,
+      ],
+      {
+        acceptedCodes: [0, 1],
+      },
+    );
+    const applied = await sourceMergeStatus(repository);
+    if (catalog && applied.phase === "merging") {
+      await stageMergeCatalog(repository, catalog);
+    }
+    return applied;
   } finally {
     lease.release();
   }
+}
+
+/** Rehydrate the exact reviewed catalog after Git has saved the original index and working bytes. */
+async function stageMergeCatalog(
+  repository: SourceRepository,
+  catalog: NonNullable<SourceMergeJournal["catalog"]>,
+): Promise<void> {
+  const stash = await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"]);
+  const saved = stash.stdout.toString().trim();
+  const changed = await sourceGit(repository.root, [
+    "diff",
+    "--name-only",
+    "-z",
+    `${saved}^1`,
+    saved,
+  ]);
+  const staged = await sourceGit(repository.root, [
+    "diff",
+    "--name-only",
+    "-z",
+    `${saved}^1`,
+    `${saved}^2`,
+  ]);
+  const expected = Buffer.from(catalog.path + "\0");
+  const bytes = await sourceGit(
+    repository.root,
+    ["--literal-pathspecs", "diff", "--quiet", saved, catalog.tree, "--", catalog.path],
+    { acceptedCodes: [0, 1] },
+  );
+  if (
+    !changed.stdout.equals(expected) ||
+    (staged.stdout.length && !staged.stdout.equals(expected)) ||
+    bytes.code !== 0
+  ) {
+    throw new SourceOperationError(
+      "stale",
+      "Source changed before the merge started. Abort to recover the saved edits.",
+    );
+  }
+  const diff = await sourceGit(
+    repository.root,
+    ["--literal-pathspecs", "diff", "--quiet", "--", catalog.path],
+    { acceptedCodes: [0, 1] },
+  );
+  if (diff.code !== 0) {
+    throw new SourceOperationError(
+      "stale",
+      "The capture catalog changed during the merge. Review it in Source Control.",
+    );
+  }
+  await sourceGit(repository.root, [
+    "--literal-pathspecs",
+    "restore",
+    `--source=${catalog.tree}`,
+    "--staged",
+    "--worktree",
+    "--",
+    catalog.path,
+  ]);
 }
 
 /**
@@ -580,6 +768,8 @@ export async function finishSourceGeneration(
   options: {
     readonly message: string;
     readonly validate: (tree: string) => Promise<SourceBuildVerification>;
+    /** Automatic Apply may finish only the exact result presented during review. */
+    readonly expectedTree?: string;
     /** Human-readable phase boundaries, including native work performed between builds. */
     readonly onProgress?: (message: string) => void;
   },
@@ -604,9 +794,28 @@ export async function finishSourceGeneration(
         "Resolve and stage every merge conflict before verification.",
       );
     }
+    if (!alreadyCommitted && status.journal.catalog) {
+      const catalog = status.journal.catalog;
+      const reviewed = await sourceGit(
+        repository.root,
+        ["--literal-pathspecs", "diff", "--cached", "--quiet", catalog.tree, "--", catalog.path],
+        { acceptedCodes: [0, 1] },
+      );
+      if (reviewed.code !== 0) {
+        throw new Error(
+          `Stage the reviewed capture catalog (${catalog.path}) before finishing, or Abort to restore it.`,
+        );
+      }
+    }
     const staged = (await sourceGit(repository.root, ["write-tree"])).stdout
       .toString("utf8")
       .trim();
+    if (options.expectedTree && options.expectedTree !== staged) {
+      throw new SourceOperationError(
+        "stale",
+        "The staged merge differs from the reviewed tree. Review it in Source Control before choosing Finish.",
+      );
+    }
     options.onProgress?.("Checking staged source against the current working tree.");
     if (staged !== (await snapshot.snapshot())) {
       throw new Error(
@@ -753,7 +962,25 @@ export async function abortSourceGeneration(
     if (status.phase !== "merging") {
       throw new Error("There is no matching regeneration merge to abort.");
     }
+    const catalog = status.journal?.catalog;
+    const stash =
+      catalog &&
+      (await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"], {
+        acceptedCodes: [0, 128],
+      }));
     await sourceGit(repository.root, ["merge", "--abort"]);
+    if (catalog && stash?.code === 0) {
+      // Native merge abort restores autostashed working bytes but drops their original staging.
+      const saved = stash.stdout.toString().trim();
+      await sourceGit(repository.root, [
+        "--literal-pathspecs",
+        "restore",
+        `--source=${saved}^2`,
+        "--staged",
+        "--",
+        catalog.path,
+      ]);
+    }
     return await sourceMergeStatus(repository);
   } finally {
     lease.release();

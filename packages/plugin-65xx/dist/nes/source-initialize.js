@@ -3,27 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, createSourceInputSnapshot, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
+import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
 import { loadNesRom, createNesAnalysisProject, analyzeNesProject, exportNesSource, buildNesSource, nesGenerationOptionsHash, } from "@uttori/asm-plugin-65xx/disassembler";
 /** Verify a complete cartridge in staging before adding an editable Git project beside original inputs. */
 export async function initializeNesSourceProject(options) {
     const destination = path.resolve(options.directory);
-    // Existing folders may contain originals, but no source/Git project is overwritten.
-    const owned = [
-        ".git",
-        ".gitignore",
-        ".uttori",
-        ".uttori-local",
-        "source",
-        ".vscode",
-        "README.md",
-    ];
-    const existed = fs.existsSync(destination);
-    if (existed &&
-        (!fs.lstatSync(destination).isDirectory() ||
-            owned.some((name) => fs.existsSync(path.join(destination, name))))) {
-        throw new Error("NES initialization requires an unused project folder or a folder containing only original inputs.");
-    }
+    const initialization = new SourceInitialization(destination);
     if (options.mapper || options.dizRawFile) {
         throw new Error("NES initialization reads its mapper from iNES and does not import SNES research.");
     }
@@ -46,7 +31,7 @@ export async function initializeNesSourceProject(options) {
         await sourceGit(staging, ["init", "-b", "main"]);
         // Git's configured author and signing/hooks are honored. Do not fabricate a user identity.
         await sourceGit(staging, ["var", "GIT_AUTHOR_IDENT"]);
-        write(".gitignore", ".DS_Store\n/.uttori-local/\n/.uttori-asm/\n/node_modules/\n/*.NES\n/*.nes\n/*.ram\n");
+        write(".gitignore", initialization.ignoreFile(romFile));
         fs.mkdirSync(path.join(staging, ".uttori-local"));
         fs.copyFileSync(romFile, path.join(staging, ".uttori-local/original.nes"), fs.constants.COPYFILE_EXCL);
         const localRom = path.join(staging, ".uttori-local/original.nes");
@@ -65,12 +50,6 @@ export async function initializeNesSourceProject(options) {
             layout: ".uttori/layout.json",
             captures: ".uttori/captures.json",
             limits: options.limits,
-        });
-        json(".uttori-local/project.json", {
-            format: "uttori-source-local",
-            version: 1,
-            rom: ".uttori-local/original.nes",
-            evidence: ".uttori-local/evidence",
         });
         json(".uttori/research/decisions.json", {
             format: "uttori-research",
@@ -97,6 +76,14 @@ export async function initializeNesSourceProject(options) {
         for (const file of initial.files) {
             write(`source/${file.path}`, file.bytes);
         }
+        const localBinding = {
+            format: "uttori-source-local",
+            version: 1,
+            rom: ".uttori-local/original.nes",
+            evidence: ".uttori-local/evidence",
+            romFileSha256: rom.identity.sha256,
+        };
+        json(".uttori-local/project.json", localBinding);
         const project = await openSourceProject(staging);
         synchronizeSourceResearch(project);
         const analysis = analyzeNesProject({
@@ -144,7 +131,7 @@ export async function initializeNesSourceProject(options) {
             pristineAssets: [],
             codeWithdrawals: [],
         });
-        const snapshot = createSourceInputSnapshot([
+        const inputFiles = [
             ...[
                 ".uttori/project.json",
                 ".uttori/generation-inputs.json",
@@ -156,14 +143,16 @@ export async function initializeNesSourceProject(options) {
                 bytes: fs.readFileSync(path.join(staging, name)),
             })),
             { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest },
-        ]);
-        write(snapshot.path, snapshot.bytes);
-        files.push(snapshot);
+            {
+                path: ".uttori/toolchain-snapshot.json",
+                bytes: Buffer.from(canonicalJson(options.toolchainSnapshot ?? { sha256: options.toolchainSha256 })),
+            },
+        ];
         const loaded = await options.loadEnvironment(configFile);
-        let verification;
+        let baseline;
         try {
             options.onProgress?.("Verifying the complete original ROM before creating source history.");
-            verification = buildNesSource({
+            baseline = buildNesSource({
                 root: staging,
                 entrySource: "source/main.asm",
                 environment: loaded.environment,
@@ -175,14 +164,21 @@ export async function initializeNesSourceProject(options) {
                 configurationSha256: sourceContentHash(fs.readFileSync(configFile)),
                 toolchainSha256: options.toolchainSha256,
                 signal: options.signal,
-            }).verification;
+            });
         }
         finally {
             await loaded.dispose();
         }
+        // Keep the original map independently of the prunable rebuilt artifact cache.
+        write(".uttori-local/original.debug.json", fs.readFileSync(baseline.debugMapFile));
+        json(".uttori-local/project.json", {
+            ...localBinding,
+            originalDebugMapSha256: baseline.verification.debugMapSha256,
+        });
         const repository = await sourceRepository(staging);
         const generation = await retainSourceGeneration(repository, {
             files,
+            inputFiles,
             inputs: {
                 project: id,
                 romSha256: rom.identity.contentSha256,
@@ -207,9 +203,14 @@ export async function initializeNesSourceProject(options) {
         // later source commits must retain this generation in their ancestry.
         await sourceGit(staging, ["update-ref", "HEAD", generation.commit]);
         await sourceGit(staging, ["read-tree", generation.commit]);
+        write(SOURCE_INPUT_ARCHIVE_FILE, (await sourceGit(staging, ["show", `${generation.commit}:${SOURCE_INPUT_ARCHIVE_FILE}`]))
+            .stdout);
         json(SOURCE_GENERATION_FILE, generation.descriptor);
-        write("README.md", `# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nPrepare and preview regeneration while editing. Commit a checkpoint before applying; resolve native Git conflicts, then validate and finish the merge.\n`);
-        json(".vscode/tasks.json", {
+        const readme = initialization.readme(`# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nBuild or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.\n`);
+        if (readme !== undefined) {
+            write("README.md", readme);
+        }
+        write(".vscode/tasks.json", initialization.editorFile(".vscode/tasks.json", {
             version: "2.0.0",
             tasks: [
                 {
@@ -220,9 +221,29 @@ export async function initializeNesSourceProject(options) {
                     group: { kind: "build", isDefault: true },
                 },
             ],
-        });
+        }));
+        write(".vscode/launch.json", initialization.editorFile(".vscode/launch.json", {
+            version: "0.2.0",
+            configurations: [
+                {
+                    name: "Run/Debug Original ROM",
+                    type: "uttori-asm",
+                    request: "launch",
+                    backend: "ares",
+                    sourceOriginal: true,
+                },
+                {
+                    name: "Run/Debug Rebuilt ROM",
+                    type: "uttori-asm",
+                    request: "launch",
+                    backend: "ares",
+                    sourceProject: true,
+                },
+            ],
+        }));
+        write(".vscode/settings.json", initialization.editorFile(".vscode/settings.json", {}));
         await sourceGit(staging, ["add", "--all"]);
-        await sourceGit(staging, ["commit", "-m", "Initialize editable source and Git research"]);
+        await initialization.commit(staging);
         // Hooks may intentionally edit or restage files; they cannot confer the earlier ROM proof on different inputs.
         if ((await sourceStatus(repository)).length ||
             files.some((file) => sourceContentHash(fs.readFileSync(path.join(staging, file.path))) !==
@@ -235,37 +256,12 @@ export async function initializeNesSourceProject(options) {
             throw new Error("Initialization inputs changed before publication.");
         }
         await sourceGit(staging, ["update-ref", "-d", generation.ref, generation.commit]);
-        options.signal?.throwIfAborted();
-        // Publish only new owned entries into an existing originals folder. Roll back just those
-        // entries on failure, preserving every original and any concurrently created unrelated file.
-        if (!existed) {
-            if (fs.existsSync(destination)) {
-                throw new Error("Project destination appeared during initialization.");
-            }
-            fs.renameSync(staging, destination);
-        }
-        else {
-            if (owned.some((name) => fs.existsSync(path.join(destination, name)))) {
-                throw new Error("Project files appeared during initialization.");
-            }
-            const installed = [];
-            try {
-                for (const name of owned) {
-                    fs.renameSync(path.join(staging, name), path.join(destination, name));
-                    installed.push(name);
-                }
-            }
-            catch (error) {
-                for (const name of installed.toReversed()) {
-                    fs.renameSync(path.join(destination, name), path.join(staging, name));
-                }
-                throw error;
-            }
-        }
+        await initialization.publish(staging, options.signal);
         return {
             directory: destination,
+            entrySource: "source/main.asm",
             generation: generation.commit,
-            verification,
+            verification: baseline.verification,
             analysis: {
                 status: analysis.status,
                 instructions: analysis.instructions,

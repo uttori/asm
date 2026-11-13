@@ -48,8 +48,10 @@ export declare function sourceStatus(repository: SourceRepository): Promise<Buff
 export declare function sourceStatusPaths(status: Buffer): string[];
 /** Reject concurrent Git operations before touching the index or worktree. */
 export declare function assertNoSourceOperation(repository: SourceRepository): void;
-/** Reuse clean HEAD as the abort point; only existing local edits require preservation before a merge. */
-export declare function assertSourceCheckpoint(repository: SourceRepository): Promise<string>;
+/** Only ordinary edits to the tracked capture catalog can join a merge through Git autostash. */
+export declare function sourceCheckpointPaths(status: Buffer, captureCatalog?: string): string[];
+/** Reuse HEAD as the abort point, allowing only a catalog saved by the merge's autostash. */
+export declare function assertSourceCheckpoint(repository: SourceRepository, captureCatalog?: string): Promise<string>;
 /** Constrain object selectors supplied by receipts so they cannot become Git options or path expressions. */
 export declare function assertSourceObjectId(value: string): void;
 //# sourceMappingURL=git.d.ts.map

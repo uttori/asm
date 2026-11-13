@@ -39,9 +39,12 @@ import {
   pinSourceCandidate,
   prepareSourceGeneration,
   acceptedSourceGeneration,
+  hasSourceGenerationParent,
+  readSourceGenerationInputs,
   verifySourceGeneration,
   sourceGit,
   sourceStatus,
+  sourceCheckpointPaths,
   sourceMergeStatus,
   previewSourceGeneration,
   applySourceGeneration,
@@ -345,6 +348,10 @@ async function generationInputs(
   const store = openAnalysisProjectStore(local.evidence);
   let evidenceSha256: string;
   try {
+    store.assertCurrentAnalysis();
+    if (!store.researchInputsAreCurrent(project.research.hash)) {
+      throw new Error("Selected research changed. Analyze the project before regenerating.");
+    }
     const reconciled = reconcileSourceCaptureCatalog(
       captureSnapshot.catalog,
       store.loadTable("imports"),
@@ -461,6 +468,7 @@ export async function executeSourceOperation(
       throw new Error("Initialization requires exactly one matching source target.");
     }
     const initialize = matches[0].initialize;
+    const toolchainSnapshot = host.fingerprint([]);
     return initialize({
       directory: operation.directory,
       rom: operation.rom,
@@ -468,7 +476,8 @@ export async function executeSourceOperation(
       mapper: operation.mapper,
       signal: operation.signal,
       onProgress: operation.onProgress,
-      toolchainSha256: host.fingerprint([]).sha256,
+      toolchainSha256: toolchainSnapshot.sha256,
+      toolchainSnapshot,
       loadEnvironment: host.loadEnvironment,
     });
   }
@@ -503,13 +512,11 @@ export async function executeSourceOperation(
       if (!candidateAccepted) {
         // Editor selections survive external merges and branch switches. Compare the immutable
         // candidate parent with this checkout's accepted generation before offering Preview.
-        const ancestry = await sourceGit(
-          repository.root,
-          ["rev-list", "--parents", "-n", "1", operation.candidate],
-          { acceptedCodes: [0, 128] },
-        );
-        const parents = ancestry.stdout.toString("utf8").trim().split(" ");
-        candidateStale = ancestry.code !== 0 || parents.length !== 2 || parents[1] !== accepted;
+        candidateStale = !(await hasSourceGenerationParent(
+          repository,
+          operation.candidate,
+          accepted,
+        ));
       }
     }
     let analysisReady = false;
@@ -554,6 +561,7 @@ export async function executeSourceOperation(
     return {
       ...status,
       dirty: working.length > 0,
+      checkpointRequired: sourceCheckpointPaths(working, project.configuration.captures).length > 0,
       unstaged:
         (await sourceGit(repository.root, ["diff", "--name-only"])).stdout.length > 0 ||
         working
@@ -934,15 +942,21 @@ export async function executeSourceOperation(
       repository,
       async () => {
         operation.onProgress?.("Capturing immutable generation inputs.");
+        const captured = await generationInputs(project, host, operation.assembly);
         const prepared = await target.prepare({
-          ...(await generationInputs(project, host, operation.assembly)),
+          ...captured,
           signal: operation.signal,
           onProgress: operation.onProgress,
         });
         operation.onProgress?.("Verifying the retained generation and replacing candidate pins.");
-        return prepared;
+        const unchanged = prepared.generation.commit === captured.parent;
+        if (unchanged) {
+          operation.onProgress?.("No regeneration changes. Ready to build.");
+        }
+        return { ...prepared, unchanged };
       },
       operation.signal,
+      operation.overlays,
     );
   }
   if (operation.action === "apply") {
@@ -972,10 +986,35 @@ export async function executeSourceOperation(
     assertSourceMergePreview(preview);
     const candidate = await candidateGeneration(project, operation.candidate);
     const current = await generationInputs(project, host, candidate.descriptor.inputs.assembly);
-    if (canonicalJson(current.inputs) !== canonicalJson(candidate.descriptor.inputs)) {
+    const archived = await readSourceGenerationInputs(repository, candidate.commit);
+    const captured = new Map(archived.map((file) => [file.path, sourceContentHash(file.bytes)]));
+    // The archive also binds the project manifest and exact recipe bytes, including fields that
+    // do not change a target's render options hash.
+    if (
+      canonicalJson(current.inputs) !== canonicalJson(candidate.descriptor.inputs) ||
+      (captured.size > 0 &&
+        (captured.size !== current.inputFiles.length ||
+          current.inputFiles.some(
+            (file) => captured.get(file.path) !== sourceContentHash(file.bytes),
+          )))
+    ) {
       throw new Error("Generation inputs changed since preparation. Prepare and preview again.");
     }
-    return applySourceGeneration(repository, candidate, preview);
+    const applied = await applySourceGeneration(
+      repository,
+      candidate,
+      preview,
+      project.configuration.captures,
+    );
+    if (operation.finishClean && applied.phase === "merging" && applied.conflicts.length === 0) {
+      return finishSourceGeneration(repository, {
+        message: "Integrate regenerated source",
+        expectedTree: preview.resultTree,
+        onProgress: operation.onProgress,
+        validate: async () => (await buildProject(project, host, operation.signal)).verification,
+      });
+    }
+    return applied;
   }
   if (sourceActionName(operation.action) !== "finish") {
     throw new Error(`Unknown source action: ${sourceActionName(operation.action)}`);

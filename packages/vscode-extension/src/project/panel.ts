@@ -354,7 +354,9 @@ export class HomeProvider implements WebviewViewProvider {
       conflicts: source.session.status?.conflicts.length,
       candidate: Boolean(source.session.candidate),
       previewed,
-      dirty: (source.session.status?.dirty ?? false) || unsaved,
+      dirty:
+        (source.session.status?.checkpointRequired ?? source.session.status?.dirty ?? false) ||
+        unsaved,
       unsaved,
     });
     return {

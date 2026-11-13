@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
-import { lostCodeRanges, assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceInputSnapshot, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
+import { lostCodeRanges, assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
 import { loadNesRom } from "./project.js";
 import { buildNesSource } from "./source-build.js";
 import { exportNesSource } from "./source-export.js";
@@ -270,7 +270,8 @@ export async function prepareNesGeneration(options) {
             });
         }
         const generation = await retainSourceGeneration(options.repository, {
-            files: [...generated.values(), createSourceInputSnapshot(options.inputFiles)],
+            files: [...generated.values()],
+            inputFiles: options.inputFiles,
             inputs: options.inputs,
             parent: options.parent,
             signal: options.signal,

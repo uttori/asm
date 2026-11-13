@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "6b0d967e5c912509ae06bede6c4e6bdd07689cb5d96e4bfa2bae656fd68a935f",
+  "sha256": "0c27f9917aceae41f2672aee2f7ee65135f560f45fc8b76b26b7d7d6b5ecac70",
   "noticesSha256": "225e568312d529f2d06bf5e71c3fbe5701f3c7296f1060675e437503978b395f",
   "inputs": [
     {
@@ -693,7 +693,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "4831bca873d82b9ba3bf03550a375398835c6ebc8e30e212582c2e4d502a9c92"
+      "sha256": "3b1b18944cbae05a42f1f985a8d35a9069127627cac40c90c4552de1e1fb4bfa"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
@@ -1341,7 +1341,7 @@
     },
     {
       "file": "packages/disassembler/src/model/metadata-validation.ts",
-      "sha256": "de255512788b3458f9b6c8e9f8ee31ce7032a8e1696a57d1b2f70026e32b2a1f"
+      "sha256": "8fd787cbd1280b47302ad11f6407f4cb1de51b0da258d121d770e13a95b4352e"
     },
     {
       "file": "packages/disassembler/src/model/project-asset-ids.ts",
@@ -1353,7 +1353,7 @@
     },
     {
       "file": "packages/disassembler/src/model/project-types.ts",
-      "sha256": "fafabc1be2a14d116b2a54d613d48825dd4498c155039678a9cd7aaf63b334aa"
+      "sha256": "daee60850458d76786c2edb1325ed614b0f6929c3395373bfe06d474c2b65f04"
     },
     {
       "file": "packages/disassembler/src/model/project-validation.ts",
@@ -1361,7 +1361,7 @@
     },
     {
       "file": "packages/disassembler/src/model/record-shape.ts",
-      "sha256": "fff23c0330156eadd00048ccfd6c75f1888f3af64a645247d7c7dffb45bc0407"
+      "sha256": "a3e518ff6897edc308378c7491d9eb3014bcdf7ad5dcf33635e28d85c35b44f0"
     },
     {
       "file": "packages/disassembler/src/model/research-mapping.ts",
@@ -1481,7 +1481,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project.ts",
-      "sha256": "a107ee1ef5295eb465f602bc0ace321a261f759bc21ba7543c6fb310db21648d"
+      "sha256": "cd08ade4d0322708575abeeadc996c6cecba453417673c2cd0c5f0544be6a649"
     },
     {
       "file": "packages/disassembler/src/source-project/blobs.ts",
@@ -1517,15 +1517,19 @@
     },
     {
       "file": "packages/disassembler/src/source-project/generation.ts",
-      "sha256": "60b0e86b30e8b1285d24ae06ded9a303c7e818ffcdc1ca52bf3cb97570f969ae"
+      "sha256": "87f2c74e21f723d2e1d526d55347780d828cadf7e07cbb5a433da11f95c91336"
     },
     {
       "file": "packages/disassembler/src/source-project/git.ts",
-      "sha256": "68989dc753d8bbccb13bc166ec36c769f8a1d2bc08d9a0ab08a14bc61fb767ae"
+      "sha256": "1384f7a4fbc599b9f6523e3e38b9ddbee9cfd40f792c20d6575bb0bb915d854b"
+    },
+    {
+      "file": "packages/disassembler/src/source-project/initialization.ts",
+      "sha256": "a2f6c2effa4d21313f8092f1c87e7fdb69cefcd0247e9d3cb655bac1083fe347"
     },
     {
       "file": "packages/disassembler/src/source-project/input-snapshot.ts",
-      "sha256": "200bde81ca06ee9b052097205d32b5787855bfebe76532ce0cc17fd1100b27a4"
+      "sha256": "52ac9369bcbd0979ed89d0086bc6f7494f554bc4fb3c757b4b882dca505cd2bb"
     },
     {
       "file": "packages/disassembler/src/source-project/link-build.ts",
@@ -1533,7 +1537,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/merge.ts",
-      "sha256": "18ef4ade38c2ccf25d04e96596420d74a506650f84d89ff41f651e0f0e1ae746"
+      "sha256": "9053a3b55508b538a458374fd2f86e318e268e162c6c2811f990a9c21663b558"
     },
     {
       "file": "packages/disassembler/src/source-project/pins.ts",
@@ -1541,7 +1545,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/project.ts",
-      "sha256": "d003460b7bf1ff12d2d868ed4e1bcb415e50ea6100d15949fa7779554b9967bf"
+      "sha256": "f26c09028d736ef41ded7f4259b0040a8cc8753b4071a6aa6823a5b294ebb29d"
     },
     {
       "file": "packages/disassembler/src/source-project/raw-consumption.ts",
@@ -1629,7 +1633,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-store.ts",
-      "sha256": "b4aefdefb03dddc06cd8194b4be6307683f37f2f9a52853d70e52f8583721ff8"
+      "sha256": "6f20334107971ea3fb0e944579623d5a0e3dd2acc6ab92e40bf1400c71ebf600"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-trace-stage.ts",
@@ -1741,7 +1745,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-generation.ts",
-      "sha256": "a4063d464aa12ea8867185c41cfa8aa93a109f445be93bf1ead921f5efb8e5ec"
+      "sha256": "2374a8ef61aadd6d4a7985e98085d1097386631bfe6860ef9471b8aba1fce11f"
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-index.ts",
@@ -1749,7 +1753,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-initialize.ts",
-      "sha256": "66ee2cc542cec522fc5279fc9adc27782075d1cfb071e1770dc63f3e9fe66fec"
+      "sha256": "84efc8386bab0ddf5a3df7c06ec316a2c4f61101d97dfe7083169b9cb215b4f7"
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-target.ts",
@@ -1873,7 +1877,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/65816-analysis.ts",
-      "sha256": "3a9c05f62b022930e0d1c35e27581b06d7217648e853a9dd49ec255bbee3a104"
+      "sha256": "7b6464564e04df20cab8e3a9316123fbeffd46fd2680a241df2683dcd63b90bf"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/65816-state.ts",
@@ -1961,7 +1965,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "cd134196fb95f34422fc5cd01652e5082f6989d2ab6dab76f29cca49d47f5ce1"
+      "sha256": "dbb0c9fe576bbcdc77e95233d6023beb5c48c8357955eb3331384edbf35d3194"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",
@@ -1969,11 +1973,11 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation.ts",
-      "sha256": "c822e92ad2faca62f5d8593448bda9e6ac17a274e56f5463ed328d674c0b0086"
+      "sha256": "eff871bb7676a0faff3a965dcd32fbca376c5dacf2c13834e32a3a7d03a287af"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
-      "sha256": "94c92c6ba760bb860eed7be1e20d58c8742c2a17085c6faa16aaf17b4249c7c2"
+      "sha256": "b4fb580e7600f642a09c4ba8612feeab6ae26ce14f2a7a79b7d616d139c96776"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-layout.ts",
@@ -2149,7 +2153,7 @@
     },
     {
       "file": "packages/vscode-extension/src/debug/session.ts",
-      "sha256": "c6b05949e55f9b4df20fdc553656e2ff8999094e2da0785adeada9bc11de8f5c"
+      "sha256": "7e5ab502176cb9941bb8fa885c216fa078b5886562824dc61b4c91dea1901511"
     },
     {
       "file": "packages/vscode-extension/src/debug/source-root.ts",
@@ -2177,7 +2181,7 @@
     },
     {
       "file": "packages/vscode-extension/src/extension.ts",
-      "sha256": "64003c23fc5f336a23569a82e32b6aca94c62a847ba8f2db5c86cc8cb2ccf00a"
+      "sha256": "760287d705f6c66fbdda8f31f2baf1cdc9b3fa04e19bfc63f4de4d4d864e9597"
     },
     {
       "file": "packages/vscode-extension/src/linked-build.ts",
@@ -2185,7 +2189,7 @@
     },
     {
       "file": "packages/vscode-extension/src/project/home-model.ts",
-      "sha256": "26270b32822d551a8afbd9b30b5cedfc42171260a3ab42e73747fdc74b3d16b4"
+      "sha256": "c044780ceeeb5517a899f75f8e9590164bd627d330b9adb5f9b0ed25be6fc59e"
     },
     {
       "file": "packages/vscode-extension/src/project/outline-tree.ts",
@@ -2193,11 +2197,11 @@
     },
     {
       "file": "packages/vscode-extension/src/project/panel.ts",
-      "sha256": "964e9ea65f00cca58dbddef4eb3dc5e5ca1da2951e2461e5d277c70e31a1ebdc"
+      "sha256": "cdec2fd986f41cd8d8375a96ba51234294b871b4038d0a8a28bac4de76d53546"
     },
     {
       "file": "packages/vscode-extension/src/runtime/binding.ts",
-      "sha256": "27253a892b27f94e959daffb936efe29392aa8e21cbd569988ed8ff4885b0ce6"
+      "sha256": "16ac33f7367fd458e1c51b75bb9a89a14eaaf18b4fed63f9eec7d882b47f7a53"
     },
     {
       "file": "packages/vscode-extension/src/runtime/capture-state.ts",
@@ -2225,7 +2229,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/asset-coordinator.ts",
-      "sha256": "dbc7679032fe7f61bc8726c9e4142cd6fa45a0a1eabc42770e1d22a7020baec8"
+      "sha256": "17f3ae369b138ec6a67ef198d7fb8a49313811623f211e8687569dd0eba93fd7"
     },
     {
       "file": "packages/vscode-extension/src/source/asset-drafts.ts",
@@ -2233,7 +2237,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/build-coordinator.ts",
-      "sha256": "81d891a717b6c4b8d7f3c88bd72b322b3f8c20ec6267b410a60c901b51fd1709"
+      "sha256": "7be6d3ff89d8d4aade1857623f0e7234d169ff1fc8d574fc353e1c31547d0926"
     },
     {
       "file": "packages/vscode-extension/src/source/build-inputs.ts",
@@ -2249,7 +2253,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/controller.ts",
-      "sha256": "c3ca7435c87c66e75f83a0fcb2fa88c764f17e777f012ab1d9c6c9693402b623"
+      "sha256": "4ad8624fee39cea9b6f90a56dc9bc2882c8af16307291becf1e57614bdf0bfc7"
     },
     {
       "file": "packages/vscode-extension/src/source/conversion-editor.ts",
@@ -2261,7 +2265,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/generation-review.ts",
-      "sha256": "9e2e3c2fd56059e3930d475113939eb4c53cf0fac5cbc70245f4618a5f019f4b"
+      "sha256": "b4184669e731b989ebc6ce0710f762fe71e88cb185879637ff3d344edb4e1bb8"
     },
     {
       "file": "packages/vscode-extension/src/source/git-files.ts",
@@ -2269,7 +2273,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/git-watch.ts",
-      "sha256": "79793c19eb0338d7bccc4d644d0f33692c5825f5af5fcd7f9e46be48e2b76e26"
+      "sha256": "a46965ebfba1266e9b3ae94843f34c40b6092b9ff9f7a332e8ab677c129b8aa0"
     },
     {
       "file": "packages/vscode-extension/src/source/process-client.ts",
@@ -2277,7 +2281,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/project-path.ts",
-      "sha256": "dd8be3534b8152d82c7ebe2a6e8330c0e84a97adae2f06359afd06043745ca03"
+      "sha256": "6c0b7b5cca082dbc0079a2365f86a7887e3d2262f6a54fd3914ffdd9fa27cedc"
     },
     {
       "file": "packages/vscode-extension/src/source/research-editor.ts",
@@ -2285,11 +2289,11 @@
     },
     {
       "file": "packages/vscode-extension/src/source/result-readers.ts",
-      "sha256": "2d8c33df3526e8e9ad7e70fc93ac991546fbdc326b4cc7fb14fa0af46f4a0994"
+      "sha256": "f7a0a7b5ff5bdee1a9d1178d0c1998031a45127201c8b451f7ec39229749297c"
     },
     {
       "file": "packages/vscode-extension/src/source/session.ts",
-      "sha256": "4d1c25d4c1a524092f5da92a3bb1941ac1db15e251c00b785791583fccf5ea80"
+      "sha256": "872f6ec7651651d0a6ad72de2c4516f514b674a16e758b44ee1544ef05ec2ed6"
     },
     {
       "file": "packages/vscode-extension/src/source/ui-contracts.ts",
@@ -2297,7 +2301,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/workflow.ts",
-      "sha256": "c7303e0254c4eb9ade5b0251d977d5a6b57feb4d14bc8f0d2ea8922c70c9feda"
+      "sha256": "d2ec4e639c9d8aa63f961a244465c518b567769ca330493162fabeabc8fde669"
     },
     {
       "file": "packages/vscode-extension/src/webview-template.ts",
@@ -2333,7 +2337,7 @@
     },
     {
       "file": "packages/workflows/src/source-requests.ts",
-      "sha256": "d68a95969375e699a5794cb2adfe27004a856f0749b28b07946b64b24434e703"
+      "sha256": "3b20c2b21ce0795c08247a5a397624cd8a00c3b649c34225a3ef83d70c878ac4"
     },
     {
       "file": "scripts/bundle-notices.mjs",

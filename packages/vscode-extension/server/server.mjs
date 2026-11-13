@@ -49,6 +49,82 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
+// node_modules/@uttori/data-tools/dist/data-hash-crc32.js
+function isDataBuffer(data) {
+  return typeof data === "object" && data !== null && Symbol.for(DATA_BUFFER_BRAND) in data;
+}
+var DATA_BUFFER_BRAND, CRC32_POLYNOMIAL, CRC32C_POLYNOMIAL, reflectedTable, sliceTable, CRC32_TABLE, CRC32C_TABLE, crc32Slices, crc32cSlices, i0, i1, i2, i3, i4, i5, i6, i7, c0, c1, c2, c3, c4, c5, c6, c7, textEncoder, hashBytes, computeBytes, isoChecksum, compute;
+var init_data_hash_crc32 = __esm({
+  "node_modules/@uttori/data-tools/dist/data-hash-crc32.js"() {
+    DATA_BUFFER_BRAND = "uttori.DataBuffer";
+    CRC32_POLYNOMIAL = 3988292384;
+    CRC32C_POLYNOMIAL = 2197175160;
+    reflectedTable = (polynomial) => Array.from({ length: 256 }, (_, index2) => {
+      let crc = index2;
+      for (let bit2 = 0; bit2 < 8; bit2++) {
+        crc = crc & 1 ? polynomial ^ crc >>> 1 : crc >>> 1;
+      }
+      return crc >>> 0;
+    });
+    sliceTable = (table) => {
+      const slices = [Uint32Array.from(table)];
+      for (let width = 1; width < 8; width++) {
+        const previous = slices[width - 1];
+        slices.push(Uint32Array.from(previous, (crc) => crc >>> 8 ^ table[crc & 255]));
+      }
+      return [slices[0], slices[1], slices[2], slices[3], slices[4], slices[5], slices[6], slices[7]];
+    };
+    CRC32_TABLE = /* @__PURE__ */ reflectedTable(CRC32_POLYNOMIAL);
+    CRC32C_TABLE = /* @__PURE__ */ reflectedTable(CRC32C_POLYNOMIAL);
+    crc32Slices = /* @__PURE__ */ sliceTable(CRC32_TABLE);
+    crc32cSlices = /* @__PURE__ */ sliceTable(CRC32C_TABLE);
+    [i0, i1, i2, i3, i4, i5, i6, i7] = crc32Slices;
+    [c0, c1, c2, c3, c4, c5, c6, c7] = crc32cSlices;
+    hashBytes = (data) => {
+      if (data instanceof Uint8Array) {
+        return data;
+      }
+      if (isDataBuffer(data)) {
+        return data.data;
+      }
+      if (typeof data === "string") {
+        textEncoder ??= new TextEncoder();
+        return textEncoder.encode(data);
+      }
+      if (data instanceof ArrayBuffer) {
+        return new Uint8Array(data);
+      }
+      if (Array.isArray(data)) {
+        return new Uint8Array(data);
+      }
+      if (typeof data === "number") {
+        return new Uint8Array(data);
+      }
+      if (ArrayBuffer.isView(data) && data.buffer instanceof ArrayBuffer) {
+        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      }
+      const error = `Unknown type of input for DataBuffer: ${typeof data}`;
+      throw new TypeError(error);
+    };
+    computeBytes = (bytes) => {
+      let crc = -1;
+      let index2 = 0;
+      const length = bytes.length;
+      const blockEnd = length - 7;
+      for (; index2 < blockEnd; index2 += 8) {
+        const mixed = crc ^ (bytes[index2] | bytes[index2 + 1] << 8 | bytes[index2 + 2] << 16 | bytes[index2 + 3] << 24);
+        crc = i7[mixed & 255] ^ i6[mixed >>> 8 & 255] ^ i5[mixed >>> 16 & 255] ^ i4[mixed >>> 24] ^ i3[bytes[index2 + 4]] ^ i2[bytes[index2 + 5]] ^ i1[bytes[index2 + 6]] ^ i0[bytes[index2 + 7]];
+      }
+      for (; index2 < length; index2++) {
+        crc = crc >>> 8 ^ i0[(crc ^ bytes[index2]) & 255];
+      }
+      return ~crc >>> 0;
+    };
+    isoChecksum = (data) => computeBytes(hashBytes(data));
+    compute = (data) => isoChecksum(data);
+  }
+});
+
 // node_modules/semver/internal/constants.js
 var require_constants = __commonJS({
   "node_modules/semver/internal/constants.js"(exports, module) {
@@ -12180,82 +12256,6 @@ ${stack}`);
   }
 });
 
-// node_modules/@uttori/data-tools/dist/data-hash-crc32.js
-function isDataBuffer(data) {
-  return typeof data === "object" && data !== null && Symbol.for(DATA_BUFFER_BRAND) in data;
-}
-var DATA_BUFFER_BRAND, CRC32_POLYNOMIAL, CRC32C_POLYNOMIAL, reflectedTable, sliceTable, CRC32_TABLE, CRC32C_TABLE, crc32Slices, crc32cSlices, i0, i1, i2, i3, i4, i5, i6, i7, c0, c1, c2, c3, c4, c5, c6, c7, textEncoder, hashBytes, computeBytes, isoChecksum, compute;
-var init_data_hash_crc32 = __esm({
-  "node_modules/@uttori/data-tools/dist/data-hash-crc32.js"() {
-    DATA_BUFFER_BRAND = "uttori.DataBuffer";
-    CRC32_POLYNOMIAL = 3988292384;
-    CRC32C_POLYNOMIAL = 2197175160;
-    reflectedTable = (polynomial) => Array.from({ length: 256 }, (_, index2) => {
-      let crc = index2;
-      for (let bit2 = 0; bit2 < 8; bit2++) {
-        crc = crc & 1 ? polynomial ^ crc >>> 1 : crc >>> 1;
-      }
-      return crc >>> 0;
-    });
-    sliceTable = (table) => {
-      const slices = [Uint32Array.from(table)];
-      for (let width = 1; width < 8; width++) {
-        const previous = slices[width - 1];
-        slices.push(Uint32Array.from(previous, (crc) => crc >>> 8 ^ table[crc & 255]));
-      }
-      return [slices[0], slices[1], slices[2], slices[3], slices[4], slices[5], slices[6], slices[7]];
-    };
-    CRC32_TABLE = /* @__PURE__ */ reflectedTable(CRC32_POLYNOMIAL);
-    CRC32C_TABLE = /* @__PURE__ */ reflectedTable(CRC32C_POLYNOMIAL);
-    crc32Slices = /* @__PURE__ */ sliceTable(CRC32_TABLE);
-    crc32cSlices = /* @__PURE__ */ sliceTable(CRC32C_TABLE);
-    [i0, i1, i2, i3, i4, i5, i6, i7] = crc32Slices;
-    [c0, c1, c2, c3, c4, c5, c6, c7] = crc32cSlices;
-    hashBytes = (data) => {
-      if (data instanceof Uint8Array) {
-        return data;
-      }
-      if (isDataBuffer(data)) {
-        return data.data;
-      }
-      if (typeof data === "string") {
-        textEncoder ??= new TextEncoder();
-        return textEncoder.encode(data);
-      }
-      if (data instanceof ArrayBuffer) {
-        return new Uint8Array(data);
-      }
-      if (Array.isArray(data)) {
-        return new Uint8Array(data);
-      }
-      if (typeof data === "number") {
-        return new Uint8Array(data);
-      }
-      if (ArrayBuffer.isView(data) && data.buffer instanceof ArrayBuffer) {
-        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      }
-      const error = `Unknown type of input for DataBuffer: ${typeof data}`;
-      throw new TypeError(error);
-    };
-    computeBytes = (bytes) => {
-      let crc = -1;
-      let index2 = 0;
-      const length = bytes.length;
-      const blockEnd = length - 7;
-      for (; index2 < blockEnd; index2 += 8) {
-        const mixed = crc ^ (bytes[index2] | bytes[index2 + 1] << 8 | bytes[index2 + 2] << 16 | bytes[index2 + 3] << 24);
-        crc = i7[mixed & 255] ^ i6[mixed >>> 8 & 255] ^ i5[mixed >>> 16 & 255] ^ i4[mixed >>> 24] ^ i3[bytes[index2 + 4]] ^ i2[bytes[index2 + 5]] ^ i1[bytes[index2 + 6]] ^ i0[bytes[index2 + 7]];
-      }
-      for (; index2 < length; index2++) {
-        crc = crc >>> 8 ^ i0[(crc ^ bytes[index2]) & 255];
-      }
-      return ~crc >>> 0;
-    };
-    isoChecksum = (data) => computeBytes(hashBytes(data));
-    compute = (data) => isoChecksum(data);
-  }
-});
-
 // node_modules/ms/index.js
 var require_ms = __commonJS({
   "node_modules/ms/index.js"(exports, module) {
@@ -13132,41 +13132,1587 @@ var createDebugMap = (options) => {
   };
 };
 
-// packages/plugin-loader-node/src/configuration.ts
-import { existsSync, promises as fs } from "node:fs";
-import path2 from "node:path";
+// packages/disassembler/src/source-project/git.ts
+import { spawn } from "node:child_process";
+import path4 from "node:path";
 
-// packages/core/src/plugin/contracts.ts
-var PLUGIN_API_VERSION = 2;
-function definePlugin(plugin3) {
-  return plugin3;
+// packages/disassembler/src/source-project/file-transaction.ts
+import fs from "node:fs";
+import path3 from "node:path";
+
+// packages/disassembler/src/internal/source-inputs.ts
+import { createHash as createHash2 } from "node:crypto";
+import path2 from "node:path";
+var sourceContentHash = (value) => createHash2("sha256").update(value).digest("hex");
+function assertSourcePath(relative2) {
+  if (!relative2 || relative2.includes("\0") || relative2.includes("\\") || path2.isAbsolute(relative2) || /^[A-Za-z]:/.test(relative2) || relative2.split("/").some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) {
+    throw new Error(`Invalid source project path: ${relative2}`);
+  }
 }
 
-// packages/core/src/plugin/diagnostics.ts
-var PluginError = class extends Error {
-  /** Stable failure category for programmatic handling. */
-  code;
-  /** Manifest ID of the plugin responsible, when known. */
-  pluginId;
-  /** Module specifier or URL the plugin was loaded from, when known. */
-  pluginModule;
-  /** Contribution ID involved in the failure, when known. */
-  contributionId;
-  /** Target ID involved in the failure, when known. */
-  targetId;
-  /** Original thrown value, also passed to the native Error cause. */
-  cause;
-  constructor(message, context) {
-    super(message, { cause: context.cause });
-    this.name = "PluginError";
-    this.code = context.code;
-    this.pluginId = context.pluginId;
-    this.pluginModule = context.pluginModule;
-    this.contributionId = context.contributionId;
-    this.targetId = context.targetId;
-    this.cause = context.cause;
+// packages/disassembler/src/source-project/file-transaction.ts
+var JOURNAL = "file-publication.json";
+var MAX_BYTES = 512 * 1024 * 1024;
+function journalFile(repository) {
+  storageDirectories(repository);
+  return path3.join(repository.stateDirectory, JOURNAL);
+}
+function storageDirectories(repository, suffix = []) {
+  const relative2 = path3.relative(repository.gitDirectory, repository.stateDirectory);
+  if (relative2.startsWith("../") || path3.isAbsolute(relative2)) {
+    throw new Error("Invalid source publication state directory.");
+  }
+  let current = repository.gitDirectory;
+  for (const part of ["", ...relative2.split(path3.sep), ...suffix]) {
+    current = path3.join(current, part);
+    if (!fs.existsSync(current)) {
+      return;
+    }
+    const stat = fs.lstatSync(current);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error("Invalid source publication staging directory.");
+    }
+  }
+}
+function readSourceFileTransaction(repository) {
+  const file = journalFile(repository);
+  if (!fs.existsSync(file)) {
+    return void 0;
+  }
+  if (fs.lstatSync(file).isSymbolicLink() || fs.statSync(file).size > 4 * 1024 * 1024) {
+    throw new Error("Invalid source publication journal.");
+  }
+  const value = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Invalid source publication journal.");
+  }
+  if (!("format" in value) || value.format !== "uttori-source-file-transaction" || !("version" in value) || value.version !== 1 && value.version !== 2 || !("id" in value) || typeof value.id !== "string" || !/^[\da-f-]{36}$/.test(value.id) || !("state" in value) || value.state !== "staged" && value.state !== "publishing" && value.state !== "completed" && value.state !== "recovery" || !("direction" in value) || value.direction !== "before" && value.direction !== "after" || !("files" in value) || !Array.isArray(value.files) || value.files.length > 65536) {
+    throw new Error("Unsupported or corrupt source publication journal.");
+  }
+  const files = [], seen = /* @__PURE__ */ new Set();
+  const entries3 = value.files;
+  for (const item of entries3) {
+    if (!item || typeof item !== "object" || !("path" in item) || typeof item.path !== "string" || !("before" in item) || item.before !== null && (typeof item.before !== "string" || !/^[\da-f]{64}$/.test(item.before)) || !("after" in item) || item.after !== null && (typeof item.after !== "string" || !/^[\da-f]{64}$/.test(item.after)) || item.before === null && item.after === null || value.version === 1 && (item.before === null || item.after === null) || seen.has(item.path)) {
+      throw new Error("Invalid source publication entry.");
+    }
+    assertSourcePath(item.path);
+    seen.add(item.path);
+    files.push({ path: item.path, before: item.before, after: item.after });
+  }
+  return {
+    format: value.format,
+    version: value.version,
+    id: value.id,
+    state: value.state,
+    direction: value.direction,
+    files
+  };
+}
+function sourceFilePublicationEpoch(repository) {
+  const journal = readSourceFileTransaction(repository);
+  if (journal && journal.state !== "completed") {
+    throw new Error(
+      `Source publication ${journal.id} requires recovery before another source operation.`
+    );
+  }
+  return journal ? sourceContentHash(JSON.stringify(journal)) : "none";
+}
+
+// packages/disassembler/src/source-project/git.ts
+var SourceGitError = class extends Error {
+  constructor(args, result) {
+    super(`git ${args[0]} failed (${result.code}): ${result.stderr.toString("utf8").trim()}`);
+    this.args = args;
+    this.result = result;
+    this.name = "SourceGitError";
+  }
+  args;
+  result;
+};
+function sourceGit(root, args, options = {}) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+  for (const key of [
+    "GIT_DIR",
+    "GIT_COMMON_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES"
+  ]) {
+    delete env[key];
+  }
+  if (options.indexFile) {
+    env.GIT_INDEX_FILE = options.indexFile;
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", [...args], {
+      cwd: root,
+      env,
+      signal: options.signal,
+      stdio: "pipe"
+    });
+    const stdout = [];
+    const stderr = [];
+    let bytes = 0;
+    let failure;
+    const collect = (chunks, chunk2) => {
+      bytes += chunk2.length;
+      if (bytes > (options.maxOutputBytes ?? 64 * 1024 * 1024)) {
+        failure = new Error("Git output exceeded the operation's bounded output budget.");
+        child.kill();
+      } else {
+        chunks.push(chunk2);
+      }
+    };
+    child.stdout.on("data", (chunk2) => collect(stdout, chunk2));
+    child.stderr.on("data", (chunk2) => collect(stderr, chunk2));
+    child.on("error", (error) => {
+      failure = error;
+    });
+    child.stdin.on("error", (error) => {
+      if (error.code !== "EPIPE") {
+        failure = error;
+      }
+    });
+    child.on("close", (code) => {
+      if (failure) {
+        reject(failure);
+        return;
+      }
+      const result = {
+        code: code ?? -1,
+        stdout: Buffer.concat(stdout),
+        stderr: Buffer.concat(stderr)
+      };
+      if (!(options.acceptedCodes ?? [0]).includes(result.code)) {
+        reject(new SourceGitError(args, result));
+      } else {
+        resolve(result);
+      }
+    });
+    child.stdin.end(options.input);
+  });
+}
+async function sourceRepository(directory) {
+  const results = await Promise.all([
+    sourceGit(directory, ["rev-parse", "--show-toplevel"]),
+    sourceGit(directory, ["rev-parse", "--absolute-git-dir"])
+  ]);
+  const [root, gitDirectory] = results.map(
+    (result) => result.stdout.toString("utf8").replace(/\n$/, "")
+  );
+  if (!root || !gitDirectory || !path4.isAbsolute(root) || !path4.isAbsolute(gitDirectory)) {
+    throw new Error("Source editing requires a non-bare Git working tree.");
+  }
+  return { root, gitDirectory, stateDirectory: path4.join(gitDirectory, "uttori-source") };
+}
+
+// packages/disassembler/src/source-project/project.ts
+import fs3 from "node:fs";
+import path6 from "node:path";
+
+// packages/disassembler/src/model/research-mapping.ts
+function isRecord2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isResearchMapping(value) {
+  if (!isRecord2(value)) {
+    return false;
+  }
+  const record4 = value;
+  if (Object.keys(record4).some((key) => key !== "fileOffset" && key !== "state")) {
+    return false;
+  }
+  if (record4.fileOffset !== void 0 && !(Number.isSafeInteger(record4.fileOffset) && Number(record4.fileOffset) >= 0)) {
+    return false;
+  }
+  let fields = 0;
+  if (record4.state !== void 0) {
+    if (typeof record4.state !== "object" || record4.state === null || Array.isArray(record4.state)) {
+      return false;
+    }
+    const entries3 = Object.entries(record4.state);
+    if (entries3.length === 0 || entries3.length > 64) {
+      return false;
+    }
+    for (const [key, entry] of entries3) {
+      if (!/^[A-Za-z][\w.]{0,63}$/.test(key) || typeof entry !== "boolean" && !(Number.isSafeInteger(entry) && Number(entry) >= 0)) {
+        return false;
+      }
+    }
+    fields = entries3.length;
+  }
+  return record4.fileOffset !== void 0 || fields > 0;
+}
+
+// packages/disassembler/src/research-inputs/inputs.ts
+import fs2 from "node:fs";
+import path5 from "node:path";
+
+// packages/disassembler/src/model/project-labels.ts
+var validateSourceLabelName = (name) => {
+  if (typeof name !== "string" || name.length > 256 || !/^[A-Z_a-z]\w*$/.test(name)) {
+    throw new Error(
+      "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
+    );
   }
 };
+var legacySourceLabelName = (name) => `L_${name.replaceAll(/\W/g, "_").replaceAll(/_+/g, "_") || "unnamed"}`;
+var projectSourceLabelNames = (labels, reserved = []) => {
+  const names = /* @__PURE__ */ new Map();
+  const used = new Set([...reserved].map((name) => name.toLowerCase()));
+  const sorted = labels.filter((label) => !label.suppressed).toSorted((a, b) => a.id.localeCompare(b.id));
+  for (const label of sorted.filter((candidate) => candidate.sourceName === void 0)) {
+    const base = legacySourceLabelName(label.name);
+    let name = base;
+    let suffix = 2;
+    while (used.has(name.toLowerCase())) {
+      name = `${base}_${suffix++}`;
+    }
+    used.add(name.toLowerCase());
+    names.set(label.id, name);
+  }
+  for (const label of sorted.filter((candidate) => candidate.sourceName !== void 0)) {
+    const name = label.sourceName;
+    validateSourceLabelName(name);
+    if (used.has(name.toLowerCase())) {
+      throw new Error(`Source label '${name}' conflicts with another symbol.`);
+    }
+    used.add(name.toLowerCase());
+    names.set(label.id, name);
+  }
+  return names;
+};
+
+// packages/disassembler/src/model/target-state.ts
+function record(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function is65816(value) {
+  return Object.entries(value).every(([field, item]) => {
+    if (["e", "m", "x", "carry"].includes(field)) {
+      return typeof item === "boolean";
+    }
+    const maximum = field === "programBank" || field === "dataBank" ? 255 : 65535;
+    return ["programBank", "dataBank", "directPage", "stackPointer"].includes(field) && typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= maximum;
+  });
+}
+function readAnalysisTargetState(architecture, value) {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (!record(value)) {
+    throw new Error("Invalid target state: expected a register map.");
+  }
+  if (architecture === "snes.65816" && is65816(value)) {
+    return { codec: architecture, version: 1, state: Object.freeze({ ...value }) };
+  }
+  if (architecture === "snes.spc700" && Object.keys(value).every((key) => key === "directPage") && (value.directPage === void 0 || value.directPage === 0 || value.directPage === 256)) {
+    return {
+      codec: architecture,
+      version: 1,
+      state: Object.freeze(value.directPage === void 0 ? {} : { directPage: value.directPage })
+    };
+  }
+  if (architecture === "65xx.2a03" && Object.keys(value).every((key) => key === "carry") && (value.carry === void 0 || typeof value.carry === "boolean")) {
+    return {
+      codec: architecture,
+      version: 1,
+      state: Object.freeze(value.carry === void 0 ? {} : { carry: value.carry })
+    };
+  }
+  if (Object.keys(value).length === 0) {
+    return void 0;
+  }
+  throw new Error(`Invalid state fields for architecture '${architecture}'.`);
+}
+
+// packages/disassembler/src/model/metadata-validation.ts
+function isRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isStringList(value) {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+}
+function isInteger(value) {
+  return typeof value === "number" && Number.isInteger(value);
+}
+function isSafeInteger(value) {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+function isStateRecord(value) {
+  return typeof value === "object" && value !== null;
+}
+function stateEntries(state) {
+  if (typeof state === "string") {
+    const entries4 = [];
+    for (let index2 = 0; index2 < state.length; index2 += 1) {
+      entries4.push([String(index2), state[index2]]);
+    }
+    return entries4;
+  }
+  if (!isStateRecord(state)) {
+    return [];
+  }
+  const entries3 = [];
+  for (const field of Object.keys(state)) {
+    entries3.push([field, state[field]]);
+  }
+  return entries3;
+}
+var CLASSIFICATIONS = [
+  "unreached",
+  "opcode",
+  "operand",
+  "data8",
+  "data16",
+  "data24",
+  "data32",
+  "pointer16",
+  "pointer24",
+  "pointer32",
+  "graphics",
+  "music",
+  "compressed",
+  "asset",
+  "empty",
+  "text"
+];
+var validateEditableMetadataRecord = (shard, record4) => {
+  if (!isRecord3(record4) || typeof record4.id !== "string" || !/^\w[\w./:-]*$/.test(record4.id) || !isStringList(record4.evidence)) {
+    throw new Error("Metadata needs a stable record ID and evidence list.");
+  }
+  if (record4.mapping !== void 0 && !isResearchMapping(record4.mapping)) {
+    throw new Error("Invalid research mapping selector.");
+  }
+  if (record4.kind === "target-set" && record4.mapping && "fileOffset" in record4.mapping) {
+    throw new Error(
+      "Target sets use mapper state; a single physical anchor cannot select multiple targets."
+    );
+  }
+  const address3 = record4.address;
+  if ("address" in record4 && !(isSafeInteger(address3) && address3 >= 0)) {
+    throw new Error("Metadata needs a nonnegative integer address.");
+  }
+  if (typeof record4.addressSpace !== "string") {
+    throw new Error("Metadata needs a named address space.");
+  }
+  if (shard === "labels") {
+    const name = record4.name;
+    if (typeof name !== "string" || name === "" || !("address" in record4) || "kind" in record4) {
+      throw new Error("Invalid label metadata.");
+    }
+    const sourceName = record4.sourceName;
+    if (sourceName !== void 0) {
+      if (typeof sourceName !== "string") {
+        throw new Error(
+          "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
+        );
+      }
+      validateSourceLabelName(sourceName);
+    }
+    if (record4.suppressed !== void 0 && typeof record4.suppressed !== "boolean") {
+      throw new Error("Invalid label suppression flag.");
+    }
+    for (const value of [record4.comment, record4.inlineComment]) {
+      if (value !== void 0 && (typeof value !== "string" || value.includes("\0"))) {
+        throw new Error("Invalid label comment.");
+      }
+    }
+  } else if (shard === "comments") {
+    const text2 = record4.text;
+    if (typeof text2 !== "string" || !text2.trim() || text2.includes("\0") || !("address" in record4) || "kind" in record4) {
+      throw new Error("A standalone comment needs nonempty text.");
+    }
+  } else if (shard === "annotations") {
+    const classification = record4.classification;
+    const architecture = record4.architecture;
+    if (typeof classification !== "string" || !CLASSIFICATIONS.some((candidate) => candidate === classification) || typeof architecture !== "string" || architecture === "") {
+      throw new Error("Invalid classification metadata.");
+    }
+    const start = record4.start;
+    const end = record4.end;
+    if (!(isSafeInteger(start) && isSafeInteger(end) && start >= 0 && end > start)) {
+      throw new Error("Classification bounds must describe a nonempty half-open interval.");
+    }
+    const state = record4.state ?? {};
+    for (const [field, value] of stateEntries(state)) {
+      if (field === "e" || field === "m" || field === "x" || field === "carry") {
+        if (typeof value !== "boolean") {
+          throw new Error(`State ${field} must be true or false; omit it to clear the hint.`);
+        }
+      } else {
+        const maximum = field === "programBank" || field === "dataBank" ? 255 : 65535;
+        if (field !== "programBank" && field !== "dataBank" && field !== "directPage" && field !== "stackPointer" || !(isInteger(value) && value >= 0 && value <= maximum)) {
+          throw new Error(`Invalid state field '${field}'.`);
+        }
+      }
+    }
+    readAnalysisTargetState(architecture, record4.state);
+    const points = record4.points;
+    if (Array.isArray(points) && points.some(
+      (point) => point !== "in" && point !== "out" && point !== "end" && point !== "read" && point !== "observed"
+    )) {
+      throw new Error("Invalid entry-point metadata.");
+    }
+  } else {
+    const kind = record4.kind;
+    const targets = record4.targets;
+    if (kind !== "target-override" && kind !== "target-set" || !Array.isArray(targets) || targets.some((value) => !Number.isSafeInteger(value) || value < 0)) {
+      throw new Error("Only target overrides and target sets are editable analysis records.");
+    }
+    if (kind === "target-set" && (typeof record4.name !== "string" || !record4.name.trim())) {
+      throw new Error("A target set needs a name.");
+    }
+    if (kind === "target-override" && !Number.isSafeInteger(record4.address)) {
+      throw new Error("A target override needs an instruction anchor.");
+    }
+  }
+};
+
+// packages/disassembler/src/research-inputs/inputs.ts
+var isArray = (value) => Array.isArray(value);
+function isRecord4(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isUnknownArray(value) {
+  return Array.isArray(value);
+}
+function isResearchCollection(value) {
+  return RESEARCH_COLLECTIONS.some((collection) => collection === value);
+}
+function isSafeInteger2(value) {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+function isConfidence(value) {
+  return value === "certain" || value === "high" || value === "medium" || value === "low" || value === "unknown";
+}
+var RESEARCH_COLLECTIONS = [
+  "labels",
+  "comments",
+  "annotations",
+  "regions",
+  "analysis",
+  "evidence"
+];
+var RESEARCH_INPUT_LIMIT_NAMES = [
+  "researchDocumentBytes",
+  "researchBytes",
+  "researchFiles"
+];
+function validateResearchSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot.project !== "string" || !/^[\w.-]+$/.test(snapshot.project) || typeof snapshot.romSha256 !== "string" || !/^[\da-f]{64}$/.test(snapshot.romSha256) || !isArray(snapshot.decisions)) {
+    throw new Error("Invalid research snapshot identity.");
+  }
+  const keys = /* @__PURE__ */ new Set();
+  for (const decision of snapshot.decisions) {
+    validateResearchDecision(decision);
+    const key = `${decision.collection}:${decision.id}`;
+    if (keys.has(key)) {
+      throw new Error(`Duplicate research decision: ${key}`);
+    }
+    keys.add(key);
+  }
+  const decisions = [...snapshot.decisions].toSorted(compareDecisions);
+  if (snapshot.hash !== sourceContentHash(
+    canonicalJson({ project: snapshot.project, romSha256: snapshot.romSha256, decisions })
+  )) {
+    throw new Error("Research snapshot content differs from its identity.");
+  }
+}
+var compareDecisions = (a, b) => Buffer.compare(Buffer.from(`${a.collection}:${a.id}`), Buffer.from(`${b.collection}:${b.id}`));
+function validateResearchDecision(decision) {
+  if (!isRecord4(decision)) {
+    throw new Error("Research decisions require a known collection and stable ID.");
+  }
+  const collection = decision.collection;
+  const id2 = decision.id;
+  if (!isResearchCollection(collection) || typeof id2 !== "string" || !/^\w[\w./:-]*$/.test(id2)) {
+    throw new Error("Research decisions require a known collection and stable ID.");
+  }
+  const record4 = decision.value;
+  if (record4 === null) {
+    return;
+  }
+  if (!isRecord4(record4) || record4.id !== id2) {
+    throw new Error(`Research record identity mismatch: ${id2}`);
+  }
+  if (collection === "evidence") {
+    const sourceId = record4.sourceId;
+    const detail = record4.detail;
+    if (record4.source !== "manual" || typeof sourceId !== "string" || sourceId === "" || !isConfidence(record4.confidence) || detail !== void 0 && typeof detail !== "string") {
+      throw new Error("Research files may author only valid manual evidence.");
+    }
+    return;
+  }
+  const evidence = record4.evidence;
+  if (!isUnknownArray(evidence) || evidence.some((entry) => typeof entry !== "string")) {
+    throw new Error(`Research record ${id2} needs an evidence list.`);
+  }
+  if (record4.mapping !== void 0 && !isResearchMapping(record4.mapping)) {
+    throw new Error("Invalid research mapping selector.");
+  }
+  if (collection === "regions") {
+    const name = record4.name;
+    const start = record4.start;
+    const end = record4.end;
+    if (typeof name !== "string" || name === "" || !(isSafeInteger2(start) && isSafeInteger2(end) && start >= 0 && end > start)) {
+      throw new Error(`Invalid research region: ${id2}`);
+    }
+  } else {
+    validateEditableMetadataRecord(collection, record4);
+  }
+  if (collection === "labels" && record4.aliases !== void 0) {
+    const aliases3 = record4.aliases;
+    if (!isUnknownArray(aliases3)) {
+      throw new Error("Symbol aliases must be an array.");
+    }
+    for (const alias of aliases3) {
+      if (typeof alias !== "string") {
+        throw new Error(
+          "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
+        );
+      }
+      validateSourceLabelName(alias);
+    }
+    if (new Set(aliases3).size !== aliases3.length) {
+      throw new Error("Symbol aliases must be unique.");
+    }
+  }
+}
+function parseResearchDocument(value) {
+  if (!isRecord4(value)) {
+    throw new Error("Invalid research document header.");
+  }
+  const project = value.project;
+  const romSha256 = value.romSha256;
+  const decisions = value.decisions;
+  if (value.format !== "uttori-research" || value.version !== 1 || typeof project !== "string" || !/^[\w.-]+$/.test(project) || typeof romSha256 !== "string" || !/^[\da-f]{64}$/.test(romSha256) || !isUnknownArray(decisions) || Object.keys(value).some(
+    (key) => !["format", "version", "project", "romSha256", "decisions"].includes(key)
+  )) {
+    throw new Error("Invalid research document header.");
+  }
+  const parsed = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [index2, decision] of decisions.entries()) {
+    try {
+      validateResearchDecision(decision);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`decisions[${index2}]: ${detail}`, { cause: error });
+    }
+    const key = `${decision.collection}:${decision.id}`;
+    if (seen.has(key)) {
+      throw new Error(`Duplicate research decision: ${key}`);
+    }
+    seen.add(key);
+    parsed.push(decision);
+  }
+  return { format: "uttori-research", version: 1, project, romSha256, decisions: parsed };
+}
+function researchPath(root, relative2) {
+  assertSourcePath(relative2);
+  let current = root;
+  for (const part of relative2.split("/")) {
+    current = path5.join(current, part);
+    if (fs2.existsSync(current) && fs2.lstatSync(current).isSymbolicLink()) {
+      throw new Error(`Research inputs cannot follow symlinks: ${relative2}`);
+    }
+  }
+  return current;
+}
+function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ new Map(), limits = {}) {
+  for (const name of RESEARCH_INPUT_LIMIT_NAMES) {
+    const limit = limits[name];
+    if (limit !== void 0 && (!Number.isSafeInteger(limit) || limit < 1)) {
+      throw new Error(
+        `Invalid limits.${name}: use a positive safe integer in .uttori/project.json.`
+      );
+    }
+  }
+  const names = /* @__PURE__ */ new Set();
+  const files = [];
+  let totalBytes = 0;
+  const checkLimit = (name, actual, file, unit) => {
+    const limit = limits[name];
+    if (limit !== void 0 && actual > limit) {
+      throw new Error(
+        `Research input ${file}: ${actual.toLocaleString("en-US")} ${unit} exceeds limits.${name} (${limit.toLocaleString("en-US")} ${unit}). Increase or remove limits.${name} in .uttori/project.json, or reduce the selected research inputs.`
+      );
+    }
+  };
+  const visit = (initial) => {
+    const pending = [initial];
+    while (pending.length) {
+      const relative2 = pending.pop();
+      const file = researchPath(root, relative2);
+      const overlay = overlays.get(relative2);
+      const stat = fs2.existsSync(file) ? fs2.lstatSync(file) : void 0;
+      if (!stat && overlay === void 0) {
+        throw new Error(
+          `Research input does not exist: ${file}. Restore the selected path or correct researchRoots in .uttori/project.json.`
+        );
+      }
+      if (stat?.isDirectory()) {
+        for (const entry of fs2.readdirSync(file).toSorted().toReversed()) {
+          pending.push(`${relative2}/${entry}`);
+        }
+        continue;
+      }
+      if (stat && !stat.isFile()) {
+        throw new Error(
+          `Research input is not a regular file: ${file}. Select JSON files or directories in researchRoots.`
+        );
+      }
+      if (!relative2.endsWith(".json")) {
+        continue;
+      }
+      const name = relative2.normalize("NFC").toLowerCase();
+      if (names.has(name)) {
+        throw new Error(
+          `Repeated or ambiguous research input: ${file}. Remove overlapping researchRoots or conflicting filenames.`
+        );
+      }
+      names.add(name);
+      const size = overlay === void 0 ? stat.size : Buffer.byteLength(overlay);
+      totalBytes += size;
+      checkLimit("researchDocumentBytes", size, file, "bytes in this document");
+      checkLimit("researchBytes", totalBytes, file, "bytes across selected documents");
+      checkLimit("researchFiles", names.size, file, "selected JSON files");
+      let bytes;
+      let document2;
+      try {
+        bytes = overlay === void 0 ? fs2.readFileSync(file) : Buffer.from(overlay);
+        document2 = parseResearchDocument(JSON.parse(bytes.toString("utf8")));
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Invalid research input ${file}: ${detail}`, { cause: error });
+      }
+      if (document2.project !== identity2.project || document2.romSha256 !== identity2.romSha256) {
+        throw new Error(
+          `Research input belongs to another project or ROM: ${file}. Expected project ${identity2.project} and ROM ${identity2.romSha256}; found project ${document2.project} and ROM ${document2.romSha256}.`
+        );
+      }
+      files.push({ path: relative2, sha256: sourceContentHash(bytes), document: document2 });
+    }
+  };
+  for (const relative2 of roots) {
+    visit(relative2);
+  }
+  for (const relative2 of overlays.keys()) {
+    if (roots.some((name) => relative2 === name || relative2.startsWith(`${name}/`)) && !names.has(relative2.normalize("NFC").toLowerCase())) {
+      visit(relative2);
+    }
+  }
+  files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+  const decisions = files.flatMap((file) => file.document.decisions);
+  const ids = /* @__PURE__ */ new Map();
+  for (const file of files) {
+    for (const decision of file.document.decisions) {
+      const key = `${decision.collection}:${decision.id}`;
+      const previous = ids.get(key);
+      if (previous !== void 0) {
+        throw new Error(
+          `Research decision has more than one authoring location: ${key} in ${previous} and ${file.path}. Keep the decision in one document.`
+        );
+      }
+      ids.set(key, file.path);
+    }
+  }
+  decisions.sort(compareDecisions);
+  const selected = { project: identity2.project, romSha256: identity2.romSha256 };
+  const hash = sourceContentHash(canonicalJson({ ...selected, decisions }));
+  return { ...selected, files, decisions, hash };
+}
+
+// packages/disassembler/src/source-project/project.ts
+function isUnknownArray2(value) {
+  return Array.isArray(value);
+}
+function isRecord5(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isSafeInteger3(value) {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+function assertSourceProjectConfiguration(value) {
+  if (!isRecord5(value)) {
+    throw new Error("Invalid Git source project configuration.");
+  }
+  const id2 = value.id;
+  const target = value.target;
+  const romSha256 = value.romSha256;
+  const sourceRoots = value.sourceRoots;
+  const researchRoots = value.researchRoots;
+  if (value.format !== "uttori-source-project" || value.version !== 1 || typeof id2 !== "string" || !/^[\w.-]+$/.test(id2) || typeof target !== "string" || target === "" || typeof romSha256 !== "string" || !/^[\da-f]{64}$/.test(romSha256) || !isUnknownArray2(sourceRoots) || sourceRoots.length === 0 || !isUnknownArray2(researchRoots) || researchRoots.length === 0) {
+    throw new Error("Invalid Git source project configuration.");
+  }
+  for (const name of [
+    ...sourceRoots,
+    ...researchRoots,
+    value.buildConfig,
+    value.layout,
+    value.captures
+  ]) {
+    if (typeof name !== "string") {
+      throw new Error("Source project paths must be strings.");
+    }
+    assertSourcePath(name);
+  }
+  if (value.limits !== void 0) {
+    if (!isRecord5(value.limits)) {
+      throw new Error("Source work limits must be an object.");
+    }
+    for (const [name, limit] of Object.entries(value.limits)) {
+      if (name !== "captureBytes" && name !== "analysisWorkItems" && name !== "analysisCallDepth" && !RESEARCH_INPUT_LIMIT_NAMES.some((field) => field === name) || !(isSafeInteger3(limit) && limit >= (name === "analysisCallDepth" ? 0 : 1))) {
+        throw new Error(
+          `Invalid source work limit limits.${name} in .uttori/project.json. Use a positive safe integer; analysisCallDepth also accepts zero. Supported fields: captureBytes, analysisWorkItems, analysisCallDepth, ${RESEARCH_INPUT_LIMIT_NAMES.join(", ")}.`
+        );
+      }
+    }
+  }
+}
+function parseSourceProject(value) {
+  assertSourceProjectConfiguration(value);
+  return value;
+}
+function discoverSourceProject(directory) {
+  let root = path6.resolve(directory);
+  while (true) {
+    const file = path6.join(root, ".uttori/project.json");
+    if (fs3.existsSync(file)) {
+      return { root, file };
+    }
+    const parent = path6.dirname(root);
+    if (root === parent || fs3.existsSync(path6.join(root, ".git"))) {
+      return void 0;
+    }
+    root = parent;
+  }
+}
+async function openSourceProject(directory) {
+  const repository = await sourceRepository(directory);
+  sourceFilePublicationEpoch(repository);
+  const configuration = parseSourceProject(
+    JSON.parse(fs3.readFileSync(path6.join(repository.root, ".uttori/project.json"), "utf8"))
+  );
+  const research = readResearchInputs(
+    repository.root,
+    configuration.researchRoots,
+    { project: configuration.id, romSha256: configuration.romSha256 },
+    void 0,
+    configuration.limits
+  );
+  return {
+    repository,
+    configuration,
+    research,
+    configurationSha256: sourceContentHash(canonicalJson(configuration))
+  };
+}
+
+// packages/core/src/linker/value.ts
+function isRecord6(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function record2(value, purpose) {
+  if (!isRecord6(value)) {
+    throw new Error(`${purpose} must be a record.`);
+  }
+  return value;
+}
+function list(value, purpose) {
+  if (!Array.isArray(value) || value.length > 1e6) {
+    throw new Error(`${purpose} must be a bounded array.`);
+  }
+  return value;
+}
+function textValue(value, purpose) {
+  if (typeof value !== "string" || !value.trim() || value.length > 65536) {
+    throw new Error(`${purpose} must be nonempty text.`);
+  }
+  return value;
+}
+function integer(value, purpose, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new Error(`${purpose} is outside ${minimum}..${maximum}.`);
+  }
+  return value;
+}
+
+// packages/core/src/linker/validation.ts
+var binaryOperators = /* @__PURE__ */ new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "**",
+  "<<",
+  ">>",
+  "&",
+  "|",
+  "^",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "=",
+  "==",
+  "!=",
+  "&&",
+  "||"
+]);
+var unaryOperators = /* @__PURE__ */ new Set(["-", "~", "low", "high", "bank"]);
+function assertLinkExpression(value, depth = 0, budget = { nodes: 0 }) {
+  if (depth > 128 || ++budget.nodes > 1e5) {
+    throw new Error("Link expression exceeds nesting/node limits.");
+  }
+  const node = record2(value, "Link expression");
+  switch (node.kind) {
+    case "constant":
+      integer(node.value, "Link constant", -Number.MAX_SAFE_INTEGER);
+      return;
+    case "symbol":
+      textValue(node.name, "Symbol name");
+      if (node.module !== void 0) {
+        textValue(node.module, "Symbol module");
+      }
+      return;
+    case "section":
+      textValue(node.module, "Section module");
+      textValue(node.section, "Section name");
+      integer(node.offset, "Section offset", 0, 16777216);
+      return;
+    case "unary":
+      if (!unaryOperators.has(String(node.operator))) {
+        throw new Error("Unknown unary link operator.");
+      }
+      assertLinkExpression(node.argument, depth + 1, budget);
+      return;
+    case "binary":
+      if (!binaryOperators.has(String(node.operator))) {
+        throw new Error("Unknown binary link operator.");
+      }
+      assertLinkExpression(node.left, depth + 1, budget);
+      assertLinkExpression(node.right, depth + 1, budget);
+      return;
+    default:
+      throw new Error("Unknown link expression kind.");
+  }
+}
+
+// packages/core/src/crc32.ts
+init_data_hash_crc32();
+var CRC32 = class _CRC32 {
+  /**
+   * Legacy lookup-table snapshot for inspection; mutations do not customize compute().
+   * @deprecated Use node:zlib in Node-only code or data-tools in portable integrations.
+   */
+  static table = _CRC32.makeCRCTable();
+  /**
+   * Return an independent snapshot of the standard reflected CRC32 lookup table.
+   * @returns 256 unsigned entries for the reflected CRC32 polynomial.
+   */
+  static makeCRCTable() {
+    return Uint32Array.from(CRC32_TABLE);
+  }
+  /**
+   * Computes the CRC32 checksum for the given data.
+   * @param data A Uint8Array (or Node.js Buffer) of data.
+   * @returns Unsigned CRC-32, without modifying the input.
+   */
+  static compute(data) {
+    return compute(data);
+  }
+};
+
+// packages/core/src/addressToLine.ts
+var sourceIdentity = (filename, supplied) => {
+  try {
+    const fs12 = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:fs");
+    const crypto = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:crypto");
+    if (!fs12 || !crypto) {
+      return { crc: 0, size: 0, sha256: "" };
+    }
+    const data = supplied ?? fs12.readFileSync(filename);
+    return {
+      crc: CRC32.compute(data),
+      size: data.length,
+      sha256: crypto.createHash("sha256").update(data).digest("hex")
+    };
+  } catch {
+    return { crc: 0, size: 0, sha256: "" };
+  }
+};
+var AddressToLineMapping = class {
+  /** Fingerprinted source files indexed by {@link getFileIndex}. */
+  fileList = [];
+  /** CRC32 of paths parallel to {@link fileList} for fast lookup. */
+  filenameCrcs = [];
+  /** Legacy point mappings retained for older debug consumers. */
+  addrToLineInfo = [];
+  /** Coalesced half-open logical and output ranges. */
+  ranges = [];
+  /** Final encoder evaluations, collected without evaluating expressions a second time. */
+  instructions = [];
+  /** Successful final-pass asset emissions; binary files have no source lines. */
+  assets = [];
+  /** Field attribution supplements row-level ranges without inventing overlapping source writes. */
+  structFields = [];
+  /** Clears all stored mappings and file information. */
+  reset() {
+    this.fileList = [];
+    this.filenameCrcs = [];
+    this.addrToLineInfo = [];
+    this.ranges = [];
+    this.instructions = [];
+    this.assets = [];
+    this.structFields = [];
+  }
+  /**
+   * Record a binary dependency using the bytes consumed by assembly, not a later disk read.
+   * @param filename Provider path.
+   * @param bytes Build snapshot.
+   */
+  registerDependencySnapshot(filename, bytes) {
+    const index2 = this.getFileIndex(filename);
+    const identity2 = sourceIdentity(filename, bytes);
+    this.fileList[index2] = { name: filename, ...identity2 };
+  }
+  /**
+   * Adds a legacy point mapping. New debugger consumers should use ranges.
+   * @param filename Source filename.
+   * @param line One-based source line.
+   * @param addr Logical address.
+   */
+  includeMapping(filename, line, addr) {
+    const fileIdx = this.getFileIndex(filename);
+    this.addrToLineInfo.push({ fileIdx, line, addr });
+  }
+  /**
+   * Adds one emitted byte, coalescing it with the preceding compatible range.
+   * @param filename Source filename.
+   * @param line One-based source line.
+   * @param architecture Architecture contribution id.
+   * @param addressSpace Address-space contribution id.
+   * @param address Logical byte address.
+   * @param outputOffset Physical output offset, or a negative value when unmapped.
+   */
+  includeByte(filename, line, architecture, addressSpace, address3, outputOffset) {
+    const fileIdx = this.getFileIndex(filename);
+    const mappedOutput = Number.isInteger(outputOffset) && outputOffset >= 0;
+    const previous = this.ranges.at(-1);
+    if (previous && previous.fileIdx === fileIdx && previous.line === line && previous.architecture === architecture && previous.addressSpace === addressSpace && previous.end === address3 && (mappedOutput && previous.outputEnd === outputOffset || !mappedOutput && previous.outputStart === void 0)) {
+      this.ranges[this.ranges.length - 1] = {
+        ...previous,
+        end: address3 + 1,
+        ...mappedOutput ? { outputEnd: outputOffset + 1 } : {}
+      };
+      return;
+    }
+    this.ranges.push({
+      fileIdx,
+      line,
+      architecture,
+      addressSpace,
+      start: address3,
+      end: address3 + 1,
+      ...mappedOutput ? { outputStart: outputOffset, outputEnd: outputOffset + 1 } : {}
+    });
+  }
+  /**
+   * Returns all source ranges containing a logical address.
+   * @param addressSpace Address-space contribution id.
+   * @param address Logical address.
+   * @param architecture Optional architecture filter.
+   * @returns Matching source ranges.
+   */
+  findSourceRanges(addressSpace, address3, architecture) {
+    return this.serializableRanges().filter(
+      (range) => range.addressSpace === addressSpace && range.start <= address3 && address3 < range.end && (architecture === void 0 || range.architecture === architecture)
+    );
+  }
+  /**
+   * Returns all address ranges generated by a one-based source line.
+   * @param source Source path.
+   * @param line One-based source line.
+   * @param architecture Optional architecture filter.
+   * @returns Matching address ranges.
+   */
+  findAddressRanges(source, line, architecture) {
+    return this.serializableRanges().filter(
+      (range) => range.source === source && range.line === line && (architecture === void 0 || range.architecture === architecture)
+    );
+  }
+  /**
+   * Converts stored ranges into portable path-based records sorted for stable output.
+   * @returns Sorted serializable ranges.
+   */
+  serializableRanges() {
+    return this.ranges.map(({ fileIdx, ...range }) => ({ ...range, source: this.fileList[fileIdx]?.name ?? "" })).toSorted(
+      (left, right) => left.addressSpace.localeCompare(right.addressSpace) || left.architecture.localeCompare(right.architecture) || left.start - right.start || left.end - right.end || left.source.localeCompare(right.source) || left.line - right.line
+    );
+  }
+  /**
+   * Gets or creates a fingerprinted source-file entry.
+   * @param filename Source path.
+   * @returns Stable file-table index.
+   */
+  getFileIndex(filename) {
+    const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
+    for (let i = 0; i < this.filenameCrcs.length; i++) {
+      if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {
+        return i;
+      }
+    }
+    this.fileList.push({ name: filename, ...sourceIdentity(filename) });
+    this.filenameCrcs.push(filenameCrc);
+    return this.fileList.length - 1;
+  }
+};
+
+// packages/core/src/linker/types.ts
+var LinkError = class extends Error {
+  /**
+   * Captures a link failure with optional source anchoring and partial placement state.
+   * @param code Stable machine-readable failure code.
+   * @param message Human-readable explanation prefixed with source location when present.
+   * @param source Optional source occurrence tied to the failure.
+   * @param allocations Partial allocations computed before the failure.
+   */
+  constructor(code, message, source, allocations = []) {
+    const location = source ? `${source.file}:${source.line}: ` : "";
+    super(`${location}${message}`);
+    this.code = code;
+    this.source = source;
+    this.allocations = allocations;
+  }
+  code;
+  source;
+  allocations;
+  /** Stable error name for instanceof checks across bundle boundaries. */
+  name = "LinkError";
+};
+
+// packages/core/src/linker/recipe.ts
+function assertLinkRecipe(input2) {
+  const recipe = record2(input2, "Link recipe");
+  textValue(recipe.target, "Link target");
+  if (recipe.targetOptions !== void 0) {
+    record2(recipe.targetOptions, "Link target options");
+  }
+  if (recipe.checksumPolicy !== void 0 && recipe.checksumPolicy !== "preserve" && recipe.checksumPolicy !== "recompute") {
+    throw new Error("Unknown checksum policy.");
+  }
+  for (const value of list(recipe.regions, "Memory regions")) {
+    const region = record2(value, "Memory region");
+    textValue(region.name, "Region name");
+    integer(region.start, "Region start");
+    integer(region.size, "Region size");
+    if (region.outputOffset !== void 0) {
+      integer(region.outputOffset, "Region output offset");
+    }
+    if (region.fillByte !== void 0) {
+      integer(region.fillByte, "Region fill byte", 0, 255);
+    }
+    if (region.addressSpace !== void 0) {
+      textValue(region.addressSpace, "Region address space");
+    }
+    if (region.initialBytes !== void 0) {
+      list(region.initialBytes, "Container bytes").forEach(
+        (byte) => integer(byte, "Container byte", 0, 255)
+      );
+    }
+  }
+  for (const value of list(recipe.placements, "Section placements")) {
+    const placement = record2(value, "Section placement");
+    for (const key of ["section", "load", "run"]) {
+      textValue(placement[key], `Placement ${key}`);
+    }
+    if (placement.start !== void 0) {
+      integer(placement.start, "Placement start");
+    }
+    for (const key of ["alignment", "bankSize"]) {
+      if (placement[key] !== void 0) {
+        integer(placement[key], key, 1, 16777216);
+      }
+    }
+  }
+  for (const value of list(recipe.symbols ?? [], "Recipe symbols")) {
+    const symbol = record2(value, "Recipe symbol");
+    textValue(symbol.name, "Recipe symbol name");
+    if (symbol.expression !== void 0) {
+      assertLinkExpression(symbol.expression);
+    } else {
+      textValue(symbol.section, "Derived section");
+      if (!["load", "run", "size", "runEnd"].includes(String(symbol.property))) {
+        throw new Error("Unknown derived symbol property.");
+      }
+    }
+  }
+  for (const value of list(recipe.assumptions ?? [], "Link assumptions")) {
+    const assumption = record2(value, "Link assumption");
+    textValue(assumption.section, "Assumption section");
+    if (assumption.module !== void 0) {
+      textValue(assumption.module, "Assumption module");
+    }
+    if (assumption.dataBank !== void 0 && assumption.dataBank !== "program") {
+      integer(assumption.dataBank, "Data bank", 0, 255);
+    }
+    if (assumption.directPage !== void 0) {
+      integer(assumption.directPage, "Direct page", 0, 65535);
+    }
+    if (assumption.state !== void 0) {
+      for (const expected of Object.values(record2(assumption.state, "Processor assumptions"))) {
+        if (typeof expected !== "boolean") {
+          integer(expected, "Processor assumption", -Number.MAX_SAFE_INTEGER);
+        }
+      }
+    }
+  }
+  for (const value of list(recipe.assertions ?? [], "Link assertions")) {
+    const assertion = record2(value, "Link assertion");
+    textValue(assertion.message, "Assertion message");
+    assertLinkExpression(assertion.expression);
+  }
+}
+
+// packages/core/src/ir/link-expression.ts
+function linkInteger(value) {
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`Link expression requires a safe integer: ${value}`);
+  }
+  return value;
+}
+function linkConstant(value) {
+  return { kind: "constant", value: linkInteger(value) };
+}
+function linkBinary(operator, left, right) {
+  if (operator === "-" && left.kind === "section" && right.kind === "section" && left.module === right.module && left.section === right.section) {
+    return linkConstant(left.offset - right.offset);
+  }
+  if (left.kind !== "constant" || right.kind !== "constant") {
+    return { kind: "binary", operator, left, right };
+  }
+  const a = left.value;
+  const b = right.value;
+  let value;
+  switch (operator) {
+    case "+":
+      value = a + b;
+      break;
+    case "-":
+      value = a - b;
+      break;
+    case "*":
+      value = a * b;
+      break;
+    case "/":
+    case "%":
+      if (b === 0) {
+        throw new Error("Division by zero in link expression.");
+      }
+      value = operator === "/" ? Math.trunc(a / b) : a % b;
+      break;
+    case "**":
+      value = a ** b;
+      break;
+    case "<<":
+    case ">>":
+      if (b < 0 || b > 52) {
+        throw new Error("Link expression shift must be in 0..52.");
+      }
+      value = Number(operator === "<<" ? BigInt(a) << BigInt(b) : BigInt(a) >> BigInt(b));
+      break;
+    case "&":
+      value = Number(BigInt(a) & BigInt(b));
+      break;
+    case "|":
+      value = Number(BigInt(a) | BigInt(b));
+      break;
+    case "^":
+      value = Number(BigInt(a) ^ BigInt(b));
+      break;
+    case "<":
+      value = Number(a < b);
+      break;
+    case ">":
+      value = Number(a > b);
+      break;
+    case "<=":
+      value = Number(a <= b);
+      break;
+    case ">=":
+      value = Number(a >= b);
+      break;
+    case "=":
+    case "==":
+      value = Number(a === b);
+      break;
+    case "!=":
+      value = Number(a !== b);
+      break;
+    case "&&":
+      value = Number(a !== 0 && b !== 0);
+      break;
+    case "||":
+      value = Number(a !== 0 || b !== 0);
+      break;
+  }
+  return linkConstant(value);
+}
+function linkUnary(operator, argument) {
+  if (argument.kind !== "constant") {
+    return { kind: "unary", operator, argument };
+  }
+  const value = argument.value;
+  if (operator === "-") {
+    return linkConstant(-value);
+  }
+  if (operator === "~") {
+    return linkConstant(Number(~BigInt(value)));
+  }
+  let shift = 0;
+  if (operator === "high") {
+    shift = 8;
+  }
+  if (operator === "bank") {
+    shift = 16;
+  }
+  return linkConstant(Number(BigInt(value) >> BigInt(shift) & 255n));
+}
+function compileLinkExpression(expression2, context, depth = 0) {
+  if (depth > 128) {
+    throw new Error("Link expression nesting exceeds 128.");
+  }
+  const compile = (node) => compileLinkExpression(node, context, depth + 1);
+  switch (expression2.type) {
+    case "literal":
+    case "string":
+      return linkConstant(context.literal(expression2));
+    case "identifier":
+      if (expression2.name === "*") {
+        return context.current();
+      }
+      return context.reference(expression2);
+    case "member":
+    case "index":
+    case "relativeReference":
+      return context.reference(expression2);
+    case "template":
+    case "defineReference": {
+      const bound = context.bind?.(expression2);
+      if (!bound || bound === expression2) {
+        throw new Error("Unbound template in link expression.");
+      }
+      return compile(bound);
+    }
+    case "binary": {
+      const left = compile(expression2.left);
+      if (left.kind === "constant") {
+        if (expression2.operator === "&&" && left.value === 0) {
+          return linkConstant(0);
+        }
+        if (expression2.operator === "||" && left.value !== 0) {
+          return linkConstant(1);
+        }
+      }
+      return linkBinary(expression2.operator, left, compile(expression2.right));
+    }
+    case "unary": {
+      const argument = compile(expression2.argument);
+      if (expression2.operator === "+") {
+        return argument;
+      }
+      if (expression2.operator === "<") {
+        return linkUnary("low", argument);
+      }
+      if (expression2.operator === ">") {
+        return linkUnary("high", argument);
+      }
+      if (expression2.operator === "^" || expression2.operator === "<:") {
+        return linkUnary("bank", argument);
+      }
+      return linkUnary(expression2.operator, argument);
+    }
+    case "call": {
+      const name = expression2.callee.name.toLowerCase();
+      if (name === "pc" && expression2.arguments.length === 0) {
+        return context.current();
+      }
+      const extraction = {
+        low: "low",
+        lobyte: "low",
+        high: "high",
+        hibyte: "high",
+        bank: "bank",
+        bankbyte: "bank"
+      };
+      if (extraction[name] && expression2.arguments.length === 1) {
+        return linkUnary(extraction[name], compile(expression2.arguments[0]));
+      }
+      if ((name === "loword" || name === "hiword") && expression2.arguments.length === 1) {
+        let value = compile(expression2.arguments[0]);
+        if (name === "hiword") {
+          value = linkBinary(">>", value, linkConstant(16));
+        }
+        return linkBinary("&", value, linkConstant(65535));
+      }
+      const resolved = context.call?.(expression2, compile);
+      if (resolved) {
+        return resolved;
+      }
+      throw new Error(
+        `Function '${name}' is unavailable in a link expression; evaluate it at assembly time.`
+      );
+    }
+    case "error":
+    case "range":
+    case "raw":
+    case "sourceText":
+    default:
+      throw new Error(`Expression '${expression2.type}' cannot be retained for linking.`);
+  }
+}
+function requireLinkConstant(expression2, purpose) {
+  if (expression2.kind !== "constant") {
+    throw new Error(`${purpose} must be an assembly-time constant.`);
+  }
+  return expression2.value;
+}
+
+// packages/core/src/address-width.ts
+function maximumAddressForWidth(addressWidth) {
+  if (!Number.isInteger(addressWidth) || addressWidth < 1 || addressWidth > 53) {
+    throw new Error(`Address width must be an integer from 1 through 53, got ${addressWidth}.`);
+  }
+  return 2 ** addressWidth - 1;
+}
+function normalizeAddressForWidth(address3, addressWidth) {
+  const modulus = maximumAddressForWidth(addressWidth) + 1;
+  if (!Number.isFinite(address3) || !Number.isInteger(address3)) {
+    throw new Error(`Logical address must be a finite integer, got ${address3}.`);
+  }
+  return (address3 % modulus + modulus) % modulus;
+}
+
+// packages/core/src/architecture-registry.ts
+var ArchitectureRegistry = class {
+  /** Definitions keyed by lowercase canonical name. */
+  definitions = /* @__PURE__ */ new Map();
+  /** Lowercase alias or canonical name to canonical name; every canonical name maps to itself. */
+  aliases = /* @__PURE__ */ new Map();
+  /**
+   * Registers the value.
+   * @param definition The definition.
+   * @param [aliases] The aliases.
+   */
+  register(definition, aliases3 = []) {
+    const canonical2 = definition.name.toLowerCase();
+    this.definitions.set(canonical2, { ...definition, name: canonical2 });
+    this.aliases.set(canonical2, canonical2);
+    for (const alias of aliases3) {
+      this.aliases.set(alias.toLowerCase(), canonical2);
+    }
+  }
+  /**
+   * Resolves an architecture name or alias, ignoring case.
+   * @param name Architecture name or alias.
+   * @returns The lowercase canonical name, or undefined when unregistered.
+   */
+  getCanonicalName(name) {
+    return this.aliases.get(name.toLowerCase());
+  }
+  /**
+   * Looks up a definition by name or alias, ignoring case.
+   * @param name Architecture name or alias.
+   * @returns The registered definition, or undefined when unregistered.
+   */
+  getDefinition(name) {
+    const canonical2 = this.getCanonicalName(name);
+    if (!canonical2) {
+      return void 0;
+    }
+    return this.definitions.get(canonical2);
+  }
+  /**
+   * Returns editor metadata from the same registered encoder used for builds.
+   * @param name Architecture name or alias.
+   * @returns Registered instruction descriptors.
+   */
+  getInstructionCatalog(name) {
+    const definition = this.getDefinition(name);
+    return [...definition?.instructions ?? definition?.encoder.getInstructionCatalog?.() ?? []];
+  }
+};
+
+// packages/core/src/source-location.ts
+function createSourceSpan(start, end, line) {
+  return {
+    start,
+    end,
+    // Operand-local spans omit physical lines so cached syntax remains plain JSON data.
+    ...line === void 0 ? {} : { line },
+    columnStart: start,
+    columnEnd: end
+  };
+}
+function createLineSpan(text2, line) {
+  return createSourceSpan(0, text2.length, line);
+}
+function createTextSpan(text2, start, end, line, lineStarts = sourceLineStarts(text2)) {
+  let low = 0;
+  let high = lineStarts.length;
+  while (low + 1 < high) {
+    const middle = low + high >>> 1;
+    if (lineStarts[middle] <= start) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  const column = start - lineStarts[low];
+  return createSourceSpan(column, column + end - start, line + low);
+}
+function sourceLineStarts(text2) {
+  const starts = [0];
+  for (let at = text2.indexOf("\n"); at >= 0; at = text2.indexOf("\n", at + 1)) {
+    starts.push(at + 1);
+  }
+  return starts;
+}
+function shiftSourceSpan(span, offset, line = span.line) {
+  return {
+    start: span.start + offset,
+    end: span.end + offset,
+    line,
+    columnStart: span.columnStart === void 0 ? void 0 : span.columnStart + offset,
+    columnEnd: span.columnEnd === void 0 ? void 0 : span.columnEnd + offset
+  };
+}
+function deriveTokenSpans(text2, tokens, line) {
+  if (tokens.length === 0) {
+    return [];
+  }
+  const spans = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    if (!token) {
+      spans.push(createSourceSpan(cursor, cursor, line));
+      continue;
+    }
+    const tokenStart = text2.indexOf(token, cursor);
+    if (tokenStart === -1) {
+      spans.push(createSourceSpan(cursor, cursor + token.length, line));
+      cursor += token.length;
+      continue;
+    }
+    const tokenEnd = tokenStart + token.length;
+    spans.push(createSourceSpan(tokenStart, tokenEnd, line));
+    cursor = tokenEnd;
+  }
+  return spans;
+}
+function sourceSpanToRange(span, fallbackLine = span.line ?? 0) {
+  const line = span.line ?? fallbackLine;
+  const startCharacter = span.columnStart ?? span.start;
+  const endCharacter = span.columnEnd ?? span.end;
+  return {
+    start: {
+      line,
+      character: startCharacter
+    },
+    end: {
+      line,
+      character: endCharacter
+    }
+  };
+}
+
+// packages/core/src/diagnostics.ts
+var AssemblyError = class extends Error {
+  /** Stable diagnostic code mirrored in AssemblyDiagnostic records. */
+  code;
+  /** Severity used when converting the error into a diagnostic. */
+  severity;
+  /** Optional source location attached at throw site. */
+  location;
+  /** Optional pipeline stage recorded for the failure. */
+  stage;
+  /**
+   * Creates a new structured assembly error.
+   * @param code Stable diagnostic code.
+   * @param message Human-readable message.
+   * @param [options] Optional metadata.
+   * @param [options.severity] Optional diagnostic severity.
+   * @param [options.location] Optional source location.
+   * @param [options.stage] Optional pipeline stage.
+   */
+  constructor(code, message, options = {}) {
+    super(message);
+    this.name = "AssemblyError";
+    this.code = code;
+    this.severity = options.severity ?? "error";
+    this.location = options.location;
+    this.stage = options.stage;
+  }
+};
+function createAssemblySourceLocation(file, line, span, origin) {
+  return {
+    ...origin ? { origin } : {},
+    file,
+    line,
+    span,
+    range: span ? sourceSpanToRange(span, line) : void 0
+  };
+}
+var errorSources = /* @__PURE__ */ new WeakMap();
+function rememberErrorSource(error, location) {
+  if (error instanceof Error && !errorSource(error)) {
+    errorSources.set(error, location);
+  }
+}
+function errorSource(error) {
+  const visited = /* @__PURE__ */ new Set();
+  while (error instanceof Error && !visited.has(error)) {
+    visited.add(error);
+    const location = errorSources.get(error);
+    if (location) {
+      return location;
+    }
+    error = error.cause;
+  }
+  return void 0;
+}
+function diagnosticFromError(error, fallbackLocation, stage) {
+  fallbackLocation = errorSource(error) ?? fallbackLocation;
+  if (error instanceof AssemblyError) {
+    return {
+      code: error.code,
+      message: error.message,
+      severity: error.severity,
+      location: error.location ?? fallbackLocation,
+      stage: error.stage ?? stage
+    };
+  }
+  if (error instanceof Error) {
+    return {
+      code: "ASSEMBLY_ERROR",
+      message: error.message,
+      severity: "error",
+      location: fallbackLocation,
+      stage
+    };
+  }
+  return {
+    code: "ASSEMBLY_ERROR",
+    message: typeof error === "string" ? error : JSON.stringify(error),
+    severity: "error",
+    location: fallbackLocation,
+    stage
+  };
+}
 
 // packages/core/src/directive-groups.ts
 var CORE_DIRECTIVE_GROUPS = Object.freeze([
@@ -13181,1758 +14727,6 @@ var CORE_DIRECTIVE_GROUPS = Object.freeze([
   "macro",
   "diagnostic"
 ]);
-
-// packages/core/src/lsp/directive-catalog.ts
-var descriptor = (keyword, summary, syntax2, group, operands) => ({
-  keyword,
-  summary,
-  syntax: syntax2,
-  group,
-  ...operands ? { operands } : {}
-});
-var directiveCatalog = [
-  ...[
-    ["db", "Emit one or more bytes.", "db value[, value...]"],
-    ["dw", "Emit one or more 16-bit words.", "dw value[, value...]"],
-    ["dl", "Emit one or more 24-bit long values.", "dl value[, value...]"],
-    ["dd", "Emit one or more 32-bit double words.", "dd value[, value...]"],
-    ["dc.b", "Emit byte-sized data constants.", "dc.b value[, value...]"],
-    ["dc.w", "Emit word-sized data constants.", "dc.w value[, value...]"],
-    ["dc.l", "Emit long-sized data constants.", "dc.l value[, value...]"]
-  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "data")),
-  ...[
-    ["fillbyte", "Set the byte used by fill.", "fillbyte value"],
-    ["fillword", "Set the word used by fill.", "fillword value"],
-    ["filllong", "Set the long value used by fill.", "filllong value"],
-    ["filldword", "Set the double word used by fill.", "filldword value"],
-    ["fill", "Fill a number of bytes.", "fill count"],
-    ["padbyte", "Set the byte used by pad.", "padbyte value"],
-    ["padword", "Set the word used by pad.", "padword value"],
-    ["padlong", "Set the long value used by pad.", "padlong value"],
-    ["paddword", "Set the double word used by pad.", "paddword value"],
-    ["pad", "Pad output up to an address.", "pad address"]
-  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "memory")),
-  ...[
-    ["incsrc", "Assemble another source file inline.", 'incsrc "file.asm"'],
-    ["include", "Include and assemble another source file.", 'include "file.asm"'],
-    ["includeonce", "Guard a file against repeated inclusion.", "includeonce"],
-    ["incbin", "Embed bytes from a binary file.", 'incbin "file.bin"[,start,length]']
-  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "include")),
-  ...[
-    ["org", "Set the logical origin address.", "org address"],
-    ["pushbase", "Push the current base address.", "pushbase"],
-    ["pullbase", "Restore the most recently pushed base address.", "pullbase"],
-    ["pushpc", "Push the current logical address.", "pushpc"],
-    ["pullpc", "Restore the most recently pushed logical address.", "pullpc"]
-  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "layout")),
-  descriptor("base", "Set or restore the logical base address.", "base address|off", "layout", [
-    {
-      keyword: "off",
-      summary: "Restore the saved physical/base address relationship.",
-      syntax: "base off"
-    }
-  ]),
-  descriptor("arch", "Select the active architecture.", "arch architecture", "layout"),
-  descriptor("pushns", "Push the current namespace.", "pushns", "namespace"),
-  descriptor("pullns", "Restore the most recently pushed namespace.", "pullns", "namespace"),
-  descriptor(
-    "namespace",
-    "Set, nest, or clear the active label namespace.",
-    "namespace [name|off|nested on|nested off]",
-    "namespace",
-    [
-      {
-        keyword: "off",
-        summary: "Leave the current namespace (pop when nested, else clear).",
-        syntax: "namespace off"
-      },
-      {
-        keyword: "nested",
-        summary: "Enable or disable nested namespace paths.",
-        syntax: "namespace nested on|off",
-        operands: [
-          {
-            keyword: "on",
-            summary: "Build namespace paths from successive namespace directives.",
-            syntax: "namespace nested on"
-          },
-          {
-            keyword: "off",
-            summary: "Disable nested paths and clear the current namespace.",
-            syntax: "namespace nested off"
-          }
-        ]
-      }
-    ]
-  ),
-  descriptor("cleartable", "Reset character mappings.", "cleartable", "table"),
-  descriptor("pushtable", "Push the current mapping table.", "pushtable", "table"),
-  descriptor("pulltable", "Restore the most recently pushed mapping table.", "pulltable", "table"),
-  descriptor("table", "Load a character mapping table.", 'table "file"[,ltr|rtl]', "table", [
-    {
-      keyword: "ltr",
-      summary: "Left-to-right table lines: character=hex.",
-      syntax: 'table "file",ltr'
-    },
-    {
-      keyword: "rtl",
-      summary: "Right-to-left table lines: hex=character.",
-      syntax: 'table "file",rtl'
-    }
-  ]),
-  descriptor(
-    "struct",
-    "Define a non-emitting layout with .field: skip N or typed db/dw/dl/dd fields.",
-    "struct name [base | extends parent]",
-    "struct",
-    [
-      {
-        keyword: "extends",
-        summary: "Inherit members from an existing struct.",
-        syntax: "struct name extends parent"
-      }
-    ]
-  ),
-  descriptor(
-    "endstruct",
-    "End a structure definition.",
-    "endstruct [align value] [count value] [firstindex value]",
-    "struct",
-    [
-      {
-        keyword: "align",
-        summary: "Round the struct size/stride up to an alignment.",
-        syntax: "endstruct align value"
-      },
-      {
-        keyword: "count",
-        summary: "Number of records valid for named initialization.",
-        syntax: "endstruct count value [firstindex value]"
-      },
-      {
-        keyword: "firstindex",
-        summary: "First valid logical index (default zero). Requires count.",
-        syntax: "endstruct count value firstindex value"
-      }
-    ]
-  ),
-  descriptor(
-    "datastruct",
-    "Emit one complete named record at its struct address. Checks fields, widths and pc().",
-    "dataStruct Record[index], { field = value, bytes = [value, ...] }",
-    "struct"
-  ),
-  descriptor(
-    "datastructs",
-    "Begin consecutive indexed named records. Preserves logical IDs and validates placement.",
-    "dataStructs Record\n  [index] = { field = value }\nendDataStructs",
-    "struct"
-  ),
-  descriptor(
-    "enddatastructs",
-    "End a non-empty table of named records.",
-    "endDataStructs",
-    "struct"
-  ),
-  ...[
-    ["if", "Begin a conditional block.", "if expression"],
-    ["elseif", "Begin an alternate conditional branch.", "elseif expression"],
-    ["else", "Begin a fallback conditional branch.", "else"],
-    ["endif", "End a conditional block.", "endif"],
-    ["while", "Begin a while loop.", "while expression"],
-    ["endwhile", "End a while loop.", "endwhile"],
-    ["for", "Begin a counted loop.", "for var = start..end"],
-    ["endfor", "End a counted loop.", "endfor"]
-  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "control")),
-  descriptor("macro", "Begin a macro definition.", "macro name(args)", "macro"),
-  descriptor("endmacro", "End a macro definition.", "endmacro", "macro"),
-  descriptor("assert", "Fail when a condition is false.", "assert condition", "diagnostic"),
-  descriptor("error", "Fail with a user-defined error.", "error message", "diagnostic"),
-  descriptor(
-    "warnpc",
-    "Fail when the logical address exceeds a bound.",
-    "warnpc address",
-    "diagnostic"
-  )
-];
-var directiveCatalogMap = new Map(
-  directiveCatalog.map((entry) => [entry.keyword.toLowerCase(), entry])
-);
-
-// packages/core/src/plugin/environment.ts
-var canonical = (value) => value.toLowerCase();
-var toMap = (records) => new Map(records.map((record4) => [canonical(record4.contributionId), record4]));
-var targetInvalid = (target, message) => {
-  throw new PluginError(`Invalid target '${target.contributionId}': ${message}`, {
-    code: "PLUGIN_TARGET_INVALID",
-    pluginId: target.pluginId,
-    contributionId: target.contributionId,
-    targetId: target.contributionId
-  });
-};
-var ResolvedToolingCatalog = class {
-  constructor(target, architectures, architectureAliases, directiveSets, expressionSets, targets) {
-    this.target = target;
-    this.architectures = architectures;
-    this.architectureAliases = architectureAliases;
-    this.directiveSets = directiveSets;
-    this.expressionSets = expressionSets;
-    this.targets = targets;
-  }
-  target;
-  architectures;
-  architectureAliases;
-  directiveSets;
-  expressionSets;
-  targets;
-  /**
-   * Instruction catalog for an architecture id or alias on this target.
-   * Unknown architectures, or ones not listed on the target, yield an empty list.
-   * @param architecture Architecture contribution id or alias.
-   * @returns Instruction descriptors, possibly empty.
-   */
-  getInstructions(architecture) {
-    const id2 = this.architectureAliases.get(canonical(architecture)) ?? canonical(architecture);
-    if (!this.target.architectures.some((arch) => canonical(arch) === id2)) {
-      return [];
-    }
-    return this.architectures.get(id2)?.value.instructions ?? [];
-  }
-  /**
-   * Core directive catalog (filtered by `coreDirectiveGroups`) plus this target's
-   * contributed tooling. Later keywords win when a plugin overrides a core name.
-   * @returns Deduped directive descriptors.
-   */
-  getDirectives() {
-    const enabledCoreGroups = new Set(
-      this.target.coreDirectiveGroups ?? CORE_DIRECTIVE_GROUPS
-    );
-    const core = directiveCatalog.filter((descriptor3) => enabledCoreGroups.has(descriptor3.group));
-    const contributed = this.target.directiveSets.flatMap((id2) => {
-      const set = this.directiveSets.get(canonical(id2))?.value;
-      return set ? [...set.tooling ?? [], ...set.directives.flatMap((item) => item.tooling)] : [];
-    });
-    return Object.freeze([
-      ...new Map(
-        [...core, ...contributed].map((descriptor3) => [canonical(descriptor3.keyword), descriptor3])
-      ).values()
-    ]);
-  }
-  /**
-   * Expression functions contributed by this target's expression sets.
-   * @returns Name, aliases, signature, summary.
-   */
-  getExpressionFunctions() {
-    return this.target.expressionSets.flatMap(
-      (id2) => this.expressionSets.get(canonical(id2))?.value.functions.map((item) => ({
-        name: item.name,
-        aliases: item.aliases ?? [],
-        signature: item.signature,
-        summary: item.summary
-      })) ?? []
-    );
-  }
-  /**
-   * Architectures listed on this target. Missing contributions are skipped.
-   * @returns Id, aliases, and display name.
-   */
-  getArchitectures() {
-    return this.target.architectures.flatMap((id2) => {
-      const contribution = this.architectures.get(canonical(id2))?.value;
-      return contribution ? [
-        {
-          id: contribution.id,
-          aliases: contribution.aliases ?? [],
-          displayName: contribution.displayName
-        }
-      ] : [];
-    });
-  }
-  /**
-   * Every target in the environment, not only the one this catalog was built for.
-   * @returns Frozen-friendly summaries for UI/LSP.
-   */
-  getTargets() {
-    return this.targets.map(({ value }) => ({
-      id: value.id,
-      aliases: value.aliases ?? [],
-      displayName: value.displayName,
-      defaultArchitecture: value.defaultArchitecture,
-      defaultOutputExtension: value.defaultOutputExtension
-    }));
-  }
-};
-var AssemblerEnvironment = class {
-  /** Plugin manifests retained for tooling and diagnostics surfacing. */
-  manifests;
-  /** Session-state contributions indexed during environment construction. */
-  sessionStates;
-  #architectures;
-  #addressSpaces;
-  #outputFormats;
-  #directiveSets;
-  #assetFormats;
-  #assetTransforms;
-  #assetFormatAliases;
-  #assetTransformAliases;
-  #expressionSets;
-  #lifecycles;
-  #targets;
-  #targetAliases;
-  #architectureAliasesByTarget;
-  #targetRecords;
-  /**
-   * Indexes contributions, checks target alias uniqueness, then validates every target.
-   * Prefer PluginManager.freeze: this constructor retains input records and assumes they were
-   * already validated and deeply frozen by the manager. It does not own plugin resources.
-   * @param contributions Manager-collected plugin graph.
-   * @throws {PluginError} On alias collisions or an invalid target graph.
-   */
-  constructor(contributions) {
-    this.manifests = contributions.manifests;
-    this.sessionStates = contributions.sessionStates;
-    this.#architectures = toMap(contributions.architectures);
-    this.#addressSpaces = toMap(contributions.addressSpaces);
-    this.#outputFormats = toMap(contributions.outputFormats);
-    this.#directiveSets = toMap(contributions.directiveSets);
-    this.#assetFormats = toMap(contributions.assetFormats ?? []);
-    this.#assetTransforms = toMap(contributions.assetTransforms ?? []);
-    this.#expressionSets = toMap(contributions.expressionSets);
-    this.#lifecycles = toMap(contributions.lifecycles);
-    this.#targets = toMap(contributions.targets);
-    this.#targetRecords = contributions.targets;
-    const targetAliases = /* @__PURE__ */ new Map();
-    for (const target of contributions.targets) {
-      for (const alias of [target.contributionId, ...target.value.aliases ?? []]) {
-        const key = canonical(alias);
-        const previous = targetAliases.get(key);
-        if (previous && previous !== target.contributionId) {
-          const previousOwner = this.#targets.get(canonical(previous))?.pluginId;
-          throw new PluginError(
-            `Target alias '${alias}' is owned by both '${previousOwner}' and '${target.pluginId}'.`,
-            {
-              code: "PLUGIN_ALIAS_DUPLICATE",
-              pluginId: target.pluginId,
-              contributionId: target.contributionId,
-              targetId: target.contributionId
-            }
-          );
-        }
-        targetAliases.set(key, target.contributionId);
-      }
-    }
-    this.#targetAliases = targetAliases;
-    const assetAliases = (records) => {
-      const byTarget = /* @__PURE__ */ new Map();
-      for (const target of contributions.targets) {
-        const aliases3 = /* @__PURE__ */ new Map();
-        for (const record4 of records) {
-          for (const targetId of record4.value.targets ?? []) {
-            if (!this.#targets.has(canonical(targetId))) {
-              targetInvalid(
-                target,
-                `asset contribution '${record4.contributionId}' names unknown target '${targetId}'`
-              );
-            }
-          }
-          if (record4.value.targets && !record4.value.targets.some((id2) => canonical(id2) === canonical(target.contributionId))) {
-            continue;
-          }
-          for (const alias of record4.value.aliases ?? []) {
-            const key = canonical(alias);
-            const previous = aliases3.get(key);
-            if (previous && previous !== record4.contributionId) {
-              throw new PluginError(
-                `Asset alias '${alias}' is ambiguous on '${target.contributionId}'.`,
-                {
-                  code: "PLUGIN_ALIAS_DUPLICATE",
-                  pluginId: record4.pluginId,
-                  contributionId: record4.contributionId,
-                  targetId: target.contributionId
-                }
-              );
-            }
-            aliases3.set(key, record4.contributionId);
-          }
-        }
-        byTarget.set(target.contributionId, aliases3);
-      }
-      return byTarget;
-    };
-    this.#assetFormatAliases = assetAliases(contributions.assetFormats ?? []);
-    this.#assetTransformAliases = assetAliases(contributions.assetTransforms ?? []);
-    const aliasesByTarget = /* @__PURE__ */ new Map();
-    for (const target of contributions.targets) {
-      aliasesByTarget.set(target.contributionId, this.#validateTarget(target));
-    }
-    this.#architectureAliasesByTarget = aliasesByTarget;
-    Object.freeze(this);
-  }
-  /**
-   * Resolve a globally named or target-scoped short format ID.
-   * @param id Full ID or short alias.
-   * @param targetId Selected target.
-   * @returns Compatible format.
-   */
-  getAssetFormat(id2, targetId) {
-    const canonicalTarget = this.getTarget(targetId)?.id ?? targetId;
-    const full = this.#assetFormats.has(canonical(id2)) ? id2 : this.#assetFormatAliases.get(canonicalTarget)?.get(canonical(id2)) ?? id2;
-    const value = this.#assetFormats.get(canonical(full))?.value;
-    if (value?.targets && !value.targets.some((target) => canonical(target) === canonical(canonicalTarget))) {
-      return void 0;
-    }
-    return value;
-  }
-  /**
-   * List formats compatible with a target for editor completion and discovery.
-   * @param targetId Selected target.
-   * @returns Canonical registrations.
-   */
-  getAssetFormats(targetId) {
-    const target = this.getTarget(targetId)?.id ?? targetId;
-    return [...this.#assetFormats.values()].map((record4) => record4.value).filter(
-      (format) => !format.targets || format.targets.some((supported) => canonical(supported) === canonical(target))
-    );
-  }
-  /**
-   * Resolve a globally named or target-scoped short transform ID.
-   * @param id Full ID or short alias.
-   * @param targetId Selected target.
-   * @returns Compatible transform.
-   */
-  getAssetTransform(id2, targetId) {
-    const canonicalTarget = this.getTarget(targetId)?.id ?? targetId;
-    const full = this.#assetTransforms.has(canonical(id2)) ? id2 : this.#assetTransformAliases.get(canonicalTarget)?.get(canonical(id2)) ?? id2;
-    const value = this.#assetTransforms.get(canonical(full))?.value;
-    if (value?.targets && !value.targets.some((target) => canonical(target) === canonical(canonicalTarget))) {
-      return void 0;
-    }
-    return value;
-  }
-  /**
-   * List reversible transforms compatible with a target for editor completion.
-   * @param targetId Selected target.
-   * @returns Canonical registrations.
-   */
-  getAssetTransforms(targetId) {
-    const target = this.getTarget(targetId)?.id ?? targetId;
-    return [...this.#assetTransforms.values()].map((record4) => record4.value).filter(
-      (transform) => !transform.targets || transform.targets.some((supported) => canonical(supported) === canonical(target))
-    );
-  }
-  /**
-   * Ensures a target's referenced contributions exist and that aliases, directive
-   * keywords, and expression names are unique within that target.
-   * @param targetRecord The target to check.
-   * @returns Canonical architecture alias → contribution id.
-   * @throws {PluginError} `PLUGIN_TARGET_INVALID` or `PLUGIN_ALIAS_DUPLICATE`.
-   */
-  #validateTarget(targetRecord) {
-    const target = targetRecord.value;
-    if (!this.#addressSpaces.has(canonical(target.addressSpace))) {
-      targetInvalid(targetRecord, `missing address-space contribution '${target.addressSpace}'.`);
-    }
-    if (!this.#outputFormats.has(canonical(target.outputFormat))) {
-      targetInvalid(targetRecord, `missing output-format contribution '${target.outputFormat}'.`);
-    }
-    if (!target.defaultOutputExtension.startsWith(".") || target.defaultOutputExtension.length < 2) {
-      targetInvalid(targetRecord, "defaultOutputExtension must begin with '.'.");
-    }
-    const architectureIds = new Set(target.architectures.map(canonical));
-    const aliases3 = /* @__PURE__ */ new Map();
-    for (const architectureId of architectureIds) {
-      const record4 = this.#architectures.get(architectureId);
-      if (!record4) {
-        targetInvalid(targetRecord, `missing architecture contribution '${architectureId}'.`);
-      }
-      for (const alias of [record4.value.id, ...record4.value.aliases ?? []]) {
-        const key = canonical(alias);
-        const previous = aliases3.get(key);
-        if (previous && previous !== architectureId) {
-          const previousOwner = this.#architectures.get(previous)?.pluginId;
-          throw new PluginError(
-            `Architecture alias '${alias}' in target '${target.id}' is owned by both '${previousOwner}' and '${record4.pluginId}'.`,
-            {
-              code: "PLUGIN_ALIAS_DUPLICATE",
-              pluginId: record4.pluginId,
-              contributionId: record4.contributionId,
-              targetId: target.id
-            }
-          );
-        }
-        aliases3.set(key, architectureId);
-      }
-    }
-    const defaultArchitecture = aliases3.get(canonical(target.defaultArchitecture));
-    if (!defaultArchitecture || !architectureIds.has(defaultArchitecture)) {
-      targetInvalid(
-        targetRecord,
-        `default architecture '${target.defaultArchitecture}' is not available in this target.`
-      );
-    }
-    const directiveKeywords = /* @__PURE__ */ new Map();
-    for (const setId of target.directiveSets) {
-      const set = this.#directiveSets.get(canonical(setId));
-      if (!set) {
-        targetInvalid(targetRecord, `missing directive-set contribution '${setId}'.`);
-      }
-      for (const directive3 of set.value.directives) {
-        for (const keyword of directive3.keywords) {
-          const key = canonical(keyword);
-          const previous = directiveKeywords.get(key);
-          if (previous) {
-            targetInvalid(
-              targetRecord,
-              `directive keyword '${keyword}' is supplied by '${previous.id}' (${previous.pluginId}) and '${directive3.id}' (${set.pluginId}).`
-            );
-          }
-          directiveKeywords.set(key, { id: directive3.id, pluginId: set.pluginId });
-        }
-      }
-    }
-    const expressionNames = /* @__PURE__ */ new Map();
-    for (const setId of target.expressionSets) {
-      const set = this.#expressionSets.get(canonical(setId));
-      if (!set) {
-        targetInvalid(targetRecord, `missing expression-set contribution '${setId}'.`);
-      }
-      for (const expression2 of set.value.functions) {
-        for (const name of [expression2.name, ...expression2.aliases ?? []]) {
-          const key = canonical(name);
-          const previous = expressionNames.get(key);
-          if (previous) {
-            targetInvalid(
-              targetRecord,
-              `expression function '${name}' is supplied by '${previous.name}' (${previous.pluginId}) and '${expression2.name}' (${set.pluginId}).`
-            );
-          }
-          expressionNames.set(key, { name: expression2.name, pluginId: set.pluginId });
-        }
-      }
-    }
-    for (const lifecycleId of target.lifecycle) {
-      if (!this.#lifecycles.has(canonical(lifecycleId))) {
-        targetInvalid(targetRecord, `missing lifecycle contribution '${lifecycleId}'.`);
-      }
-    }
-    return aliases3;
-  }
-  /**
-   * Resolves a target contribution id or alias to the canonical target id.
-   * @param idOrAlias Target id or alias (case-insensitive).
-   * @returns Canonical target id, or `undefined` if unknown.
-   */
-  resolveTargetId(idOrAlias) {
-    return this.#targetAliases.get(canonical(idOrAlias));
-  }
-  /**
-   * Looks up a target by id or alias.
-   * @param idOrAlias Target id or alias (case-insensitive).
-   * @returns The target, if registered.
-   */
-  getTarget(idOrAlias) {
-    const id2 = this.resolveTargetId(idOrAlias);
-    return id2 ? this.#targets.get(canonical(id2))?.value : void 0;
-  }
-  /**
-   * Frozen summaries of every registered target (for LSP/UI pickers).
-   * @returns Id, aliases, display name, defaults.
-   */
-  getTargetSummaries() {
-    return Object.freeze(
-      this.#targetRecords.map(
-        ({ value }) => Object.freeze({
-          id: value.id,
-          aliases: Object.freeze([...value.aliases ?? []]),
-          displayName: value.displayName,
-          defaultArchitecture: value.defaultArchitecture,
-          defaultOutputExtension: value.defaultOutputExtension
-        })
-      )
-    );
-  }
-  /**
-   * Resolves an architecture id or alias in the context of a target.
-   * @param targetId Target id or alias.
-   * @param idOrAlias Architecture contribution id or alias.
-   * @returns Canonical architecture id, or `undefined`.
-   */
-  resolveArchitectureId(targetId, idOrAlias) {
-    const id2 = this.resolveTargetId(targetId);
-    return id2 ? this.#architectureAliasesByTarget.get(id2)?.get(canonical(idOrAlias)) : void 0;
-  }
-  /**
-   * Looks up an architecture contribution by canonical id (not alias).
-   * @param id Architecture contribution id.
-   * @returns The architecture, if registered.
-   */
-  getArchitecture(id2) {
-    return this.#architectures.get(canonical(id2))?.value;
-  }
-  /**
-   * Looks up an address-space contribution by id.
-   * @param id Address-space contribution id.
-   * @returns The contribution, if registered.
-   */
-  getAddressSpace(id2) {
-    return this.#addressSpaces.get(canonical(id2))?.value;
-  }
-  /**
-   * Looks up an output-format contribution by id.
-   * @param id Output-format contribution id.
-   * @returns The contribution, if registered.
-   */
-  getOutputFormat(id2) {
-    return this.#outputFormats.get(canonical(id2))?.value;
-  }
-  /**
-   * Looks up a directive-set contribution by id.
-   * @param id Directive-set contribution id.
-   * @returns The contribution, if registered.
-   */
-  getDirectiveSet(id2) {
-    return this.#directiveSets.get(canonical(id2))?.value;
-  }
-  /**
-   * Looks up an expression-set contribution by id.
-   * @param id Expression-set contribution id.
-   * @returns The contribution, if registered.
-   */
-  getExpressionSet(id2) {
-    return this.#expressionSets.get(canonical(id2))?.value;
-  }
-  /**
-   * Looks up a lifecycle contribution by id.
-   * @param id Lifecycle contribution id.
-   * @returns The contribution, if registered.
-   */
-  getLifecycle(id2) {
-    return this.#lifecycles.get(canonical(id2))?.value;
-  }
-  /**
-   * Returns the plugin id that registered a contribution (any kind except session state).
-   * @param id Contribution id (case-insensitive).
-   * @returns Owning plugin id, or `undefined` if unknown.
-   */
-  getContributionOwner(id2) {
-    const key = canonical(id2);
-    return this.#architectures.get(key)?.pluginId ?? this.#addressSpaces.get(key)?.pluginId ?? this.#outputFormats.get(key)?.pluginId ?? this.#directiveSets.get(key)?.pluginId ?? this.#expressionSets.get(key)?.pluginId ?? this.#lifecycles.get(key)?.pluginId ?? this.#targets.get(key)?.pluginId;
-  }
-  /**
-   * Lifecycle contributions wired to a target, sorted by registration order.
-   * @param targetId Target id or alias.
-   * @returns Frozen, ordered records.
-   * @throws {PluginError} If `targetId` does not resolve (`PLUGIN_TARGET_INVALID`).
-   */
-  getTargetLifecycles(targetId) {
-    const target = this.getTarget(targetId);
-    if (!target) {
-      throw new PluginError(`Unknown target '${targetId}'.`, {
-        code: "PLUGIN_TARGET_INVALID",
-        targetId
-      });
-    }
-    return Object.freeze(
-      target.lifecycle.flatMap((id2) => {
-        const lifecycle = this.#lifecycles.get(canonical(id2));
-        return lifecycle ? [lifecycle] : [];
-      }).toSorted((left, right) => left.registrationOrder - right.registrationOrder)
-    );
-  }
-  /**
-   * Builds the LSP/editor catalog for a target (instructions, directives, expressions).
-   * @param targetId Target id or alias.
-   * @returns Frozen per-target tooling view.
-   * @throws {PluginError} If `targetId` does not resolve (`PLUGIN_TARGET_INVALID`).
-   */
-  getToolingCatalog(targetId) {
-    const resolvedId = this.resolveTargetId(targetId);
-    const target = resolvedId ? this.#targets.get(canonical(resolvedId))?.value : void 0;
-    if (!target || !resolvedId) {
-      throw new PluginError(`Unknown target '${targetId}'.`, {
-        code: "PLUGIN_TARGET_INVALID",
-        targetId
-      });
-    }
-    return Object.freeze(
-      new ResolvedToolingCatalog(
-        target,
-        this.#architectures,
-        this.#architectureAliasesByTarget.get(resolvedId),
-        this.#directiveSets,
-        this.#expressionSets,
-        this.#targetRecords
-      )
-    );
-  }
-};
-
-// packages/core/src/plugin/manager.ts
-var import_semver = __toESM(require_semver2(), 1);
-var noopLogger = {
-  debug: () => void 0,
-  info: () => void 0,
-  warn: () => void 0,
-  error: () => void 0
-};
-var isLowerAlphaNumeric = (character) => character >= "a" && character <= "z" || character >= "0" && character <= "9";
-var isValidId = (value, allowLeadingDigit = false) => {
-  if (value.length === 0 || !isLowerAlphaNumeric(value[0]) || !allowLeadingDigit && (value[0] < "a" || value[0] > "z")) {
-    return false;
-  }
-  let previousWasSeparator = false;
-  for (const character of value) {
-    const separator = character === "." || character === "-";
-    if (!isLowerAlphaNumeric(character) && !separator) {
-      return false;
-    }
-    if (separator && previousWasSeparator) {
-      return false;
-    }
-    previousWasSeparator = separator;
-  }
-  return !previousWasSeparator;
-};
-var isValidContributionId = (value) => value.includes(".") && isValidId(value, true);
-var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var isArray = (value) => Array.isArray(value);
-var isEmptyOptions = (value) => value === void 0 || isRecord2(value) && Object.keys(value).length === 0;
-var deepFreeze = (value, seen = /* @__PURE__ */ new Set()) => {
-  if (typeof value !== "object" && typeof value !== "function" || value === null || seen.has(value)) {
-    return value;
-  }
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      deepFreeze(item, seen);
-    }
-  } else if (isRecord2(value)) {
-    for (const item of Object.values(value)) {
-      deepFreeze(item, seen);
-    }
-  } else if (typeof value === "function") {
-    for (const item of Object.values(value)) {
-      deepFreeze(item, seen);
-    }
-  }
-  return Object.freeze(value);
-};
-var validateText = (value, field, pluginId) => {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new PluginError(`Plugin field '${field}' must be a non-empty string.`, {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginId
-    });
-  }
-  return value;
-};
-var validateManifest = (manifest, pluginModule) => {
-  if (!isRecord2(manifest)) {
-    throw new PluginError("Plugin manifest must be an object.", {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginModule
-    });
-  }
-  const id2 = validateText(manifest.id, "id");
-  if (!isValidId(id2)) {
-    throw new PluginError(`Plugin ID '${id2}' is invalid.`, {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginId: id2,
-      pluginModule
-    });
-  }
-  const name = validateText(manifest.name, "name", id2);
-  const version = validateText(manifest.version, "version", id2);
-  if (!import_semver.default.valid(version)) {
-    throw new PluginError(`Plugin '${id2}' has invalid semantic version '${version}'.`, {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginId: id2,
-      pluginModule
-    });
-  }
-  if (manifest.apiVersion !== PLUGIN_API_VERSION) {
-    throw new PluginError(
-      `Plugin '${id2}' requires plugin API ${String(manifest.apiVersion)}. This host supports ${PLUGIN_API_VERSION}.`,
-      { code: "PLUGIN_API_INCOMPATIBLE", pluginId: id2, pluginModule }
-    );
-  }
-  if (manifest.description !== void 0 && typeof manifest.description !== "string") {
-    throw new PluginError(`Plugin '${id2}' description must be a string.`, {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginId: id2,
-      pluginModule
-    });
-  }
-  if (manifest.requires !== void 0 && !Array.isArray(manifest.requires)) {
-    throw new PluginError(`Plugin '${id2}' dependencies must be an array.`, {
-      code: "PLUGIN_INVALID_MANIFEST",
-      pluginId: id2,
-      pluginModule
-    });
-  }
-  const requires = (manifest.requires ?? []).map((dependency) => {
-    if (!isRecord2(dependency)) {
-      throw new PluginError(`Plugin '${id2}' has a malformed dependency.`, {
-        code: "PLUGIN_INVALID_MANIFEST",
-        pluginId: id2,
-        pluginModule
-      });
-    }
-    const pluginId = validateText(dependency.pluginId, "requires.pluginId", id2);
-    const range = validateText(dependency.version, "requires.version", id2);
-    if (!isValidId(pluginId) || !import_semver.default.validRange(range)) {
-      throw new PluginError(`Plugin '${id2}' has invalid dependency '${pluginId}@${range}'.`, {
-        code: "PLUGIN_INVALID_MANIFEST",
-        pluginId: id2,
-        pluginModule
-      });
-    }
-    return { pluginId, version: range };
-  });
-  return deepFreeze({
-    id: id2,
-    name,
-    version,
-    apiVersion: PLUGIN_API_VERSION,
-    ...manifest.description === void 0 ? {} : { description: manifest.description },
-    ...requires.length === 0 ? {} : { requires }
-  });
-};
-var isPluginActivate = (value) => typeof value === "function";
-var isPluginValidateOptions = (value) => typeof value === "function";
-var validatePlugin = (value, pluginModule) => {
-  if (!isRecord2(value) || !isPluginActivate(value.activate)) {
-    throw new PluginError(
-      `Module '${pluginModule ?? "<programmatic>"}' has no valid default plugin export.`,
-      {
-        code: "PLUGIN_INVALID_EXPORT",
-        pluginModule
-      }
-    );
-  }
-  const manifest = validateManifest(value.manifest, pluginModule);
-  const validateOptions = value.validateOptions;
-  if (validateOptions !== void 0 && !isPluginValidateOptions(validateOptions)) {
-    throw new PluginError(`Plugin '${manifest.id}' validateOptions must be a function.`, {
-      code: "PLUGIN_INVALID_EXPORT",
-      pluginId: manifest.id,
-      pluginModule
-    });
-  }
-  return {
-    manifest,
-    ...isPluginValidateOptions(validateOptions) ? { validateOptions: validateOptions.bind(value) } : {},
-    activate: value.activate.bind(value)
-  };
-};
-var validateContributionId = (id2, pluginId) => {
-  if (typeof id2 !== "string" || !isValidContributionId(id2)) {
-    throw new PluginError(
-      `Plugin '${pluginId}' registered invalid contribution ID '${String(id2)}'.`,
-      {
-        code: "PLUGIN_CONFIGURATION_INVALID",
-        pluginId,
-        contributionId: typeof id2 === "string" ? id2 : void 0
-      }
-    );
-  }
-  return id2;
-};
-var validateAliases = (aliases3, pluginId, contributionId) => {
-  if (aliases3 === void 0) {
-    return;
-  }
-  if (!Array.isArray(aliases3) || aliases3.some((alias) => typeof alias !== "string" || alias === "")) {
-    throw new PluginError(`Contribution '${contributionId}' has invalid aliases.`, {
-      code: "PLUGIN_CONFIGURATION_INVALID",
-      pluginId,
-      contributionId
-    });
-  }
-};
-var PluginManager = class {
-  #logger;
-  #activated = [];
-  #manifests = /* @__PURE__ */ new Map();
-  #contributionOwners = /* @__PURE__ */ new Map();
-  #sessionStates = [];
-  #architectures = [];
-  #addressSpaces = [];
-  #outputFormats = [];
-  #directiveSets = [];
-  #assetFormats = [];
-  #assetTransforms = [];
-  #expressionSets = [];
-  #lifecycles = [];
-  #targets = [];
-  #registrationOrder = 0;
-  #environment;
-  #disposed = false;
-  constructor(options = {}) {
-    this.#logger = options.logger ?? noopLogger;
-  }
-  /**
-   * Inspect successfully activated plugins.
-   * @returns A new array of frozen manifests in activation order.
-   */
-  get activatedPlugins() {
-    return this.#activated.map((item) => item.manifest);
-  }
-  /**
-   * Validate module default exports, then activate them with the same rules as activatePlugins.
-   * @param requests Imported namespaces and the options supplied for each plugin.
-   */
-  async activateModules(requests) {
-    const normalized = requests.map((request) => {
-      if (!isRecord2(request.module) || !("default" in request.module)) {
-        throw new PluginError(`Module '${request.pluginModule}' has no default export.`, {
-          code: "PLUGIN_INVALID_EXPORT",
-          pluginModule: request.pluginModule
-        });
-      }
-      return {
-        plugin: validatePlugin(request.module.default, request.pluginModule),
-        options: request.options,
-        pluginModule: request.pluginModule
-      };
-    });
-    await this.activatePlugins(normalized);
-  }
-  /**
-   * Activate dependencies first, preserving input order among ready plugins.
-   * Each plugin commits independently: earlier successes remain active if a later one fails.
-   * Throws PluginError for invalid input, dependency conflicts, or activation failure.
-   * Activation is unavailable after freeze or disposal. Dispose the manager after a failed batch.
-   * @param requests Plugins/options to activate, reordered only as dependencies require.
-   */
-  async activatePlugins(requests) {
-    if (this.#disposed) {
-      throw new PluginError("Cannot activate plugins after the manager has been disposed.", {
-        code: "PLUGIN_ACTIVATION_FAILED"
-      });
-    }
-    if (this.#environment) {
-      throw new PluginError("Cannot activate plugins after the environment has been frozen.", {
-        code: "PLUGIN_ACTIVATION_FAILED"
-      });
-    }
-    const normalized = requests.map((request) => ({
-      ...request,
-      plugin: validatePlugin(request.plugin, request.pluginModule)
-    }));
-    const pending = /* @__PURE__ */ new Map();
-    for (const request of normalized) {
-      const id2 = request.plugin.manifest.id;
-      if (this.#manifests.has(id2) || pending.has(id2)) {
-        throw new PluginError(`Duplicate plugin ID '${id2}'.`, {
-          code: "PLUGIN_CONTRIBUTION_DUPLICATE",
-          pluginId: id2,
-          pluginModule: request.pluginModule
-        });
-      }
-      pending.set(id2, request);
-    }
-    const available = new Map(this.#manifests);
-    for (const [id2, request] of pending) {
-      available.set(id2, request.plugin.manifest);
-    }
-    for (const request of normalized) {
-      for (const dependency of request.plugin.manifest.requires ?? []) {
-        const installed = available.get(dependency.pluginId);
-        if (!installed) {
-          throw new PluginError(
-            `Plugin '${request.plugin.manifest.id}' requires missing plugin '${dependency.pluginId}'.`,
-            {
-              code: "PLUGIN_DEPENDENCY_MISSING",
-              pluginId: request.plugin.manifest.id,
-              pluginModule: request.pluginModule
-            }
-          );
-        }
-        if (!import_semver.default.satisfies(installed.version, dependency.version)) {
-          throw new PluginError(
-            `Plugin '${request.plugin.manifest.id}' requires '${dependency.pluginId}@${dependency.version}', but ${installed.version} is active.`,
-            {
-              code: "PLUGIN_DEPENDENCY_INCOMPATIBLE",
-              pluginId: request.plugin.manifest.id,
-              pluginModule: request.pluginModule
-            }
-          );
-        }
-      }
-    }
-    const activatedThisCall = new Set(this.#manifests.keys());
-    while (pending.size > 0) {
-      const ready = [...pending.values()].find(
-        (request) => (request.plugin.manifest.requires ?? []).every(
-          (dependency) => activatedThisCall.has(dependency.pluginId)
-        )
-      );
-      if (!ready) {
-        const ids = [...pending.keys()].join(", ");
-        throw new PluginError(`Plugin dependency cycle among: ${ids}.`, {
-          code: "PLUGIN_DEPENDENCY_CYCLE"
-        });
-      }
-      await this.#activateOne(ready);
-      pending.delete(ready.plugin.manifest.id);
-      activatedThisCall.add(ready.plugin.manifest.id);
-    }
-  }
-  async #activateOne(request) {
-    const plugin3 = request.plugin;
-    const manifest = plugin3.manifest;
-    let options;
-    try {
-      if (plugin3.validateOptions) {
-        options = plugin3.validateOptions(request.options);
-      } else if (isEmptyOptions(request.options)) {
-        options = {};
-      } else {
-        throw new PluginError(`Plugin '${manifest.id}' does not accept options.`, {
-          code: "PLUGIN_CONFIGURATION_INVALID",
-          pluginId: manifest.id,
-          pluginModule: request.pluginModule
-        });
-      }
-    } catch (error) {
-      if (error instanceof PluginError) {
-        throw error;
-      }
-      throw new PluginError(`Configuration for plugin '${manifest.id}' is invalid.`, {
-        code: "PLUGIN_CONFIGURATION_INVALID",
-        pluginId: manifest.id,
-        pluginModule: request.pluginModule,
-        cause: error
-      });
-    }
-    const frozenOptions = deepFreeze(options);
-    const transaction = this.#createTransaction(manifest, request.pluginModule);
-    const context = this.#createActivationContext(transaction, frozenOptions);
-    let disposable;
-    try {
-      disposable = await plugin3.activate(context, frozenOptions);
-      if (disposable !== void 0 && (!isRecord2(disposable) || typeof disposable.dispose !== "function")) {
-        throw new Error("activate() returned an invalid disposable.");
-      }
-      this.#validateTransaction(transaction);
-      this.#commit(transaction);
-      this.#activated.push({
-        manifest,
-        module: request.pluginModule,
-        disposable: disposable ?? void 0
-      });
-      this.#manifests.set(manifest.id, manifest);
-    } catch (error) {
-      if (disposable) {
-        await disposable.dispose();
-      }
-      if (error instanceof PluginError) {
-        throw error;
-      }
-      throw new PluginError(`Activation failed for plugin '${manifest.id}'.`, {
-        code: "PLUGIN_ACTIVATION_FAILED",
-        pluginId: manifest.id,
-        pluginModule: request.pluginModule,
-        cause: error
-      });
-    }
-  }
-  #createTransaction(manifest, module) {
-    return {
-      manifest,
-      module,
-      sessionStates: [],
-      architectures: [],
-      addressSpaces: [],
-      outputFormats: [],
-      directiveSets: [],
-      assetFormats: [],
-      assetTransforms: [],
-      expressionSets: [],
-      lifecycles: [],
-      targets: []
-    };
-  }
-  #createActivationContext(transaction, options) {
-    const add = (list2, contribution) => {
-      const contributionId = validateContributionId(contribution.id, transaction.manifest.id);
-      list2.push({
-        pluginId: transaction.manifest.id,
-        contributionId,
-        registrationOrder: this.#registrationOrder++,
-        value: contribution
-      });
-    };
-    const logger = this.#namespacedLogger(transaction.manifest.id);
-    return Object.freeze({
-      pluginId: transaction.manifest.id,
-      logger,
-      options,
-      registerSessionState: (contribution) => {
-        add(transaction.sessionStates, contribution);
-        return Object.freeze({ id: contribution.id });
-      },
-      registerArchitecture: (contribution) => add(transaction.architectures, contribution),
-      registerAddressSpace: (contribution) => add(transaction.addressSpaces, contribution),
-      registerOutputFormat: (contribution) => add(transaction.outputFormats, contribution),
-      registerDirectiveSet: (contribution) => add(transaction.directiveSets, contribution),
-      registerAssetFormat: (contribution) => add(transaction.assetFormats, contribution),
-      registerAssetTransform: (contribution) => add(transaction.assetTransforms, contribution),
-      registerExpressionSet: (contribution) => add(transaction.expressionSets, contribution),
-      registerLifecycle: (contribution) => add(transaction.lifecycles, contribution),
-      registerTarget: (contribution) => add(transaction.targets, contribution)
-    });
-  }
-  #namespacedLogger(pluginId) {
-    const log = (level) => (message, details) => this.#logger[level](`[${pluginId}] ${message}`, details);
-    return Object.freeze({
-      debug: log("debug"),
-      info: log("info"),
-      warn: log("warn"),
-      error: log("error")
-    });
-  }
-  #validateTransaction(transaction) {
-    const local = /* @__PURE__ */ new Set();
-    const all = [
-      ...transaction.sessionStates,
-      ...transaction.architectures,
-      ...transaction.addressSpaces,
-      ...transaction.outputFormats,
-      ...transaction.directiveSets,
-      ...transaction.assetFormats,
-      ...transaction.assetTransforms,
-      ...transaction.expressionSets,
-      ...transaction.lifecycles,
-      ...transaction.targets
-    ];
-    for (const record4 of all) {
-      const id2 = record4.contributionId.toLowerCase();
-      const existingOwner = this.#contributionOwners.get(id2);
-      if (existingOwner || local.has(id2)) {
-        throw new PluginError(
-          `Contribution '${record4.contributionId}' from '${transaction.manifest.id}' conflicts with owner '${existingOwner ?? transaction.manifest.id}'.`,
-          {
-            code: "PLUGIN_CONTRIBUTION_DUPLICATE",
-            pluginId: transaction.manifest.id,
-            pluginModule: transaction.module,
-            contributionId: record4.contributionId
-          }
-        );
-      }
-      local.add(id2);
-    }
-    for (const record4 of transaction.architectures) {
-      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
-      if (typeof record4.value.displayName !== "string" || "createEncoder" in record4.value || "classifyOperand" in record4.value || "splitOperands" in record4.value || "referenceExpressions" in record4.value || record4.value.createTypedEncoder !== void 0 && typeof record4.value.createTypedEncoder !== "function" || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
-      !record4.value.operandGrammar || typeof record4.value.operandGrammar.version !== "string" || !record4.value.operandGrammar.version || typeof record4.value.operandGrammar.parse !== "function" || record4.value.createDecoder !== void 0 && typeof record4.value.createDecoder !== "function" || !isArray(record4.value.instructions)) {
-        throw new PluginError(`Architecture '${record4.contributionId}' is malformed.`, {
-          code: "PLUGIN_CONFIGURATION_INVALID",
-          pluginId: transaction.manifest.id,
-          contributionId: record4.contributionId
-        });
-      }
-    }
-    for (const record4 of transaction.addressSpaces) {
-      if (typeof record4.value.create !== "function") {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.outputFormats) {
-      if (typeof record4.value.create !== "function") {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.sessionStates) {
-      if (typeof record4.value.create !== "function" || typeof record4.value.clone !== "function") {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.directiveSets) {
-      if (!isArray(record4.value.directives) || record4.value.tooling !== void 0 && !isArray(record4.value.tooling)) {
-        this.#malformed(transaction, record4);
-      }
-      for (const directive3 of record4.value.directives) {
-        validateContributionId(directive3.id, transaction.manifest.id);
-        if (local.has(directive3.id.toLowerCase()) || this.#contributionOwners.has(directive3.id.toLowerCase())) {
-          throw new PluginError(`Duplicate directive contribution '${directive3.id}'.`, {
-            code: "PLUGIN_CONTRIBUTION_DUPLICATE",
-            pluginId: transaction.manifest.id,
-            contributionId: directive3.id
-          });
-        }
-        local.add(directive3.id.toLowerCase());
-        if (!isArray(directive3.keywords) || directive3.keywords.length === 0 || directive3.keywords.some(
-          (keyword) => typeof keyword !== "string" || keyword === ""
-        ) || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
-        directive3.phase !== "lowered" || "createHandler" in directive3 || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
-        !directive3.syntax || typeof directive3.syntax.parse !== "function" || typeof directive3.syntax.bind !== "function" || typeof directive3.syntax.validate !== "function" || typeof directive3.syntax.version !== "string" || !directive3.syntax.version || !isArray(directive3.tooling)) {
-          throw new PluginError(`Directive '${directive3.id}' is malformed.`, {
-            code: "PLUGIN_CONFIGURATION_INVALID",
-            pluginId: transaction.manifest.id,
-            contributionId: directive3.id
-          });
-        }
-      }
-    }
-    for (const record4 of transaction.expressionSets) {
-      if (!isArray(record4.value.functions)) {
-        this.#malformed(transaction, record4);
-      }
-      for (const expression2 of record4.value.functions) {
-        validateAliases(expression2.aliases, transaction.manifest.id, record4.contributionId);
-        if (typeof expression2.name !== "string" || expression2.name === "" || typeof expression2.evaluate !== "function" || typeof expression2.summary !== "string" || !isRecord2(expression2.signature)) {
-          this.#malformed(transaction, record4);
-        }
-      }
-    }
-    for (const record4 of transaction.assetFormats) {
-      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
-      const optionSchema = record4.value.optionSchema;
-      const invalidOptionSchema = optionSchema !== void 0 && (!isRecord2(optionSchema) || Object.values(optionSchema).some(
-        (field) => !isRecord2(field) || typeof field.summary !== "string" || field.valueSyntax !== void 0 && typeof field.valueSyntax !== "string"
-      ));
-      if (!import_semver.default.valid(record4.value.version) || typeof record4.value.convert !== "function" || invalidOptionSchema || record4.value.resourcePaths !== void 0 && typeof record4.value.resourcePaths !== "function" || record4.value.targets !== void 0 && (!isArray(record4.value.targets) || record4.value.targets.some((target) => typeof target !== "string"))) {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.assetTransforms) {
-      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
-      const schema2 = record4.value.optionSchema;
-      const invalidSchema = schema2 !== void 0 && (!isRecord2(schema2) || Object.values(schema2).some(
-        (field) => !isRecord2(field) || !["string", "integer", "boolean", "enum"].includes(field.type) || field.type === "enum" && !Array.isArray(field.enum) || field.required !== void 0 && typeof field.required !== "boolean" || field.resource !== void 0 && (!field.resource || field.type !== "string") || field.minimum !== void 0 && (typeof field.minimum !== "number" || !Number.isFinite(field.minimum)) || field.maximum !== void 0 && (typeof field.maximum !== "number" || !Number.isFinite(field.maximum)) || field.enum !== void 0 && !Array.isArray(field.enum)
-      ));
-      if (!import_semver.default.valid(record4.value.version) || typeof record4.value.encode !== "function" || typeof record4.value.decode !== "function" || invalidSchema || record4.value.validateOptions !== void 0 && typeof record4.value.validateOptions !== "function" || record4.value.resourcePaths !== void 0 && typeof record4.value.resourcePaths !== "function" || record4.value.targets !== void 0 && (!isArray(record4.value.targets) || record4.value.targets.some((target) => typeof target !== "string"))) {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.lifecycles) {
-      const keywords = record4.value.beforeDirectiveKeywords;
-      if (typeof record4.value.create !== "function" || keywords !== void 0 && (!isArray(keywords) || keywords.some(
-        (keyword) => typeof keyword !== "string" || keyword.length === 0 || keyword !== keyword.trim().toLowerCase()
-      ))) {
-        this.#malformed(transaction, record4);
-      }
-    }
-    for (const record4 of transaction.targets) {
-      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
-      if (typeof record4.value.displayName !== "string" || typeof record4.value.defaultArchitecture !== "string" || !isArray(record4.value.architectures) || typeof record4.value.addressSpace !== "string" || typeof record4.value.outputFormat !== "string" || !isArray(record4.value.directiveSets) || record4.value.coreDirectiveGroups !== void 0 && (!isArray(record4.value.coreDirectiveGroups) || record4.value.coreDirectiveGroups.some(
-        (group) => typeof group !== "string" || !CORE_DIRECTIVE_GROUPS.includes(group)
-      )) || !isArray(record4.value.expressionSets) || !isArray(record4.value.lifecycle) || record4.value.createSyntaxProfile !== void 0 && typeof record4.value.createSyntaxProfile !== "function" || record4.value.syntaxProfile !== void 0 && (typeof record4.value.syntaxProfile.id !== "string" || typeof record4.value.syntaxProfile.preserveLeadingWhitespace !== "boolean" || typeof record4.value.syntaxProfile.splitColonStatements !== "boolean" || typeof record4.value.syntaxProfile.splitRelativeLabelStatements !== "boolean" || typeof record4.value.syntaxProfile.leadingDotLabels !== "boolean" || !isArray(record4.value.syntaxProfile.directivePrefixes)) || typeof record4.value.defaultOutputExtension !== "string") {
-        this.#malformed(transaction, record4);
-      }
-    }
-  }
-  #malformed(transaction, record4) {
-    throw new PluginError(`Contribution '${record4.contributionId}' is malformed.`, {
-      code: "PLUGIN_CONFIGURATION_INVALID",
-      pluginId: transaction.manifest.id,
-      pluginModule: transaction.module,
-      contributionId: record4.contributionId
-    });
-  }
-  #commit(transaction) {
-    const lists = [
-      transaction.sessionStates,
-      transaction.architectures,
-      transaction.addressSpaces,
-      transaction.outputFormats,
-      transaction.directiveSets,
-      transaction.assetFormats,
-      transaction.assetTransforms,
-      transaction.expressionSets,
-      transaction.lifecycles,
-      transaction.targets
-    ];
-    for (const list2 of lists) {
-      for (const record4 of list2) {
-        this.#contributionOwners.set(record4.contributionId.toLowerCase(), record4.pluginId);
-        deepFreeze(record4.value);
-        Object.freeze(record4);
-      }
-    }
-    for (const set of transaction.directiveSets) {
-      for (const directive3 of set.value.directives) {
-        this.#contributionOwners.set(directive3.id.toLowerCase(), set.pluginId);
-      }
-    }
-    for (const record4 of transaction.sessionStates) {
-      this.#sessionStates.push(record4);
-    }
-    for (const record4 of transaction.architectures) {
-      this.#architectures.push(record4);
-    }
-    for (const record4 of transaction.addressSpaces) {
-      this.#addressSpaces.push(record4);
-    }
-    for (const record4 of transaction.outputFormats) {
-      this.#outputFormats.push(record4);
-    }
-    for (const record4 of transaction.directiveSets) {
-      this.#directiveSets.push(record4);
-    }
-    for (const record4 of transaction.assetFormats) {
-      this.#assetFormats.push(record4);
-    }
-    for (const record4 of transaction.assetTransforms) {
-      this.#assetTransforms.push(record4);
-    }
-    for (const record4 of transaction.expressionSets) {
-      this.#expressionSets.push(record4);
-    }
-    for (const record4 of transaction.lifecycles) {
-      this.#lifecycles.push(record4);
-    }
-    for (const record4 of transaction.targets) {
-      this.#targets.push(record4);
-    }
-  }
-  /**
-   * Validate target references and aliases, then seal registration. Repeated calls return the
-   * same environment. Throws PluginError for invalid graphs or a disposed manager.
-   * @returns The validated, shared contribution graph. Resources remain owned by this manager.
-   */
-  freeze() {
-    if (this.#disposed) {
-      throw new PluginError("Cannot freeze a disposed plugin manager.", {
-        code: "PLUGIN_ACTIVATION_FAILED"
-      });
-    }
-    if (this.#environment) {
-      return this.#environment;
-    }
-    const contributions = {
-      manifests: deepFreeze([...this.#manifests.values()]),
-      sessionStates: Object.freeze([...this.#sessionStates]),
-      architectures: Object.freeze([...this.#architectures]),
-      addressSpaces: Object.freeze([...this.#addressSpaces]),
-      outputFormats: Object.freeze([...this.#outputFormats]),
-      directiveSets: Object.freeze([...this.#directiveSets]),
-      assetFormats: Object.freeze([...this.#assetFormats]),
-      assetTransforms: Object.freeze([...this.#assetTransforms]),
-      expressionSets: Object.freeze([...this.#expressionSets]),
-      lifecycles: Object.freeze([...this.#lifecycles]),
-      targets: Object.freeze([...this.#targets])
-    };
-    this.#environment = new AssemblerEnvironment(contributions);
-    return this.#environment;
-  }
-  /**
-   * Release plugin resources in reverse activation order, attempting every disposable.
-   * Idempotent and terminal. Rejects with AggregateError after cleanup failures.
-   * Does not dispose assembler sessions or make their continued use safe.
-   */
-  async dispose() {
-    if (this.#disposed) {
-      return;
-    }
-    this.#disposed = true;
-    const errors = [];
-    for (const plugin3 of [...this.#activated].toReversed()) {
-      try {
-        await plugin3.disposable?.dispose();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length > 0) {
-      throw new AggregateError(errors, "One or more plugins failed to dispose.");
-    }
-  }
-};
-
-// packages/core/src/plugin/session-state.ts
-var PluginSessionStateStore = class {
-  #contributions;
-  #values;
-  #disposed = false;
-  /**
-   * Creates every registered session-state slot for this session.
-   * @param contributions Owned session-state factories, in registration order.
-   * @param context Target id and options passed to each `create`.
-   * @throws {PluginError} If a slot factory throws (`PLUGIN_ACTIVATION_FAILED`).
-   */
-  constructor(contributions, context) {
-    this.#contributions = contributions;
-    this.#values = /* @__PURE__ */ new Map();
-    for (const record4 of contributions) {
-      try {
-        this.#values.set(record4.contributionId, record4.value.create(context));
-      } catch (cause) {
-        throw new PluginError(
-          `Session state factory '${record4.contributionId}' from '${record4.pluginId}' failed.`,
-          {
-            code: "PLUGIN_ACTIVATION_FAILED",
-            pluginId: record4.pluginId,
-            contributionId: record4.contributionId,
-            targetId: context.targetId,
-            cause
-          }
-        );
-      }
-    }
-  }
-  /**
-   * Returns the live value for a branded session-state slot.
-   * @param slot The slot key registered by the owning plugin.
-   * @returns The current value for this session.
-   * @throws {PluginError} If the slot was not created for this session.
-   */
-  get(slot) {
-    if (!this.#values.has(slot.id)) {
-      throw new PluginError(`Session state slot '${slot.id}' is not active.`, {
-        code: "PLUGIN_CONFIGURATION_INVALID",
-        contributionId: slot.id
-      });
-    }
-    const value = this.#values.get(slot.id);
-    return value;
-  }
-  /**
-   * Copies every slot via its plugin `clone` hook. Each hook is responsible for copying
-   * mutable descendants so later passes cannot mutate earlier stage snapshots.
-   * @param [source] Values to clone. Defaults to the live store.
-   * @returns A new map of cloned slot values.
-   * @throws {PluginError} If `source` is missing a registered slot, or a `clone` hook throws.
-   */
-  cloneSnapshot(source = this.#values) {
-    const snapshot = /* @__PURE__ */ new Map();
-    for (const record4 of this.#contributions) {
-      if (!source.has(record4.contributionId)) {
-        throw new PluginError(`Session state snapshot is missing '${record4.contributionId}'.`, {
-          code: "PLUGIN_CONFIGURATION_INVALID",
-          pluginId: record4.pluginId,
-          contributionId: record4.contributionId
-        });
-      }
-      try {
-        snapshot.set(record4.contributionId, record4.value.clone(source.get(record4.contributionId)));
-      } catch (cause) {
-        throw new PluginError(`Session state clone '${record4.contributionId}' failed.`, {
-          code: "PLUGIN_HOOK_FAILED",
-          pluginId: record4.pluginId,
-          contributionId: record4.contributionId,
-          cause
-        });
-      }
-    }
-    return snapshot;
-  }
-  /**
-   * Adopts a snapshot from {@link cloneSnapshot} as the live map without copying or validation.
-   * Subsequent writes mutate this map. The previous snapshot is not individually disposed.
-   * @param snapshot Previously cloned slot values.
-   */
-  restore(snapshot) {
-    this.#values = snapshot;
-  }
-  /**
-   * Runs each slot's optional `resetForStage` hook (stage entry / pass boundary).
-   * Slots without a hook are left unchanged.
-   * @param stage The stage that is about to run.
-   * @throws {PluginError} If a `resetForStage` hook throws (`PLUGIN_HOOK_FAILED`).
-   */
-  resetForStage(stage) {
-    for (const record4 of this.#contributions) {
-      const reset = record4.value.resetForStage;
-      if (!reset) {
-        continue;
-      }
-      try {
-        reset(this.#values.get(record4.contributionId), stage);
-      } catch (cause) {
-        throw new PluginError(`Session state reset '${record4.contributionId}' failed.`, {
-          code: "PLUGIN_HOOK_FAILED",
-          pluginId: record4.pluginId,
-          contributionId: record4.contributionId,
-          cause
-        });
-      }
-    }
-  }
-  /**
-   * Disposes every slot in reverse registration order, then clears the store.
-   * Idempotent: a second call is a no-op. Slot `dispose` errors are collected and
-   * rethrown as a single `AggregateError` after every slot has been attempted.
-   * @throws {AggregateError} If one or more slot `dispose` hooks throw.
-   */
-  dispose() {
-    if (this.#disposed) {
-      return;
-    }
-    this.#disposed = true;
-    const errors = [];
-    for (const record4 of [...this.#contributions].toReversed()) {
-      try {
-        record4.value.dispose?.(this.#values.get(record4.contributionId));
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    this.#values.clear();
-    if (errors.length > 0) {
-      throw new AggregateError(errors, "One or more plugin session-state slots failed to dispose.");
-    }
-  }
-};
-
-// packages/core/src/ir/source-syntax.ts
-function copySyntaxValue(value) {
-  return copySyntaxTree(value, false);
-}
-var immutableRoots = /* @__PURE__ */ new WeakSet();
-function immutableSyntaxValue(value) {
-  const result = copySyntaxTree(value, true);
-  if (result !== null && typeof result === "object") {
-    immutableRoots.add(result);
-  }
-  return result;
-}
-function isImmutableSyntaxValue(value) {
-  return value !== null && typeof value === "object" && immutableRoots.has(value);
-}
-function copySyntaxTree(value, immutable) {
-  const ancestors = /* @__PURE__ */ new Set();
-  let nodes = 0;
-  const copy = (entry, depth) => {
-    if (++nodes > 1e6) {
-      throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
-    }
-    if (depth > 128) {
-      throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
-    }
-    if (entry === null || typeof entry === "string" || typeof entry === "boolean") {
-      return entry;
-    }
-    if (typeof entry === "number" && Number.isFinite(entry)) {
-      return entry;
-    }
-    if (typeof entry !== "object") {
-      throw new Error("Plugin syntax payload must be plain JSON data.");
-    }
-    if (ancestors.has(entry)) {
-      throw new Error("Plugin syntax payload must be acyclic.");
-    }
-    const prototype = Object.getPrototypeOf(entry);
-    if (!Array.isArray(entry) && prototype !== Object.prototype && prototype !== null) {
-      throw new Error("Plugin syntax payload must have a plain prototype.");
-    }
-    if (Object.getOwnPropertySymbols(entry).length) {
-      throw new Error("Plugin syntax payload cannot contain symbol properties.");
-    }
-    ancestors.add(entry);
-    try {
-      const keys = Object.getOwnPropertyNames(entry);
-      if (Array.isArray(entry)) {
-        const result2 = [];
-        for (let index2 = 0; index2 < entry.length; index2++) {
-          const descriptor3 = Object.getOwnPropertyDescriptor(entry, index2);
-          if (!descriptor3) {
-            throw new Error("Plugin syntax arrays must be dense.");
-          }
-          if (!("value" in descriptor3)) {
-            throw new Error("Plugin syntax payload cannot contain accessors.");
-          }
-          result2.push(copy(descriptor3.value, depth + 1));
-        }
-        if (keys.length !== entry.length + 1) {
-          throw new Error("Plugin syntax arrays cannot have custom properties.");
-        }
-        return immutable ? Object.freeze(result2) : result2;
-      }
-      const result = {};
-      for (const key of keys) {
-        const descriptor3 = Object.getOwnPropertyDescriptor(entry, key);
-        if (!descriptor3 || !("value" in descriptor3)) {
-          throw new Error("Plugin syntax payload cannot contain accessors.");
-        }
-        const copied = copy(descriptor3.value, depth + 1);
-        if (Object.hasOwn(Object.prototype, key)) {
-          Object.defineProperty(result, key, {
-            value: copied,
-            enumerable: true,
-            writable: true,
-            configurable: true
-          });
-        } else {
-          result[key] = copied;
-        }
-      }
-      return immutable ? Object.freeze(result) : result;
-    } finally {
-      ancestors.delete(entry);
-    }
-  };
-  return copy(value, 0);
-}
-
-// packages/core/src/ir/syntax-codec.ts
-var syntaxString = (value) => typeof value === "string";
-var syntaxNumber = (value) => typeof value === "number" && Number.isFinite(value);
-var syntaxBoolean = (value) => typeof value === "boolean";
-function syntaxLiteral(literal2) {
-  return (value) => value === literal2;
-}
-function syntaxArray(guard) {
-  return (value) => Array.isArray(value) && value.every(guard);
-}
-function syntaxOptional(guard) {
-  return (value) => value === void 0 || guard(value);
-}
-function syntaxObject(value) {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-function syntaxRecord(shape) {
-  return (value) => {
-    if (!syntaxObject(value)) {
-      return false;
-    }
-    const fields = value;
-    return Object.keys(fields).every((key) => Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, guard]) => guard(fields[key]));
-  };
-}
-function syntaxUnion(...guards) {
-  return (value) => guards.some((guard) => guard(value));
-}
-var syntaxSpan = syntaxRecord({
-  start: syntaxNumber,
-  end: syntaxNumber,
-  line: syntaxOptional(syntaxNumber),
-  columnStart: syntaxOptional(syntaxNumber),
-  columnEnd: syntaxOptional(syntaxNumber)
-});
-var identifier = (value) => syntaxExpression(value) && value.type === "identifier";
-var reference = (value) => syntaxExpression(value) && ["identifier", "defineReference", "relativeReference", "member", "index"].includes(value.type);
-var outcome = syntaxUnion(
-  syntaxRecord({ kind: syntaxLiteral("native") }),
-  syntaxRecord({
-    kind: syntaxLiteral("compatibility"),
-    reason: syntaxUnion(
-      syntaxLiteral("relative-label"),
-      syntaxLiteral("macro-argument"),
-      syntaxLiteral("variadic-template")
-    )
-  }),
-  syntaxRecord({
-    kind: syntaxLiteral("invalid"),
-    reason: syntaxUnion(
-      ...[
-        "empty",
-        "literal",
-        "string",
-        "define",
-        "operand",
-        "delimiter",
-        "member",
-        "trailing-tokens"
-      ].map(syntaxLiteral)
-    )
-  }),
-  syntaxRecord({
-    kind: syntaxLiteral("unsupported"),
-    reason: syntaxUnion(
-      syntaxLiteral("token"),
-      syntaxLiteral("postfix"),
-      syntaxLiteral("unclassified")
-    )
-  })
-);
-var syntaxExpression = (value) => {
-  if (!syntaxObject(value)) {
-    return false;
-  }
-  const node = value;
-  if (node.span !== void 0 && !syntaxSpan(node.span)) {
-    return false;
-  }
-  if (node.parenthesized !== void 0 && !syntaxBoolean(node.parenthesized)) {
-    return false;
-  }
-  switch (node.type) {
-    case "literal":
-      return syntaxString(node.value) && (node.numericValue === void 0 || syntaxNumber(node.numericValue));
-    case "identifier":
-      return syntaxString(node.name);
-    case "string":
-      return syntaxString(node.value) && (node.quote === '"' || node.quote === "'");
-    case "sourceText":
-      return syntaxString(node.text) && syntaxString(node.value);
-    case "defineReference":
-      return syntaxBoolean(node.braced) && (syntaxString(node.name) || syntaxString(node.content));
-    case "relativeReference":
-      return (node.direction === 1 || node.direction === -1) && syntaxNumber(node.count) && ["relative", "unnamed", "macro"].includes(String(node.stream));
-    case "member":
-      return reference(node.object) && identifier(node.property);
-    case "index":
-      return reference(node.object) && syntaxExpression(node.index);
-    case "call":
-      return identifier(node.callee) && syntaxArray(syntaxExpression)(node.arguments);
-    case "unary":
-      return ["<:", "<", ">", "^", "~", "-", "+"].includes(String(node.operator)) && syntaxExpression(node.argument);
-    case "binary":
-      return [
-        "**",
-        "*",
-        "/",
-        "%",
-        "+",
-        "-",
-        "<<",
-        ">>",
-        "&",
-        "|",
-        "^",
-        "<",
-        ">",
-        "<=",
-        ">=",
-        "==",
-        "=",
-        "!=",
-        "&&",
-        "||"
-      ].includes(String(node.operator)) && syntaxExpression(node.left) && syntaxExpression(node.right);
-    case "range":
-      return syntaxExpression(node.start) && syntaxExpression(node.end);
-    case "template":
-      return ["parameter", "variadic", "source"].includes(String(node.form)) && syntaxString(node.text) && (node.index === void 0 || syntaxExpression(node.index));
-    case "error":
-      return syntaxString(node.value) && syntaxString(node.message) && outcome(node.outcome);
-    default:
-      return false;
-  }
-};
-function syntaxCodec(version, parse2, guard) {
-  return {
-    version,
-    parse(input2) {
-      return copySyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
-    },
-    validate: guard,
-    read(payload) {
-      if (!guard(payload)) {
-        throw new Error("Invalid typed directive payload.");
-      }
-      return payload;
-    }
-  };
-}
-function immutableSyntaxCodec(version, parse2, guard) {
-  return {
-    version,
-    parse(input2) {
-      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
-    },
-    validate: guard,
-    read(payload) {
-      if (!guard(payload)) {
-        throw new Error("Invalid typed directive payload.");
-      }
-      return payload;
-    }
-  };
-}
 
 // packages/core/src/ir/expression-parse-state.ts
 var rawOutcomes = /* @__PURE__ */ new WeakMap();
@@ -15088,89 +14882,6 @@ function withAstQualification(run) {
     return run();
   }
   return withAstMigrationGuard(AST_COMPLETION_FORBIDDEN, run);
-}
-
-// packages/core/src/source-location.ts
-function createSourceSpan(start, end, line) {
-  return {
-    start,
-    end,
-    // Operand-local spans omit physical lines so cached syntax remains plain JSON data.
-    ...line === void 0 ? {} : { line },
-    columnStart: start,
-    columnEnd: end
-  };
-}
-function createLineSpan(text2, line) {
-  return createSourceSpan(0, text2.length, line);
-}
-function createTextSpan(text2, start, end, line, lineStarts = sourceLineStarts(text2)) {
-  let low = 0;
-  let high = lineStarts.length;
-  while (low + 1 < high) {
-    const middle = low + high >>> 1;
-    if (lineStarts[middle] <= start) {
-      low = middle;
-    } else {
-      high = middle;
-    }
-  }
-  const column = start - lineStarts[low];
-  return createSourceSpan(column, column + end - start, line + low);
-}
-function sourceLineStarts(text2) {
-  const starts = [0];
-  for (let at = text2.indexOf("\n"); at >= 0; at = text2.indexOf("\n", at + 1)) {
-    starts.push(at + 1);
-  }
-  return starts;
-}
-function shiftSourceSpan(span, offset, line = span.line) {
-  return {
-    start: span.start + offset,
-    end: span.end + offset,
-    line,
-    columnStart: span.columnStart === void 0 ? void 0 : span.columnStart + offset,
-    columnEnd: span.columnEnd === void 0 ? void 0 : span.columnEnd + offset
-  };
-}
-function deriveTokenSpans(text2, tokens, line) {
-  if (tokens.length === 0) {
-    return [];
-  }
-  const spans = [];
-  let cursor = 0;
-  for (const token of tokens) {
-    if (!token) {
-      spans.push(createSourceSpan(cursor, cursor, line));
-      continue;
-    }
-    const tokenStart = text2.indexOf(token, cursor);
-    if (tokenStart === -1) {
-      spans.push(createSourceSpan(cursor, cursor + token.length, line));
-      cursor += token.length;
-      continue;
-    }
-    const tokenEnd = tokenStart + token.length;
-    spans.push(createSourceSpan(tokenStart, tokenEnd, line));
-    cursor = tokenEnd;
-  }
-  return spans;
-}
-function sourceSpanToRange(span, fallbackLine = span.line ?? 0) {
-  const line = span.line ?? fallbackLine;
-  const startCharacter = span.columnStart ?? span.start;
-  const endCharacter = span.columnEnd ?? span.end;
-  return {
-    start: {
-      line,
-      character: startCharacter
-    },
-    end: {
-      line,
-      character: endCharacter
-    }
-  };
 }
 
 // packages/core/src/ir/source-fragment.ts
@@ -15679,7 +15390,7 @@ function isUnaryOperator(value) {
 function isQuote(value) {
   return value === '"' || value === "'";
 }
-var binaryOperators = [
+var binaryOperators2 = [
   "**",
   "<<",
   ">>",
@@ -15829,7 +15540,7 @@ function tokenizeExpression(input2, source, site = "public") {
       index2++;
       continue;
     }
-    const operator = (input2.startsWith("<:", index2) ? "<:" : void 0) ?? binaryOperators.find((candidate) => input2.startsWith(candidate, index2));
+    const operator = (input2.startsWith("<:", index2) ? "<:" : void 0) ?? binaryOperators2.find((candidate) => input2.startsWith(candidate, index2));
     if (operator) {
       tokens.push({ type: "operator", value: operator, offset: index2 });
       index2 += operator.length;
@@ -16339,2373 +16050,260 @@ function dataResolutionExpression(text2, node) {
   return node;
 }
 
-// packages/core/src/services/struct-initializer.ts
-function splitInitializerList(text2) {
-  const entries3 = [];
-  const stack = [];
-  let quote = "";
-  let start = 0;
-  for (let index2 = 0; index2 < text2.length; index2++) {
-    const char = text2[index2];
-    if (quote) {
-      if (char === quote && text2[index2 - 1] !== "\\") {
-        quote = "";
-      }
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      quote = char;
-      continue;
-    }
-    if ("([{".includes(char)) {
-      stack.push(char);
-    } else if (")]}".includes(char)) {
-      const expected = { ")": "(", "]": "[", "}": "{" }[char];
-      if (stack.pop() !== expected) {
-        throw new Error("Mismatched initializer delimiters.");
-      }
-    } else if (char === "," && stack.length === 0) {
-      const entry = text2.slice(start, index2).trim();
-      if (!entry) {
-        throw new Error("Empty initializer item.");
-      }
-      entries3.push(entry);
-      start = index2 + 1;
-    }
-  }
-  if (quote || stack.length) {
-    throw new Error("Unclosed initializer delimiter.");
-  }
-  const last = text2.slice(start).trim();
-  if (last) {
-    entries3.push(last);
-  }
-  return entries3;
+// packages/core/src/ir/source-syntax.ts
+function copySyntaxValue(value) {
+  return copySyntaxTree(value, false);
 }
-function structInitializerStart(text2) {
-  let depth = 0;
-  let quote = "";
-  for (let index2 = 0; index2 < text2.length; index2++) {
-    const char = text2[index2];
-    if (quote) {
-      if (char === "\\") {
-        index2++;
-      } else if (char === quote) {
-        quote = "";
-      }
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === "{" && depth === 0 && text2[index2 - 1] !== "!") {
-      return index2;
-    } else if ("([{".includes(char)) {
-      depth++;
-    } else if (")]}".includes(char)) {
-      depth--;
-    }
+var immutableRoots = /* @__PURE__ */ new WeakSet();
+function immutableSyntaxValue(value) {
+  const result = copySyntaxTree(value, true);
+  if (result !== null && typeof result === "object") {
+    immutableRoots.add(result);
   }
-  throw new Error("dataStruct requires a brace-delimited initializer.");
+  return result;
 }
-function parseStructInitializerEntries(text2) {
-  const trimmed = text2.trim();
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
-    throw new Error("dataStruct requires a named initializer: { field = value }.");
-  }
-  const fields = [];
-  const names = /* @__PURE__ */ new Set();
-  let cursor = text2.indexOf("{") + 1;
-  for (const entry of splitInitializerList(trimmed.slice(1, -1))) {
-    const start = text2.indexOf(entry, cursor);
-    cursor = start + entry.length;
-    const match = entry.match(/^([A-Z_a-z][\w.]*)\s*=\s*(.+)$/s);
-    if (!match) {
-      throw new Error(`Expected 'field = value' in initializer: ${entry}`);
-    }
-    const [, name, value] = match;
-    if (names.has(name)) {
-      throw new Error(`Duplicate initializer field '${name}'.`);
-    }
-    names.add(name);
-    const valueStart = start + entry.length - value.length;
-    if (value.startsWith("[")) {
-      if (!value.endsWith("]")) {
-        throw new Error(`Unclosed array initializer '${name}'.`);
-      }
-      let elementCursor = valueStart + 1;
-      const values = splitInitializerList(value.slice(1, -1));
-      const expressions = values.map((expression2) => {
-        const expressionStart = text2.indexOf(expression2, elementCursor);
-        elementCursor = expressionStart + expression2.length;
-        return { text: expression2, start: expressionStart };
-      });
-      fields.push({ name, value: values.map(parseInitializerValue), start, expressions });
-    } else {
-      fields.push({
-        name,
-        value: parseInitializerValue(value),
-        start,
-        expressions: [{ text: value, start: valueStart }]
-      });
-    }
-  }
-  return fields;
+function isImmutableSyntaxValue(value) {
+  return value !== null && typeof value === "object" && immutableRoots.has(value);
 }
-function parseInitializerValue(text2) {
-  return { text: text2, expression: parseDirectiveExpression(text2) };
-}
-function isOpenStructInitializer(text2) {
-  if (!/^(?:datastruct\b|\[)/i.test(text2.trimStart())) {
-    return false;
-  }
-  let depth = 0;
-  let quote = "";
-  for (let index2 = 0; index2 < text2.length; index2++) {
-    const char = text2[index2];
-    if (quote) {
-      if (char === quote && text2[index2 - 1] !== "\\") {
-        quote = "";
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === "{") {
-      depth++;
-    } else if (char === "}") {
-      depth--;
+function copySyntaxTree(value, immutable) {
+  const ancestors = /* @__PURE__ */ new Set();
+  let nodes = 0;
+  const copy = (entry, depth) => {
+    if (++nodes > 1e6) {
+      throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
     }
-  }
-  return depth > 0;
-}
-
-// packages/core/src/syntax-profile.ts
-var ASAR_SYNTAX_PROFILE = Object.freeze({
-  id: "asar",
-  preserveLeadingWhitespace: false,
-  splitColonStatements: true,
-  splitRelativeLabelStatements: true,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze(["@"]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var NATIVE_SYNTAX_PROFILE = Object.freeze({
-  id: "native",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze([]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var CA65_SYNTAX_PROFILE = Object.freeze({
-  id: "ca65",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: false,
-  directivePrefixes: Object.freeze(["."]),
-  cheapLocalPrefix: "@",
-  fileLocalSymbols: true
-});
-
-// packages/core/src/services/command-text-service.ts
-var isEscapedAt = (text2, index2) => {
-  let slashes = 0;
-  for (let at = index2 - 1; at >= 0 && text2[at] === "\\"; at--) {
-    slashes++;
-  }
-  return slashes % 2 === 1;
-};
-function isStructuredCommandStart(text2) {
-  return /^(?:datastruct\b|\[|includeasset\s*\()/i.test(text2.trimStart());
-}
-function isOpenStructuredCommand(text2) {
-  if (!/^includeasset\s*\(/i.test(text2.trimStart())) {
-    return isOpenStructInitializer(text2);
-  }
-  let depth = 0;
-  let quote = "";
-  for (let index2 = 0; index2 < text2.length; index2++) {
-    const char = text2[index2];
-    if ((char === '"' || char === "'") && !isEscapedAt(text2, index2)) {
-      if (quote === char) {
-        quote = "";
-      } else if (!quote) {
-        quote = char;
-      }
-    } else if (!quote && char === "(") {
-      depth++;
-    } else if (!quote && char === ")") {
-      depth--;
+    if (depth > 128) {
+      throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
     }
-  }
-  return depth > 0;
-}
-var StructuredContinuation = class {
-  /** Whether continuation tracks an asset call or struct/datastruct literal. */
-  kind;
-  /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
-  depth = 0;
-  /** Active quote character while scanning nested structured text. */
-  quote = "";
-  previous = "";
-  slashes = 0;
-  constructor(prefix) {
-    if (/^includeasset\s*\(/i.test(prefix.trimStart())) {
-      this.kind = "asset";
-    } else if (/^(?:datastruct\b|\[)/i.test(prefix.trimStart())) {
-      this.kind = "record";
+    if (entry === null || typeof entry === "string" || typeof entry === "boolean") {
+      return entry;
     }
-  }
-  /** Scan only appended physical text, retaining the existing record and asset escape rules. */
-  append(text2) {
-    for (const char of text2) {
-      if (this.kind === "asset") {
-        if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
-          if (this.quote === char) {
-            this.quote = "";
-          } else if (!this.quote) {
-            this.quote = char;
+    if (typeof entry === "number" && Number.isFinite(entry)) {
+      return entry;
+    }
+    if (typeof entry !== "object") {
+      throw new Error("Plugin syntax payload must be plain JSON data.");
+    }
+    if (ancestors.has(entry)) {
+      throw new Error("Plugin syntax payload must be acyclic.");
+    }
+    const prototype = Object.getPrototypeOf(entry);
+    if (!Array.isArray(entry) && prototype !== Object.prototype && prototype !== null) {
+      throw new Error("Plugin syntax payload must have a plain prototype.");
+    }
+    if (Object.getOwnPropertySymbols(entry).length) {
+      throw new Error("Plugin syntax payload cannot contain symbol properties.");
+    }
+    ancestors.add(entry);
+    try {
+      const keys = Object.getOwnPropertyNames(entry);
+      if (Array.isArray(entry)) {
+        const result2 = [];
+        for (let index2 = 0; index2 < entry.length; index2++) {
+          const descriptor3 = Object.getOwnPropertyDescriptor(entry, index2);
+          if (!descriptor3) {
+            throw new Error("Plugin syntax arrays must be dense.");
           }
-        } else if (!this.quote && char === "(") {
-          this.depth++;
-        } else if (!this.quote && char === ")") {
-          this.depth--;
+          if (!("value" in descriptor3)) {
+            throw new Error("Plugin syntax payload cannot contain accessors.");
+          }
+          result2.push(copy(descriptor3.value, depth + 1));
         }
-      } else if (this.quote) {
-        if (char === this.quote && this.previous !== "\\") {
-          this.quote = "";
+        if (keys.length !== entry.length + 1) {
+          throw new Error("Plugin syntax arrays cannot have custom properties.");
         }
-      } else if (char === '"' || char === "'") {
-        this.quote = char;
-      } else if (char === "{") {
-        this.depth++;
-      } else if (char === "}") {
-        this.depth--;
+        return immutable ? Object.freeze(result2) : result2;
       }
-      this.previous = char;
-      this.slashes = char === "\\" ? this.slashes + 1 : 0;
-    }
-  }
-};
-var removeInlineComment = (line, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  let quote = "";
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if ((ch === '"' || ch === "'") && !isEscapedAt(line, i)) {
-      if (quote === ch) {
-        quote = "";
-      } else if (quote === "") {
-        quote = ch;
-      }
-    } else if (quote === "" && ch === ";") {
-      const uncommented = line.substring(0, i);
-      return syntaxProfile.preserveLeadingWhitespace ? uncommented.trimEnd() : uncommented.trim();
-    }
-  }
-  return syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
-};
-var preprocessBlockCommands = (block, commandBuffer = "", syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const lines = block.split("\n");
-  const sourcedCommands = [];
-  let nextCommandBuffer = commandBuffer;
-  let bufferStartLine;
-  let continuation = new StructuredContinuation(commandBuffer);
-  continuation.append(commandBuffer);
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    let line = lines[lineIndex];
-    const structuredContinuation = nextCommandBuffer !== "" && continuation.kind !== void 0;
-    line = syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
-    if (!line.trim()) {
-      if (structuredContinuation) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    if (!structuredContinuation && line.trimStart().startsWith(";`+")) {
-      sourcedCommands.push({ text: line, line: lineIndex });
-      continue;
-    }
-    line = removeInlineComment(line, syntaxProfile);
-    if (!line.trim()) {
-      if (structuredContinuation) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    const structured = structuredContinuation || isStructuredCommandStart(line);
-    if (structured) {
-      line = removeInlineComment(lines[lineIndex], {
-        ...syntaxProfile,
-        preserveLeadingWhitespace: true
-      });
-    }
-    if (nextCommandBuffer === "") {
-      continuation = new StructuredContinuation(line);
-    }
-    if (line.endsWith("\\")) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += line.slice(0, -1);
-      continuation.append(line.slice(0, -1));
-      if (structured) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    let open;
-    if (continuation.kind) {
-      continuation.append(line);
-      open = continuation.depth > 0;
-    } else {
-      const combined = nextCommandBuffer + line;
-      open = isOpenStructuredCommand(combined);
-      if (open) {
-        continuation = new StructuredContinuation(combined);
-        continuation.append(combined);
-      }
-    }
-    if (open) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += `${line}
-`;
-      continuation.append("\n");
-    } else if (line.endsWith(",")) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += line;
-    } else {
-      sourcedCommands.push({
-        text: nextCommandBuffer + line,
-        line: nextCommandBuffer === "" ? lineIndex : bufferStartLine ?? lineIndex
-      });
-      nextCommandBuffer = "";
-      bufferStartLine = void 0;
-    }
-  }
-  return {
-    commands: sourcedCommands.map((command) => command.text),
-    sourcedCommands,
-    commandBuffer: nextCommandBuffer
-  };
-};
-var splitOnInlineStatementSeparator = (command) => {
-  if (/^(?:datastruct\b|\[)/i.test(command.trimStart())) {
-    return [command];
-  }
-  const parts2 = [];
-  let current = "";
-  let quote = "";
-  let depth = 0;
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i];
-    if ((char === '"' || char === "'") && !isEscapedAt(command, i)) {
-      if (quote === char) {
-        quote = "";
-      } else if (quote === "") {
-        quote = char;
-      }
-      current += char;
-      continue;
-    }
-    if (quote === "") {
-      if (char === "(" || char === "[" || char === "{") {
-        depth++;
-      } else if (char === ")" || char === "]" || char === "}") {
-        depth--;
-      }
-    }
-    const next = command[i + 1];
-    const afterIndex = i + 2;
-    const after = afterIndex < command.length ? command[afterIndex] : void 0;
-    if (quote === "" && depth === 0 && /\s/.test(char) && next === ":" && /\s/.test(after ?? "")) {
-      const trimmed2 = current.trim();
-      if (trimmed2 !== "") {
-        parts2.push(trimmed2);
-      }
-      current = "";
-      i += 2;
-      continue;
-    }
-    current += char;
-  }
-  const trimmed = current.trim();
-  if (trimmed !== "") {
-    parts2.push(trimmed);
-  }
-  return parts2;
-};
-var splitInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const output = [];
-  for (const command of commands) {
-    const split = syntaxProfile.splitColonStatements ? splitOnInlineStatementSeparator(command) : [command];
-    if (split.length === 0) {
-      continue;
-    }
-    for (const entry of split) {
-      const relativeLabelMatch = syntaxProfile.splitRelativeLabelStatements ? entry.match(/^([+-]+:)\s+(.+)$/) : null;
-      if (relativeLabelMatch) {
-        output.push(relativeLabelMatch[1].trim(), relativeLabelMatch[2].trim());
-        continue;
-      }
-      output.push(entry);
-    }
-  }
-  return output;
-};
-var splitSourcedInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const output = [];
-  for (const command of commands) {
-    for (const text2 of splitInlineCommands([command.text], syntaxProfile)) {
-      output.push({ text: text2, line: command.line });
-    }
-  }
-  return output;
-};
-var splitCommandIntoWords = (command) => {
-  const trimmed = command.trim();
-  const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
-  const labelPrefix = label?.[0] ?? "";
-  const remainder = trimmed.slice(labelPrefix.length);
-  if (/^includeasset\s*\(/i.test(remainder)) {
-    return [...label ? [label[1]] : [], "includeasset", remainder.slice("includeasset".length)];
-  }
-  const words = [];
-  let currentWord = "";
-  let inQuotes = false;
-  let quoteChar = "";
-  const trimmedCommand = command.trim();
-  for (let i = 0; i < trimmedCommand.length; i++) {
-    const char = trimmedCommand[i];
-    if ((char === '"' || char === "'") && !isEscapedAt(trimmedCommand, i)) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-      currentWord += char;
-    } else if (/\s/.test(char) && !inQuotes) {
-      if (currentWord) {
-        words.push(currentWord);
-        currentWord = "";
-      }
-    } else {
-      currentWord += char;
-    }
-  }
-  if (currentWord) {
-    words.push(currentWord);
-  }
-  return words;
-};
-var splitRespectingFunctions = (input2) => {
-  const result = [];
-  let current = "";
-  let parenDepth = 0;
-  let inQuotes = false;
-  let quoteChar = "";
-  for (let i = 0; i < input2.length; i++) {
-    const char = input2[i];
-    if ((char === '"' || char === "'") && (i === 0 || input2[i - 1] !== "\\")) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-    }
-    if (!inQuotes) {
-      if (char === "(") {
-        parenDepth++;
-      } else if (char === ")") {
-        parenDepth--;
-      } else if (char === "," && parenDepth === 0) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-    }
-    current += char;
-  }
-  if (current) {
-    result.push(current.trim());
-  }
-  return result;
-};
-function isLabelIdentifierStart(char) {
-  const code = char.charCodeAt(0);
-  return char === "_" || code >= 65 && code <= 90 || code >= 97 && code <= 122;
-}
-function isLabelIdentifierPart(char) {
-  const code = char.charCodeAt(0);
-  return char === "_" || code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
-}
-function isBareLabelReference(input2) {
-  if (!input2) {
-    return false;
-  }
-  if (/^(a|x|y|ya|sp|s|c|r\d{1,2})$/i.test(input2)) {
-    return false;
-  }
-  let numericOnly = true;
-  for (const char of input2) {
-    if (char < "0" || char > "9") {
-      numericOnly = false;
-      break;
-    }
-  }
-  if (numericOnly) {
-    return true;
-  }
-  let index2 = 0;
-  while (input2[index2] === ".") {
-    index2 += 1;
-  }
-  if (index2 >= input2.length || !isLabelIdentifierStart(input2[index2])) {
-    return false;
-  }
-  const consumeIdentifier = () => {
-    if (index2 >= input2.length || !isLabelIdentifierStart(input2[index2])) {
-      return false;
-    }
-    index2 += 1;
-    while (index2 < input2.length && isLabelIdentifierPart(input2[index2])) {
-      index2 += 1;
-    }
-    return true;
-  };
-  if (!consumeIdentifier()) {
-    return false;
-  }
-  while (index2 < input2.length && input2[index2] === ".") {
-    index2 += 1;
-    if (!consumeIdentifier()) {
-      return false;
-    }
-  }
-  if (index2 < input2.length && input2[index2] === "[") {
-    index2 += 1;
-    const digitStart = index2;
-    while (index2 < input2.length && input2[index2] >= "0" && input2[index2] <= "9") {
-      index2 += 1;
-    }
-    if (digitStart === index2 || input2[index2] !== "]") {
-      return false;
-    }
-    index2 += 1;
-    while (index2 < input2.length && input2[index2] === ".") {
-      index2 += 1;
-      if (!consumeIdentifier()) {
-        return false;
-      }
-    }
-  }
-  return index2 === input2.length;
-}
-
-// packages/core/src/ir/data-node.ts
-function parseDataOperand(text2) {
-  let value = text2.trim();
-  const quote = value[0];
-  if (quote === '"' || quote === "'") {
-    return { text: text2, expression: { type: "string", quote, value: value.slice(1, -1) } };
-  }
-  if (value.startsWith("#")) {
-    value = value.slice(1);
-  }
-  if (/![\w{]/.test(value)) {
-    return { text: text2, expression: { type: "template", form: "source", text: value } };
-  }
-  return {
-    text: text2,
-    expression: dataResolutionExpression(value, parseExpressionAtSite(value, "statement"))
-  };
-}
-function parseDataList(text2) {
-  return splitRespectingFunctions(text2).map(parseDataOperand);
-}
-function bindDataOperand(operand, bind) {
-  if (operand.expression.type !== "template" || operand.expression.form !== "source") {
-    return [operand];
-  }
-  let text2 = operand.expression.text;
-  let fragment = sourceFragment(text2, []);
-  const seen = /* @__PURE__ */ new Set();
-  while (!seen.has(text2)) {
-    seen.add(text2);
-    fragment = bind(fragment);
-    const next = fragmentText(fragment);
-    if (next === text2) {
-      if (text2 === operand.text.trim()) {
-        return [operand];
-      }
-      recordSyntaxBoundary("generated-fragment-parse");
-      return withSourceSyntax(() => parseDataList(text2));
-    }
-    text2 = next;
-  }
-  throw new Error("Recursive define in data operand.");
-}
-
-// packages/core/src/ir/link-expression.ts
-function linkInteger(value) {
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`Link expression requires a safe integer: ${value}`);
-  }
-  return value;
-}
-function linkConstant(value) {
-  return { kind: "constant", value: linkInteger(value) };
-}
-function linkBinary(operator, left, right) {
-  if (operator === "-" && left.kind === "section" && right.kind === "section" && left.module === right.module && left.section === right.section) {
-    return linkConstant(left.offset - right.offset);
-  }
-  if (left.kind !== "constant" || right.kind !== "constant") {
-    return { kind: "binary", operator, left, right };
-  }
-  const a = left.value;
-  const b = right.value;
-  let value;
-  switch (operator) {
-    case "+":
-      value = a + b;
-      break;
-    case "-":
-      value = a - b;
-      break;
-    case "*":
-      value = a * b;
-      break;
-    case "/":
-    case "%":
-      if (b === 0) {
-        throw new Error("Division by zero in link expression.");
-      }
-      value = operator === "/" ? Math.trunc(a / b) : a % b;
-      break;
-    case "**":
-      value = a ** b;
-      break;
-    case "<<":
-    case ">>":
-      if (b < 0 || b > 52) {
-        throw new Error("Link expression shift must be in 0..52.");
-      }
-      value = Number(operator === "<<" ? BigInt(a) << BigInt(b) : BigInt(a) >> BigInt(b));
-      break;
-    case "&":
-      value = Number(BigInt(a) & BigInt(b));
-      break;
-    case "|":
-      value = Number(BigInt(a) | BigInt(b));
-      break;
-    case "^":
-      value = Number(BigInt(a) ^ BigInt(b));
-      break;
-    case "<":
-      value = Number(a < b);
-      break;
-    case ">":
-      value = Number(a > b);
-      break;
-    case "<=":
-      value = Number(a <= b);
-      break;
-    case ">=":
-      value = Number(a >= b);
-      break;
-    case "=":
-    case "==":
-      value = Number(a === b);
-      break;
-    case "!=":
-      value = Number(a !== b);
-      break;
-    case "&&":
-      value = Number(a !== 0 && b !== 0);
-      break;
-    case "||":
-      value = Number(a !== 0 || b !== 0);
-      break;
-  }
-  return linkConstant(value);
-}
-function linkUnary(operator, argument) {
-  if (argument.kind !== "constant") {
-    return { kind: "unary", operator, argument };
-  }
-  const value = argument.value;
-  if (operator === "-") {
-    return linkConstant(-value);
-  }
-  if (operator === "~") {
-    return linkConstant(Number(~BigInt(value)));
-  }
-  let shift = 0;
-  if (operator === "high") {
-    shift = 8;
-  }
-  if (operator === "bank") {
-    shift = 16;
-  }
-  return linkConstant(Number(BigInt(value) >> BigInt(shift) & 255n));
-}
-function compileLinkExpression(expression2, context, depth = 0) {
-  if (depth > 128) {
-    throw new Error("Link expression nesting exceeds 128.");
-  }
-  const compile = (node) => compileLinkExpression(node, context, depth + 1);
-  switch (expression2.type) {
-    case "literal":
-    case "string":
-      return linkConstant(context.literal(expression2));
-    case "identifier":
-      if (expression2.name === "*") {
-        return context.current();
-      }
-      return context.reference(expression2);
-    case "member":
-    case "index":
-    case "relativeReference":
-      return context.reference(expression2);
-    case "template":
-    case "defineReference": {
-      const bound = context.bind?.(expression2);
-      if (!bound || bound === expression2) {
-        throw new Error("Unbound template in link expression.");
-      }
-      return compile(bound);
-    }
-    case "binary": {
-      const left = compile(expression2.left);
-      if (left.kind === "constant") {
-        if (expression2.operator === "&&" && left.value === 0) {
-          return linkConstant(0);
+      const result = {};
+      for (const key of keys) {
+        const descriptor3 = Object.getOwnPropertyDescriptor(entry, key);
+        if (!descriptor3 || !("value" in descriptor3)) {
+          throw new Error("Plugin syntax payload cannot contain accessors.");
         }
-        if (expression2.operator === "||" && left.value !== 0) {
-          return linkConstant(1);
-        }
-      }
-      return linkBinary(expression2.operator, left, compile(expression2.right));
-    }
-    case "unary": {
-      const argument = compile(expression2.argument);
-      if (expression2.operator === "+") {
-        return argument;
-      }
-      if (expression2.operator === "<") {
-        return linkUnary("low", argument);
-      }
-      if (expression2.operator === ">") {
-        return linkUnary("high", argument);
-      }
-      if (expression2.operator === "^" || expression2.operator === "<:") {
-        return linkUnary("bank", argument);
-      }
-      return linkUnary(expression2.operator, argument);
-    }
-    case "call": {
-      const name = expression2.callee.name.toLowerCase();
-      if (name === "pc" && expression2.arguments.length === 0) {
-        return context.current();
-      }
-      const extraction = {
-        low: "low",
-        lobyte: "low",
-        high: "high",
-        hibyte: "high",
-        bank: "bank",
-        bankbyte: "bank"
-      };
-      if (extraction[name] && expression2.arguments.length === 1) {
-        return linkUnary(extraction[name], compile(expression2.arguments[0]));
-      }
-      if ((name === "loword" || name === "hiword") && expression2.arguments.length === 1) {
-        let value = compile(expression2.arguments[0]);
-        if (name === "hiword") {
-          value = linkBinary(">>", value, linkConstant(16));
-        }
-        return linkBinary("&", value, linkConstant(65535));
-      }
-      const resolved = context.call?.(expression2, compile);
-      if (resolved) {
-        return resolved;
-      }
-      throw new Error(
-        `Function '${name}' is unavailable in a link expression; evaluate it at assembly time.`
-      );
-    }
-    case "error":
-    case "range":
-    case "raw":
-    case "sourceText":
-    default:
-      throw new Error(`Expression '${expression2.type}' cannot be retained for linking.`);
-  }
-}
-function requireLinkConstant(expression2, purpose) {
-  if (expression2.kind !== "constant") {
-    throw new Error(`${purpose} must be an assembly-time constant.`);
-  }
-  return expression2.value;
-}
-
-// packages/core/src/ir/resolved-instruction.ts
-var InstructionResolutionFrame = class {
-  constructor(instruction, context, preparation) {
-    this.instruction = instruction;
-    this.context = context;
-    this.preparation = preparation;
-    this.identity = context.stageIdentity();
-    this.stage = context.stage();
-    this.address = context.sourceAdapter === "asar" && context.sectionPosition ? context.sectionPosition().offset : context.currentAddress();
-    if (preparation && (preparation.stage !== this.stage || preparation.address !== this.address)) {
-      throw new Error("Instruction preparation belongs to a different stage or cursor.");
-    }
-  }
-  instruction;
-  context;
-  preparation;
-  identity;
-  stage;
-  address;
-  active = true;
-  selection;
-  values = [];
-  /** Select from typed syntax/values and copy the relevant processor state at that decision point. */
-  choose(form, size, state = null) {
-    this.assertSelection(form, size);
-    this.selection = { form, size, state: state === null ? null : copySyntaxValue(state) };
-  }
-  /**
-   * Record a compact tuple of JSON scalars. Numbers must be finite; objects and undefined are rejected.
-   * The fresh rest array is owned by this frame, so no recursive copy or descriptor traversal is needed.
-   * This preserves choose's form, size and lifetime checks; arbitrary plugin trees still use choose.
-   */
-  chooseScalars(form, size, ...state) {
-    this.assertSelection(form, size);
-    for (const value of state) {
-      if (value !== null && typeof value !== "string" && typeof value !== "boolean" && (typeof value !== "number" || !Number.isFinite(value))) {
-        throw new Error("Instruction scalar state requires finite JSON scalars.");
-      }
-    }
-    this.selection = { form, size, state };
-  }
-  /** Both state representations enforce the same selected-form and borrowed-frame contract. */
-  assertSelection(form, size) {
-    this.assertActive();
-    if (!form || !Number.isSafeInteger(size) || size < 0) {
-      throw new Error("Invalid resolved instruction form or byte size.");
-    }
-  }
-  /** Evaluate exactly once per call, at the current cursor; the caller may explicitly reuse the returned value. */
-  evaluate(scalar3, point, generated = false, semantics = "numeric", displayText) {
-    this.assertActive();
-    if (!syntaxExpression(scalar3.expression)) {
-      throw new Error("Typed operand requires a portable expression node.");
-    }
-    const address3 = this.context.currentAddress();
-    const value = semantics === "math" && this.context.evaluateMath ? this.context.evaluateMath(scalar3.expression) : this.context.evaluate(scalar3.expression);
-    let issue;
-    if (generated) {
-      if (!Number.isFinite(value)) {
-        issue = "nonfinite";
-      } else if (value < 0) {
-        issue = "negative";
-      } else if (!Number.isInteger(value)) {
-        issue = "fractional";
-      }
-    }
-    const result = {
-      value,
-      width: scalar3.width,
-      span: scalar3.span,
-      point,
-      address: address3,
-      ...displayText === void 0 ? {} : { displayText },
-      ...issue ? { generatedNumberIssue: issue } : {}
-    };
-    this.values.push(result);
-    return result;
-  }
-  /** Record a previously observed value without reevaluating an effectful expression. */
-  observe(scalar3, value, point, displayText) {
-    this.assertActive();
-    this.values.push({
-      value,
-      width: scalar3.width,
-      span: scalar3.span,
-      point,
-      address: this.context.currentAddress(),
-      ...displayText === void 0 ? {} : { displayText }
-    });
-  }
-  /** Resolve a symbol, optionally selecting relative labels at an instruction-end byte cursor. */
-  reference(expression2, address3) {
-    this.assertActive();
-    return this.context.reference(expression2, address3);
-  }
-  /** A target may defer failed fragment binding until the numeric read that historically owned it. */
-  get bindingFailure() {
-    this.assertActive();
-    return this.context.bindingFailure;
-  }
-  /** Stage policy is observed through the frame rather than retained session capabilities. */
-  get stageName() {
-    this.assertActive();
-    return this.stage;
-  }
-  /** Build an encoder error without releasing the resolution frame. */
-  error(message) {
-    this.assertActive();
-    return this.context.error?.(message) ?? new Error(message);
-  }
-  /** Logical address after opcode and operand writes within this frame. */
-  currentAddress() {
-    this.assertActive();
-    return this.context.currentAddress();
-  }
-  /** The invocation-start byte cursor is stable even after opcode writes advance the live cursor. */
-  get instructionAddress() {
-    this.assertActive();
-    return this.address;
-  }
-  /** Distinguishes object production from the existing absolute numeric encoding contract. */
-  get isRelocatable() {
-    this.assertActive();
-    return this.context.compileLink !== void 0;
-  }
-  /** Source policy belongs to this frame and cannot be inferred from operand spelling. */
-  get sourceAdapter() {
-    this.assertActive();
-    return this.context.sourceAdapter;
-  }
-  /** Undefined means layout cannot determine this operand yet; the normal unresolved form remains authoritative. */
-  previewSource(scalar3) {
-    this.assertActive();
-    return this.context.previewSource?.(scalar3.expression);
-  }
-  /** Borrow an isolated numeric cursor so compatibility selection observes opcode-before-operand timing without emitting bytes. */
-  withSourcePreview(operation2) {
-    this.assertActive();
-    if (!this.context.withSourcePreview) {
-      throw new Error("Source preview cursor is unavailable.");
-    }
-    return this.context.withSourcePreview(operation2);
-  }
-  /** Preserve the operand's bound symbolic meaning at its actual evaluation cursor. */
-  compileLink(scalar3) {
-    this.assertActive();
-    if (!this.context.compileLink) {
-      throw new Error("Instruction frame is not producing a relocatable module.");
-    }
-    return this.context.compileLink(scalar3.expression);
-  }
-  /** Opcode/register/count decisions must be invariant under final placement. */
-  constant(scalar3, purpose) {
-    return requireLinkConstant(this.compileLink(scalar3), purpose);
-  }
-  /** Relative fields capture a section position rather than a guessed final program counter. */
-  sectionPosition() {
-    this.assertActive();
-    if (!this.context.sectionPosition) {
-      throw new Error("Instruction has no section-relative cursor.");
-    }
-    return this.context.sectionPosition();
-  }
-  /** Release access even after failures; a retained frame can never act on the next instruction. */
-  close() {
-    this.active = false;
-  }
-  /** Copy observations while retaining the immutable lexical width objects. */
-  snapshot() {
-    this.assertActive();
-    if (!this.selection) {
-      throw new Error("Typed encoder did not select an instruction form.");
-    }
-    return {
-      stage: this.stage,
-      address: this.address,
-      ...this.selection,
-      values: [...this.values]
-    };
-  }
-  assertActive() {
-    if (!this.active || this.context.stageIdentity() !== this.identity || this.context.stage() !== this.stage) {
-      throw new Error("Instruction resolution frame is no longer active.");
-    }
-  }
-};
-
-// packages/core/src/ir/parsed-operand.ts
-function parseInstructionOperands(mnemonic, text2, grammar2) {
-  const suffix = /\.([blw])$/i.exec(mnemonic)?.[1]?.toLowerCase();
-  let width;
-  if (suffix === "b") {
-    width = 1;
-  } else if (suffix === "w") {
-    width = 2;
-  } else if (suffix === "l") {
-    width = 3;
-  }
-  const mnemonicBit = grammar2.bitSelectors ? /^(?:bbs|bbc|set1|clr1)([0-7])$/i.exec(mnemonic)?.[1] : void 0;
-  const result = {
-    operands: []
-  };
-  if (width) {
-    result.width = width;
-  }
-  if (mnemonicBit !== void 0) {
-    result.mnemonicBit = Number(mnemonicBit);
-  }
-  if (!text2.trim()) {
-    return result;
-  }
-  if (grammar2.templates !== false && /![\w{]|<[^>]+>|\\[A-Z_a-z]/.test(text2)) {
-    result.operands.push({
-      kind: "template",
-      fragment: sourceFragment(text2, []),
-      structure: parseInstructionOperands(mnemonic, text2, { ...grammar2, templates: false }),
-      span: { start: 0, end: text2.length }
-    });
-    return result;
-  }
-  try {
-    const parts2 = operandParts(text2, ",");
-    for (let index2 = 0; index2 < parts2.length; index2++) {
-      let part = parts2[index2];
-      const next = parts2.at(index2 + 1);
-      if (grammar2.commaIndex && next && grammar2.indexRegisters.includes(next.text.toLowerCase())) {
-        part = { text: text2.slice(part.start, next.end), start: part.start, end: next.end };
-        index2++;
-      }
-      result.operands.push(parseOperand(part.text, part.start, grammar2));
-    }
-  } catch (cause) {
-    result.operands = [
-      {
-        kind: "invalid",
-        message: cause instanceof Error ? cause.message : String(cause),
-        span: { start: 0, end: text2.length }
-      }
-    ];
-  }
-  return result;
-}
-function operandParts(text2, separator) {
-  const parts2 = [];
-  const stack = [];
-  let quote = "";
-  let start = 0;
-  const append = (end) => {
-    const raw = text2.slice(start, end);
-    const value = raw.trim();
-    const offset = start + raw.length - raw.trimStart().length;
-    parts2.push({ text: value, start: offset, end: offset + value.length });
-  };
-  for (let index2 = 0; index2 < text2.length; index2++) {
-    const char = text2[index2];
-    if (quote) {
-      if (char === "\\") {
-        index2++;
-      } else if (char === quote) {
-        quote = "";
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if ("([{".includes(char)) {
-      stack.push(char);
-    } else if (")]}".includes(char)) {
-      const opening = { ")": "(", "]": "[", "}": "{" }[char];
-      if (stack.pop() !== opening) {
-        throw new Error("Mismatched operand delimiters.");
-      }
-    } else if (char === separator && stack.length === 0) {
-      append(index2);
-      start = index2 + 1;
-    }
-  }
-  if (quote || stack.length) {
-    throw new Error("Unclosed operand delimiter.");
-  }
-  append(text2.length);
-  return parts2;
-}
-function scalar(text2, start, force) {
-  const expression2 = parseDirectiveExpression(text2, true, { text: text2, offset: 0, line: 0 });
-  let spelling = "expression";
-  let literalBytes;
-  const hex4 = /^\$([\da-f]+)$/i.exec(text2);
-  const binary = /^%([01]+)$/.exec(text2);
-  if (hex4) {
-    spelling = "hex";
-    literalBytes = Math.max(1, Math.ceil(hex4[1].length / 2));
-  } else if (binary) {
-    spelling = "binary";
-    literalBytes = Math.max(1, Math.ceil(binary[1].length / 8));
-  } else if (/^-?\d+(?:\.\d+)?$/.test(text2)) {
-    spelling = "decimal";
-  } else if (isReferenceExpressionNode(expression2)) {
-    spelling = "symbol";
-  }
-  return {
-    expression: expression2,
-    ...expression2.type === "template" ? {
-      referenceExpression: parseExpressionAtSite(text2, "statement", {
-        text: text2,
-        offset: 0,
-        line: 0
-      })
-    } : {},
-    width: {
-      spelling,
-      grouped: expression2.parenthesized === true,
-      ...force ? { forcedBytes: force } : {},
-      ...literalBytes ? { literalBytes } : {}
-    },
-    span: { start, end: start + text2.length }
-  };
-}
-function parseOperand(text2, start, grammar2) {
-  const span = { start, end: start + text2.length };
-  if (!text2) {
-    return { kind: "invalid", message: "Missing operand.", span };
-  }
-  const name = text2.toLowerCase();
-  if (grammar2.registers.includes(name)) {
-    return { kind: "register", name, span };
-  }
-  if (text2.startsWith("#")) {
-    const value = text2.slice(1).trim();
-    return { kind: "immediate", value: scalar(value, start + text2.indexOf(value, 1)), span };
-  }
-  let body = text2;
-  let offset = start;
-  let force;
-  const prefix = grammar2.ca65Widths ? /^([afz]):\s*/i.exec(body) : void 0;
-  if (prefix) {
-    const code = prefix[1].toLowerCase();
-    if (code === "z") {
-      force = 1;
-    } else if (code === "a") {
-      force = 2;
-    } else {
-      force = 3;
-    }
-    body = body.slice(prefix[0].length);
-    offset += prefix[0].length;
-  }
-  let inverted = false;
-  if (grammar2.bitSelectors && body.startsWith("/")) {
-    inverted = true;
-    body = body.slice(1);
-    offset++;
-  }
-  let index2;
-  const outside = grammar2.commaIndex ? operandParts(body, ",") : operandParts(body, "+");
-  if ((grammar2.commaIndex || grammar2.plusIndex) && outside.length > 1) {
-    const last = outside.at(-1);
-    if (grammar2.indexRegisters.includes(last.text.toLowerCase())) {
-      index2 = {
-        register: last.text.toLowerCase(),
-        position: "outside",
-        separator: grammar2.commaIndex ? "," : "+"
-      };
-      body = body.slice(0, last.start - 1).replace(/[+,]\s*$/, "").trimEnd();
-    }
-  }
-  let postIncrement = false;
-  if (grammar2.plusIndex && /\)\s*\+$/.test(body)) {
-    postIncrement = true;
-    body = body.slice(0, body.lastIndexOf("+")).trimEnd();
-  }
-  let delimiter = "none";
-  if (body.startsWith("(") && body.endsWith(")") || body.startsWith("[") && body.endsWith("]")) {
-    const inner = body.slice(1, -1);
-    try {
-      operandParts(inner, ",");
-      delimiter = body[0] === "(" ? "parentheses" : "brackets";
-      const trimmed = inner.trim();
-      offset += 1 + inner.length - inner.trimStart().length;
-      body = trimmed;
-    } catch {
-    }
-  }
-  if (delimiter !== "none" && grammar2.plusIndex && body.endsWith("+")) {
-    const candidate = body.slice(0, -1).trimEnd();
-    if (grammar2.registers.includes(candidate.toLowerCase())) {
-      postIncrement = true;
-      body = candidate;
-    }
-  }
-  if (delimiter !== "none") {
-    const inside = operandParts(body, grammar2.commaIndex ? "," : "+");
-    if (inside.length === 2 && grammar2.indexRegisters.includes(inside[1].text.toLowerCase())) {
-      if (index2) {
-        const address4 = scalar(inside[0].text, offset + inside[0].start, force);
-        return {
-          kind: "memory",
-          address: address4,
-          delimiter,
-          index: index2,
-          innerIndex: inside[1].text.toLowerCase(),
-          span
-        };
-      }
-      index2 = {
-        register: inside[1].text.toLowerCase(),
-        position: "inside",
-        separator: grammar2.commaIndex ? "," : "+"
-      };
-      body = inside[0].text;
-      offset += inside[0].start;
-    }
-  }
-  let bit2;
-  const bitMatch = grammar2.bitSelectors ? /\.([0-7])$/.exec(body) : void 0;
-  if (bitMatch) {
-    bit2 = { selector: scalar(bitMatch[1], offset + body.length - 1), inverted };
-    body = body.slice(0, bitMatch.index).trimEnd();
-  }
-  const register5 = body.toLowerCase();
-  const address3 = delimiter !== "none" && grammar2.registers.includes(register5) ? {
-    kind: "register",
-    name: register5,
-    span: { start: offset, end: offset + body.length }
-  } : scalar(body, offset, force);
-  return {
-    kind: "memory",
-    address: address3,
-    delimiter,
-    span,
-    ...index2 ? { index: index2 } : {},
-    ...postIncrement ? { postIncrement } : {},
-    ...bit2 ? { bit: bit2 } : {}
-  };
-}
-var OperandTemplateBindingError = class extends Error {
-  constructor(reason, message) {
-    super(message);
-    this.reason = reason;
-  }
-  reason;
-};
-function bindInstructionOperands(syntax2, bind, parse2) {
-  if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
-    return syntax2;
-  }
-  const seen = /* @__PURE__ */ new Set();
-  for (let depth = 0; depth < 128; depth++) {
-    if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
-      return syntax2;
-    }
-    const template = syntax2.operands[0];
-    const text2 = fragmentText(template.fragment);
-    if (seen.has(text2)) {
-      throw new OperandTemplateBindingError("recursive", "Recursive operand template.");
-    }
-    seen.add(text2);
-    const fragment = bind(template.fragment);
-    const next = fragmentText(fragment);
-    if (next === text2) {
-      throw new OperandTemplateBindingError("unbound", "Unbound operand template.");
-    }
-    syntax2 = parse2(next);
-    if (syntax2.operands.length === 1 && syntax2.operands[0].kind === "template") {
-      syntax2 = { ...syntax2, operands: [{ ...syntax2.operands[0], fragment }] };
-    }
-  }
-  throw new OperandTemplateBindingError("depth", "Operand template expansion exceeds 128 phases.");
-}
-
-// packages/plugin-loader-node/src/configuration.ts
-var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
-var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
-  "$schema",
-  "plugins",
-  "target",
-  "architecture",
-  "includePaths",
-  "entryPoints",
-  "buildOutput",
-  "linkProject",
-  "baseImage"
-]);
-var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var configurationError = (message, cause) => new PluginError(message, {
-  code: "PLUGIN_CONFIGURATION_INVALID",
-  cause
-});
-var optionalText = (value, field) => {
-  if (value === void 0) {
-    return void 0;
-  }
-  if (typeof value !== "string" || value.trim() === "") {
-    throw configurationError(`Configuration field '${field}' must be a non-empty string.`);
-  }
-  return value;
-};
-var isNonEmptyStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
-var optionalStringArray = (value, field) => {
-  if (value === void 0) {
-    return void 0;
-  }
-  if (!isNonEmptyStringArray(value)) {
-    throw configurationError(`Configuration field '${field}' must be an array of strings.`);
-  }
-  return value;
-};
-var validatePluginEntry = (value, index2) => {
-  const entry = `plugins[${index2}]`;
-  if (!isRecord3(value)) {
-    throw configurationError(`Configuration entry '${entry}' must be an object.`);
-  }
-  const unknown = Object.keys(value).filter((key) => !PLUGIN_KEYS.has(key));
-  if (unknown.length > 0) {
-    throw configurationError(
-      `Configuration entry '${entry}' has unknown field(s): ${unknown.join(", ")}.`
-    );
-  }
-  if (typeof value.module !== "string" || value.module.trim() === "") {
-    throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
-  }
-  if (value.options !== void 0 && !isRecord3(value.options)) {
-    throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
-  }
-  return {
-    module: value.module,
-    ...value.options === void 0 ? {} : { options: value.options }
-  };
-};
-var validateProjectConfiguration = (value) => {
-  if (!isRecord3(value)) {
-    throw configurationError("Project configuration must be a JSON object.");
-  }
-  const unknown = Object.keys(value).filter((key) => !TOP_LEVEL_KEYS.has(key));
-  if (unknown.length > 0) {
-    throw configurationError(`Project configuration has unknown field(s): ${unknown.join(", ")}.`);
-  }
-  if (value.plugins !== void 0 && !Array.isArray(value.plugins)) {
-    throw configurationError("Configuration field 'plugins' must be an array.");
-  }
-  const schema2 = optionalText(value.$schema, "$schema");
-  const target = optionalText(value.target, "target");
-  const architecture = optionalText(value.architecture, "architecture");
-  const includePaths = optionalStringArray(value.includePaths, "includePaths");
-  const entryPoints = optionalStringArray(value.entryPoints, "entryPoints");
-  const buildOutput = optionalText(value.buildOutput, "buildOutput");
-  const linkProject = optionalText(value.linkProject, "linkProject");
-  const baseImage = optionalText(value.baseImage, "baseImage");
-  return {
-    ...schema2 === void 0 ? {} : { $schema: schema2 },
-    ...value.plugins === void 0 ? {} : { plugins: value.plugins.map((entry, index2) => validatePluginEntry(entry, index2)) },
-    ...target === void 0 ? {} : { target },
-    ...architecture === void 0 ? {} : { architecture },
-    ...includePaths === void 0 ? {} : { includePaths },
-    ...entryPoints === void 0 ? {} : { entryPoints },
-    ...buildOutput === void 0 ? {} : { buildOutput },
-    ...linkProject === void 0 ? {} : { linkProject },
-    ...baseImage === void 0 ? {} : { baseImage }
-  };
-};
-var discoverProjectConfigurationPath = (cwd, configuredPath) => {
-  if (configuredPath) {
-    return path2.resolve(cwd, configuredPath);
-  }
-  const candidate = path2.resolve(cwd, PROJECT_CONFIG_FILENAME);
-  return existsSync(candidate) ? candidate : void 0;
-};
-var readProjectConfiguration = async (cwd, configuredPath) => {
-  const explicit = configuredPath !== void 0;
-  const candidates = explicit ? [path2.resolve(cwd, configuredPath)] : [path2.resolve(cwd, PROJECT_CONFIG_FILENAME)];
-  let lastError;
-  for (const configPath of candidates) {
-    let source;
-    try {
-      source = await fs.readFile(configPath, "utf8");
-    } catch (error) {
-      const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
-      if (code === "ENOENT") {
-        lastError = error;
-        continue;
-      }
-      throw configurationError(`Unable to read project configuration '${configPath}'.`, error);
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(source);
-    } catch (error) {
-      throw configurationError(`Project configuration '${configPath}' is not valid JSON.`, error);
-    }
-    return {
-      path: configPath,
-      directory: path2.dirname(configPath),
-      configuration: validateProjectConfiguration(parsed)
-    };
-  }
-  if (!explicit) {
-    return { directory: path2.resolve(cwd), configuration: {} };
-  }
-  throw configurationError(`Unable to read project configuration '${candidates[0]}'.`, lastError);
-};
-
-// packages/plugin-loader-node/src/loader.ts
-import { realpath } from "node:fs/promises";
-import { createRequire, registerHooks } from "node:module";
-import path3 from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var toOptionsRecord = (value, entry) => {
-  if (value === void 0) {
-    return {};
-  }
-  if (!isRecord4(value)) {
-    throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
-      code: "PLUGIN_CONFIGURATION_INVALID"
-    });
-  }
-  return { ...value };
-};
-var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord4(namespace) || !isRecord4(namespace.default) || !isRecord4(namespace.default.manifest)) {
-    return void 0;
-  }
-  return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
-};
-var stableValue = (value) => {
-  if (Array.isArray(value)) {
-    return value.map(stableValue);
-  }
-  if (isRecord4(value)) {
-    return Object.fromEntries(
-      Object.keys(value).toSorted().map((key) => [key, stableValue(value[key])])
-    );
-  }
-  return value;
-};
-var normalizeFileUrl = async (url) => {
-  try {
-    return pathToFileURL(await realpath(fileURLToPath(url))).href;
-  } catch {
-    return url.href;
-  }
-};
-var moduleLoadError = (request, message, resolvedModule, cause) => new PluginError(
-  `Configuration entry '${request.configEntry}' (${request.module})${resolvedModule ? ` resolved to '${resolvedModule}'` : ""}: ${message}`,
-  {
-    code: "PLUGIN_MODULE_NOT_FOUND",
-    pluginModule: resolvedModule ?? request.module,
-    cause
-  }
-);
-var resolveExternalModule = async (request) => {
-  try {
-    if (request.module.startsWith("file:")) {
-      return await normalizeFileUrl(new URL(request.module));
-    }
-    if (path3.isAbsolute(request.module) || request.module.startsWith("./") || request.module.startsWith("../")) {
-      return await normalizeFileUrl(
-        pathToFileURL(path3.resolve(request.baseDirectory, request.module))
-      );
-    }
-    const parent = pathToFileURL(path3.join(request.baseDirectory, PROJECT_CONFIG_FILENAME));
-    const marker = "uttori:resolve-project-plugin";
-    const hooks = registerHooks({
-      resolve(specifier, context, nextResolve) {
-        if (specifier === marker) {
-          return nextResolve(request.module, {
-            ...context,
-            parentURL: parent.href,
-            conditions: context.conditions.map(
-              (condition2) => condition2 === "require" ? "import" : condition2
-            )
+        const copied = copy(descriptor3.value, depth + 1);
+        if (Object.hasOwn(Object.prototype, key)) {
+          Object.defineProperty(result, key, {
+            value: copied,
+            enumerable: true,
+            writable: true,
+            configurable: true
           });
-        }
-        return nextResolve(specifier, context);
-      }
-    });
-    let resolved;
-    try {
-      resolved = createRequire(parent).resolve(marker);
-    } finally {
-      hooks.deregister();
-    }
-    return await normalizeFileUrl(pathToFileURL(resolved));
-  } catch (error) {
-    throw moduleLoadError(request, "module could not be resolved", void 0, error);
-  }
-};
-var wrapActivationError = (error, modules) => {
-  if (!(error instanceof PluginError)) {
-    return new PluginError("Plugin activation failed.", {
-      code: "PLUGIN_ACTIVATION_FAILED",
-      cause: error
-    });
-  }
-  const entry = modules.find(
-    (item) => item.resolvedModule === error.pluginModule || error.pluginId !== void 0 && item.pluginId === error.pluginId
-  );
-  if (!entry) {
-    return error;
-  }
-  return new PluginError(
-    `Configuration entry '${entry.configEntry}' resolved to '${entry.resolvedModule}': ${error.message}`,
-    {
-      code: error.code,
-      pluginId: error.pluginId ?? entry.pluginId,
-      pluginModule: error.pluginModule ?? entry.resolvedModule,
-      contributionId: error.contributionId,
-      targetId: error.targetId,
-      cause: error.cause ?? error
-    }
-  );
-};
-var NodePluginLoader = class {
-  #current;
-  /**
-   * Read, resolve, import, and activate plugins, then select a target and architecture.
-   * An unchanged normalized configuration reuses the current handle. Changed configuration
-   * disposes the old environment before activation. Activation failure leaves no replacement.
-   * Module contents, logger identity, and bundled plugin object identity are not cache keys.
-   * Node's module cache is retained. Failures reject with PluginError or cleanup AggregateError.
-   * @param options Project location, trusted plugins, and host precedence settings.
-   * @returns A borrowed handle owned by this loader until disposal or replacement.
-   */
-  async loadProjectEnvironment(options) {
-    const cwd = path3.resolve(options.cwd);
-    const loadedConfig = options.allowProjectConfiguration === false ? { directory: cwd, configuration: {} } : await readProjectConfiguration(cwd, options.configFile);
-    const configPlugins = loadedConfig.configuration.plugins ?? [];
-    const defaultPlugins = configPlugins.length === 0 ? options.defaults?.plugins ?? [] : [];
-    const requests = [
-      ...configPlugins.map(
-        (request, index2) => Object.assign({}, request, {
-          baseDirectory: loadedConfig.directory,
-          source: "configuration",
-          configEntry: `plugins[${index2}]`
-        })
-      ),
-      ...defaultPlugins.map(
-        (request, index2) => Object.assign({}, request, {
-          baseDirectory: cwd,
-          source: "host-default",
-          configEntry: `hostDefaults.plugins[${index2}]`
-        })
-      ),
-      ...(options.pluginModules ?? []).map(
-        (request, index2) => Object.assign({}, request, {
-          baseDirectory: cwd,
-          source: "override",
-          configEntry: `pluginModules[${index2}]`
-        })
-      )
-    ];
-    if (options.activateBundledPlugins && options.bundledPlugins) {
-      const requested = new Set(requests.map((request) => request.module));
-      for (const module of options.bundledPlugins.keys()) {
-        if (requested.has(module)) {
-          continue;
-        }
-        requested.add(module);
-        requests.push({
-          module,
-          baseDirectory: cwd,
-          source: "bundled",
-          configEntry: `bundledPlugins[${module}]`
-        });
-      }
-    }
-    const modules = [];
-    for (const request of requests) {
-      modules.push(await this.#resolveAndImport(request, options));
-    }
-    const duplicates = /* @__PURE__ */ new Map();
-    for (const item of modules) {
-      const previous = duplicates.get(item.resolvedModule);
-      if (previous) {
-        throw new PluginError(
-          `Configuration entries '${previous.configEntry}' and '${item.configEntry}' resolve to the same module '${item.resolvedModule}'.`,
-          {
-            code: "PLUGIN_CONFIGURATION_INVALID",
-            pluginId: item.pluginId || void 0,
-            pluginModule: item.resolvedModule
-          }
-        );
-      }
-      duplicates.set(item.resolvedModule, item);
-    }
-    this.#assertAllPluginOptionOverridesMatched(options, modules);
-    const targetInput = options.overrides?.target ?? loadedConfig.configuration.target ?? options.defaults?.target;
-    const architectureInput = options.overrides?.architecture ?? loadedConfig.configuration.architecture ?? options.defaults?.architecture;
-    const configuredIncludePaths = options.overrides?.includePaths ?? loadedConfig.configuration.includePaths ?? options.defaults?.includePaths ?? ["./"];
-    let includeBase = cwd;
-    if (options.overrides?.includePaths === void 0 && loadedConfig.configuration.includePaths !== void 0) {
-      includeBase = loadedConfig.directory;
-    }
-    const includePaths = [
-      ...new Set(configuredIncludePaths.map((entry) => path3.resolve(includeBase, entry)))
-    ];
-    const preliminarySnapshot = JSON.stringify(
-      stableValue({
-        configFile: loadedConfig.path,
-        modules: modules.map((item) => ({
-          module: item.module,
-          resolvedModule: item.resolvedModule,
-          pluginId: item.pluginId,
-          options: item.normalizedOptions,
-          source: item.source
-        })),
-        targetInput,
-        architectureInput,
-        includePaths
-      })
-    );
-    if (this.#current?.snapshot === preliminarySnapshot && !this.#current.disposed) {
-      return this.#current.loaded;
-    }
-    await this.#disposeCurrent();
-    const manager = new PluginManager({ logger: options.logger });
-    try {
-      const activationRequests = modules.map((item) => ({
-        module: item.namespace,
-        options: item.normalizedOptions,
-        pluginModule: item.resolvedModule
-      }));
-      await manager.activateModules(activationRequests);
-      const environment = manager.freeze();
-      const targets = environment.getTargetSummaries();
-      const targetCandidate = targetInput ?? (targets.length === 1 ? targets[0]?.id : void 0);
-      if (!targetCandidate) {
-        throw new PluginError(
-          targets.length === 0 ? "No target is configured and the active plugins provide no targets." : `No target is configured. Choose one of: ${targets.map((target2) => target2.id).join(", ")}.`,
-          { code: "PLUGIN_TARGET_INVALID" }
-        );
-      }
-      const target = environment.resolveTargetId(targetCandidate);
-      if (!target) {
-        throw new PluginError(`Unknown configured target '${targetCandidate}'.`, {
-          code: "PLUGIN_TARGET_INVALID",
-          targetId: targetCandidate
-        });
-      }
-      const targetContribution = environment.getTarget(target);
-      const architectureCandidate = architectureInput ?? targetContribution.defaultArchitecture;
-      const architecture = environment.resolveArchitectureId(target, architectureCandidate);
-      if (!architecture) {
-        throw new PluginError(
-          `Architecture '${architectureCandidate}' is not available for target '${target}'.`,
-          {
-            code: "PLUGIN_TARGET_INVALID",
-            targetId: target,
-            contributionId: architectureCandidate
-          }
-        );
-      }
-      const targetOwner = environment.getContributionOwner(target);
-      const configuredTargetOptions = modules.find((item) => item.pluginId === targetOwner)?.normalizedOptions ?? {};
-      const targetOptions2 = Object.freeze({
-        ...targetContribution.createOptions ? configuredTargetOptions : {}
-      });
-      const normalizedPlugins = Object.freeze(
-        modules.map(
-          (item) => Object.freeze({
-            module: item.module,
-            resolvedModule: item.resolvedModule,
-            pluginId: item.pluginId,
-            options: item.normalizedOptions,
-            source: item.source,
-            configEntry: item.configEntry,
-            bundled: item.bundled
-          })
-        )
-      );
-      const configuration = Object.freeze({
-        ...loadedConfig.path === void 0 ? {} : { configFile: loadedConfig.path },
-        projectRoot: loadedConfig.directory,
-        plugins: normalizedPlugins,
-        target,
-        architecture,
-        targetOptions: targetOptions2,
-        includePaths: Object.freeze(includePaths)
-      });
-      let current;
-      const loaded = Object.freeze({
-        environment,
-        target,
-        architecture,
-        targetOptions: targetOptions2,
-        includePaths: configuration.includePaths,
-        configuration,
-        diagnostics: Object.freeze([]),
-        dispose: async () => {
-          if (current === void 0) {
-            return;
-          }
-          if (this.#current === current) {
-            this.#current = void 0;
-          }
-          await this.#disposeEntry(current);
-        }
-      });
-      current = {
-        snapshot: preliminarySnapshot,
-        manager,
-        loaded,
-        disposed: false
-      };
-      this.#current = current;
-      return loaded;
-    } catch (error) {
-      await manager.dispose();
-      throw wrapActivationError(error, modules);
-    }
-  }
-  /** Dispose the current environment, if any. This loader may be used again afterward. */
-  async dispose() {
-    await this.#disposeCurrent();
-  }
-  async #resolveAndImport(request, options) {
-    const bundled = options.bundledPlugins?.get(request.module);
-    let resolvedModule;
-    let namespace;
-    if (bundled) {
-      resolvedModule = `bundled:${request.module}`;
-      namespace = { default: bundled };
-    } else {
-      resolvedModule = await resolveExternalModule(request);
-      try {
-        namespace = await import(resolvedModule);
-      } catch (error) {
-        throw moduleLoadError(request, "module could not be imported", resolvedModule, error);
-      }
-    }
-    const pluginId = pluginIdFromNamespace(namespace) ?? "";
-    const configuredOptions = toOptionsRecord(request.options, request.configEntry);
-    const moduleOverride = options.overrides?.pluginOptions?.[request.module] ?? {};
-    const idOverride = pluginId ? options.overrides?.pluginOptions?.[pluginId] ?? {} : {};
-    return {
-      ...request,
-      resolvedModule,
-      bundled: bundled !== void 0,
-      namespace,
-      pluginId,
-      normalizedOptions: Object.freeze({ ...configuredOptions, ...moduleOverride, ...idOverride })
-    };
-  }
-  #assertAllPluginOptionOverridesMatched(options, modules) {
-    for (const key of Object.keys(options.overrides?.pluginOptions ?? {})) {
-      if (!modules.some((item) => item.module === key || item.pluginId === key)) {
-        throw new PluginError(`Plugin option override '${key}' does not match a loaded plugin.`, {
-          code: "PLUGIN_CONFIGURATION_INVALID",
-          pluginId: key
-        });
-      }
-    }
-  }
-  async #disposeCurrent() {
-    const current = this.#current;
-    this.#current = void 0;
-    if (current) {
-      await this.#disposeEntry(current);
-    }
-  }
-  async #disposeEntry(current) {
-    if (current.disposed) {
-      return;
-    }
-    current.disposed = true;
-    await current.manager.dispose();
-  }
-};
-
-// node_modules/vscode-languageserver-textdocument/lib/esm/main.js
-var FullTextDocument = class _FullTextDocument {
-  constructor(uri, languageId, version, content) {
-    this._uri = uri;
-    this._languageId = languageId;
-    this._version = version;
-    this._content = content;
-    this._lineOffsets = void 0;
-  }
-  get uri() {
-    return this._uri;
-  }
-  get languageId() {
-    return this._languageId;
-  }
-  get version() {
-    return this._version;
-  }
-  getText(range) {
-    if (range) {
-      const start = this.offsetAt(range.start);
-      const end = this.offsetAt(range.end);
-      return this._content.substring(start, end);
-    }
-    return this._content;
-  }
-  update(changes, version) {
-    for (const change of changes) {
-      if (_FullTextDocument.isIncremental(change)) {
-        const range = getWellformedRange(change.range);
-        const startOffset = this.offsetAt(range.start);
-        const endOffset = this.offsetAt(range.end);
-        this._content = this._content.substring(0, startOffset) + change.text + this._content.substring(endOffset, this._content.length);
-        const insertedEndOffset = startOffset + change.text.length;
-        const crlfAtStart = this._content.charCodeAt(startOffset - 1) === 13 && this._content.charCodeAt(startOffset) === 10;
-        const crlfAtEnd = this._content.charCodeAt(insertedEndOffset - 1) === 13 && this._content.charCodeAt(insertedEndOffset) === 10;
-        if (crlfAtStart || crlfAtEnd) {
-          this._lineOffsets = void 0;
-          continue;
-        }
-        const startLine = Math.max(range.start.line, 0);
-        const endLine = Math.max(range.end.line, 0);
-        let lineOffsets = this._lineOffsets;
-        const addedLineOffsets = computeLineOffsets(change.text, false, startOffset);
-        if (endLine - startLine === addedLineOffsets.length) {
-          for (let i = 0, len = addedLineOffsets.length; i < len; i++) {
-            lineOffsets[i + startLine + 1] = addedLineOffsets[i];
-          }
         } else {
-          if (addedLineOffsets.length < 1e4) {
-            lineOffsets.splice(startLine + 1, endLine - startLine, ...addedLineOffsets);
-          } else {
-            this._lineOffsets = lineOffsets = lineOffsets.slice(0, startLine + 1).concat(addedLineOffsets, lineOffsets.slice(endLine + 1));
-          }
+          result[key] = copied;
         }
-        const diff = change.text.length - (endOffset - startOffset);
-        if (diff !== 0) {
-          for (let i = startLine + 1 + addedLineOffsets.length, len = lineOffsets.length; i < len; i++) {
-            lineOffsets[i] = lineOffsets[i] + diff;
-          }
-        }
-      } else if (_FullTextDocument.isFull(change)) {
-        this._content = change.text;
-        this._lineOffsets = void 0;
-      } else {
-        throw new Error("Unknown change event received");
       }
+      return immutable ? Object.freeze(result) : result;
+    } finally {
+      ancestors.delete(entry);
     }
-    this._version = version;
-  }
-  getLineOffsets() {
-    if (this._lineOffsets === void 0) {
-      this._lineOffsets = computeLineOffsets(this._content, true);
-    }
-    return this._lineOffsets;
-  }
-  positionAt(offset) {
-    offset = Math.max(Math.min(offset, this._content.length), 0);
-    const lineOffsets = this.getLineOffsets();
-    let low = 0, high = lineOffsets.length;
-    if (high === 0) {
-      return { line: 0, character: offset };
-    }
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      if (lineOffsets[mid] > offset) {
-        high = mid;
-      } else {
-        low = mid + 1;
-      }
-    }
-    const line = low - 1;
-    offset = this.ensureBeforeEOL(offset, lineOffsets[line]);
-    return { line, character: offset - lineOffsets[line] };
-  }
-  offsetAt(position) {
-    const lineOffsets = this.getLineOffsets();
-    if (position.line >= lineOffsets.length) {
-      return this._content.length;
-    } else if (position.line < 0) {
-      return 0;
-    }
-    const lineOffset = lineOffsets[position.line];
-    if (position.character <= 0) {
-      return lineOffset;
-    }
-    const nextLineOffset = position.line + 1 < lineOffsets.length ? lineOffsets[position.line + 1] : this._content.length;
-    const offset = Math.min(lineOffset + position.character, nextLineOffset);
-    return this.ensureBeforeEOL(offset, lineOffset);
-  }
-  getLineRange(line) {
-    const lineOffsets = this.getLineOffsets();
-    if (line >= lineOffsets.length) {
-      const lastLine = lineOffsets.length - 1;
-      return { start: { line: lastLine, character: 0 }, end: { line: lastLine, character: this._content.length - lineOffsets[lastLine] } };
-    } else if (line < 0) {
-      return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-    }
-    const startOffset = lineOffsets[line];
-    const nextLineOffset = line + 1 < lineOffsets.length ? lineOffsets[line + 1] : this._content.length;
-    const endOffset = this.ensureBeforeEOL(nextLineOffset, startOffset);
-    return { start: { line, character: 0 }, end: { line, character: endOffset - startOffset } };
-  }
-  getEOLCharacters(line) {
-    const lineOffsets = this.getLineOffsets();
-    if (line >= lineOffsets.length) {
-      return "";
-    } else if (line < 0) {
-      return "";
-    }
-    const nextLineOffset = line + 1 < lineOffsets.length ? lineOffsets[line + 1] : this._content.length;
-    const eolOffset = this.ensureBeforeEOL(nextLineOffset, lineOffsets[line]);
-    return this._content.substring(eolOffset, nextLineOffset);
-  }
-  ensureBeforeEOL(offset, lineOffset) {
-    while (offset > lineOffset && isEOL(this._content.charCodeAt(offset - 1))) {
-      offset--;
-    }
-    return offset;
-  }
-  get lineCount() {
-    return this.getLineOffsets().length;
-  }
-  static isIncremental(event) {
-    const candidate = event;
-    return candidate !== void 0 && candidate !== null && typeof candidate.text === "string" && candidate.range !== void 0 && (candidate.rangeLength === void 0 || typeof candidate.rangeLength === "number");
-  }
-  static isFull(event) {
-    const candidate = event;
-    return candidate !== void 0 && candidate !== null && typeof candidate.text === "string" && candidate.range === void 0 && candidate.rangeLength === void 0;
-  }
-};
-var TextDocument;
-(function(TextDocument2) {
-  function create(uri, languageId, version, content) {
-    return new FullTextDocument(uri, languageId, version, content);
-  }
-  TextDocument2.create = create;
-  function update(document2, changes, version) {
-    if (document2 instanceof FullTextDocument) {
-      document2.update(changes, version);
-      return document2;
-    } else {
-      throw new Error("TextDocument.update: document must be created by TextDocument.create");
-    }
-  }
-  TextDocument2.update = update;
-  function applyEdits(document2, edits) {
-    const text2 = document2.getText();
-    const sortedEdits = mergeSort(edits.map(getWellformedEdit), (a, b) => {
-      const diff = a.range.start.line - b.range.start.line;
-      if (diff === 0) {
-        return a.range.start.character - b.range.start.character;
-      }
-      return diff;
-    });
-    let lastModifiedOffset = 0;
-    const spans = [];
-    for (const e of sortedEdits) {
-      const startOffset = document2.offsetAt(e.range.start);
-      if (startOffset < lastModifiedOffset) {
-        throw new Error("Overlapping edit");
-      } else if (startOffset > lastModifiedOffset) {
-        spans.push(text2.substring(lastModifiedOffset, startOffset));
-      }
-      if (e.newText.length) {
-        spans.push(e.newText);
-      }
-      lastModifiedOffset = document2.offsetAt(e.range.end);
-    }
-    spans.push(text2.substr(lastModifiedOffset));
-    return spans.join("");
-  }
-  TextDocument2.applyEdits = applyEdits;
-})(TextDocument || (TextDocument = {}));
-function mergeSort(data, compare) {
-  if (data.length <= 1) {
-    return data;
-  }
-  const p = data.length / 2 | 0;
-  const left = data.slice(0, p);
-  const right = data.slice(p);
-  mergeSort(left, compare);
-  mergeSort(right, compare);
-  let leftIdx = 0;
-  let rightIdx = 0;
-  let i = 0;
-  while (leftIdx < left.length && rightIdx < right.length) {
-    const ret = compare(left[leftIdx], right[rightIdx]);
-    if (ret <= 0) {
-      data[i++] = left[leftIdx++];
-    } else {
-      data[i++] = right[rightIdx++];
-    }
-  }
-  while (leftIdx < left.length) {
-    data[i++] = left[leftIdx++];
-  }
-  while (rightIdx < right.length) {
-    data[i++] = right[rightIdx++];
-  }
-  return data;
-}
-function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
-  const result = isAtLineStart ? [textOffset] : [];
-  for (let i = 0; i < text2.length; i++) {
-    const ch = text2.charCodeAt(i);
-    if (isEOL(ch)) {
-      if (ch === 13 && i + 1 < text2.length && text2.charCodeAt(i + 1) === 10) {
-        i++;
-      }
-      result.push(textOffset + i + 1);
-    }
-  }
-  return result;
-}
-function isEOL(char) {
-  return char === 13 || char === 10;
-}
-function getWellformedRange(range) {
-  const start = range.start;
-  const end = range.end;
-  if (start.line > end.line || start.line === end.line && start.character > end.character) {
-    return { start: end, end: start };
-  }
-  return range;
-}
-function getWellformedEdit(textEdit) {
-  const range = getWellformedRange(textEdit.range);
-  if (range !== textEdit.range) {
-    return { newText: textEdit.newText, range };
-  }
-  return textEdit;
+  };
+  return copy(value, 0);
 }
 
-// packages/language-server/src/server.ts
-var import_node = __toESM(require_main4(), 1);
-
-// packages/language-server/src/asset-preview-service.ts
-import { createHash as createHash3 } from "node:crypto";
-import { Worker } from "node:worker_threads";
-
-// packages/core/src/address-width.ts
-function maximumAddressForWidth(addressWidth) {
-  if (!Number.isInteger(addressWidth) || addressWidth < 1 || addressWidth > 53) {
-    throw new Error(`Address width must be an integer from 1 through 53, got ${addressWidth}.`);
-  }
-  return 2 ** addressWidth - 1;
+// packages/core/src/ir/syntax-codec.ts
+var syntaxString = (value) => typeof value === "string";
+var syntaxNumber = (value) => typeof value === "number" && Number.isFinite(value);
+var syntaxBoolean = (value) => typeof value === "boolean";
+function syntaxLiteral(literal2) {
+  return (value) => value === literal2;
 }
-function normalizeAddressForWidth(address3, addressWidth) {
-  const modulus = maximumAddressForWidth(addressWidth) + 1;
-  if (!Number.isFinite(address3) || !Number.isInteger(address3)) {
-    throw new Error(`Logical address must be a finite integer, got ${address3}.`);
-  }
-  return (address3 % modulus + modulus) % modulus;
+function syntaxArray(guard) {
+  return (value) => Array.isArray(value) && value.every(guard);
 }
-
-// packages/core/src/crc32.ts
-init_data_hash_crc32();
-var CRC32 = class _CRC32 {
-  /**
-   * Legacy lookup-table snapshot for inspection; mutations do not customize compute().
-   * @deprecated Use node:zlib in Node-only code or data-tools in portable integrations.
-   */
-  static table = _CRC32.makeCRCTable();
-  /**
-   * Return an independent snapshot of the standard reflected CRC32 lookup table.
-   * @returns 256 unsigned entries for the reflected CRC32 polynomial.
-   */
-  static makeCRCTable() {
-    return Uint32Array.from(CRC32_TABLE);
-  }
-  /**
-   * Computes the CRC32 checksum for the given data.
-   * @param data A Uint8Array (or Node.js Buffer) of data.
-   * @returns Unsigned CRC-32, without modifying the input.
-   */
-  static compute(data) {
-    return compute(data);
-  }
-};
-
-// packages/core/src/addressToLine.ts
-var sourceIdentity = (filename, supplied) => {
-  try {
-    const fs12 = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:fs");
-    const crypto = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:crypto");
-    if (!fs12 || !crypto) {
-      return { crc: 0, size: 0, sha256: "" };
+function syntaxOptional(guard) {
+  return (value) => value === void 0 || guard(value);
+}
+function syntaxObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function syntaxRecord(shape) {
+  return (value) => {
+    if (!syntaxObject(value)) {
+      return false;
     }
-    const data = supplied ?? fs12.readFileSync(filename);
-    return {
-      crc: CRC32.compute(data),
-      size: data.length,
-      sha256: crypto.createHash("sha256").update(data).digest("hex")
-    };
-  } catch {
-    return { crc: 0, size: 0, sha256: "" };
-  }
-};
-var AddressToLineMapping = class {
-  /** Fingerprinted source files indexed by {@link getFileIndex}. */
-  fileList = [];
-  /** CRC32 of paths parallel to {@link fileList} for fast lookup. */
-  filenameCrcs = [];
-  /** Legacy point mappings retained for older debug consumers. */
-  addrToLineInfo = [];
-  /** Coalesced half-open logical and output ranges. */
-  ranges = [];
-  /** Final encoder evaluations, collected without evaluating expressions a second time. */
-  instructions = [];
-  /** Successful final-pass asset emissions; binary files have no source lines. */
-  assets = [];
-  /** Field attribution supplements row-level ranges without inventing overlapping source writes. */
-  structFields = [];
-  /** Clears all stored mappings and file information. */
-  reset() {
-    this.fileList = [];
-    this.filenameCrcs = [];
-    this.addrToLineInfo = [];
-    this.ranges = [];
-    this.instructions = [];
-    this.assets = [];
-    this.structFields = [];
-  }
-  /**
-   * Record a binary dependency using the bytes consumed by assembly, not a later disk read.
-   * @param filename Provider path.
-   * @param bytes Build snapshot.
-   */
-  registerDependencySnapshot(filename, bytes) {
-    const index2 = this.getFileIndex(filename);
-    const identity2 = sourceIdentity(filename, bytes);
-    this.fileList[index2] = { name: filename, ...identity2 };
-  }
-  /**
-   * Adds a legacy point mapping. New debugger consumers should use ranges.
-   * @param filename Source filename.
-   * @param line One-based source line.
-   * @param addr Logical address.
-   */
-  includeMapping(filename, line, addr) {
-    const fileIdx = this.getFileIndex(filename);
-    this.addrToLineInfo.push({ fileIdx, line, addr });
-  }
-  /**
-   * Adds one emitted byte, coalescing it with the preceding compatible range.
-   * @param filename Source filename.
-   * @param line One-based source line.
-   * @param architecture Architecture contribution id.
-   * @param addressSpace Address-space contribution id.
-   * @param address Logical byte address.
-   * @param outputOffset Physical output offset, or a negative value when unmapped.
-   */
-  includeByte(filename, line, architecture, addressSpace, address3, outputOffset) {
-    const fileIdx = this.getFileIndex(filename);
-    const mappedOutput = Number.isInteger(outputOffset) && outputOffset >= 0;
-    const previous = this.ranges.at(-1);
-    if (previous && previous.fileIdx === fileIdx && previous.line === line && previous.architecture === architecture && previous.addressSpace === addressSpace && previous.end === address3 && (mappedOutput && previous.outputEnd === outputOffset || !mappedOutput && previous.outputStart === void 0)) {
-      this.ranges[this.ranges.length - 1] = {
-        ...previous,
-        end: address3 + 1,
-        ...mappedOutput ? { outputEnd: outputOffset + 1 } : {}
-      };
-      return;
-    }
-    this.ranges.push({
-      fileIdx,
-      line,
-      architecture,
-      addressSpace,
-      start: address3,
-      end: address3 + 1,
-      ...mappedOutput ? { outputStart: outputOffset, outputEnd: outputOffset + 1 } : {}
-    });
-  }
-  /**
-   * Returns all source ranges containing a logical address.
-   * @param addressSpace Address-space contribution id.
-   * @param address Logical address.
-   * @param architecture Optional architecture filter.
-   * @returns Matching source ranges.
-   */
-  findSourceRanges(addressSpace, address3, architecture) {
-    return this.serializableRanges().filter(
-      (range) => range.addressSpace === addressSpace && range.start <= address3 && address3 < range.end && (architecture === void 0 || range.architecture === architecture)
-    );
-  }
-  /**
-   * Returns all address ranges generated by a one-based source line.
-   * @param source Source path.
-   * @param line One-based source line.
-   * @param architecture Optional architecture filter.
-   * @returns Matching address ranges.
-   */
-  findAddressRanges(source, line, architecture) {
-    return this.serializableRanges().filter(
-      (range) => range.source === source && range.line === line && (architecture === void 0 || range.architecture === architecture)
-    );
-  }
-  /**
-   * Converts stored ranges into portable path-based records sorted for stable output.
-   * @returns Sorted serializable ranges.
-   */
-  serializableRanges() {
-    return this.ranges.map(({ fileIdx, ...range }) => ({ ...range, source: this.fileList[fileIdx]?.name ?? "" })).toSorted(
-      (left, right) => left.addressSpace.localeCompare(right.addressSpace) || left.architecture.localeCompare(right.architecture) || left.start - right.start || left.end - right.end || left.source.localeCompare(right.source) || left.line - right.line
-    );
-  }
-  /**
-   * Gets or creates a fingerprinted source-file entry.
-   * @param filename Source path.
-   * @returns Stable file-table index.
-   */
-  getFileIndex(filename) {
-    const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
-    for (let i = 0; i < this.filenameCrcs.length; i++) {
-      if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {
-        return i;
-      }
-    }
-    this.fileList.push({ name: filename, ...sourceIdentity(filename) });
-    this.filenameCrcs.push(filenameCrc);
-    return this.fileList.length - 1;
-  }
-};
-
-// packages/core/src/architecture-registry.ts
-var ArchitectureRegistry = class {
-  /** Definitions keyed by lowercase canonical name. */
-  definitions = /* @__PURE__ */ new Map();
-  /** Lowercase alias or canonical name to canonical name; every canonical name maps to itself. */
-  aliases = /* @__PURE__ */ new Map();
-  /**
-   * Registers the value.
-   * @param definition The definition.
-   * @param [aliases] The aliases.
-   */
-  register(definition, aliases3 = []) {
-    const canonical2 = definition.name.toLowerCase();
-    this.definitions.set(canonical2, { ...definition, name: canonical2 });
-    this.aliases.set(canonical2, canonical2);
-    for (const alias of aliases3) {
-      this.aliases.set(alias.toLowerCase(), canonical2);
-    }
-  }
-  /**
-   * Resolves an architecture name or alias, ignoring case.
-   * @param name Architecture name or alias.
-   * @returns The lowercase canonical name, or undefined when unregistered.
-   */
-  getCanonicalName(name) {
-    return this.aliases.get(name.toLowerCase());
-  }
-  /**
-   * Looks up a definition by name or alias, ignoring case.
-   * @param name Architecture name or alias.
-   * @returns The registered definition, or undefined when unregistered.
-   */
-  getDefinition(name) {
-    const canonical2 = this.getCanonicalName(name);
-    if (!canonical2) {
-      return void 0;
-    }
-    return this.definitions.get(canonical2);
-  }
-  /**
-   * Returns editor metadata from the same registered encoder used for builds.
-   * @param name Architecture name or alias.
-   * @returns Registered instruction descriptors.
-   */
-  getInstructionCatalog(name) {
-    const definition = this.getDefinition(name);
-    return [...definition?.instructions ?? definition?.encoder.getInstructionCatalog?.() ?? []];
-  }
-};
-
-// packages/core/src/diagnostics.ts
-var AssemblyError = class extends Error {
-  /** Stable diagnostic code mirrored in AssemblyDiagnostic records. */
-  code;
-  /** Severity used when converting the error into a diagnostic. */
-  severity;
-  /** Optional source location attached at throw site. */
-  location;
-  /** Optional pipeline stage recorded for the failure. */
-  stage;
-  /**
-   * Creates a new structured assembly error.
-   * @param code Stable diagnostic code.
-   * @param message Human-readable message.
-   * @param [options] Optional metadata.
-   * @param [options.severity] Optional diagnostic severity.
-   * @param [options.location] Optional source location.
-   * @param [options.stage] Optional pipeline stage.
-   */
-  constructor(code, message, options = {}) {
-    super(message);
-    this.name = "AssemblyError";
-    this.code = code;
-    this.severity = options.severity ?? "error";
-    this.location = options.location;
-    this.stage = options.stage;
-  }
-};
-function createAssemblySourceLocation(file, line, span, origin) {
-  return {
-    ...origin ? { origin } : {},
-    file,
-    line,
-    span,
-    range: span ? sourceSpanToRange(span, line) : void 0
+    const fields = value;
+    return Object.keys(fields).every((key) => Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, guard]) => guard(fields[key]));
   };
 }
-var errorSources = /* @__PURE__ */ new WeakMap();
-function rememberErrorSource(error, location) {
-  if (error instanceof Error && !errorSource(error)) {
-    errorSources.set(error, location);
-  }
+function syntaxUnion(...guards) {
+  return (value) => guards.some((guard) => guard(value));
 }
-function errorSource(error) {
-  const visited = /* @__PURE__ */ new Set();
-  while (error instanceof Error && !visited.has(error)) {
-    visited.add(error);
-    const location = errorSources.get(error);
-    if (location) {
-      return location;
-    }
-    error = error.cause;
+var syntaxSpan = syntaxRecord({
+  start: syntaxNumber,
+  end: syntaxNumber,
+  line: syntaxOptional(syntaxNumber),
+  columnStart: syntaxOptional(syntaxNumber),
+  columnEnd: syntaxOptional(syntaxNumber)
+});
+var identifier = (value) => syntaxExpression(value) && value.type === "identifier";
+var reference = (value) => syntaxExpression(value) && ["identifier", "defineReference", "relativeReference", "member", "index"].includes(value.type);
+var outcome = syntaxUnion(
+  syntaxRecord({ kind: syntaxLiteral("native") }),
+  syntaxRecord({
+    kind: syntaxLiteral("compatibility"),
+    reason: syntaxUnion(
+      syntaxLiteral("relative-label"),
+      syntaxLiteral("macro-argument"),
+      syntaxLiteral("variadic-template")
+    )
+  }),
+  syntaxRecord({
+    kind: syntaxLiteral("invalid"),
+    reason: syntaxUnion(
+      ...[
+        "empty",
+        "literal",
+        "string",
+        "define",
+        "operand",
+        "delimiter",
+        "member",
+        "trailing-tokens"
+      ].map(syntaxLiteral)
+    )
+  }),
+  syntaxRecord({
+    kind: syntaxLiteral("unsupported"),
+    reason: syntaxUnion(
+      syntaxLiteral("token"),
+      syntaxLiteral("postfix"),
+      syntaxLiteral("unclassified")
+    )
+  })
+);
+var syntaxExpression = (value) => {
+  if (!syntaxObject(value)) {
+    return false;
   }
-  return void 0;
-}
-function diagnosticFromError(error, fallbackLocation, stage) {
-  fallbackLocation = errorSource(error) ?? fallbackLocation;
-  if (error instanceof AssemblyError) {
-    return {
-      code: error.code,
-      message: error.message,
-      severity: error.severity,
-      location: error.location ?? fallbackLocation,
-      stage: error.stage ?? stage
-    };
+  const node = value;
+  if (node.span !== void 0 && !syntaxSpan(node.span)) {
+    return false;
   }
-  if (error instanceof Error) {
-    return {
-      code: "ASSEMBLY_ERROR",
-      message: error.message,
-      severity: "error",
-      location: fallbackLocation,
-      stage
-    };
+  if (node.parenthesized !== void 0 && !syntaxBoolean(node.parenthesized)) {
+    return false;
   }
+  switch (node.type) {
+    case "literal":
+      return syntaxString(node.value) && (node.numericValue === void 0 || syntaxNumber(node.numericValue));
+    case "identifier":
+      return syntaxString(node.name);
+    case "string":
+      return syntaxString(node.value) && (node.quote === '"' || node.quote === "'");
+    case "sourceText":
+      return syntaxString(node.text) && syntaxString(node.value);
+    case "defineReference":
+      return syntaxBoolean(node.braced) && (syntaxString(node.name) || syntaxString(node.content));
+    case "relativeReference":
+      return (node.direction === 1 || node.direction === -1) && syntaxNumber(node.count) && ["relative", "unnamed", "macro"].includes(String(node.stream));
+    case "member":
+      return reference(node.object) && identifier(node.property);
+    case "index":
+      return reference(node.object) && syntaxExpression(node.index);
+    case "call":
+      return identifier(node.callee) && syntaxArray(syntaxExpression)(node.arguments);
+    case "unary":
+      return ["<:", "<", ">", "^", "~", "-", "+"].includes(String(node.operator)) && syntaxExpression(node.argument);
+    case "binary":
+      return [
+        "**",
+        "*",
+        "/",
+        "%",
+        "+",
+        "-",
+        "<<",
+        ">>",
+        "&",
+        "|",
+        "^",
+        "<",
+        ">",
+        "<=",
+        ">=",
+        "==",
+        "=",
+        "!=",
+        "&&",
+        "||"
+      ].includes(String(node.operator)) && syntaxExpression(node.left) && syntaxExpression(node.right);
+    case "range":
+      return syntaxExpression(node.start) && syntaxExpression(node.end);
+    case "template":
+      return ["parameter", "variadic", "source"].includes(String(node.form)) && syntaxString(node.text) && (node.index === void 0 || syntaxExpression(node.index));
+    case "error":
+      return syntaxString(node.value) && syntaxString(node.message) && outcome(node.outcome);
+    default:
+      return false;
+  }
+};
+function syntaxCodec(version, parse2, guard) {
   return {
-    code: "ASSEMBLY_ERROR",
-    message: typeof error === "string" ? error : JSON.stringify(error),
-    severity: "error",
-    location: fallbackLocation,
-    stage
+    version,
+    parse(input2) {
+      return copySyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+    },
+    validate: guard,
+    read(payload) {
+      if (!guard(payload)) {
+        throw new Error("Invalid typed directive payload.");
+      }
+      return payload;
+    }
+  };
+}
+function immutableSyntaxCodec(version, parse2, guard) {
+  return {
+    version,
+    parse(input2) {
+      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+    },
+    validate: guard,
+    read(payload) {
+      if (!guard(payload)) {
+        throw new Error("Invalid typed directive payload.");
+      }
+      return payload;
+    }
   };
 }
 
@@ -19084,6 +16682,144 @@ function parseCommandOperation(text2, raw = text2) {
   } catch (cause) {
     return { kind: "invalid", message: cause instanceof Error ? cause.message : String(cause) };
   }
+}
+
+// packages/core/src/services/struct-initializer.ts
+function splitInitializerList(text2) {
+  const entries3 = [];
+  const stack = [];
+  let quote = "";
+  let start = 0;
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const char = text2[index2];
+    if (quote) {
+      if (char === quote && text2[index2 - 1] !== "\\") {
+        quote = "";
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if ("([{".includes(char)) {
+      stack.push(char);
+    } else if (")]}".includes(char)) {
+      const expected = { ")": "(", "]": "[", "}": "{" }[char];
+      if (stack.pop() !== expected) {
+        throw new Error("Mismatched initializer delimiters.");
+      }
+    } else if (char === "," && stack.length === 0) {
+      const entry = text2.slice(start, index2).trim();
+      if (!entry) {
+        throw new Error("Empty initializer item.");
+      }
+      entries3.push(entry);
+      start = index2 + 1;
+    }
+  }
+  if (quote || stack.length) {
+    throw new Error("Unclosed initializer delimiter.");
+  }
+  const last = text2.slice(start).trim();
+  if (last) {
+    entries3.push(last);
+  }
+  return entries3;
+}
+function structInitializerStart(text2) {
+  let depth = 0;
+  let quote = "";
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const char = text2[index2];
+    if (quote) {
+      if (char === "\\") {
+        index2++;
+      } else if (char === quote) {
+        quote = "";
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{" && depth === 0 && text2[index2 - 1] !== "!") {
+      return index2;
+    } else if ("([{".includes(char)) {
+      depth++;
+    } else if (")]}".includes(char)) {
+      depth--;
+    }
+  }
+  throw new Error("dataStruct requires a brace-delimited initializer.");
+}
+function parseStructInitializerEntries(text2) {
+  const trimmed = text2.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+    throw new Error("dataStruct requires a named initializer: { field = value }.");
+  }
+  const fields = [];
+  const names = /* @__PURE__ */ new Set();
+  let cursor = text2.indexOf("{") + 1;
+  for (const entry of splitInitializerList(trimmed.slice(1, -1))) {
+    const start = text2.indexOf(entry, cursor);
+    cursor = start + entry.length;
+    const match = entry.match(/^([A-Z_a-z][\w.]*)\s*=\s*(.+)$/s);
+    if (!match) {
+      throw new Error(`Expected 'field = value' in initializer: ${entry}`);
+    }
+    const [, name, value] = match;
+    if (names.has(name)) {
+      throw new Error(`Duplicate initializer field '${name}'.`);
+    }
+    names.add(name);
+    const valueStart = start + entry.length - value.length;
+    if (value.startsWith("[")) {
+      if (!value.endsWith("]")) {
+        throw new Error(`Unclosed array initializer '${name}'.`);
+      }
+      let elementCursor = valueStart + 1;
+      const values = splitInitializerList(value.slice(1, -1));
+      const expressions = values.map((expression2) => {
+        const expressionStart = text2.indexOf(expression2, elementCursor);
+        elementCursor = expressionStart + expression2.length;
+        return { text: expression2, start: expressionStart };
+      });
+      fields.push({ name, value: values.map(parseInitializerValue), start, expressions });
+    } else {
+      fields.push({
+        name,
+        value: parseInitializerValue(value),
+        start,
+        expressions: [{ text: value, start: valueStart }]
+      });
+    }
+  }
+  return fields;
+}
+function parseInitializerValue(text2) {
+  return { text: text2, expression: parseDirectiveExpression(text2) };
+}
+function isOpenStructInitializer(text2) {
+  if (!/^(?:datastruct\b|\[)/i.test(text2.trimStart())) {
+    return false;
+  }
+  let depth = 0;
+  let quote = "";
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const char = text2[index2];
+    if (quote) {
+      if (char === quote && text2[index2 - 1] !== "\\") {
+        quote = "";
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{") {
+      depth++;
+    } else if (char === "}") {
+      depth--;
+    }
+  }
+  return depth > 0;
 }
 
 // packages/core/src/ir/function-template.ts
@@ -19739,6 +17475,485 @@ function splitCommaArguments(input2) {
     values.push(tail);
   }
   return values;
+}
+
+// packages/core/src/syntax-profile.ts
+var ASAR_SYNTAX_PROFILE = Object.freeze({
+  id: "asar",
+  preserveLeadingWhitespace: false,
+  splitColonStatements: true,
+  splitRelativeLabelStatements: true,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze(["@"]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var NATIVE_SYNTAX_PROFILE = Object.freeze({
+  id: "native",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze([]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var CA65_SYNTAX_PROFILE = Object.freeze({
+  id: "ca65",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: false,
+  directivePrefixes: Object.freeze(["."]),
+  cheapLocalPrefix: "@",
+  fileLocalSymbols: true
+});
+
+// packages/core/src/services/command-text-service.ts
+var isEscapedAt = (text2, index2) => {
+  let slashes = 0;
+  for (let at = index2 - 1; at >= 0 && text2[at] === "\\"; at--) {
+    slashes++;
+  }
+  return slashes % 2 === 1;
+};
+function isStructuredCommandStart(text2) {
+  return /^(?:datastruct\b|\[|includeasset\s*\()/i.test(text2.trimStart());
+}
+function isOpenStructuredCommand(text2) {
+  if (!/^includeasset\s*\(/i.test(text2.trimStart())) {
+    return isOpenStructInitializer(text2);
+  }
+  let depth = 0;
+  let quote = "";
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const char = text2[index2];
+    if ((char === '"' || char === "'") && !isEscapedAt(text2, index2)) {
+      if (quote === char) {
+        quote = "";
+      } else if (!quote) {
+        quote = char;
+      }
+    } else if (!quote && char === "(") {
+      depth++;
+    } else if (!quote && char === ")") {
+      depth--;
+    }
+  }
+  return depth > 0;
+}
+var StructuredContinuation = class {
+  /** Whether continuation tracks an asset call or struct/datastruct literal. */
+  kind;
+  /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
+  depth = 0;
+  /** Active quote character while scanning nested structured text. */
+  quote = "";
+  previous = "";
+  slashes = 0;
+  constructor(prefix) {
+    if (/^includeasset\s*\(/i.test(prefix.trimStart())) {
+      this.kind = "asset";
+    } else if (/^(?:datastruct\b|\[)/i.test(prefix.trimStart())) {
+      this.kind = "record";
+    }
+  }
+  /** Scan only appended physical text, retaining the existing record and asset escape rules. */
+  append(text2) {
+    for (const char of text2) {
+      if (this.kind === "asset") {
+        if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
+          if (this.quote === char) {
+            this.quote = "";
+          } else if (!this.quote) {
+            this.quote = char;
+          }
+        } else if (!this.quote && char === "(") {
+          this.depth++;
+        } else if (!this.quote && char === ")") {
+          this.depth--;
+        }
+      } else if (this.quote) {
+        if (char === this.quote && this.previous !== "\\") {
+          this.quote = "";
+        }
+      } else if (char === '"' || char === "'") {
+        this.quote = char;
+      } else if (char === "{") {
+        this.depth++;
+      } else if (char === "}") {
+        this.depth--;
+      }
+      this.previous = char;
+      this.slashes = char === "\\" ? this.slashes + 1 : 0;
+    }
+  }
+};
+var removeInlineComment = (line, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if ((ch === '"' || ch === "'") && !isEscapedAt(line, i)) {
+      if (quote === ch) {
+        quote = "";
+      } else if (quote === "") {
+        quote = ch;
+      }
+    } else if (quote === "" && ch === ";") {
+      const uncommented = line.substring(0, i);
+      return syntaxProfile.preserveLeadingWhitespace ? uncommented.trimEnd() : uncommented.trim();
+    }
+  }
+  return syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
+};
+var preprocessBlockCommands = (block, commandBuffer = "", syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const lines = block.split("\n");
+  const sourcedCommands = [];
+  let nextCommandBuffer = commandBuffer;
+  let bufferStartLine;
+  let continuation = new StructuredContinuation(commandBuffer);
+  continuation.append(commandBuffer);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    let line = lines[lineIndex];
+    const structuredContinuation = nextCommandBuffer !== "" && continuation.kind !== void 0;
+    line = syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
+    if (!line.trim()) {
+      if (structuredContinuation) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    if (!structuredContinuation && line.trimStart().startsWith(";`+")) {
+      sourcedCommands.push({ text: line, line: lineIndex });
+      continue;
+    }
+    line = removeInlineComment(line, syntaxProfile);
+    if (!line.trim()) {
+      if (structuredContinuation) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    const structured = structuredContinuation || isStructuredCommandStart(line);
+    if (structured) {
+      line = removeInlineComment(lines[lineIndex], {
+        ...syntaxProfile,
+        preserveLeadingWhitespace: true
+      });
+    }
+    if (nextCommandBuffer === "") {
+      continuation = new StructuredContinuation(line);
+    }
+    if (line.endsWith("\\")) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += line.slice(0, -1);
+      continuation.append(line.slice(0, -1));
+      if (structured) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    let open;
+    if (continuation.kind) {
+      continuation.append(line);
+      open = continuation.depth > 0;
+    } else {
+      const combined = nextCommandBuffer + line;
+      open = isOpenStructuredCommand(combined);
+      if (open) {
+        continuation = new StructuredContinuation(combined);
+        continuation.append(combined);
+      }
+    }
+    if (open) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += `${line}
+`;
+      continuation.append("\n");
+    } else if (line.endsWith(",")) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += line;
+    } else {
+      sourcedCommands.push({
+        text: nextCommandBuffer + line,
+        line: nextCommandBuffer === "" ? lineIndex : bufferStartLine ?? lineIndex
+      });
+      nextCommandBuffer = "";
+      bufferStartLine = void 0;
+    }
+  }
+  return {
+    commands: sourcedCommands.map((command) => command.text),
+    sourcedCommands,
+    commandBuffer: nextCommandBuffer
+  };
+};
+var splitOnInlineStatementSeparator = (command) => {
+  if (/^(?:datastruct\b|\[)/i.test(command.trimStart())) {
+    return [command];
+  }
+  const parts2 = [];
+  let current = "";
+  let quote = "";
+  let depth = 0;
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i];
+    if ((char === '"' || char === "'") && !isEscapedAt(command, i)) {
+      if (quote === char) {
+        quote = "";
+      } else if (quote === "") {
+        quote = char;
+      }
+      current += char;
+      continue;
+    }
+    if (quote === "") {
+      if (char === "(" || char === "[" || char === "{") {
+        depth++;
+      } else if (char === ")" || char === "]" || char === "}") {
+        depth--;
+      }
+    }
+    const next = command[i + 1];
+    const afterIndex = i + 2;
+    const after = afterIndex < command.length ? command[afterIndex] : void 0;
+    if (quote === "" && depth === 0 && /\s/.test(char) && next === ":" && /\s/.test(after ?? "")) {
+      const trimmed2 = current.trim();
+      if (trimmed2 !== "") {
+        parts2.push(trimmed2);
+      }
+      current = "";
+      i += 2;
+      continue;
+    }
+    current += char;
+  }
+  const trimmed = current.trim();
+  if (trimmed !== "") {
+    parts2.push(trimmed);
+  }
+  return parts2;
+};
+var splitInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const output = [];
+  for (const command of commands) {
+    const split = syntaxProfile.splitColonStatements ? splitOnInlineStatementSeparator(command) : [command];
+    if (split.length === 0) {
+      continue;
+    }
+    for (const entry of split) {
+      const relativeLabelMatch = syntaxProfile.splitRelativeLabelStatements ? entry.match(/^([+-]+:)\s+(.+)$/) : null;
+      if (relativeLabelMatch) {
+        output.push(relativeLabelMatch[1].trim(), relativeLabelMatch[2].trim());
+        continue;
+      }
+      output.push(entry);
+    }
+  }
+  return output;
+};
+var splitSourcedInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const output = [];
+  for (const command of commands) {
+    for (const text2 of splitInlineCommands([command.text], syntaxProfile)) {
+      output.push({ text: text2, line: command.line });
+    }
+  }
+  return output;
+};
+var splitCommandIntoWords = (command) => {
+  const trimmed = command.trim();
+  const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
+  const labelPrefix = label?.[0] ?? "";
+  const remainder = trimmed.slice(labelPrefix.length);
+  if (/^includeasset\s*\(/i.test(remainder)) {
+    return [...label ? [label[1]] : [], "includeasset", remainder.slice("includeasset".length)];
+  }
+  const words = [];
+  let currentWord = "";
+  let inQuotes = false;
+  let quoteChar = "";
+  const trimmedCommand = command.trim();
+  for (let i = 0; i < trimmedCommand.length; i++) {
+    const char = trimmedCommand[i];
+    if ((char === '"' || char === "'") && !isEscapedAt(trimmedCommand, i)) {
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+      currentWord += char;
+    } else if (/\s/.test(char) && !inQuotes) {
+      if (currentWord) {
+        words.push(currentWord);
+        currentWord = "";
+      }
+    } else {
+      currentWord += char;
+    }
+  }
+  if (currentWord) {
+    words.push(currentWord);
+  }
+  return words;
+};
+var splitRespectingFunctions = (input2) => {
+  const result = [];
+  let current = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let quoteChar = "";
+  for (let i = 0; i < input2.length; i++) {
+    const char = input2[i];
+    if ((char === '"' || char === "'") && (i === 0 || input2[i - 1] !== "\\")) {
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+    }
+    if (!inQuotes) {
+      if (char === "(") {
+        parenDepth++;
+      } else if (char === ")") {
+        parenDepth--;
+      } else if (char === "," && parenDepth === 0) {
+        result.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += char;
+  }
+  if (current) {
+    result.push(current.trim());
+  }
+  return result;
+};
+function isLabelIdentifierStart(char) {
+  const code = char.charCodeAt(0);
+  return char === "_" || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+function isLabelIdentifierPart(char) {
+  const code = char.charCodeAt(0);
+  return char === "_" || code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+function isBareLabelReference(input2) {
+  if (!input2) {
+    return false;
+  }
+  if (/^(a|x|y|ya|sp|s|c|r\d{1,2})$/i.test(input2)) {
+    return false;
+  }
+  let numericOnly = true;
+  for (const char of input2) {
+    if (char < "0" || char > "9") {
+      numericOnly = false;
+      break;
+    }
+  }
+  if (numericOnly) {
+    return true;
+  }
+  let index2 = 0;
+  while (input2[index2] === ".") {
+    index2 += 1;
+  }
+  if (index2 >= input2.length || !isLabelIdentifierStart(input2[index2])) {
+    return false;
+  }
+  const consumeIdentifier = () => {
+    if (index2 >= input2.length || !isLabelIdentifierStart(input2[index2])) {
+      return false;
+    }
+    index2 += 1;
+    while (index2 < input2.length && isLabelIdentifierPart(input2[index2])) {
+      index2 += 1;
+    }
+    return true;
+  };
+  if (!consumeIdentifier()) {
+    return false;
+  }
+  while (index2 < input2.length && input2[index2] === ".") {
+    index2 += 1;
+    if (!consumeIdentifier()) {
+      return false;
+    }
+  }
+  if (index2 < input2.length && input2[index2] === "[") {
+    index2 += 1;
+    const digitStart = index2;
+    while (index2 < input2.length && input2[index2] >= "0" && input2[index2] <= "9") {
+      index2 += 1;
+    }
+    if (digitStart === index2 || input2[index2] !== "]") {
+      return false;
+    }
+    index2 += 1;
+    while (index2 < input2.length && input2[index2] === ".") {
+      index2 += 1;
+      if (!consumeIdentifier()) {
+        return false;
+      }
+    }
+  }
+  return index2 === input2.length;
+}
+
+// packages/core/src/ir/data-node.ts
+function parseDataOperand(text2) {
+  let value = text2.trim();
+  const quote = value[0];
+  if (quote === '"' || quote === "'") {
+    return { text: text2, expression: { type: "string", quote, value: value.slice(1, -1) } };
+  }
+  if (value.startsWith("#")) {
+    value = value.slice(1);
+  }
+  if (/![\w{]/.test(value)) {
+    return { text: text2, expression: { type: "template", form: "source", text: value } };
+  }
+  return {
+    text: text2,
+    expression: dataResolutionExpression(value, parseExpressionAtSite(value, "statement"))
+  };
+}
+function parseDataList(text2) {
+  return splitRespectingFunctions(text2).map(parseDataOperand);
+}
+function bindDataOperand(operand, bind) {
+  if (operand.expression.type !== "template" || operand.expression.form !== "source") {
+    return [operand];
+  }
+  let text2 = operand.expression.text;
+  let fragment = sourceFragment(text2, []);
+  const seen = /* @__PURE__ */ new Set();
+  while (!seen.has(text2)) {
+    seen.add(text2);
+    fragment = bind(fragment);
+    const next = fragmentText(fragment);
+    if (next === text2) {
+      if (text2 === operand.text.trim()) {
+        return [operand];
+      }
+      recordSyntaxBoundary("generated-fragment-parse");
+      return withSourceSyntax(() => parseDataList(text2));
+    }
+    text2 = next;
+  }
+  throw new Error("Recursive define in data operand.");
 }
 
 // packages/core/src/ir/expression-occurrence.ts
@@ -21191,7 +19406,7 @@ var virtualPath = {
     return `/${stack.join("/")}`;
   }
 };
-var path4 = nodePath ?? virtualPath;
+var path7 = nodePath ?? virtualPath;
 var requireNodeFs = () => {
   if (!nodeFs) {
     throw new Error("NodeAssemblyFileProvider requires Node.js.");
@@ -21213,18 +19428,18 @@ var NodeAssemblyFileProvider = class {
       return void 0;
     }
     const normalized = stripWrappingQuotes(filename);
-    if (path4.isAbsolute(normalized)) {
+    if (path7.isAbsolute(normalized)) {
       return this.stat(normalized).exists ? normalized : void 0;
     }
     const candidates = /* @__PURE__ */ new Set();
     const baseDirectories = [
-      options.macroSourceFile ? path4.dirname(options.macroSourceFile) : void 0,
-      options.currentFile ? path4.dirname(options.currentFile) : void 0,
+      options.macroSourceFile ? path7.dirname(options.macroSourceFile) : void 0,
+      options.currentFile ? path7.dirname(options.currentFile) : void 0,
       ...options.includePaths ?? [],
       process.cwd()
     ].filter((entry) => Boolean(entry));
     for (const baseDirectory of baseDirectories) {
-      candidates.add(path4.resolve(baseDirectory, normalized));
+      candidates.add(path7.resolve(baseDirectory, normalized));
     }
     for (const candidate of candidates) {
       if (this.stat(candidate).exists) {
@@ -21267,6 +19482,287 @@ function stripWrappingQuotes(filename) {
     return filename.slice(1, -1);
   }
   return filename;
+}
+
+// packages/core/src/ir/parsed-operand.ts
+function parseInstructionOperands(mnemonic, text2, grammar2) {
+  const suffix = /\.([blw])$/i.exec(mnemonic)?.[1]?.toLowerCase();
+  let width;
+  if (suffix === "b") {
+    width = 1;
+  } else if (suffix === "w") {
+    width = 2;
+  } else if (suffix === "l") {
+    width = 3;
+  }
+  const mnemonicBit = grammar2.bitSelectors ? /^(?:bbs|bbc|set1|clr1)([0-7])$/i.exec(mnemonic)?.[1] : void 0;
+  const result = {
+    operands: []
+  };
+  if (width) {
+    result.width = width;
+  }
+  if (mnemonicBit !== void 0) {
+    result.mnemonicBit = Number(mnemonicBit);
+  }
+  if (!text2.trim()) {
+    return result;
+  }
+  if (grammar2.templates !== false && /![\w{]|<[^>]+>|\\[A-Z_a-z]/.test(text2)) {
+    result.operands.push({
+      kind: "template",
+      fragment: sourceFragment(text2, []),
+      structure: parseInstructionOperands(mnemonic, text2, { ...grammar2, templates: false }),
+      span: { start: 0, end: text2.length }
+    });
+    return result;
+  }
+  try {
+    const parts2 = operandParts(text2, ",");
+    for (let index2 = 0; index2 < parts2.length; index2++) {
+      let part = parts2[index2];
+      const next = parts2.at(index2 + 1);
+      if (grammar2.commaIndex && next && grammar2.indexRegisters.includes(next.text.toLowerCase())) {
+        part = { text: text2.slice(part.start, next.end), start: part.start, end: next.end };
+        index2++;
+      }
+      result.operands.push(parseOperand(part.text, part.start, grammar2));
+    }
+  } catch (cause) {
+    result.operands = [
+      {
+        kind: "invalid",
+        message: cause instanceof Error ? cause.message : String(cause),
+        span: { start: 0, end: text2.length }
+      }
+    ];
+  }
+  return result;
+}
+function operandParts(text2, separator) {
+  const parts2 = [];
+  const stack = [];
+  let quote = "";
+  let start = 0;
+  const append = (end) => {
+    const raw = text2.slice(start, end);
+    const value = raw.trim();
+    const offset = start + raw.length - raw.trimStart().length;
+    parts2.push({ text: value, start: offset, end: offset + value.length });
+  };
+  for (let index2 = 0; index2 < text2.length; index2++) {
+    const char = text2[index2];
+    if (quote) {
+      if (char === "\\") {
+        index2++;
+      } else if (char === quote) {
+        quote = "";
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if ("([{".includes(char)) {
+      stack.push(char);
+    } else if (")]}".includes(char)) {
+      const opening = { ")": "(", "]": "[", "}": "{" }[char];
+      if (stack.pop() !== opening) {
+        throw new Error("Mismatched operand delimiters.");
+      }
+    } else if (char === separator && stack.length === 0) {
+      append(index2);
+      start = index2 + 1;
+    }
+  }
+  if (quote || stack.length) {
+    throw new Error("Unclosed operand delimiter.");
+  }
+  append(text2.length);
+  return parts2;
+}
+function scalar(text2, start, force) {
+  const expression2 = parseDirectiveExpression(text2, true, { text: text2, offset: 0, line: 0 });
+  let spelling = "expression";
+  let literalBytes;
+  const hex4 = /^\$([\da-f]+)$/i.exec(text2);
+  const binary = /^%([01]+)$/.exec(text2);
+  if (hex4) {
+    spelling = "hex";
+    literalBytes = Math.max(1, Math.ceil(hex4[1].length / 2));
+  } else if (binary) {
+    spelling = "binary";
+    literalBytes = Math.max(1, Math.ceil(binary[1].length / 8));
+  } else if (/^-?\d+(?:\.\d+)?$/.test(text2)) {
+    spelling = "decimal";
+  } else if (isReferenceExpressionNode(expression2)) {
+    spelling = "symbol";
+  }
+  return {
+    expression: expression2,
+    ...expression2.type === "template" ? {
+      referenceExpression: parseExpressionAtSite(text2, "statement", {
+        text: text2,
+        offset: 0,
+        line: 0
+      })
+    } : {},
+    width: {
+      spelling,
+      grouped: expression2.parenthesized === true,
+      ...force ? { forcedBytes: force } : {},
+      ...literalBytes ? { literalBytes } : {}
+    },
+    span: { start, end: start + text2.length }
+  };
+}
+function parseOperand(text2, start, grammar2) {
+  const span = { start, end: start + text2.length };
+  if (!text2) {
+    return { kind: "invalid", message: "Missing operand.", span };
+  }
+  const name = text2.toLowerCase();
+  if (grammar2.registers.includes(name)) {
+    return { kind: "register", name, span };
+  }
+  if (text2.startsWith("#")) {
+    const value = text2.slice(1).trim();
+    return { kind: "immediate", value: scalar(value, start + text2.indexOf(value, 1)), span };
+  }
+  let body = text2;
+  let offset = start;
+  let force;
+  const prefix = grammar2.ca65Widths ? /^([afz]):\s*/i.exec(body) : void 0;
+  if (prefix) {
+    const code = prefix[1].toLowerCase();
+    if (code === "z") {
+      force = 1;
+    } else if (code === "a") {
+      force = 2;
+    } else {
+      force = 3;
+    }
+    body = body.slice(prefix[0].length);
+    offset += prefix[0].length;
+  }
+  let inverted = false;
+  if (grammar2.bitSelectors && body.startsWith("/")) {
+    inverted = true;
+    body = body.slice(1);
+    offset++;
+  }
+  let index2;
+  const outside = grammar2.commaIndex ? operandParts(body, ",") : operandParts(body, "+");
+  if ((grammar2.commaIndex || grammar2.plusIndex) && outside.length > 1) {
+    const last = outside.at(-1);
+    if (grammar2.indexRegisters.includes(last.text.toLowerCase())) {
+      index2 = {
+        register: last.text.toLowerCase(),
+        position: "outside",
+        separator: grammar2.commaIndex ? "," : "+"
+      };
+      body = body.slice(0, last.start - 1).replace(/[+,]\s*$/, "").trimEnd();
+    }
+  }
+  let postIncrement = false;
+  if (grammar2.plusIndex && /\)\s*\+$/.test(body)) {
+    postIncrement = true;
+    body = body.slice(0, body.lastIndexOf("+")).trimEnd();
+  }
+  let delimiter = "none";
+  if (body.startsWith("(") && body.endsWith(")") || body.startsWith("[") && body.endsWith("]")) {
+    const inner = body.slice(1, -1);
+    try {
+      operandParts(inner, ",");
+      delimiter = body[0] === "(" ? "parentheses" : "brackets";
+      const trimmed = inner.trim();
+      offset += 1 + inner.length - inner.trimStart().length;
+      body = trimmed;
+    } catch {
+    }
+  }
+  if (delimiter !== "none" && grammar2.plusIndex && body.endsWith("+")) {
+    const candidate = body.slice(0, -1).trimEnd();
+    if (grammar2.registers.includes(candidate.toLowerCase())) {
+      postIncrement = true;
+      body = candidate;
+    }
+  }
+  if (delimiter !== "none") {
+    const inside = operandParts(body, grammar2.commaIndex ? "," : "+");
+    if (inside.length === 2 && grammar2.indexRegisters.includes(inside[1].text.toLowerCase())) {
+      if (index2) {
+        const address4 = scalar(inside[0].text, offset + inside[0].start, force);
+        return {
+          kind: "memory",
+          address: address4,
+          delimiter,
+          index: index2,
+          innerIndex: inside[1].text.toLowerCase(),
+          span
+        };
+      }
+      index2 = {
+        register: inside[1].text.toLowerCase(),
+        position: "inside",
+        separator: grammar2.commaIndex ? "," : "+"
+      };
+      body = inside[0].text;
+      offset += inside[0].start;
+    }
+  }
+  let bit2;
+  const bitMatch = grammar2.bitSelectors ? /\.([0-7])$/.exec(body) : void 0;
+  if (bitMatch) {
+    bit2 = { selector: scalar(bitMatch[1], offset + body.length - 1), inverted };
+    body = body.slice(0, bitMatch.index).trimEnd();
+  }
+  const register5 = body.toLowerCase();
+  const address3 = delimiter !== "none" && grammar2.registers.includes(register5) ? {
+    kind: "register",
+    name: register5,
+    span: { start: offset, end: offset + body.length }
+  } : scalar(body, offset, force);
+  return {
+    kind: "memory",
+    address: address3,
+    delimiter,
+    span,
+    ...index2 ? { index: index2 } : {},
+    ...postIncrement ? { postIncrement } : {},
+    ...bit2 ? { bit: bit2 } : {}
+  };
+}
+var OperandTemplateBindingError = class extends Error {
+  constructor(reason, message) {
+    super(message);
+    this.reason = reason;
+  }
+  reason;
+};
+function bindInstructionOperands(syntax2, bind, parse2) {
+  if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
+    return syntax2;
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (let depth = 0; depth < 128; depth++) {
+    if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
+      return syntax2;
+    }
+    const template = syntax2.operands[0];
+    const text2 = fragmentText(template.fragment);
+    if (seen.has(text2)) {
+      throw new OperandTemplateBindingError("recursive", "Recursive operand template.");
+    }
+    seen.add(text2);
+    const fragment = bind(template.fragment);
+    const next = fragmentText(fragment);
+    if (next === text2) {
+      throw new OperandTemplateBindingError("unbound", "Unbound operand template.");
+    }
+    syntax2 = parse2(next);
+    if (syntax2.operands.length === 1 && syntax2.operands[0].kind === "template") {
+      syntax2 = { ...syntax2, operands: [{ ...syntax2.operands[0], fragment }] };
+    }
+  }
+  throw new OperandTemplateBindingError("depth", "Operand template expansion exceeds 128 phases.");
 }
 
 // packages/core/src/ir/reference-path.ts
@@ -21456,6 +19952,193 @@ var ReferencePlanner = class {
       expressions
     });
     return expressions;
+  }
+};
+
+// packages/core/src/ir/resolved-instruction.ts
+var InstructionResolutionFrame = class {
+  constructor(instruction, context, preparation) {
+    this.instruction = instruction;
+    this.context = context;
+    this.preparation = preparation;
+    this.identity = context.stageIdentity();
+    this.stage = context.stage();
+    this.address = context.sourceAdapter === "asar" && context.sectionPosition ? context.sectionPosition().offset : context.currentAddress();
+    if (preparation && (preparation.stage !== this.stage || preparation.address !== this.address)) {
+      throw new Error("Instruction preparation belongs to a different stage or cursor.");
+    }
+  }
+  instruction;
+  context;
+  preparation;
+  identity;
+  stage;
+  address;
+  active = true;
+  selection;
+  values = [];
+  /** Select from typed syntax/values and copy the relevant processor state at that decision point. */
+  choose(form, size, state = null) {
+    this.assertSelection(form, size);
+    this.selection = { form, size, state: state === null ? null : copySyntaxValue(state) };
+  }
+  /**
+   * Record a compact tuple of JSON scalars. Numbers must be finite; objects and undefined are rejected.
+   * The fresh rest array is owned by this frame, so no recursive copy or descriptor traversal is needed.
+   * This preserves choose's form, size and lifetime checks; arbitrary plugin trees still use choose.
+   */
+  chooseScalars(form, size, ...state) {
+    this.assertSelection(form, size);
+    for (const value of state) {
+      if (value !== null && typeof value !== "string" && typeof value !== "boolean" && (typeof value !== "number" || !Number.isFinite(value))) {
+        throw new Error("Instruction scalar state requires finite JSON scalars.");
+      }
+    }
+    this.selection = { form, size, state };
+  }
+  /** Both state representations enforce the same selected-form and borrowed-frame contract. */
+  assertSelection(form, size) {
+    this.assertActive();
+    if (!form || !Number.isSafeInteger(size) || size < 0) {
+      throw new Error("Invalid resolved instruction form or byte size.");
+    }
+  }
+  /** Evaluate exactly once per call, at the current cursor; the caller may explicitly reuse the returned value. */
+  evaluate(scalar3, point, generated = false, semantics = "numeric", displayText) {
+    this.assertActive();
+    if (!syntaxExpression(scalar3.expression)) {
+      throw new Error("Typed operand requires a portable expression node.");
+    }
+    const address3 = this.context.currentAddress();
+    const value = semantics === "math" && this.context.evaluateMath ? this.context.evaluateMath(scalar3.expression) : this.context.evaluate(scalar3.expression);
+    let issue;
+    if (generated) {
+      if (!Number.isFinite(value)) {
+        issue = "nonfinite";
+      } else if (value < 0) {
+        issue = "negative";
+      } else if (!Number.isInteger(value)) {
+        issue = "fractional";
+      }
+    }
+    const result = {
+      value,
+      width: scalar3.width,
+      span: scalar3.span,
+      point,
+      address: address3,
+      ...displayText === void 0 ? {} : { displayText },
+      ...issue ? { generatedNumberIssue: issue } : {}
+    };
+    this.values.push(result);
+    return result;
+  }
+  /** Record a previously observed value without reevaluating an effectful expression. */
+  observe(scalar3, value, point, displayText) {
+    this.assertActive();
+    this.values.push({
+      value,
+      width: scalar3.width,
+      span: scalar3.span,
+      point,
+      address: this.context.currentAddress(),
+      ...displayText === void 0 ? {} : { displayText }
+    });
+  }
+  /** Resolve a symbol, optionally selecting relative labels at an instruction-end byte cursor. */
+  reference(expression2, address3) {
+    this.assertActive();
+    return this.context.reference(expression2, address3);
+  }
+  /** A target may defer failed fragment binding until the numeric read that historically owned it. */
+  get bindingFailure() {
+    this.assertActive();
+    return this.context.bindingFailure;
+  }
+  /** Stage policy is observed through the frame rather than retained session capabilities. */
+  get stageName() {
+    this.assertActive();
+    return this.stage;
+  }
+  /** Build an encoder error without releasing the resolution frame. */
+  error(message) {
+    this.assertActive();
+    return this.context.error?.(message) ?? new Error(message);
+  }
+  /** Logical address after opcode and operand writes within this frame. */
+  currentAddress() {
+    this.assertActive();
+    return this.context.currentAddress();
+  }
+  /** The invocation-start byte cursor is stable even after opcode writes advance the live cursor. */
+  get instructionAddress() {
+    this.assertActive();
+    return this.address;
+  }
+  /** Distinguishes object production from the existing absolute numeric encoding contract. */
+  get isRelocatable() {
+    this.assertActive();
+    return this.context.compileLink !== void 0;
+  }
+  /** Source policy belongs to this frame and cannot be inferred from operand spelling. */
+  get sourceAdapter() {
+    this.assertActive();
+    return this.context.sourceAdapter;
+  }
+  /** Undefined means layout cannot determine this operand yet; the normal unresolved form remains authoritative. */
+  previewSource(scalar3) {
+    this.assertActive();
+    return this.context.previewSource?.(scalar3.expression);
+  }
+  /** Borrow an isolated numeric cursor so compatibility selection observes opcode-before-operand timing without emitting bytes. */
+  withSourcePreview(operation2) {
+    this.assertActive();
+    if (!this.context.withSourcePreview) {
+      throw new Error("Source preview cursor is unavailable.");
+    }
+    return this.context.withSourcePreview(operation2);
+  }
+  /** Preserve the operand's bound symbolic meaning at its actual evaluation cursor. */
+  compileLink(scalar3) {
+    this.assertActive();
+    if (!this.context.compileLink) {
+      throw new Error("Instruction frame is not producing a relocatable module.");
+    }
+    return this.context.compileLink(scalar3.expression);
+  }
+  /** Opcode/register/count decisions must be invariant under final placement. */
+  constant(scalar3, purpose) {
+    return requireLinkConstant(this.compileLink(scalar3), purpose);
+  }
+  /** Relative fields capture a section position rather than a guessed final program counter. */
+  sectionPosition() {
+    this.assertActive();
+    if (!this.context.sectionPosition) {
+      throw new Error("Instruction has no section-relative cursor.");
+    }
+    return this.context.sectionPosition();
+  }
+  /** Release access even after failures; a retained frame can never act on the next instruction. */
+  close() {
+    this.active = false;
+  }
+  /** Copy observations while retaining the immutable lexical width objects. */
+  snapshot() {
+    this.assertActive();
+    if (!this.selection) {
+      throw new Error("Typed encoder did not select an instruction form.");
+    }
+    return {
+      stage: this.stage,
+      address: this.address,
+      ...this.selection,
+      values: [...this.values]
+    };
+  }
+  assertActive() {
+    if (!this.active || this.context.stageIdentity() !== this.identity || this.context.stage() !== this.stage) {
+      throw new Error("Instruction resolution frame is no longer active.");
+    }
   }
 };
 
@@ -22399,6 +21082,1533 @@ var OperandResolver = class {
   /** Current logical byte address, without target-specific mapping. */
   getCurrentAddress() {
     return this.deps.getCurrentAddress();
+  }
+};
+
+// packages/core/src/plugin/contracts.ts
+var PLUGIN_API_VERSION = 2;
+function definePlugin(plugin3) {
+  return plugin3;
+}
+
+// packages/core/src/plugin/diagnostics.ts
+var PluginError = class extends Error {
+  /** Stable failure category for programmatic handling. */
+  code;
+  /** Manifest ID of the plugin responsible, when known. */
+  pluginId;
+  /** Module specifier or URL the plugin was loaded from, when known. */
+  pluginModule;
+  /** Contribution ID involved in the failure, when known. */
+  contributionId;
+  /** Target ID involved in the failure, when known. */
+  targetId;
+  /** Original thrown value, also passed to the native Error cause. */
+  cause;
+  constructor(message, context) {
+    super(message, { cause: context.cause });
+    this.name = "PluginError";
+    this.code = context.code;
+    this.pluginId = context.pluginId;
+    this.pluginModule = context.pluginModule;
+    this.contributionId = context.contributionId;
+    this.targetId = context.targetId;
+    this.cause = context.cause;
+  }
+};
+
+// packages/core/src/lsp/directive-catalog.ts
+var descriptor = (keyword, summary, syntax2, group, operands) => ({
+  keyword,
+  summary,
+  syntax: syntax2,
+  group,
+  ...operands ? { operands } : {}
+});
+var directiveCatalog = [
+  ...[
+    ["db", "Emit one or more bytes.", "db value[, value...]"],
+    ["dw", "Emit one or more 16-bit words.", "dw value[, value...]"],
+    ["dl", "Emit one or more 24-bit long values.", "dl value[, value...]"],
+    ["dd", "Emit one or more 32-bit double words.", "dd value[, value...]"],
+    ["dc.b", "Emit byte-sized data constants.", "dc.b value[, value...]"],
+    ["dc.w", "Emit word-sized data constants.", "dc.w value[, value...]"],
+    ["dc.l", "Emit long-sized data constants.", "dc.l value[, value...]"]
+  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "data")),
+  ...[
+    ["fillbyte", "Set the byte used by fill.", "fillbyte value"],
+    ["fillword", "Set the word used by fill.", "fillword value"],
+    ["filllong", "Set the long value used by fill.", "filllong value"],
+    ["filldword", "Set the double word used by fill.", "filldword value"],
+    ["fill", "Fill a number of bytes.", "fill count"],
+    ["padbyte", "Set the byte used by pad.", "padbyte value"],
+    ["padword", "Set the word used by pad.", "padword value"],
+    ["padlong", "Set the long value used by pad.", "padlong value"],
+    ["paddword", "Set the double word used by pad.", "paddword value"],
+    ["pad", "Pad output up to an address.", "pad address"]
+  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "memory")),
+  ...[
+    ["incsrc", "Assemble another source file inline.", 'incsrc "file.asm"'],
+    ["include", "Include and assemble another source file.", 'include "file.asm"'],
+    ["includeonce", "Guard a file against repeated inclusion.", "includeonce"],
+    ["incbin", "Embed bytes from a binary file.", 'incbin "file.bin"[,start,length]']
+  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "include")),
+  ...[
+    ["org", "Set the logical origin address.", "org address"],
+    ["pushbase", "Push the current base address.", "pushbase"],
+    ["pullbase", "Restore the most recently pushed base address.", "pullbase"],
+    ["pushpc", "Push the current logical address.", "pushpc"],
+    ["pullpc", "Restore the most recently pushed logical address.", "pullpc"]
+  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "layout")),
+  descriptor("base", "Set or restore the logical base address.", "base address|off", "layout", [
+    {
+      keyword: "off",
+      summary: "Restore the saved physical/base address relationship.",
+      syntax: "base off"
+    }
+  ]),
+  descriptor("arch", "Select the active architecture.", "arch architecture", "layout"),
+  descriptor("pushns", "Push the current namespace.", "pushns", "namespace"),
+  descriptor("pullns", "Restore the most recently pushed namespace.", "pullns", "namespace"),
+  descriptor(
+    "namespace",
+    "Set, nest, or clear the active label namespace.",
+    "namespace [name|off|nested on|nested off]",
+    "namespace",
+    [
+      {
+        keyword: "off",
+        summary: "Leave the current namespace (pop when nested, else clear).",
+        syntax: "namespace off"
+      },
+      {
+        keyword: "nested",
+        summary: "Enable or disable nested namespace paths.",
+        syntax: "namespace nested on|off",
+        operands: [
+          {
+            keyword: "on",
+            summary: "Build namespace paths from successive namespace directives.",
+            syntax: "namespace nested on"
+          },
+          {
+            keyword: "off",
+            summary: "Disable nested paths and clear the current namespace.",
+            syntax: "namespace nested off"
+          }
+        ]
+      }
+    ]
+  ),
+  descriptor("cleartable", "Reset character mappings.", "cleartable", "table"),
+  descriptor("pushtable", "Push the current mapping table.", "pushtable", "table"),
+  descriptor("pulltable", "Restore the most recently pushed mapping table.", "pulltable", "table"),
+  descriptor("table", "Load a character mapping table.", 'table "file"[,ltr|rtl]', "table", [
+    {
+      keyword: "ltr",
+      summary: "Left-to-right table lines: character=hex.",
+      syntax: 'table "file",ltr'
+    },
+    {
+      keyword: "rtl",
+      summary: "Right-to-left table lines: hex=character.",
+      syntax: 'table "file",rtl'
+    }
+  ]),
+  descriptor(
+    "struct",
+    "Define a non-emitting layout with .field: skip N or typed db/dw/dl/dd fields.",
+    "struct name [base | extends parent]",
+    "struct",
+    [
+      {
+        keyword: "extends",
+        summary: "Inherit members from an existing struct.",
+        syntax: "struct name extends parent"
+      }
+    ]
+  ),
+  descriptor(
+    "endstruct",
+    "End a structure definition.",
+    "endstruct [align value] [count value] [firstindex value]",
+    "struct",
+    [
+      {
+        keyword: "align",
+        summary: "Round the struct size/stride up to an alignment.",
+        syntax: "endstruct align value"
+      },
+      {
+        keyword: "count",
+        summary: "Number of records valid for named initialization.",
+        syntax: "endstruct count value [firstindex value]"
+      },
+      {
+        keyword: "firstindex",
+        summary: "First valid logical index (default zero). Requires count.",
+        syntax: "endstruct count value firstindex value"
+      }
+    ]
+  ),
+  descriptor(
+    "datastruct",
+    "Emit one complete named record at its struct address. Checks fields, widths and pc().",
+    "dataStruct Record[index], { field = value, bytes = [value, ...] }",
+    "struct"
+  ),
+  descriptor(
+    "datastructs",
+    "Begin consecutive indexed named records. Preserves logical IDs and validates placement.",
+    "dataStructs Record\n  [index] = { field = value }\nendDataStructs",
+    "struct"
+  ),
+  descriptor(
+    "enddatastructs",
+    "End a non-empty table of named records.",
+    "endDataStructs",
+    "struct"
+  ),
+  ...[
+    ["if", "Begin a conditional block.", "if expression"],
+    ["elseif", "Begin an alternate conditional branch.", "elseif expression"],
+    ["else", "Begin a fallback conditional branch.", "else"],
+    ["endif", "End a conditional block.", "endif"],
+    ["while", "Begin a while loop.", "while expression"],
+    ["endwhile", "End a while loop.", "endwhile"],
+    ["for", "Begin a counted loop.", "for var = start..end"],
+    ["endfor", "End a counted loop.", "endfor"]
+  ].map(([keyword, summary, syntax2]) => descriptor(keyword, summary, syntax2, "control")),
+  descriptor("macro", "Begin a macro definition.", "macro name(args)", "macro"),
+  descriptor("endmacro", "End a macro definition.", "endmacro", "macro"),
+  descriptor("assert", "Fail when a condition is false.", "assert condition", "diagnostic"),
+  descriptor("error", "Fail with a user-defined error.", "error message", "diagnostic"),
+  descriptor(
+    "warnpc",
+    "Fail when the logical address exceeds a bound.",
+    "warnpc address",
+    "diagnostic"
+  )
+];
+var directiveCatalogMap = new Map(
+  directiveCatalog.map((entry) => [entry.keyword.toLowerCase(), entry])
+);
+
+// packages/core/src/plugin/environment.ts
+var canonical = (value) => value.toLowerCase();
+var toMap = (records) => new Map(records.map((record4) => [canonical(record4.contributionId), record4]));
+var targetInvalid = (target, message) => {
+  throw new PluginError(`Invalid target '${target.contributionId}': ${message}`, {
+    code: "PLUGIN_TARGET_INVALID",
+    pluginId: target.pluginId,
+    contributionId: target.contributionId,
+    targetId: target.contributionId
+  });
+};
+var ResolvedToolingCatalog = class {
+  constructor(target, architectures, architectureAliases, directiveSets, expressionSets, targets) {
+    this.target = target;
+    this.architectures = architectures;
+    this.architectureAliases = architectureAliases;
+    this.directiveSets = directiveSets;
+    this.expressionSets = expressionSets;
+    this.targets = targets;
+  }
+  target;
+  architectures;
+  architectureAliases;
+  directiveSets;
+  expressionSets;
+  targets;
+  /**
+   * Instruction catalog for an architecture id or alias on this target.
+   * Unknown architectures, or ones not listed on the target, yield an empty list.
+   * @param architecture Architecture contribution id or alias.
+   * @returns Instruction descriptors, possibly empty.
+   */
+  getInstructions(architecture) {
+    const id2 = this.architectureAliases.get(canonical(architecture)) ?? canonical(architecture);
+    if (!this.target.architectures.some((arch) => canonical(arch) === id2)) {
+      return [];
+    }
+    return this.architectures.get(id2)?.value.instructions ?? [];
+  }
+  /**
+   * Core directive catalog (filtered by `coreDirectiveGroups`) plus this target's
+   * contributed tooling. Later keywords win when a plugin overrides a core name.
+   * @returns Deduped directive descriptors.
+   */
+  getDirectives() {
+    const enabledCoreGroups = new Set(
+      this.target.coreDirectiveGroups ?? CORE_DIRECTIVE_GROUPS
+    );
+    const core = directiveCatalog.filter((descriptor3) => enabledCoreGroups.has(descriptor3.group));
+    const contributed = this.target.directiveSets.flatMap((id2) => {
+      const set = this.directiveSets.get(canonical(id2))?.value;
+      return set ? [...set.tooling ?? [], ...set.directives.flatMap((item) => item.tooling)] : [];
+    });
+    return Object.freeze([
+      ...new Map(
+        [...core, ...contributed].map((descriptor3) => [canonical(descriptor3.keyword), descriptor3])
+      ).values()
+    ]);
+  }
+  /**
+   * Expression functions contributed by this target's expression sets.
+   * @returns Name, aliases, signature, summary.
+   */
+  getExpressionFunctions() {
+    return this.target.expressionSets.flatMap(
+      (id2) => this.expressionSets.get(canonical(id2))?.value.functions.map((item) => ({
+        name: item.name,
+        aliases: item.aliases ?? [],
+        signature: item.signature,
+        summary: item.summary
+      })) ?? []
+    );
+  }
+  /**
+   * Architectures listed on this target. Missing contributions are skipped.
+   * @returns Id, aliases, and display name.
+   */
+  getArchitectures() {
+    return this.target.architectures.flatMap((id2) => {
+      const contribution = this.architectures.get(canonical(id2))?.value;
+      return contribution ? [
+        {
+          id: contribution.id,
+          aliases: contribution.aliases ?? [],
+          displayName: contribution.displayName
+        }
+      ] : [];
+    });
+  }
+  /**
+   * Every target in the environment, not only the one this catalog was built for.
+   * @returns Frozen-friendly summaries for UI/LSP.
+   */
+  getTargets() {
+    return this.targets.map(({ value }) => ({
+      id: value.id,
+      aliases: value.aliases ?? [],
+      displayName: value.displayName,
+      defaultArchitecture: value.defaultArchitecture,
+      defaultOutputExtension: value.defaultOutputExtension
+    }));
+  }
+};
+var AssemblerEnvironment = class {
+  /** Plugin manifests retained for tooling and diagnostics surfacing. */
+  manifests;
+  /** Session-state contributions indexed during environment construction. */
+  sessionStates;
+  #architectures;
+  #addressSpaces;
+  #outputFormats;
+  #directiveSets;
+  #assetFormats;
+  #assetTransforms;
+  #assetFormatAliases;
+  #assetTransformAliases;
+  #expressionSets;
+  #lifecycles;
+  #targets;
+  #targetAliases;
+  #architectureAliasesByTarget;
+  #targetRecords;
+  /**
+   * Indexes contributions, checks target alias uniqueness, then validates every target.
+   * Prefer PluginManager.freeze: this constructor retains input records and assumes they were
+   * already validated and deeply frozen by the manager. It does not own plugin resources.
+   * @param contributions Manager-collected plugin graph.
+   * @throws {PluginError} On alias collisions or an invalid target graph.
+   */
+  constructor(contributions) {
+    this.manifests = contributions.manifests;
+    this.sessionStates = contributions.sessionStates;
+    this.#architectures = toMap(contributions.architectures);
+    this.#addressSpaces = toMap(contributions.addressSpaces);
+    this.#outputFormats = toMap(contributions.outputFormats);
+    this.#directiveSets = toMap(contributions.directiveSets);
+    this.#assetFormats = toMap(contributions.assetFormats ?? []);
+    this.#assetTransforms = toMap(contributions.assetTransforms ?? []);
+    this.#expressionSets = toMap(contributions.expressionSets);
+    this.#lifecycles = toMap(contributions.lifecycles);
+    this.#targets = toMap(contributions.targets);
+    this.#targetRecords = contributions.targets;
+    const targetAliases = /* @__PURE__ */ new Map();
+    for (const target of contributions.targets) {
+      for (const alias of [target.contributionId, ...target.value.aliases ?? []]) {
+        const key = canonical(alias);
+        const previous = targetAliases.get(key);
+        if (previous && previous !== target.contributionId) {
+          const previousOwner = this.#targets.get(canonical(previous))?.pluginId;
+          throw new PluginError(
+            `Target alias '${alias}' is owned by both '${previousOwner}' and '${target.pluginId}'.`,
+            {
+              code: "PLUGIN_ALIAS_DUPLICATE",
+              pluginId: target.pluginId,
+              contributionId: target.contributionId,
+              targetId: target.contributionId
+            }
+          );
+        }
+        targetAliases.set(key, target.contributionId);
+      }
+    }
+    this.#targetAliases = targetAliases;
+    const assetAliases = (records) => {
+      const byTarget = /* @__PURE__ */ new Map();
+      for (const target of contributions.targets) {
+        const aliases3 = /* @__PURE__ */ new Map();
+        for (const record4 of records) {
+          for (const targetId of record4.value.targets ?? []) {
+            if (!this.#targets.has(canonical(targetId))) {
+              targetInvalid(
+                target,
+                `asset contribution '${record4.contributionId}' names unknown target '${targetId}'`
+              );
+            }
+          }
+          if (record4.value.targets && !record4.value.targets.some((id2) => canonical(id2) === canonical(target.contributionId))) {
+            continue;
+          }
+          for (const alias of record4.value.aliases ?? []) {
+            const key = canonical(alias);
+            const previous = aliases3.get(key);
+            if (previous && previous !== record4.contributionId) {
+              throw new PluginError(
+                `Asset alias '${alias}' is ambiguous on '${target.contributionId}'.`,
+                {
+                  code: "PLUGIN_ALIAS_DUPLICATE",
+                  pluginId: record4.pluginId,
+                  contributionId: record4.contributionId,
+                  targetId: target.contributionId
+                }
+              );
+            }
+            aliases3.set(key, record4.contributionId);
+          }
+        }
+        byTarget.set(target.contributionId, aliases3);
+      }
+      return byTarget;
+    };
+    this.#assetFormatAliases = assetAliases(contributions.assetFormats ?? []);
+    this.#assetTransformAliases = assetAliases(contributions.assetTransforms ?? []);
+    const aliasesByTarget = /* @__PURE__ */ new Map();
+    for (const target of contributions.targets) {
+      aliasesByTarget.set(target.contributionId, this.#validateTarget(target));
+    }
+    this.#architectureAliasesByTarget = aliasesByTarget;
+    Object.freeze(this);
+  }
+  /**
+   * Resolve a globally named or target-scoped short format ID.
+   * @param id Full ID or short alias.
+   * @param targetId Selected target.
+   * @returns Compatible format.
+   */
+  getAssetFormat(id2, targetId) {
+    const canonicalTarget = this.getTarget(targetId)?.id ?? targetId;
+    const full = this.#assetFormats.has(canonical(id2)) ? id2 : this.#assetFormatAliases.get(canonicalTarget)?.get(canonical(id2)) ?? id2;
+    const value = this.#assetFormats.get(canonical(full))?.value;
+    if (value?.targets && !value.targets.some((target) => canonical(target) === canonical(canonicalTarget))) {
+      return void 0;
+    }
+    return value;
+  }
+  /**
+   * List formats compatible with a target for editor completion and discovery.
+   * @param targetId Selected target.
+   * @returns Canonical registrations.
+   */
+  getAssetFormats(targetId) {
+    const target = this.getTarget(targetId)?.id ?? targetId;
+    return [...this.#assetFormats.values()].map((record4) => record4.value).filter(
+      (format) => !format.targets || format.targets.some((supported) => canonical(supported) === canonical(target))
+    );
+  }
+  /**
+   * Resolve a globally named or target-scoped short transform ID.
+   * @param id Full ID or short alias.
+   * @param targetId Selected target.
+   * @returns Compatible transform.
+   */
+  getAssetTransform(id2, targetId) {
+    const canonicalTarget = this.getTarget(targetId)?.id ?? targetId;
+    const full = this.#assetTransforms.has(canonical(id2)) ? id2 : this.#assetTransformAliases.get(canonicalTarget)?.get(canonical(id2)) ?? id2;
+    const value = this.#assetTransforms.get(canonical(full))?.value;
+    if (value?.targets && !value.targets.some((target) => canonical(target) === canonical(canonicalTarget))) {
+      return void 0;
+    }
+    return value;
+  }
+  /**
+   * List reversible transforms compatible with a target for editor completion.
+   * @param targetId Selected target.
+   * @returns Canonical registrations.
+   */
+  getAssetTransforms(targetId) {
+    const target = this.getTarget(targetId)?.id ?? targetId;
+    return [...this.#assetTransforms.values()].map((record4) => record4.value).filter(
+      (transform) => !transform.targets || transform.targets.some((supported) => canonical(supported) === canonical(target))
+    );
+  }
+  /**
+   * Ensures a target's referenced contributions exist and that aliases, directive
+   * keywords, and expression names are unique within that target.
+   * @param targetRecord The target to check.
+   * @returns Canonical architecture alias → contribution id.
+   * @throws {PluginError} `PLUGIN_TARGET_INVALID` or `PLUGIN_ALIAS_DUPLICATE`.
+   */
+  #validateTarget(targetRecord) {
+    const target = targetRecord.value;
+    if (!this.#addressSpaces.has(canonical(target.addressSpace))) {
+      targetInvalid(targetRecord, `missing address-space contribution '${target.addressSpace}'.`);
+    }
+    if (!this.#outputFormats.has(canonical(target.outputFormat))) {
+      targetInvalid(targetRecord, `missing output-format contribution '${target.outputFormat}'.`);
+    }
+    if (!target.defaultOutputExtension.startsWith(".") || target.defaultOutputExtension.length < 2) {
+      targetInvalid(targetRecord, "defaultOutputExtension must begin with '.'.");
+    }
+    const architectureIds = new Set(target.architectures.map(canonical));
+    const aliases3 = /* @__PURE__ */ new Map();
+    for (const architectureId of architectureIds) {
+      const record4 = this.#architectures.get(architectureId);
+      if (!record4) {
+        targetInvalid(targetRecord, `missing architecture contribution '${architectureId}'.`);
+      }
+      for (const alias of [record4.value.id, ...record4.value.aliases ?? []]) {
+        const key = canonical(alias);
+        const previous = aliases3.get(key);
+        if (previous && previous !== architectureId) {
+          const previousOwner = this.#architectures.get(previous)?.pluginId;
+          throw new PluginError(
+            `Architecture alias '${alias}' in target '${target.id}' is owned by both '${previousOwner}' and '${record4.pluginId}'.`,
+            {
+              code: "PLUGIN_ALIAS_DUPLICATE",
+              pluginId: record4.pluginId,
+              contributionId: record4.contributionId,
+              targetId: target.id
+            }
+          );
+        }
+        aliases3.set(key, architectureId);
+      }
+    }
+    const defaultArchitecture = aliases3.get(canonical(target.defaultArchitecture));
+    if (!defaultArchitecture || !architectureIds.has(defaultArchitecture)) {
+      targetInvalid(
+        targetRecord,
+        `default architecture '${target.defaultArchitecture}' is not available in this target.`
+      );
+    }
+    const directiveKeywords = /* @__PURE__ */ new Map();
+    for (const setId of target.directiveSets) {
+      const set = this.#directiveSets.get(canonical(setId));
+      if (!set) {
+        targetInvalid(targetRecord, `missing directive-set contribution '${setId}'.`);
+      }
+      for (const directive3 of set.value.directives) {
+        for (const keyword of directive3.keywords) {
+          const key = canonical(keyword);
+          const previous = directiveKeywords.get(key);
+          if (previous) {
+            targetInvalid(
+              targetRecord,
+              `directive keyword '${keyword}' is supplied by '${previous.id}' (${previous.pluginId}) and '${directive3.id}' (${set.pluginId}).`
+            );
+          }
+          directiveKeywords.set(key, { id: directive3.id, pluginId: set.pluginId });
+        }
+      }
+    }
+    const expressionNames = /* @__PURE__ */ new Map();
+    for (const setId of target.expressionSets) {
+      const set = this.#expressionSets.get(canonical(setId));
+      if (!set) {
+        targetInvalid(targetRecord, `missing expression-set contribution '${setId}'.`);
+      }
+      for (const expression2 of set.value.functions) {
+        for (const name of [expression2.name, ...expression2.aliases ?? []]) {
+          const key = canonical(name);
+          const previous = expressionNames.get(key);
+          if (previous) {
+            targetInvalid(
+              targetRecord,
+              `expression function '${name}' is supplied by '${previous.name}' (${previous.pluginId}) and '${expression2.name}' (${set.pluginId}).`
+            );
+          }
+          expressionNames.set(key, { name: expression2.name, pluginId: set.pluginId });
+        }
+      }
+    }
+    for (const lifecycleId of target.lifecycle) {
+      if (!this.#lifecycles.has(canonical(lifecycleId))) {
+        targetInvalid(targetRecord, `missing lifecycle contribution '${lifecycleId}'.`);
+      }
+    }
+    return aliases3;
+  }
+  /**
+   * Resolves a target contribution id or alias to the canonical target id.
+   * @param idOrAlias Target id or alias (case-insensitive).
+   * @returns Canonical target id, or `undefined` if unknown.
+   */
+  resolveTargetId(idOrAlias) {
+    return this.#targetAliases.get(canonical(idOrAlias));
+  }
+  /**
+   * Looks up a target by id or alias.
+   * @param idOrAlias Target id or alias (case-insensitive).
+   * @returns The target, if registered.
+   */
+  getTarget(idOrAlias) {
+    const id2 = this.resolveTargetId(idOrAlias);
+    return id2 ? this.#targets.get(canonical(id2))?.value : void 0;
+  }
+  /**
+   * Frozen summaries of every registered target (for LSP/UI pickers).
+   * @returns Id, aliases, display name, defaults.
+   */
+  getTargetSummaries() {
+    return Object.freeze(
+      this.#targetRecords.map(
+        ({ value }) => Object.freeze({
+          id: value.id,
+          aliases: Object.freeze([...value.aliases ?? []]),
+          displayName: value.displayName,
+          defaultArchitecture: value.defaultArchitecture,
+          defaultOutputExtension: value.defaultOutputExtension
+        })
+      )
+    );
+  }
+  /**
+   * Resolves an architecture id or alias in the context of a target.
+   * @param targetId Target id or alias.
+   * @param idOrAlias Architecture contribution id or alias.
+   * @returns Canonical architecture id, or `undefined`.
+   */
+  resolveArchitectureId(targetId, idOrAlias) {
+    const id2 = this.resolveTargetId(targetId);
+    return id2 ? this.#architectureAliasesByTarget.get(id2)?.get(canonical(idOrAlias)) : void 0;
+  }
+  /**
+   * Looks up an architecture contribution by canonical id (not alias).
+   * @param id Architecture contribution id.
+   * @returns The architecture, if registered.
+   */
+  getArchitecture(id2) {
+    return this.#architectures.get(canonical(id2))?.value;
+  }
+  /**
+   * Looks up an address-space contribution by id.
+   * @param id Address-space contribution id.
+   * @returns The contribution, if registered.
+   */
+  getAddressSpace(id2) {
+    return this.#addressSpaces.get(canonical(id2))?.value;
+  }
+  /**
+   * Looks up an output-format contribution by id.
+   * @param id Output-format contribution id.
+   * @returns The contribution, if registered.
+   */
+  getOutputFormat(id2) {
+    return this.#outputFormats.get(canonical(id2))?.value;
+  }
+  /**
+   * Looks up a directive-set contribution by id.
+   * @param id Directive-set contribution id.
+   * @returns The contribution, if registered.
+   */
+  getDirectiveSet(id2) {
+    return this.#directiveSets.get(canonical(id2))?.value;
+  }
+  /**
+   * Looks up an expression-set contribution by id.
+   * @param id Expression-set contribution id.
+   * @returns The contribution, if registered.
+   */
+  getExpressionSet(id2) {
+    return this.#expressionSets.get(canonical(id2))?.value;
+  }
+  /**
+   * Looks up a lifecycle contribution by id.
+   * @param id Lifecycle contribution id.
+   * @returns The contribution, if registered.
+   */
+  getLifecycle(id2) {
+    return this.#lifecycles.get(canonical(id2))?.value;
+  }
+  /**
+   * Returns the plugin id that registered a contribution (any kind except session state).
+   * @param id Contribution id (case-insensitive).
+   * @returns Owning plugin id, or `undefined` if unknown.
+   */
+  getContributionOwner(id2) {
+    const key = canonical(id2);
+    return this.#architectures.get(key)?.pluginId ?? this.#addressSpaces.get(key)?.pluginId ?? this.#outputFormats.get(key)?.pluginId ?? this.#directiveSets.get(key)?.pluginId ?? this.#expressionSets.get(key)?.pluginId ?? this.#lifecycles.get(key)?.pluginId ?? this.#targets.get(key)?.pluginId;
+  }
+  /**
+   * Lifecycle contributions wired to a target, sorted by registration order.
+   * @param targetId Target id or alias.
+   * @returns Frozen, ordered records.
+   * @throws {PluginError} If `targetId` does not resolve (`PLUGIN_TARGET_INVALID`).
+   */
+  getTargetLifecycles(targetId) {
+    const target = this.getTarget(targetId);
+    if (!target) {
+      throw new PluginError(`Unknown target '${targetId}'.`, {
+        code: "PLUGIN_TARGET_INVALID",
+        targetId
+      });
+    }
+    return Object.freeze(
+      target.lifecycle.flatMap((id2) => {
+        const lifecycle = this.#lifecycles.get(canonical(id2));
+        return lifecycle ? [lifecycle] : [];
+      }).toSorted((left, right) => left.registrationOrder - right.registrationOrder)
+    );
+  }
+  /**
+   * Builds the LSP/editor catalog for a target (instructions, directives, expressions).
+   * @param targetId Target id or alias.
+   * @returns Frozen per-target tooling view.
+   * @throws {PluginError} If `targetId` does not resolve (`PLUGIN_TARGET_INVALID`).
+   */
+  getToolingCatalog(targetId) {
+    const resolvedId = this.resolveTargetId(targetId);
+    const target = resolvedId ? this.#targets.get(canonical(resolvedId))?.value : void 0;
+    if (!target || !resolvedId) {
+      throw new PluginError(`Unknown target '${targetId}'.`, {
+        code: "PLUGIN_TARGET_INVALID",
+        targetId
+      });
+    }
+    return Object.freeze(
+      new ResolvedToolingCatalog(
+        target,
+        this.#architectures,
+        this.#architectureAliasesByTarget.get(resolvedId),
+        this.#directiveSets,
+        this.#expressionSets,
+        this.#targetRecords
+      )
+    );
+  }
+};
+
+// packages/core/src/plugin/manager.ts
+var import_semver = __toESM(require_semver2(), 1);
+var noopLogger = {
+  debug: () => void 0,
+  info: () => void 0,
+  warn: () => void 0,
+  error: () => void 0
+};
+var isLowerAlphaNumeric = (character) => character >= "a" && character <= "z" || character >= "0" && character <= "9";
+var isValidId = (value, allowLeadingDigit = false) => {
+  if (value.length === 0 || !isLowerAlphaNumeric(value[0]) || !allowLeadingDigit && (value[0] < "a" || value[0] > "z")) {
+    return false;
+  }
+  let previousWasSeparator = false;
+  for (const character of value) {
+    const separator = character === "." || character === "-";
+    if (!isLowerAlphaNumeric(character) && !separator) {
+      return false;
+    }
+    if (separator && previousWasSeparator) {
+      return false;
+    }
+    previousWasSeparator = separator;
+  }
+  return !previousWasSeparator;
+};
+var isValidContributionId = (value) => value.includes(".") && isValidId(value, true);
+var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isArray2 = (value) => Array.isArray(value);
+var isEmptyOptions = (value) => value === void 0 || isRecord7(value) && Object.keys(value).length === 0;
+var deepFreeze = (value, seen = /* @__PURE__ */ new Set()) => {
+  if (typeof value !== "object" && typeof value !== "function" || value === null || seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      deepFreeze(item, seen);
+    }
+  } else if (isRecord7(value)) {
+    for (const item of Object.values(value)) {
+      deepFreeze(item, seen);
+    }
+  } else if (typeof value === "function") {
+    for (const item of Object.values(value)) {
+      deepFreeze(item, seen);
+    }
+  }
+  return Object.freeze(value);
+};
+var validateText = (value, field, pluginId) => {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new PluginError(`Plugin field '${field}' must be a non-empty string.`, {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginId
+    });
+  }
+  return value;
+};
+var validateManifest = (manifest, pluginModule) => {
+  if (!isRecord7(manifest)) {
+    throw new PluginError("Plugin manifest must be an object.", {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginModule
+    });
+  }
+  const id2 = validateText(manifest.id, "id");
+  if (!isValidId(id2)) {
+    throw new PluginError(`Plugin ID '${id2}' is invalid.`, {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginId: id2,
+      pluginModule
+    });
+  }
+  const name = validateText(manifest.name, "name", id2);
+  const version = validateText(manifest.version, "version", id2);
+  if (!import_semver.default.valid(version)) {
+    throw new PluginError(`Plugin '${id2}' has invalid semantic version '${version}'.`, {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginId: id2,
+      pluginModule
+    });
+  }
+  if (manifest.apiVersion !== PLUGIN_API_VERSION) {
+    throw new PluginError(
+      `Plugin '${id2}' requires plugin API ${String(manifest.apiVersion)}. This host supports ${PLUGIN_API_VERSION}.`,
+      { code: "PLUGIN_API_INCOMPATIBLE", pluginId: id2, pluginModule }
+    );
+  }
+  if (manifest.description !== void 0 && typeof manifest.description !== "string") {
+    throw new PluginError(`Plugin '${id2}' description must be a string.`, {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginId: id2,
+      pluginModule
+    });
+  }
+  if (manifest.requires !== void 0 && !Array.isArray(manifest.requires)) {
+    throw new PluginError(`Plugin '${id2}' dependencies must be an array.`, {
+      code: "PLUGIN_INVALID_MANIFEST",
+      pluginId: id2,
+      pluginModule
+    });
+  }
+  const requires = (manifest.requires ?? []).map((dependency) => {
+    if (!isRecord7(dependency)) {
+      throw new PluginError(`Plugin '${id2}' has a malformed dependency.`, {
+        code: "PLUGIN_INVALID_MANIFEST",
+        pluginId: id2,
+        pluginModule
+      });
+    }
+    const pluginId = validateText(dependency.pluginId, "requires.pluginId", id2);
+    const range = validateText(dependency.version, "requires.version", id2);
+    if (!isValidId(pluginId) || !import_semver.default.validRange(range)) {
+      throw new PluginError(`Plugin '${id2}' has invalid dependency '${pluginId}@${range}'.`, {
+        code: "PLUGIN_INVALID_MANIFEST",
+        pluginId: id2,
+        pluginModule
+      });
+    }
+    return { pluginId, version: range };
+  });
+  return deepFreeze({
+    id: id2,
+    name,
+    version,
+    apiVersion: PLUGIN_API_VERSION,
+    ...manifest.description === void 0 ? {} : { description: manifest.description },
+    ...requires.length === 0 ? {} : { requires }
+  });
+};
+var isPluginActivate = (value) => typeof value === "function";
+var isPluginValidateOptions = (value) => typeof value === "function";
+var validatePlugin = (value, pluginModule) => {
+  if (!isRecord7(value) || !isPluginActivate(value.activate)) {
+    throw new PluginError(
+      `Module '${pluginModule ?? "<programmatic>"}' has no valid default plugin export.`,
+      {
+        code: "PLUGIN_INVALID_EXPORT",
+        pluginModule
+      }
+    );
+  }
+  const manifest = validateManifest(value.manifest, pluginModule);
+  const validateOptions = value.validateOptions;
+  if (validateOptions !== void 0 && !isPluginValidateOptions(validateOptions)) {
+    throw new PluginError(`Plugin '${manifest.id}' validateOptions must be a function.`, {
+      code: "PLUGIN_INVALID_EXPORT",
+      pluginId: manifest.id,
+      pluginModule
+    });
+  }
+  return {
+    manifest,
+    ...isPluginValidateOptions(validateOptions) ? { validateOptions: validateOptions.bind(value) } : {},
+    activate: value.activate.bind(value)
+  };
+};
+var validateContributionId = (id2, pluginId) => {
+  if (typeof id2 !== "string" || !isValidContributionId(id2)) {
+    throw new PluginError(
+      `Plugin '${pluginId}' registered invalid contribution ID '${String(id2)}'.`,
+      {
+        code: "PLUGIN_CONFIGURATION_INVALID",
+        pluginId,
+        contributionId: typeof id2 === "string" ? id2 : void 0
+      }
+    );
+  }
+  return id2;
+};
+var validateAliases = (aliases3, pluginId, contributionId) => {
+  if (aliases3 === void 0) {
+    return;
+  }
+  if (!Array.isArray(aliases3) || aliases3.some((alias) => typeof alias !== "string" || alias === "")) {
+    throw new PluginError(`Contribution '${contributionId}' has invalid aliases.`, {
+      code: "PLUGIN_CONFIGURATION_INVALID",
+      pluginId,
+      contributionId
+    });
+  }
+};
+var PluginManager = class {
+  #logger;
+  #activated = [];
+  #manifests = /* @__PURE__ */ new Map();
+  #contributionOwners = /* @__PURE__ */ new Map();
+  #sessionStates = [];
+  #architectures = [];
+  #addressSpaces = [];
+  #outputFormats = [];
+  #directiveSets = [];
+  #assetFormats = [];
+  #assetTransforms = [];
+  #expressionSets = [];
+  #lifecycles = [];
+  #targets = [];
+  #registrationOrder = 0;
+  #environment;
+  #disposed = false;
+  constructor(options = {}) {
+    this.#logger = options.logger ?? noopLogger;
+  }
+  /**
+   * Inspect successfully activated plugins.
+   * @returns A new array of frozen manifests in activation order.
+   */
+  get activatedPlugins() {
+    return this.#activated.map((item) => item.manifest);
+  }
+  /**
+   * Validate module default exports, then activate them with the same rules as activatePlugins.
+   * @param requests Imported namespaces and the options supplied for each plugin.
+   */
+  async activateModules(requests) {
+    const normalized = requests.map((request) => {
+      if (!isRecord7(request.module) || !("default" in request.module)) {
+        throw new PluginError(`Module '${request.pluginModule}' has no default export.`, {
+          code: "PLUGIN_INVALID_EXPORT",
+          pluginModule: request.pluginModule
+        });
+      }
+      return {
+        plugin: validatePlugin(request.module.default, request.pluginModule),
+        options: request.options,
+        pluginModule: request.pluginModule
+      };
+    });
+    await this.activatePlugins(normalized);
+  }
+  /**
+   * Activate dependencies first, preserving input order among ready plugins.
+   * Each plugin commits independently: earlier successes remain active if a later one fails.
+   * Throws PluginError for invalid input, dependency conflicts, or activation failure.
+   * Activation is unavailable after freeze or disposal. Dispose the manager after a failed batch.
+   * @param requests Plugins/options to activate, reordered only as dependencies require.
+   */
+  async activatePlugins(requests) {
+    if (this.#disposed) {
+      throw new PluginError("Cannot activate plugins after the manager has been disposed.", {
+        code: "PLUGIN_ACTIVATION_FAILED"
+      });
+    }
+    if (this.#environment) {
+      throw new PluginError("Cannot activate plugins after the environment has been frozen.", {
+        code: "PLUGIN_ACTIVATION_FAILED"
+      });
+    }
+    const normalized = requests.map((request) => ({
+      ...request,
+      plugin: validatePlugin(request.plugin, request.pluginModule)
+    }));
+    const pending = /* @__PURE__ */ new Map();
+    for (const request of normalized) {
+      const id2 = request.plugin.manifest.id;
+      if (this.#manifests.has(id2) || pending.has(id2)) {
+        throw new PluginError(`Duplicate plugin ID '${id2}'.`, {
+          code: "PLUGIN_CONTRIBUTION_DUPLICATE",
+          pluginId: id2,
+          pluginModule: request.pluginModule
+        });
+      }
+      pending.set(id2, request);
+    }
+    const available = new Map(this.#manifests);
+    for (const [id2, request] of pending) {
+      available.set(id2, request.plugin.manifest);
+    }
+    for (const request of normalized) {
+      for (const dependency of request.plugin.manifest.requires ?? []) {
+        const installed = available.get(dependency.pluginId);
+        if (!installed) {
+          throw new PluginError(
+            `Plugin '${request.plugin.manifest.id}' requires missing plugin '${dependency.pluginId}'.`,
+            {
+              code: "PLUGIN_DEPENDENCY_MISSING",
+              pluginId: request.plugin.manifest.id,
+              pluginModule: request.pluginModule
+            }
+          );
+        }
+        if (!import_semver.default.satisfies(installed.version, dependency.version)) {
+          throw new PluginError(
+            `Plugin '${request.plugin.manifest.id}' requires '${dependency.pluginId}@${dependency.version}', but ${installed.version} is active.`,
+            {
+              code: "PLUGIN_DEPENDENCY_INCOMPATIBLE",
+              pluginId: request.plugin.manifest.id,
+              pluginModule: request.pluginModule
+            }
+          );
+        }
+      }
+    }
+    const activatedThisCall = new Set(this.#manifests.keys());
+    while (pending.size > 0) {
+      const ready = [...pending.values()].find(
+        (request) => (request.plugin.manifest.requires ?? []).every(
+          (dependency) => activatedThisCall.has(dependency.pluginId)
+        )
+      );
+      if (!ready) {
+        const ids = [...pending.keys()].join(", ");
+        throw new PluginError(`Plugin dependency cycle among: ${ids}.`, {
+          code: "PLUGIN_DEPENDENCY_CYCLE"
+        });
+      }
+      await this.#activateOne(ready);
+      pending.delete(ready.plugin.manifest.id);
+      activatedThisCall.add(ready.plugin.manifest.id);
+    }
+  }
+  async #activateOne(request) {
+    const plugin3 = request.plugin;
+    const manifest = plugin3.manifest;
+    let options;
+    try {
+      if (plugin3.validateOptions) {
+        options = plugin3.validateOptions(request.options);
+      } else if (isEmptyOptions(request.options)) {
+        options = {};
+      } else {
+        throw new PluginError(`Plugin '${manifest.id}' does not accept options.`, {
+          code: "PLUGIN_CONFIGURATION_INVALID",
+          pluginId: manifest.id,
+          pluginModule: request.pluginModule
+        });
+      }
+    } catch (error) {
+      if (error instanceof PluginError) {
+        throw error;
+      }
+      throw new PluginError(`Configuration for plugin '${manifest.id}' is invalid.`, {
+        code: "PLUGIN_CONFIGURATION_INVALID",
+        pluginId: manifest.id,
+        pluginModule: request.pluginModule,
+        cause: error
+      });
+    }
+    const frozenOptions = deepFreeze(options);
+    const transaction = this.#createTransaction(manifest, request.pluginModule);
+    const context = this.#createActivationContext(transaction, frozenOptions);
+    let disposable;
+    try {
+      disposable = await plugin3.activate(context, frozenOptions);
+      if (disposable !== void 0 && (!isRecord7(disposable) || typeof disposable.dispose !== "function")) {
+        throw new Error("activate() returned an invalid disposable.");
+      }
+      this.#validateTransaction(transaction);
+      this.#commit(transaction);
+      this.#activated.push({
+        manifest,
+        module: request.pluginModule,
+        disposable: disposable ?? void 0
+      });
+      this.#manifests.set(manifest.id, manifest);
+    } catch (error) {
+      if (disposable) {
+        await disposable.dispose();
+      }
+      if (error instanceof PluginError) {
+        throw error;
+      }
+      throw new PluginError(`Activation failed for plugin '${manifest.id}'.`, {
+        code: "PLUGIN_ACTIVATION_FAILED",
+        pluginId: manifest.id,
+        pluginModule: request.pluginModule,
+        cause: error
+      });
+    }
+  }
+  #createTransaction(manifest, module) {
+    return {
+      manifest,
+      module,
+      sessionStates: [],
+      architectures: [],
+      addressSpaces: [],
+      outputFormats: [],
+      directiveSets: [],
+      assetFormats: [],
+      assetTransforms: [],
+      expressionSets: [],
+      lifecycles: [],
+      targets: []
+    };
+  }
+  #createActivationContext(transaction, options) {
+    const add = (list2, contribution) => {
+      const contributionId = validateContributionId(contribution.id, transaction.manifest.id);
+      list2.push({
+        pluginId: transaction.manifest.id,
+        contributionId,
+        registrationOrder: this.#registrationOrder++,
+        value: contribution
+      });
+    };
+    const logger = this.#namespacedLogger(transaction.manifest.id);
+    return Object.freeze({
+      pluginId: transaction.manifest.id,
+      logger,
+      options,
+      registerSessionState: (contribution) => {
+        add(transaction.sessionStates, contribution);
+        return Object.freeze({ id: contribution.id });
+      },
+      registerArchitecture: (contribution) => add(transaction.architectures, contribution),
+      registerAddressSpace: (contribution) => add(transaction.addressSpaces, contribution),
+      registerOutputFormat: (contribution) => add(transaction.outputFormats, contribution),
+      registerDirectiveSet: (contribution) => add(transaction.directiveSets, contribution),
+      registerAssetFormat: (contribution) => add(transaction.assetFormats, contribution),
+      registerAssetTransform: (contribution) => add(transaction.assetTransforms, contribution),
+      registerExpressionSet: (contribution) => add(transaction.expressionSets, contribution),
+      registerLifecycle: (contribution) => add(transaction.lifecycles, contribution),
+      registerTarget: (contribution) => add(transaction.targets, contribution)
+    });
+  }
+  #namespacedLogger(pluginId) {
+    const log = (level) => (message, details) => this.#logger[level](`[${pluginId}] ${message}`, details);
+    return Object.freeze({
+      debug: log("debug"),
+      info: log("info"),
+      warn: log("warn"),
+      error: log("error")
+    });
+  }
+  #validateTransaction(transaction) {
+    const local = /* @__PURE__ */ new Set();
+    const all = [
+      ...transaction.sessionStates,
+      ...transaction.architectures,
+      ...transaction.addressSpaces,
+      ...transaction.outputFormats,
+      ...transaction.directiveSets,
+      ...transaction.assetFormats,
+      ...transaction.assetTransforms,
+      ...transaction.expressionSets,
+      ...transaction.lifecycles,
+      ...transaction.targets
+    ];
+    for (const record4 of all) {
+      const id2 = record4.contributionId.toLowerCase();
+      const existingOwner = this.#contributionOwners.get(id2);
+      if (existingOwner || local.has(id2)) {
+        throw new PluginError(
+          `Contribution '${record4.contributionId}' from '${transaction.manifest.id}' conflicts with owner '${existingOwner ?? transaction.manifest.id}'.`,
+          {
+            code: "PLUGIN_CONTRIBUTION_DUPLICATE",
+            pluginId: transaction.manifest.id,
+            pluginModule: transaction.module,
+            contributionId: record4.contributionId
+          }
+        );
+      }
+      local.add(id2);
+    }
+    for (const record4 of transaction.architectures) {
+      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
+      if (typeof record4.value.displayName !== "string" || "createEncoder" in record4.value || "classifyOperand" in record4.value || "splitOperands" in record4.value || "referenceExpressions" in record4.value || record4.value.createTypedEncoder !== void 0 && typeof record4.value.createTypedEncoder !== "function" || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
+      !record4.value.operandGrammar || typeof record4.value.operandGrammar.version !== "string" || !record4.value.operandGrammar.version || typeof record4.value.operandGrammar.parse !== "function" || record4.value.createDecoder !== void 0 && typeof record4.value.createDecoder !== "function" || !isArray2(record4.value.instructions)) {
+        throw new PluginError(`Architecture '${record4.contributionId}' is malformed.`, {
+          code: "PLUGIN_CONFIGURATION_INVALID",
+          pluginId: transaction.manifest.id,
+          contributionId: record4.contributionId
+        });
+      }
+    }
+    for (const record4 of transaction.addressSpaces) {
+      if (typeof record4.value.create !== "function") {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.outputFormats) {
+      if (typeof record4.value.create !== "function") {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.sessionStates) {
+      if (typeof record4.value.create !== "function" || typeof record4.value.clone !== "function") {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.directiveSets) {
+      if (!isArray2(record4.value.directives) || record4.value.tooling !== void 0 && !isArray2(record4.value.tooling)) {
+        this.#malformed(transaction, record4);
+      }
+      for (const directive3 of record4.value.directives) {
+        validateContributionId(directive3.id, transaction.manifest.id);
+        if (local.has(directive3.id.toLowerCase()) || this.#contributionOwners.has(directive3.id.toLowerCase())) {
+          throw new PluginError(`Duplicate directive contribution '${directive3.id}'.`, {
+            code: "PLUGIN_CONTRIBUTION_DUPLICATE",
+            pluginId: transaction.manifest.id,
+            contributionId: directive3.id
+          });
+        }
+        local.add(directive3.id.toLowerCase());
+        if (!isArray2(directive3.keywords) || directive3.keywords.length === 0 || directive3.keywords.some(
+          (keyword) => typeof keyword !== "string" || keyword === ""
+        ) || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
+        directive3.phase !== "lowered" || "createHandler" in directive3 || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Contribution values are untrusted plugin exports validated here.
+        !directive3.syntax || typeof directive3.syntax.parse !== "function" || typeof directive3.syntax.bind !== "function" || typeof directive3.syntax.validate !== "function" || typeof directive3.syntax.version !== "string" || !directive3.syntax.version || !isArray2(directive3.tooling)) {
+          throw new PluginError(`Directive '${directive3.id}' is malformed.`, {
+            code: "PLUGIN_CONFIGURATION_INVALID",
+            pluginId: transaction.manifest.id,
+            contributionId: directive3.id
+          });
+        }
+      }
+    }
+    for (const record4 of transaction.expressionSets) {
+      if (!isArray2(record4.value.functions)) {
+        this.#malformed(transaction, record4);
+      }
+      for (const expression2 of record4.value.functions) {
+        validateAliases(expression2.aliases, transaction.manifest.id, record4.contributionId);
+        if (typeof expression2.name !== "string" || expression2.name === "" || typeof expression2.evaluate !== "function" || typeof expression2.summary !== "string" || !isRecord7(expression2.signature)) {
+          this.#malformed(transaction, record4);
+        }
+      }
+    }
+    for (const record4 of transaction.assetFormats) {
+      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
+      const optionSchema = record4.value.optionSchema;
+      const invalidOptionSchema = optionSchema !== void 0 && (!isRecord7(optionSchema) || Object.values(optionSchema).some(
+        (field) => !isRecord7(field) || typeof field.summary !== "string" || field.valueSyntax !== void 0 && typeof field.valueSyntax !== "string"
+      ));
+      if (!import_semver.default.valid(record4.value.version) || typeof record4.value.convert !== "function" || invalidOptionSchema || record4.value.resourcePaths !== void 0 && typeof record4.value.resourcePaths !== "function" || record4.value.targets !== void 0 && (!isArray2(record4.value.targets) || record4.value.targets.some((target) => typeof target !== "string"))) {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.assetTransforms) {
+      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
+      const schema2 = record4.value.optionSchema;
+      const invalidSchema = schema2 !== void 0 && (!isRecord7(schema2) || Object.values(schema2).some(
+        (field) => !isRecord7(field) || !["string", "integer", "boolean", "enum"].includes(field.type) || field.type === "enum" && !Array.isArray(field.enum) || field.required !== void 0 && typeof field.required !== "boolean" || field.resource !== void 0 && (!field.resource || field.type !== "string") || field.minimum !== void 0 && (typeof field.minimum !== "number" || !Number.isFinite(field.minimum)) || field.maximum !== void 0 && (typeof field.maximum !== "number" || !Number.isFinite(field.maximum)) || field.enum !== void 0 && !Array.isArray(field.enum)
+      ));
+      if (!import_semver.default.valid(record4.value.version) || typeof record4.value.encode !== "function" || typeof record4.value.decode !== "function" || invalidSchema || record4.value.validateOptions !== void 0 && typeof record4.value.validateOptions !== "function" || record4.value.resourcePaths !== void 0 && typeof record4.value.resourcePaths !== "function" || record4.value.targets !== void 0 && (!isArray2(record4.value.targets) || record4.value.targets.some((target) => typeof target !== "string"))) {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.lifecycles) {
+      const keywords = record4.value.beforeDirectiveKeywords;
+      if (typeof record4.value.create !== "function" || keywords !== void 0 && (!isArray2(keywords) || keywords.some(
+        (keyword) => typeof keyword !== "string" || keyword.length === 0 || keyword !== keyword.trim().toLowerCase()
+      ))) {
+        this.#malformed(transaction, record4);
+      }
+    }
+    for (const record4 of transaction.targets) {
+      validateAliases(record4.value.aliases, transaction.manifest.id, record4.contributionId);
+      if (typeof record4.value.displayName !== "string" || typeof record4.value.defaultArchitecture !== "string" || !isArray2(record4.value.architectures) || typeof record4.value.addressSpace !== "string" || typeof record4.value.outputFormat !== "string" || !isArray2(record4.value.directiveSets) || record4.value.coreDirectiveGroups !== void 0 && (!isArray2(record4.value.coreDirectiveGroups) || record4.value.coreDirectiveGroups.some(
+        (group) => typeof group !== "string" || !CORE_DIRECTIVE_GROUPS.includes(group)
+      )) || !isArray2(record4.value.expressionSets) || !isArray2(record4.value.lifecycle) || record4.value.createSyntaxProfile !== void 0 && typeof record4.value.createSyntaxProfile !== "function" || record4.value.syntaxProfile !== void 0 && (typeof record4.value.syntaxProfile.id !== "string" || typeof record4.value.syntaxProfile.preserveLeadingWhitespace !== "boolean" || typeof record4.value.syntaxProfile.splitColonStatements !== "boolean" || typeof record4.value.syntaxProfile.splitRelativeLabelStatements !== "boolean" || typeof record4.value.syntaxProfile.leadingDotLabels !== "boolean" || !isArray2(record4.value.syntaxProfile.directivePrefixes)) || typeof record4.value.defaultOutputExtension !== "string") {
+        this.#malformed(transaction, record4);
+      }
+    }
+  }
+  #malformed(transaction, record4) {
+    throw new PluginError(`Contribution '${record4.contributionId}' is malformed.`, {
+      code: "PLUGIN_CONFIGURATION_INVALID",
+      pluginId: transaction.manifest.id,
+      pluginModule: transaction.module,
+      contributionId: record4.contributionId
+    });
+  }
+  #commit(transaction) {
+    const lists = [
+      transaction.sessionStates,
+      transaction.architectures,
+      transaction.addressSpaces,
+      transaction.outputFormats,
+      transaction.directiveSets,
+      transaction.assetFormats,
+      transaction.assetTransforms,
+      transaction.expressionSets,
+      transaction.lifecycles,
+      transaction.targets
+    ];
+    for (const list2 of lists) {
+      for (const record4 of list2) {
+        this.#contributionOwners.set(record4.contributionId.toLowerCase(), record4.pluginId);
+        deepFreeze(record4.value);
+        Object.freeze(record4);
+      }
+    }
+    for (const set of transaction.directiveSets) {
+      for (const directive3 of set.value.directives) {
+        this.#contributionOwners.set(directive3.id.toLowerCase(), set.pluginId);
+      }
+    }
+    for (const record4 of transaction.sessionStates) {
+      this.#sessionStates.push(record4);
+    }
+    for (const record4 of transaction.architectures) {
+      this.#architectures.push(record4);
+    }
+    for (const record4 of transaction.addressSpaces) {
+      this.#addressSpaces.push(record4);
+    }
+    for (const record4 of transaction.outputFormats) {
+      this.#outputFormats.push(record4);
+    }
+    for (const record4 of transaction.directiveSets) {
+      this.#directiveSets.push(record4);
+    }
+    for (const record4 of transaction.assetFormats) {
+      this.#assetFormats.push(record4);
+    }
+    for (const record4 of transaction.assetTransforms) {
+      this.#assetTransforms.push(record4);
+    }
+    for (const record4 of transaction.expressionSets) {
+      this.#expressionSets.push(record4);
+    }
+    for (const record4 of transaction.lifecycles) {
+      this.#lifecycles.push(record4);
+    }
+    for (const record4 of transaction.targets) {
+      this.#targets.push(record4);
+    }
+  }
+  /**
+   * Validate target references and aliases, then seal registration. Repeated calls return the
+   * same environment. Throws PluginError for invalid graphs or a disposed manager.
+   * @returns The validated, shared contribution graph. Resources remain owned by this manager.
+   */
+  freeze() {
+    if (this.#disposed) {
+      throw new PluginError("Cannot freeze a disposed plugin manager.", {
+        code: "PLUGIN_ACTIVATION_FAILED"
+      });
+    }
+    if (this.#environment) {
+      return this.#environment;
+    }
+    const contributions = {
+      manifests: deepFreeze([...this.#manifests.values()]),
+      sessionStates: Object.freeze([...this.#sessionStates]),
+      architectures: Object.freeze([...this.#architectures]),
+      addressSpaces: Object.freeze([...this.#addressSpaces]),
+      outputFormats: Object.freeze([...this.#outputFormats]),
+      directiveSets: Object.freeze([...this.#directiveSets]),
+      assetFormats: Object.freeze([...this.#assetFormats]),
+      assetTransforms: Object.freeze([...this.#assetTransforms]),
+      expressionSets: Object.freeze([...this.#expressionSets]),
+      lifecycles: Object.freeze([...this.#lifecycles]),
+      targets: Object.freeze([...this.#targets])
+    };
+    this.#environment = new AssemblerEnvironment(contributions);
+    return this.#environment;
+  }
+  /**
+   * Release plugin resources in reverse activation order, attempting every disposable.
+   * Idempotent and terminal. Rejects with AggregateError after cleanup failures.
+   * Does not dispose assembler sessions or make their continued use safe.
+   */
+  async dispose() {
+    if (this.#disposed) {
+      return;
+    }
+    this.#disposed = true;
+    const errors = [];
+    for (const plugin3 of [...this.#activated].toReversed()) {
+      try {
+        await plugin3.disposable?.dispose();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(errors, "One or more plugins failed to dispose.");
+    }
+  }
+};
+
+// packages/core/src/plugin/session-state.ts
+var PluginSessionStateStore = class {
+  #contributions;
+  #values;
+  #disposed = false;
+  /**
+   * Creates every registered session-state slot for this session.
+   * @param contributions Owned session-state factories, in registration order.
+   * @param context Target id and options passed to each `create`.
+   * @throws {PluginError} If a slot factory throws (`PLUGIN_ACTIVATION_FAILED`).
+   */
+  constructor(contributions, context) {
+    this.#contributions = contributions;
+    this.#values = /* @__PURE__ */ new Map();
+    for (const record4 of contributions) {
+      try {
+        this.#values.set(record4.contributionId, record4.value.create(context));
+      } catch (cause) {
+        throw new PluginError(
+          `Session state factory '${record4.contributionId}' from '${record4.pluginId}' failed.`,
+          {
+            code: "PLUGIN_ACTIVATION_FAILED",
+            pluginId: record4.pluginId,
+            contributionId: record4.contributionId,
+            targetId: context.targetId,
+            cause
+          }
+        );
+      }
+    }
+  }
+  /**
+   * Returns the live value for a branded session-state slot.
+   * @param slot The slot key registered by the owning plugin.
+   * @returns The current value for this session.
+   * @throws {PluginError} If the slot was not created for this session.
+   */
+  get(slot) {
+    if (!this.#values.has(slot.id)) {
+      throw new PluginError(`Session state slot '${slot.id}' is not active.`, {
+        code: "PLUGIN_CONFIGURATION_INVALID",
+        contributionId: slot.id
+      });
+    }
+    const value = this.#values.get(slot.id);
+    return value;
+  }
+  /**
+   * Copies every slot via its plugin `clone` hook. Each hook is responsible for copying
+   * mutable descendants so later passes cannot mutate earlier stage snapshots.
+   * @param [source] Values to clone. Defaults to the live store.
+   * @returns A new map of cloned slot values.
+   * @throws {PluginError} If `source` is missing a registered slot, or a `clone` hook throws.
+   */
+  cloneSnapshot(source = this.#values) {
+    const snapshot = /* @__PURE__ */ new Map();
+    for (const record4 of this.#contributions) {
+      if (!source.has(record4.contributionId)) {
+        throw new PluginError(`Session state snapshot is missing '${record4.contributionId}'.`, {
+          code: "PLUGIN_CONFIGURATION_INVALID",
+          pluginId: record4.pluginId,
+          contributionId: record4.contributionId
+        });
+      }
+      try {
+        snapshot.set(record4.contributionId, record4.value.clone(source.get(record4.contributionId)));
+      } catch (cause) {
+        throw new PluginError(`Session state clone '${record4.contributionId}' failed.`, {
+          code: "PLUGIN_HOOK_FAILED",
+          pluginId: record4.pluginId,
+          contributionId: record4.contributionId,
+          cause
+        });
+      }
+    }
+    return snapshot;
+  }
+  /**
+   * Adopts a snapshot from {@link cloneSnapshot} as the live map without copying or validation.
+   * Subsequent writes mutate this map. The previous snapshot is not individually disposed.
+   * @param snapshot Previously cloned slot values.
+   */
+  restore(snapshot) {
+    this.#values = snapshot;
+  }
+  /**
+   * Runs each slot's optional `resetForStage` hook (stage entry / pass boundary).
+   * Slots without a hook are left unchanged.
+   * @param stage The stage that is about to run.
+   * @throws {PluginError} If a `resetForStage` hook throws (`PLUGIN_HOOK_FAILED`).
+   */
+  resetForStage(stage) {
+    for (const record4 of this.#contributions) {
+      const reset = record4.value.resetForStage;
+      if (!reset) {
+        continue;
+      }
+      try {
+        reset(this.#values.get(record4.contributionId), stage);
+      } catch (cause) {
+        throw new PluginError(`Session state reset '${record4.contributionId}' failed.`, {
+          code: "PLUGIN_HOOK_FAILED",
+          pluginId: record4.pluginId,
+          contributionId: record4.contributionId,
+          cause
+        });
+      }
+    }
+  }
+  /**
+   * Disposes every slot in reverse registration order, then clears the store.
+   * Idempotent: a second call is a no-op. Slot `dispose` errors are collected and
+   * rethrown as a single `AggregateError` after every slot has been attempted.
+   * @throws {AggregateError} If one or more slot `dispose` hooks throw.
+   */
+  dispose() {
+    if (this.#disposed) {
+      return;
+    }
+    this.#disposed = true;
+    const errors = [];
+    for (const record4 of [...this.#contributions].toReversed()) {
+      try {
+        record4.value.dispose?.(this.#values.get(record4.contributionId));
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    this.#values.clear();
+    if (errors.length > 0) {
+      throw new AggregateError(errors, "One or more plugin session-state slots failed to dispose.");
+    }
   }
 };
 
@@ -23524,7 +23734,7 @@ function assetSourceMediaType(path22, format) {
 function isName(value) {
   return typeof value === "string" && !!value;
 }
-function isUnknownArray(value) {
+function isUnknownArray3(value) {
   return Array.isArray(value);
 }
 function isDependency(value) {
@@ -23537,7 +23747,7 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
   Object.setPrototypeOf(paths, null);
   const parents = /* @__PURE__ */ new Map();
   const declared = format.resourcePaths?.(structuredClone(options)) ?? [];
-  if (!isUnknownArray(declared) || !declared.every(isName)) {
+  if (!isUnknownArray3(declared) || !declared.every(isName)) {
     throw new Error(`Asset format '${format.id}' returned invalid resource paths.`);
   }
   for (let depth = 0; depth < 32; depth++) {
@@ -23551,7 +23761,7 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
         ])
       )
     ) ?? [];
-    if (!isUnknownArray(dynamic) || !dynamic.every(isDependency)) {
+    if (!isUnknownArray3(dynamic) || !dynamic.every(isDependency)) {
       throw new Error(`Asset format '${format.id}' returned invalid resource dependencies.`);
     }
     if (declared.length + dynamic.length > 1024) {
@@ -23602,7 +23812,7 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
 }
 
 // packages/core/src/services/asset-assembly-service.ts
-function isRecord5(value) {
+function isRecord8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isConstantExpression(node) {
@@ -23617,14 +23827,14 @@ function isConstantExpression(node) {
   }
   return false;
 }
-function isUnknownArray2(value) {
+function isUnknownArray4(value) {
   return Array.isArray(value);
 }
 function isNonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
 }
-function isNonEmptyStringArray2(value) {
-  return isUnknownArray2(value) && value.every(isNonEmptyString);
+function isNonEmptyStringArray(value) {
+  return isUnknownArray4(value) && value.every(isNonEmptyString);
 }
 function copyAssetResources(resources) {
   return Object.fromEntries(
@@ -23891,7 +24101,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         continue;
       }
       const suppliedOptions = "options" in item ? item.options : void 0;
-      const transformOptions = isRecord5(suppliedOptions) ? suppliedOptions : {};
+      const transformOptions = isRecord8(suppliedOptions) ? suppliedOptions : {};
       const names = [
         ...this.#validateTransformOptions(transform, transformOptions),
         ...transform.resourcePaths?.(structuredClone(transformOptions)) ?? []
@@ -23990,7 +24200,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     } else if (compress2 !== void 0) {
       transformSpecs = compress2;
     }
-    if (!isUnknownArray2(transformSpecs)) {
+    if (!isUnknownArray4(transformSpecs)) {
       throw new Error("includeAsset compress must be an ID or array of { id, options }.");
     }
     if (typeof compress2 !== "string" && compressOptions !== void 0) {
@@ -23998,7 +24208,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const transforms = [];
     for (const unknownItem of transformSpecs) {
-      if (!isRecord5(unknownItem) || typeof unknownItem.id !== "string") {
+      if (!isRecord8(unknownItem) || typeof unknownItem.id !== "string") {
         throw new Error("includeAsset transform entries require an id.");
       }
       const id2 = unknownItem.id;
@@ -24009,7 +24219,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         );
       }
       const transformOptions = unknownItem.options ?? {};
-      if (!isRecord5(transformOptions)) {
+      if (!isRecord8(transformOptions)) {
         throw new Error(`includeAsset transform '${id2}' options must be an object.`);
       }
       const schemaResources = this.#validateTransformOptions(transform, transformOptions);
@@ -24018,7 +24228,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
       const transformResourceIdentities = [];
       const transformResourcePaths = {};
       const declared = transform.resourcePaths?.(structuredClone(transformOptions)) ?? [];
-      if (!isNonEmptyStringArray2(declared)) {
+      if (!isNonEmptyStringArray(declared)) {
         throw new Error(`Asset transform '${transform.id}' returned invalid resource paths.`);
       }
       const names = [.../* @__PURE__ */ new Set([...schemaResources, ...declared])];
@@ -33068,28 +33278,769 @@ function runTypedEncoderEntry(context, encoder, instruction, emit) {
   }
 }
 
-// packages/core/src/linker/types.ts
-var LinkError = class extends Error {
-  /**
-   * Captures a link failure with optional source anchoring and partial placement state.
-   * @param code Stable machine-readable failure code.
-   * @param message Human-readable explanation prefixed with source location when present.
-   * @param source Optional source occurrence tied to the failure.
-   * @param allocations Partial allocations computed before the failure.
-   */
-  constructor(code, message, source, allocations = []) {
-    const location = source ? `${source.file}:${source.line}: ` : "";
-    super(`${location}${message}`);
-    this.code = code;
-    this.source = source;
-    this.allocations = allocations;
+// packages/plugin-loader-node/src/configuration.ts
+import { existsSync, promises as fs4 } from "node:fs";
+import path8 from "node:path";
+var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
+var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
+  "$schema",
+  "plugins",
+  "target",
+  "architecture",
+  "includePaths",
+  "entryPoints",
+  "buildOutput",
+  "linkProject",
+  "baseImage"
+]);
+var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
+var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var configurationError = (message, cause) => new PluginError(message, {
+  code: "PLUGIN_CONFIGURATION_INVALID",
+  cause
+});
+var optionalText = (value, field) => {
+  if (value === void 0) {
+    return void 0;
   }
-  code;
-  source;
-  allocations;
-  /** Stable error name for instanceof checks across bundle boundaries. */
-  name = "LinkError";
+  if (typeof value !== "string" || value.trim() === "") {
+    throw configurationError(`Configuration field '${field}' must be a non-empty string.`);
+  }
+  return value;
 };
+var isNonEmptyStringArray2 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
+var optionalStringArray = (value, field) => {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (!isNonEmptyStringArray2(value)) {
+    throw configurationError(`Configuration field '${field}' must be an array of strings.`);
+  }
+  return value;
+};
+var validatePluginEntry = (value, index2) => {
+  const entry = `plugins[${index2}]`;
+  if (!isRecord9(value)) {
+    throw configurationError(`Configuration entry '${entry}' must be an object.`);
+  }
+  const unknown = Object.keys(value).filter((key) => !PLUGIN_KEYS.has(key));
+  if (unknown.length > 0) {
+    throw configurationError(
+      `Configuration entry '${entry}' has unknown field(s): ${unknown.join(", ")}.`
+    );
+  }
+  if (typeof value.module !== "string" || value.module.trim() === "") {
+    throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
+  }
+  if (value.options !== void 0 && !isRecord9(value.options)) {
+    throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
+  }
+  return {
+    module: value.module,
+    ...value.options === void 0 ? {} : { options: value.options }
+  };
+};
+var validateProjectConfiguration = (value) => {
+  if (!isRecord9(value)) {
+    throw configurationError("Project configuration must be a JSON object.");
+  }
+  const unknown = Object.keys(value).filter((key) => !TOP_LEVEL_KEYS.has(key));
+  if (unknown.length > 0) {
+    throw configurationError(`Project configuration has unknown field(s): ${unknown.join(", ")}.`);
+  }
+  if (value.plugins !== void 0 && !Array.isArray(value.plugins)) {
+    throw configurationError("Configuration field 'plugins' must be an array.");
+  }
+  const schema2 = optionalText(value.$schema, "$schema");
+  const target = optionalText(value.target, "target");
+  const architecture = optionalText(value.architecture, "architecture");
+  const includePaths = optionalStringArray(value.includePaths, "includePaths");
+  const entryPoints = optionalStringArray(value.entryPoints, "entryPoints");
+  const buildOutput = optionalText(value.buildOutput, "buildOutput");
+  const linkProject = optionalText(value.linkProject, "linkProject");
+  const baseImage = optionalText(value.baseImage, "baseImage");
+  return {
+    ...schema2 === void 0 ? {} : { $schema: schema2 },
+    ...value.plugins === void 0 ? {} : { plugins: value.plugins.map((entry, index2) => validatePluginEntry(entry, index2)) },
+    ...target === void 0 ? {} : { target },
+    ...architecture === void 0 ? {} : { architecture },
+    ...includePaths === void 0 ? {} : { includePaths },
+    ...entryPoints === void 0 ? {} : { entryPoints },
+    ...buildOutput === void 0 ? {} : { buildOutput },
+    ...linkProject === void 0 ? {} : { linkProject },
+    ...baseImage === void 0 ? {} : { baseImage }
+  };
+};
+var discoverProjectConfigurationPath = (cwd, configuredPath) => {
+  if (configuredPath) {
+    return path8.resolve(cwd, configuredPath);
+  }
+  const candidate = path8.resolve(cwd, PROJECT_CONFIG_FILENAME);
+  return existsSync(candidate) ? candidate : void 0;
+};
+var readProjectConfiguration = async (cwd, configuredPath) => {
+  const explicit = configuredPath !== void 0;
+  const candidates = explicit ? [path8.resolve(cwd, configuredPath)] : [path8.resolve(cwd, PROJECT_CONFIG_FILENAME)];
+  let lastError;
+  for (const configPath of candidates) {
+    let source;
+    try {
+      source = await fs4.readFile(configPath, "utf8");
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
+      if (code === "ENOENT") {
+        lastError = error;
+        continue;
+      }
+      throw configurationError(`Unable to read project configuration '${configPath}'.`, error);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(source);
+    } catch (error) {
+      throw configurationError(`Project configuration '${configPath}' is not valid JSON.`, error);
+    }
+    return {
+      path: configPath,
+      directory: path8.dirname(configPath),
+      configuration: validateProjectConfiguration(parsed)
+    };
+  }
+  if (!explicit) {
+    return { directory: path8.resolve(cwd), configuration: {} };
+  }
+  throw configurationError(`Unable to read project configuration '${candidates[0]}'.`, lastError);
+};
+
+// packages/plugin-loader-node/src/loader.ts
+import { realpath } from "node:fs/promises";
+import { createRequire, registerHooks } from "node:module";
+import path9 from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var toOptionsRecord = (value, entry) => {
+  if (value === void 0) {
+    return {};
+  }
+  if (!isRecord10(value)) {
+    throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
+      code: "PLUGIN_CONFIGURATION_INVALID"
+    });
+  }
+  return { ...value };
+};
+var pluginIdFromNamespace = (namespace) => {
+  if (!isRecord10(namespace) || !isRecord10(namespace.default) || !isRecord10(namespace.default.manifest)) {
+    return void 0;
+  }
+  return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
+};
+var stableValue = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(stableValue);
+  }
+  if (isRecord10(value)) {
+    return Object.fromEntries(
+      Object.keys(value).toSorted().map((key) => [key, stableValue(value[key])])
+    );
+  }
+  return value;
+};
+var normalizeFileUrl = async (url) => {
+  try {
+    return pathToFileURL(await realpath(fileURLToPath(url))).href;
+  } catch {
+    return url.href;
+  }
+};
+var moduleLoadError = (request, message, resolvedModule, cause) => new PluginError(
+  `Configuration entry '${request.configEntry}' (${request.module})${resolvedModule ? ` resolved to '${resolvedModule}'` : ""}: ${message}`,
+  {
+    code: "PLUGIN_MODULE_NOT_FOUND",
+    pluginModule: resolvedModule ?? request.module,
+    cause
+  }
+);
+var resolveExternalModule = async (request) => {
+  try {
+    if (request.module.startsWith("file:")) {
+      return await normalizeFileUrl(new URL(request.module));
+    }
+    if (path9.isAbsolute(request.module) || request.module.startsWith("./") || request.module.startsWith("../")) {
+      return await normalizeFileUrl(
+        pathToFileURL(path9.resolve(request.baseDirectory, request.module))
+      );
+    }
+    const parent = pathToFileURL(path9.join(request.baseDirectory, PROJECT_CONFIG_FILENAME));
+    const marker = "uttori:resolve-project-plugin";
+    const hooks = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === marker) {
+          return nextResolve(request.module, {
+            ...context,
+            parentURL: parent.href,
+            conditions: context.conditions.map(
+              (condition2) => condition2 === "require" ? "import" : condition2
+            )
+          });
+        }
+        return nextResolve(specifier, context);
+      }
+    });
+    let resolved;
+    try {
+      resolved = createRequire(parent).resolve(marker);
+    } finally {
+      hooks.deregister();
+    }
+    return await normalizeFileUrl(pathToFileURL(resolved));
+  } catch (error) {
+    throw moduleLoadError(request, "module could not be resolved", void 0, error);
+  }
+};
+var wrapActivationError = (error, modules) => {
+  if (!(error instanceof PluginError)) {
+    return new PluginError("Plugin activation failed.", {
+      code: "PLUGIN_ACTIVATION_FAILED",
+      cause: error
+    });
+  }
+  const entry = modules.find(
+    (item) => item.resolvedModule === error.pluginModule || error.pluginId !== void 0 && item.pluginId === error.pluginId
+  );
+  if (!entry) {
+    return error;
+  }
+  return new PluginError(
+    `Configuration entry '${entry.configEntry}' resolved to '${entry.resolvedModule}': ${error.message}`,
+    {
+      code: error.code,
+      pluginId: error.pluginId ?? entry.pluginId,
+      pluginModule: error.pluginModule ?? entry.resolvedModule,
+      contributionId: error.contributionId,
+      targetId: error.targetId,
+      cause: error.cause ?? error
+    }
+  );
+};
+var NodePluginLoader = class {
+  #current;
+  /**
+   * Read, resolve, import, and activate plugins, then select a target and architecture.
+   * An unchanged normalized configuration reuses the current handle. Changed configuration
+   * disposes the old environment before activation. Activation failure leaves no replacement.
+   * Module contents, logger identity, and bundled plugin object identity are not cache keys.
+   * Node's module cache is retained. Failures reject with PluginError or cleanup AggregateError.
+   * @param options Project location, trusted plugins, and host precedence settings.
+   * @returns A borrowed handle owned by this loader until disposal or replacement.
+   */
+  async loadProjectEnvironment(options) {
+    const cwd = path9.resolve(options.cwd);
+    const loadedConfig = options.allowProjectConfiguration === false ? { directory: cwd, configuration: {} } : await readProjectConfiguration(cwd, options.configFile);
+    const configPlugins = loadedConfig.configuration.plugins ?? [];
+    const defaultPlugins = configPlugins.length === 0 ? options.defaults?.plugins ?? [] : [];
+    const requests = [
+      ...configPlugins.map(
+        (request, index2) => Object.assign({}, request, {
+          baseDirectory: loadedConfig.directory,
+          source: "configuration",
+          configEntry: `plugins[${index2}]`
+        })
+      ),
+      ...defaultPlugins.map(
+        (request, index2) => Object.assign({}, request, {
+          baseDirectory: cwd,
+          source: "host-default",
+          configEntry: `hostDefaults.plugins[${index2}]`
+        })
+      ),
+      ...(options.pluginModules ?? []).map(
+        (request, index2) => Object.assign({}, request, {
+          baseDirectory: cwd,
+          source: "override",
+          configEntry: `pluginModules[${index2}]`
+        })
+      )
+    ];
+    if (options.activateBundledPlugins && options.bundledPlugins) {
+      const requested = new Set(requests.map((request) => request.module));
+      for (const module of options.bundledPlugins.keys()) {
+        if (requested.has(module)) {
+          continue;
+        }
+        requested.add(module);
+        requests.push({
+          module,
+          baseDirectory: cwd,
+          source: "bundled",
+          configEntry: `bundledPlugins[${module}]`
+        });
+      }
+    }
+    const modules = [];
+    for (const request of requests) {
+      modules.push(await this.#resolveAndImport(request, options));
+    }
+    const duplicates = /* @__PURE__ */ new Map();
+    for (const item of modules) {
+      const previous = duplicates.get(item.resolvedModule);
+      if (previous) {
+        throw new PluginError(
+          `Configuration entries '${previous.configEntry}' and '${item.configEntry}' resolve to the same module '${item.resolvedModule}'.`,
+          {
+            code: "PLUGIN_CONFIGURATION_INVALID",
+            pluginId: item.pluginId || void 0,
+            pluginModule: item.resolvedModule
+          }
+        );
+      }
+      duplicates.set(item.resolvedModule, item);
+    }
+    this.#assertAllPluginOptionOverridesMatched(options, modules);
+    const targetInput = options.overrides?.target ?? loadedConfig.configuration.target ?? options.defaults?.target;
+    const architectureInput = options.overrides?.architecture ?? loadedConfig.configuration.architecture ?? options.defaults?.architecture;
+    const configuredIncludePaths = options.overrides?.includePaths ?? loadedConfig.configuration.includePaths ?? options.defaults?.includePaths ?? ["./"];
+    let includeBase = cwd;
+    if (options.overrides?.includePaths === void 0 && loadedConfig.configuration.includePaths !== void 0) {
+      includeBase = loadedConfig.directory;
+    }
+    const includePaths = [
+      ...new Set(configuredIncludePaths.map((entry) => path9.resolve(includeBase, entry)))
+    ];
+    const preliminarySnapshot = JSON.stringify(
+      stableValue({
+        configFile: loadedConfig.path,
+        modules: modules.map((item) => ({
+          module: item.module,
+          resolvedModule: item.resolvedModule,
+          pluginId: item.pluginId,
+          options: item.normalizedOptions,
+          source: item.source
+        })),
+        targetInput,
+        architectureInput,
+        includePaths
+      })
+    );
+    if (this.#current?.snapshot === preliminarySnapshot && !this.#current.disposed) {
+      return this.#current.loaded;
+    }
+    await this.#disposeCurrent();
+    const manager = new PluginManager({ logger: options.logger });
+    try {
+      const activationRequests = modules.map((item) => ({
+        module: item.namespace,
+        options: item.normalizedOptions,
+        pluginModule: item.resolvedModule
+      }));
+      await manager.activateModules(activationRequests);
+      const environment = manager.freeze();
+      const targets = environment.getTargetSummaries();
+      const targetCandidate = targetInput ?? (targets.length === 1 ? targets[0]?.id : void 0);
+      if (!targetCandidate) {
+        throw new PluginError(
+          targets.length === 0 ? "No target is configured and the active plugins provide no targets." : `No target is configured. Choose one of: ${targets.map((target2) => target2.id).join(", ")}.`,
+          { code: "PLUGIN_TARGET_INVALID" }
+        );
+      }
+      const target = environment.resolveTargetId(targetCandidate);
+      if (!target) {
+        throw new PluginError(`Unknown configured target '${targetCandidate}'.`, {
+          code: "PLUGIN_TARGET_INVALID",
+          targetId: targetCandidate
+        });
+      }
+      const targetContribution = environment.getTarget(target);
+      const architectureCandidate = architectureInput ?? targetContribution.defaultArchitecture;
+      const architecture = environment.resolveArchitectureId(target, architectureCandidate);
+      if (!architecture) {
+        throw new PluginError(
+          `Architecture '${architectureCandidate}' is not available for target '${target}'.`,
+          {
+            code: "PLUGIN_TARGET_INVALID",
+            targetId: target,
+            contributionId: architectureCandidate
+          }
+        );
+      }
+      const targetOwner = environment.getContributionOwner(target);
+      const configuredTargetOptions = modules.find((item) => item.pluginId === targetOwner)?.normalizedOptions ?? {};
+      const targetOptions2 = Object.freeze({
+        ...targetContribution.createOptions ? configuredTargetOptions : {}
+      });
+      const normalizedPlugins = Object.freeze(
+        modules.map(
+          (item) => Object.freeze({
+            module: item.module,
+            resolvedModule: item.resolvedModule,
+            pluginId: item.pluginId,
+            options: item.normalizedOptions,
+            source: item.source,
+            configEntry: item.configEntry,
+            bundled: item.bundled
+          })
+        )
+      );
+      const configuration = Object.freeze({
+        ...loadedConfig.path === void 0 ? {} : { configFile: loadedConfig.path },
+        projectRoot: loadedConfig.directory,
+        plugins: normalizedPlugins,
+        target,
+        architecture,
+        targetOptions: targetOptions2,
+        includePaths: Object.freeze(includePaths)
+      });
+      let current;
+      const loaded = Object.freeze({
+        environment,
+        target,
+        architecture,
+        targetOptions: targetOptions2,
+        includePaths: configuration.includePaths,
+        configuration,
+        diagnostics: Object.freeze([]),
+        dispose: async () => {
+          if (current === void 0) {
+            return;
+          }
+          if (this.#current === current) {
+            this.#current = void 0;
+          }
+          await this.#disposeEntry(current);
+        }
+      });
+      current = {
+        snapshot: preliminarySnapshot,
+        manager,
+        loaded,
+        disposed: false
+      };
+      this.#current = current;
+      return loaded;
+    } catch (error) {
+      await manager.dispose();
+      throw wrapActivationError(error, modules);
+    }
+  }
+  /** Dispose the current environment, if any. This loader may be used again afterward. */
+  async dispose() {
+    await this.#disposeCurrent();
+  }
+  async #resolveAndImport(request, options) {
+    const bundled = options.bundledPlugins?.get(request.module);
+    let resolvedModule;
+    let namespace;
+    if (bundled) {
+      resolvedModule = `bundled:${request.module}`;
+      namespace = { default: bundled };
+    } else {
+      resolvedModule = await resolveExternalModule(request);
+      try {
+        namespace = await import(resolvedModule);
+      } catch (error) {
+        throw moduleLoadError(request, "module could not be imported", resolvedModule, error);
+      }
+    }
+    const pluginId = pluginIdFromNamespace(namespace) ?? "";
+    const configuredOptions = toOptionsRecord(request.options, request.configEntry);
+    const moduleOverride = options.overrides?.pluginOptions?.[request.module] ?? {};
+    const idOverride = pluginId ? options.overrides?.pluginOptions?.[pluginId] ?? {} : {};
+    return {
+      ...request,
+      resolvedModule,
+      bundled: bundled !== void 0,
+      namespace,
+      pluginId,
+      normalizedOptions: Object.freeze({ ...configuredOptions, ...moduleOverride, ...idOverride })
+    };
+  }
+  #assertAllPluginOptionOverridesMatched(options, modules) {
+    for (const key of Object.keys(options.overrides?.pluginOptions ?? {})) {
+      if (!modules.some((item) => item.module === key || item.pluginId === key)) {
+        throw new PluginError(`Plugin option override '${key}' does not match a loaded plugin.`, {
+          code: "PLUGIN_CONFIGURATION_INVALID",
+          pluginId: key
+        });
+      }
+    }
+  }
+  async #disposeCurrent() {
+    const current = this.#current;
+    this.#current = void 0;
+    if (current) {
+      await this.#disposeEntry(current);
+    }
+  }
+  async #disposeEntry(current) {
+    if (current.disposed) {
+      return;
+    }
+    current.disposed = true;
+    await current.manager.dispose();
+  }
+};
+
+// node_modules/vscode-languageserver-textdocument/lib/esm/main.js
+var FullTextDocument = class _FullTextDocument {
+  constructor(uri, languageId, version, content) {
+    this._uri = uri;
+    this._languageId = languageId;
+    this._version = version;
+    this._content = content;
+    this._lineOffsets = void 0;
+  }
+  get uri() {
+    return this._uri;
+  }
+  get languageId() {
+    return this._languageId;
+  }
+  get version() {
+    return this._version;
+  }
+  getText(range) {
+    if (range) {
+      const start = this.offsetAt(range.start);
+      const end = this.offsetAt(range.end);
+      return this._content.substring(start, end);
+    }
+    return this._content;
+  }
+  update(changes, version) {
+    for (const change of changes) {
+      if (_FullTextDocument.isIncremental(change)) {
+        const range = getWellformedRange(change.range);
+        const startOffset = this.offsetAt(range.start);
+        const endOffset = this.offsetAt(range.end);
+        this._content = this._content.substring(0, startOffset) + change.text + this._content.substring(endOffset, this._content.length);
+        const insertedEndOffset = startOffset + change.text.length;
+        const crlfAtStart = this._content.charCodeAt(startOffset - 1) === 13 && this._content.charCodeAt(startOffset) === 10;
+        const crlfAtEnd = this._content.charCodeAt(insertedEndOffset - 1) === 13 && this._content.charCodeAt(insertedEndOffset) === 10;
+        if (crlfAtStart || crlfAtEnd) {
+          this._lineOffsets = void 0;
+          continue;
+        }
+        const startLine = Math.max(range.start.line, 0);
+        const endLine = Math.max(range.end.line, 0);
+        let lineOffsets = this._lineOffsets;
+        const addedLineOffsets = computeLineOffsets(change.text, false, startOffset);
+        if (endLine - startLine === addedLineOffsets.length) {
+          for (let i = 0, len = addedLineOffsets.length; i < len; i++) {
+            lineOffsets[i + startLine + 1] = addedLineOffsets[i];
+          }
+        } else {
+          if (addedLineOffsets.length < 1e4) {
+            lineOffsets.splice(startLine + 1, endLine - startLine, ...addedLineOffsets);
+          } else {
+            this._lineOffsets = lineOffsets = lineOffsets.slice(0, startLine + 1).concat(addedLineOffsets, lineOffsets.slice(endLine + 1));
+          }
+        }
+        const diff = change.text.length - (endOffset - startOffset);
+        if (diff !== 0) {
+          for (let i = startLine + 1 + addedLineOffsets.length, len = lineOffsets.length; i < len; i++) {
+            lineOffsets[i] = lineOffsets[i] + diff;
+          }
+        }
+      } else if (_FullTextDocument.isFull(change)) {
+        this._content = change.text;
+        this._lineOffsets = void 0;
+      } else {
+        throw new Error("Unknown change event received");
+      }
+    }
+    this._version = version;
+  }
+  getLineOffsets() {
+    if (this._lineOffsets === void 0) {
+      this._lineOffsets = computeLineOffsets(this._content, true);
+    }
+    return this._lineOffsets;
+  }
+  positionAt(offset) {
+    offset = Math.max(Math.min(offset, this._content.length), 0);
+    const lineOffsets = this.getLineOffsets();
+    let low = 0, high = lineOffsets.length;
+    if (high === 0) {
+      return { line: 0, character: offset };
+    }
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (lineOffsets[mid] > offset) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
+    }
+    const line = low - 1;
+    offset = this.ensureBeforeEOL(offset, lineOffsets[line]);
+    return { line, character: offset - lineOffsets[line] };
+  }
+  offsetAt(position) {
+    const lineOffsets = this.getLineOffsets();
+    if (position.line >= lineOffsets.length) {
+      return this._content.length;
+    } else if (position.line < 0) {
+      return 0;
+    }
+    const lineOffset = lineOffsets[position.line];
+    if (position.character <= 0) {
+      return lineOffset;
+    }
+    const nextLineOffset = position.line + 1 < lineOffsets.length ? lineOffsets[position.line + 1] : this._content.length;
+    const offset = Math.min(lineOffset + position.character, nextLineOffset);
+    return this.ensureBeforeEOL(offset, lineOffset);
+  }
+  getLineRange(line) {
+    const lineOffsets = this.getLineOffsets();
+    if (line >= lineOffsets.length) {
+      const lastLine = lineOffsets.length - 1;
+      return { start: { line: lastLine, character: 0 }, end: { line: lastLine, character: this._content.length - lineOffsets[lastLine] } };
+    } else if (line < 0) {
+      return { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    }
+    const startOffset = lineOffsets[line];
+    const nextLineOffset = line + 1 < lineOffsets.length ? lineOffsets[line + 1] : this._content.length;
+    const endOffset = this.ensureBeforeEOL(nextLineOffset, startOffset);
+    return { start: { line, character: 0 }, end: { line, character: endOffset - startOffset } };
+  }
+  getEOLCharacters(line) {
+    const lineOffsets = this.getLineOffsets();
+    if (line >= lineOffsets.length) {
+      return "";
+    } else if (line < 0) {
+      return "";
+    }
+    const nextLineOffset = line + 1 < lineOffsets.length ? lineOffsets[line + 1] : this._content.length;
+    const eolOffset = this.ensureBeforeEOL(nextLineOffset, lineOffsets[line]);
+    return this._content.substring(eolOffset, nextLineOffset);
+  }
+  ensureBeforeEOL(offset, lineOffset) {
+    while (offset > lineOffset && isEOL(this._content.charCodeAt(offset - 1))) {
+      offset--;
+    }
+    return offset;
+  }
+  get lineCount() {
+    return this.getLineOffsets().length;
+  }
+  static isIncremental(event) {
+    const candidate = event;
+    return candidate !== void 0 && candidate !== null && typeof candidate.text === "string" && candidate.range !== void 0 && (candidate.rangeLength === void 0 || typeof candidate.rangeLength === "number");
+  }
+  static isFull(event) {
+    const candidate = event;
+    return candidate !== void 0 && candidate !== null && typeof candidate.text === "string" && candidate.range === void 0 && candidate.rangeLength === void 0;
+  }
+};
+var TextDocument;
+(function(TextDocument2) {
+  function create(uri, languageId, version, content) {
+    return new FullTextDocument(uri, languageId, version, content);
+  }
+  TextDocument2.create = create;
+  function update(document2, changes, version) {
+    if (document2 instanceof FullTextDocument) {
+      document2.update(changes, version);
+      return document2;
+    } else {
+      throw new Error("TextDocument.update: document must be created by TextDocument.create");
+    }
+  }
+  TextDocument2.update = update;
+  function applyEdits(document2, edits) {
+    const text2 = document2.getText();
+    const sortedEdits = mergeSort(edits.map(getWellformedEdit), (a, b) => {
+      const diff = a.range.start.line - b.range.start.line;
+      if (diff === 0) {
+        return a.range.start.character - b.range.start.character;
+      }
+      return diff;
+    });
+    let lastModifiedOffset = 0;
+    const spans = [];
+    for (const e of sortedEdits) {
+      const startOffset = document2.offsetAt(e.range.start);
+      if (startOffset < lastModifiedOffset) {
+        throw new Error("Overlapping edit");
+      } else if (startOffset > lastModifiedOffset) {
+        spans.push(text2.substring(lastModifiedOffset, startOffset));
+      }
+      if (e.newText.length) {
+        spans.push(e.newText);
+      }
+      lastModifiedOffset = document2.offsetAt(e.range.end);
+    }
+    spans.push(text2.substr(lastModifiedOffset));
+    return spans.join("");
+  }
+  TextDocument2.applyEdits = applyEdits;
+})(TextDocument || (TextDocument = {}));
+function mergeSort(data, compare) {
+  if (data.length <= 1) {
+    return data;
+  }
+  const p = data.length / 2 | 0;
+  const left = data.slice(0, p);
+  const right = data.slice(p);
+  mergeSort(left, compare);
+  mergeSort(right, compare);
+  let leftIdx = 0;
+  let rightIdx = 0;
+  let i = 0;
+  while (leftIdx < left.length && rightIdx < right.length) {
+    const ret = compare(left[leftIdx], right[rightIdx]);
+    if (ret <= 0) {
+      data[i++] = left[leftIdx++];
+    } else {
+      data[i++] = right[rightIdx++];
+    }
+  }
+  while (leftIdx < left.length) {
+    data[i++] = left[leftIdx++];
+  }
+  while (rightIdx < right.length) {
+    data[i++] = right[rightIdx++];
+  }
+  return data;
+}
+function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
+  const result = isAtLineStart ? [textOffset] : [];
+  for (let i = 0; i < text2.length; i++) {
+    const ch = text2.charCodeAt(i);
+    if (isEOL(ch)) {
+      if (ch === 13 && i + 1 < text2.length && text2.charCodeAt(i + 1) === 10) {
+        i++;
+      }
+      result.push(textOffset + i + 1);
+    }
+  }
+  return result;
+}
+function isEOL(char) {
+  return char === 13 || char === 10;
+}
+function getWellformedRange(range) {
+  const start = range.start;
+  const end = range.end;
+  if (start.line > end.line || start.line === end.line && start.character > end.character) {
+    return { start: end, end: start };
+  }
+  return range;
+}
+function getWellformedEdit(textEdit) {
+  const range = getWellformedRange(textEdit.range);
+  if (range !== textEdit.range) {
+    return { newText: textEdit.newText, range };
+  }
+  return textEdit;
+}
+
+// packages/language-server/src/server.ts
+var import_node = __toESM(require_main4(), 1);
+
+// packages/language-server/src/asset-preview-service.ts
+import { createHash as createHash4 } from "node:crypto";
+import { Worker } from "node:worker_threads";
 
 // packages/language-server/src/asset-language.ts
 function assetStatementLine(line) {
@@ -39901,7 +40852,7 @@ _a = AudioWAV;
 var audio_wav_default = AudioWAV;
 
 // packages/assets/src/validation.ts
-function integer(value, label, minimum, maximum) {
+function integer2(value, label, minimum, maximum) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
     throw new RangeError(`${label} must be an integer in ${minimum}..${maximum}.`);
   }
@@ -39946,7 +40897,7 @@ var validateTile = (tile, label, maximum) => {
     if (row.length !== 8) {
       throw new RangeError(`${label} row ${y} must contain exactly 8 pixels.`);
     }
-    row.forEach((pixel, x) => integer(pixel, `${label} pixel ${x},${y}`, 0, maximum));
+    row.forEach((pixel, x) => integer2(pixel, `${label} pixel ${x},${y}`, 0, maximum));
   });
 };
 function decodePlanarTiles(bytes, depth) {
@@ -40021,7 +40972,7 @@ function decodeBgr555(bytes) {
 function encodeBgr555(colors) {
   const bytes = new Uint8Array(colors.length * 2);
   colors.forEach((color, index2) => {
-    const word2 = integer(color.red, `Color ${index2} red`, 0, 31) | integer(color.green, `Color ${index2} green`, 0, 31) << 5 | integer(color.blue, `Color ${index2} blue`, 0, 31) << 10 | integer(color.unusedHighBit, `Color ${index2} unusedHighBit`, 0, 1) << 15;
+    const word2 = integer2(color.red, `Color ${index2} red`, 0, 31) | integer2(color.green, `Color ${index2} green`, 0, 31) << 5 | integer2(color.blue, `Color ${index2} blue`, 0, 31) << 10 | integer2(color.unusedHighBit, `Color ${index2} unusedHighBit`, 0, 1) << 15;
     bytes[index2 * 2] = word2 & 255;
     bytes[index2 * 2 + 1] = word2 >> 8;
   });
@@ -40043,7 +40994,7 @@ function decodeBgMap(bytes) {
 function encodeBgMap(entries3) {
   const bytes = new Uint8Array(entries3.length * 2);
   entries3.forEach((entry, index2) => {
-    const word2 = integer(entry.tile, `Entry ${index2} tile`, 0, 1023) | integer(entry.palette, `Entry ${index2} palette`, 0, 7) << 10 | integer(entry.priority, `Entry ${index2} priority`, 0, 1) << 13 | integer(entry.horizontalFlip, `Entry ${index2} horizontalFlip`, 0, 1) << 14 | integer(entry.verticalFlip, `Entry ${index2} verticalFlip`, 0, 1) << 15;
+    const word2 = integer2(entry.tile, `Entry ${index2} tile`, 0, 1023) | integer2(entry.palette, `Entry ${index2} palette`, 0, 7) << 10 | integer2(entry.priority, `Entry ${index2} priority`, 0, 1) << 13 | integer2(entry.horizontalFlip, `Entry ${index2} horizontalFlip`, 0, 1) << 14 | integer2(entry.verticalFlip, `Entry ${index2} verticalFlip`, 0, 1) << 15;
     bytes[index2 * 2] = word2 & 255;
     bytes[index2 * 2 + 1] = word2 >> 8;
   });
@@ -40053,7 +41004,7 @@ function decodeMode7Map(bytes) {
   return [...bytes];
 }
 function encodeMode7Map(indexes) {
-  return Uint8Array.from(indexes.map((value, index2) => integer(value, `Index ${index2}`, 0, 255)));
+  return Uint8Array.from(indexes.map((value, index2) => integer2(value, `Index ${index2}`, 0, 255)));
 }
 function decodeBrrBlocks(bytes) {
   const count = unitCount(bytes, 9, "BRR stream");
@@ -40081,16 +41032,16 @@ function encodeBrrBlocks(blocks) {
       throw new RangeError(`BRR block ${index2} requires exactly 16 nibbles.`);
     }
     const offset = index2 * 9;
-    bytes[offset] = integer(block.range, `BRR block ${index2} range`, 0, 15) << 4 | integer(block.filter, `BRR block ${index2} filter`, 0, 3) << 2 | integer(block.loop, `BRR block ${index2} loop`, 0, 1) << 1 | integer(block.end, `BRR block ${index2} end`, 0, 1);
+    bytes[offset] = integer2(block.range, `BRR block ${index2} range`, 0, 15) << 4 | integer2(block.filter, `BRR block ${index2} filter`, 0, 3) << 2 | integer2(block.loop, `BRR block ${index2} loop`, 0, 1) << 1 | integer2(block.end, `BRR block ${index2} end`, 0, 1);
     for (let sampleIndex = 0; sampleIndex < 16; sampleIndex += 2) {
-      const high = integer(block.nibbles[sampleIndex], `BRR nibble ${sampleIndex}`, -8, 7) & 15;
-      const low = integer(block.nibbles[sampleIndex + 1], `BRR nibble ${sampleIndex + 1}`, -8, 7) & 15;
+      const high = integer2(block.nibbles[sampleIndex], `BRR nibble ${sampleIndex}`, -8, 7) & 15;
+      const low = integer2(block.nibbles[sampleIndex + 1], `BRR nibble ${sampleIndex + 1}`, -8, 7) & 15;
       bytes[offset + 1 + sampleIndex / 2] = high << 4 | low;
     }
   });
   return bytes;
 }
-var isRecord6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord11 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var sameModelValue = (left, right) => {
   if (Object.is(left, right)) {
     return true;
@@ -40098,7 +41049,7 @@ var sameModelValue = (left, right) => {
   if (Array.isArray(left) && Array.isArray(right)) {
     return left.length === right.length && left.every((entry, index2) => sameModelValue(entry, right[index2]));
   }
-  if (!isRecord6(left) || !isRecord6(right)) {
+  if (!isRecord11(left) || !isRecord11(right)) {
     return false;
   }
   const keys = Object.keys(left);
@@ -40133,7 +41084,7 @@ var readColors = (value) => {
     throw new TypeError("Native palette model 'colors' must be an array.");
   }
   return value.map((color, index2) => {
-    if (!isRecord6(color)) {
+    if (!isRecord11(color)) {
       throw new TypeError(`Color ${index2} must be an object.`);
     }
     return {
@@ -40149,7 +41100,7 @@ var readEntries = (value) => {
     throw new TypeError("Native tilemap model 'entries' must be an array.");
   }
   return value.map((entry, index2) => {
-    if (!isRecord6(entry)) {
+    if (!isRecord11(entry)) {
       throw new TypeError(`Entry ${index2} must be an object.`);
     }
     return {
@@ -40172,7 +41123,7 @@ var readBlocks = (value) => {
     throw new TypeError("Native BRR model 'blocks' must be an array.");
   }
   return value.map((block, index2) => {
-    if (!isRecord6(block) || !Array.isArray(block.nibbles)) {
+    if (!isRecord11(block) || !Array.isArray(block.nibbles)) {
       throw new TypeError(`BRR block ${index2} must be an object with nibbles.`);
     }
     return {
@@ -40195,7 +41146,7 @@ var nativeEncoder = (id2, kind, output, modelField, encode, decode) => Object.fr
     if (Object.keys(options).length !== 0) {
       throw new Error(`Native encoder '${id2}' accepts no options.`);
     }
-    if (!isRecord6(document2.value)) {
+    if (!isRecord11(document2.value)) {
       throw new Error(`Native encoder '${id2}' requires an object model.`);
     }
     const value = document2.value;
@@ -40376,10 +41327,10 @@ function encodeBrrPcm(samples, loop) {
 // packages/assets/src/audio.ts
 var MAX_WAVE_BYTES = 16 * 1024 * 1024;
 var MAX_SAMPLES = 1024 * 1024;
-var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var PCM_MODEL_ERROR = "PCM model requires bounded mono PCM16 samples and an explicit source rate/depth.";
 function readPcmAudio(value) {
-  if (!isRecord7(value)) {
+  if (!isRecord12(value)) {
     throw new Error(PCM_MODEL_ERROR);
   }
   const samples = value.samples;
@@ -40391,7 +41342,7 @@ function readPcmAudio(value) {
   let loop;
   if (value.loop !== void 0) {
     const sourceLoop = value.loop;
-    if (!isRecord7(sourceLoop) || typeof sourceLoop.start !== "number" || typeof sourceLoop.end !== "number") {
+    if (!isRecord12(sourceLoop) || typeof sourceLoop.start !== "number" || typeof sourceLoop.end !== "number") {
       throw new Error(PCM_MODEL_ERROR);
     }
     loop = { start: sourceLoop.start, end: sourceLoop.end };
@@ -42934,31 +43885,31 @@ var ASSET_LIMITS = Object.freeze({
   thumbnailEdge: 1024
 });
 function boundedProduct(a, b, maximum, label) {
-  integer(maximum, `${label} limit`, 0, Number.MAX_SAFE_INTEGER);
-  integer(a, label, 0, Number.MAX_SAFE_INTEGER);
-  integer(b, label, 0, Number.MAX_SAFE_INTEGER);
+  integer2(maximum, `${label} limit`, 0, Number.MAX_SAFE_INTEGER);
+  integer2(a, label, 0, Number.MAX_SAFE_INTEGER);
+  integer2(b, label, 0, Number.MAX_SAFE_INTEGER);
   if (a !== 0 && b > Math.floor(maximum / a)) {
     throw new RangeError(`${label} exceeds limit ${maximum}.`);
   }
   return a * b;
 }
 function boundedSum(total, next, maximum, label) {
-  integer(maximum, `${label} limit`, 0, Number.MAX_SAFE_INTEGER);
-  integer(total, label, 0, maximum);
-  integer(next, label, 0, maximum - total);
+  integer2(maximum, `${label} limit`, 0, Number.MAX_SAFE_INTEGER);
+  integer2(total, label, 0, maximum);
+  integer2(next, label, 0, maximum - total);
   return total + next;
 }
 function rasterArea(width, height, label = "Raster", side = ASSET_LIMITS.rasterPixels) {
-  integer(width, `${label} width`, 1, side);
-  integer(height, `${label} height`, 1, side);
+  integer2(width, `${label} width`, 1, side);
+  integer2(height, `${label} height`, 1, side);
   return boundedProduct(width, height, ASSET_LIMITS.rasterPixels, `${label} pixels`);
 }
 var PNG_EDITOR_BACKUP_BYTES = Math.ceil((ASSET_LIMITS.pngBytes + 2 * ASSET_LIMITS.rasterPixels) / 3) * 4 + 1024 * 1024;
 
 // packages/assets/src/preview.ts
 function rgbaNativePng(rgba, width, height) {
-  integer(width, "Image width", 1, ASSET_LIMITS.interchangeSide);
-  integer(height, "Image height", 1, ASSET_LIMITS.interchangeSide);
+  integer2(width, "Image width", 1, ASSET_LIMITS.interchangeSide);
+  integer2(height, "Image height", 1, ASSET_LIMITS.interchangeSide);
   if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
     throw new Error("Image pixels are missing or exceed the four-megapixel limit.");
   }
@@ -42975,9 +43926,9 @@ function rgbaNativePng(rgba, width, height) {
   });
 }
 function rgbaPreviewPng(rgba, width, height, maxEdge = 256) {
-  integer(width, "Preview width", 1, ASSET_LIMITS.interchangeSide);
-  integer(height, "Preview height", 1, ASSET_LIMITS.interchangeSide);
-  integer(maxEdge, "Preview edge", 1, ASSET_LIMITS.thumbnailEdge);
+  integer2(width, "Preview width", 1, ASSET_LIMITS.interchangeSide);
+  integer2(height, "Preview height", 1, ASSET_LIMITS.interchangeSide);
+  integer2(maxEdge, "Preview edge", 1, ASSET_LIMITS.thumbnailEdge);
   if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
     throw new Error("Preview pixels are missing or exceed the four-megapixel limit.");
   }
@@ -43058,8 +44009,8 @@ function validateIndexedPixels(image) {
   }
 }
 function validateBounds(bounds) {
-  integer(bounds.x, "Rectangle x", -(1 << 20), 1 << 20);
-  integer(bounds.y, "Rectangle y", -(1 << 20), 1 << 20);
+  integer2(bounds.x, "Rectangle x", -(1 << 20), 1 << 20);
+  integer2(bounds.y, "Rectangle y", -(1 << 20), 1 << 20);
   rasterArea(bounds.width, bounds.height, "Rectangle");
 }
 function validateOrientation(value) {
@@ -43077,7 +44028,7 @@ function mappedIndex(index2, map) {
   if (mappedSlot === void 0 || mappedSlot === null) {
     throw new RangeError(`Unmapped palette index ${index2}.`);
   }
-  return integer(mappedSlot, "Mapped palette index", 0, 255);
+  return integer2(mappedSlot, "Mapped palette index", 0, 255);
 }
 function extractIndexedRegion(image, region) {
   validateIndexedPixels(image);
@@ -43120,10 +44071,10 @@ function renderIndexedPlacements(sources, placements, viewport, background) {
     }
     validateIndexedPixels(source);
     validateOrientation(placement);
-    integer(placement.x, "Placement x", -(1 << 20), 1 << 20);
-    integer(placement.y, "Placement y", -(1 << 20), 1 << 20);
+    integer2(placement.x, "Placement x", -(1 << 20), 1 << 20);
+    integer2(placement.y, "Placement y", -(1 << 20), 1 << 20);
     if (placement.transparentIndex !== void 0 && placement.transparentIndex !== null) {
-      integer(placement.transparentIndex, "Transparent index", 0, 255);
+      integer2(placement.transparentIndex, "Transparent index", 0, 255);
     }
     if (placement.x < viewport.x || placement.y < viewport.y || placement.x + source.width > viewport.x + viewport.width || placement.y + source.height > viewport.y + viewport.height) {
       throw new RangeError(`Placement ${placement.id} exceeds the viewport.`);
@@ -43155,11 +44106,11 @@ function renderIndexedPlacements(sources, placements, viewport, background) {
   return { width: viewport.width, height: viewport.height, indexes };
 }
 function expandIndexedGrid(block) {
-  integer(block.columns, "Grid columns", 1, 65536);
-  integer(block.cellWidth, "Grid cell width", 1, 1 << 20);
-  integer(block.cellHeight, "Grid cell height", 1, 1 << 20);
-  integer(block.x, "Grid x", -(1 << 20), 1 << 20);
-  integer(block.y, "Grid y", -(1 << 20), 1 << 20);
+  integer2(block.columns, "Grid columns", 1, 65536);
+  integer2(block.cellWidth, "Grid cell width", 1, 1 << 20);
+  integer2(block.cellHeight, "Grid cell height", 1, 1 << 20);
+  integer2(block.x, "Grid x", -(1 << 20), 1 << 20);
+  integer2(block.y, "Grid y", -(1 << 20), 1 << 20);
   validateOrientation(block);
   if (typeof block.id !== "string" || !block.id || block.cells.length < 1 || block.cells.length > 65536 || block.cells.length % block.columns !== 0) {
     throw new Error("Grid requires an identity and complete bounded rows.");
@@ -43195,7 +44146,7 @@ function indexedPalette(value) {
       if (typeof channelValue !== "number") {
         throw new TypeError("Palette channel must be a number.");
       }
-      result[channel] = integer(channelValue, "Palette channel", 0, 255);
+      result[channel] = integer2(channelValue, "Palette channel", 0, 255);
     }
     return result;
   });
@@ -43211,7 +44162,7 @@ function indexedPaletteChanges(before, after, editableSlots) {
     throw new Error("Duplicate editable palette slot.");
   }
   for (const slot of editable) {
-    integer(slot, "Editable palette slot", 0, before.length - 1);
+    integer2(slot, "Editable palette slot", 0, before.length - 1);
   }
   const changes = [];
   after.forEach((color, index2) => {
@@ -43248,7 +44199,7 @@ function createIndexedPng(image) {
 }
 
 // packages/assets/src/image-conversion.ts
-var isRecord8 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var isRecord13 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var isPlanarDepth = (value) => value === 2 || value === 3 || value === 4 || value === 8;
 var isSourceBitDepth = (value) => value === 1 || value === 2 || value === 4 || value === 8;
 var isRgbaTuple = (value) => Array.isArray(value) && value.length === 4 && value.every(
@@ -43258,7 +44209,7 @@ var readInteger = (value, label, minimum, maximum) => {
   if (typeof value !== "number") {
     throw new RangeError(`${label} must be a number.`);
   }
-  return integer(value, label, minimum, maximum);
+  return integer2(value, label, minimum, maximum);
 };
 var readBoolean = (value, name) => {
   if (typeof value !== "boolean") {
@@ -43273,7 +44224,7 @@ var expand = (channel, profile) => {
   return Math.floor(channel * 255 / 31);
 };
 var reduce = (channel, profile, label) => {
-  integer(channel, label, 0, 255);
+  integer2(channel, label, 0, 255);
   for (let value = 0; value < 32; value++) {
     if (expand(value, profile) === channel) {
       return value;
@@ -43286,7 +44237,7 @@ var readLayout = (raw) => {
   if (raw === void 0) {
     return { tileOrder: "row-major" };
   }
-  if (!isRecord8(raw)) {
+  if (!isRecord13(raw)) {
     throw new Error("layout must be an object.");
   }
   const tileOrder = raw.tileOrder ?? "row-major";
@@ -43346,7 +44297,7 @@ var readOptions = (raw, indexed) => {
     throw new Error("Invalid paletteExpansion profile.");
   }
   const map = raw.tilemap === void 0 ? {} : raw.tilemap;
-  if (!isRecord8(map) || Object.keys(map).some(
+  if (!isRecord13(map) || Object.keys(map).some(
     (key) => ![
       "layout",
       "startTileIndex",
@@ -43384,7 +44335,7 @@ var externalPalette = (input2) => {
     throw new Error("External palette JSON exceeds 64 KiB.");
   }
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes));
-  if (!isRecord8(value) || value.version !== 1 || !Array.isArray(value.colors) || value.colors.length === 0 || value.colors.length > 256) {
+  if (!isRecord13(value) || value.version !== 1 || !Array.isArray(value.colors) || value.colors.length === 0 || value.colors.length > 256) {
     throw new Error("External palette requires version 1 and 1\u2013256 RGB8 colors.");
   }
   const transparentIndex = readInteger(
@@ -43593,7 +44544,7 @@ function mapOrder(width, height, layout2) {
   return order;
 }
 function imageModel(document2) {
-  if (document2.kind !== "indexed-image" && document2.kind !== "rgba-image" || !isRecord8(document2.value)) {
+  if (document2.kind !== "indexed-image" && document2.kind !== "rgba-image" || !isRecord13(document2.value)) {
     throw new Error("Image encoder requires imported PNG pixels.");
   }
   const value = document2.value;
@@ -43845,7 +44796,7 @@ function decodeBodyFrame(input2) {
 }
 
 // packages/assets/src/secret-of-mana/som-frame-composition.ts
-function isUnknownArray3(value) {
+function isUnknownArray5(value) {
   return Array.isArray(value);
 }
 function isIntegerPair(value) {
@@ -43891,7 +44842,7 @@ function deriveFramePlacements(layout2, frame) {
     external.set(e.romAddress, e);
   }
   const resolve = (ref) => {
-    if (isUnknownArray3(ref)) {
+    if (isUnknownArray5(ref)) {
       const segmentName = ref[0];
       const tile = ref[1];
       const segment = typeof segmentName === "string" && Object.hasOwn(layout2.segments, segmentName) ? layout2.segments[segmentName] : void 0;
@@ -44170,7 +45121,7 @@ function isRgba8(color) {
   }
   return true;
 }
-function isRecord9(value) {
+function isRecord14(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isIndexedSourceDepth(value) {
@@ -44182,7 +45133,7 @@ function isRgbaTuple2(value) {
   );
 }
 function readIndexedImage(value) {
-  if (!isRecord9(value) || value.kind !== "indexed-image" || typeof value.width !== "number" || typeof value.height !== "number" || !(value.indexes instanceof Uint8Array) || !Array.isArray(value.palette) || !isIndexedSourceDepth(value.sourceBitDepth)) {
+  if (!isRecord14(value) || value.kind !== "indexed-image" || typeof value.width !== "number" || typeof value.height !== "number" || !(value.indexes instanceof Uint8Array) || !Array.isArray(value.palette) || !isIndexedSourceDepth(value.sourceBitDepth)) {
     throw new Error("Frame atlas must be an indexed PNG with the layout's exact dimensions.");
   }
   const palette = [];
@@ -44514,7 +45465,7 @@ function readFrameLayout(options, resources) {
 // packages/assets/src/secret-of-mana/som-room-composition.ts
 var LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
 function somRoomPaletteColor(word2, transparent) {
-  integer(word2, "Room palette word", 0, 65535);
+  integer2(word2, "Room palette word", 0, 65535);
   if (transparent) {
     return [0, 0, 0, 0];
   }
@@ -44546,8 +45497,8 @@ function composeSomRoom(room, preview, story) {
   if (!Array.isArray(room.header) || room.header.length !== 8) {
     throw new Error("Room header requires eight bytes.");
   }
-  room.header.forEach((value) => integer(value, "Room header byte", 0, 255));
-  integer(room.pieces.length, "Room piece count", 0, 65536);
+  room.header.forEach((value) => integer2(value, "Room header byte", 0, 255));
+  integer2(room.pieces.length, "Room piece count", 0, 65536);
   const key = `${room.header[0] & 63}:${room.header[2]}:${room.header[1] & 127}`;
   if (!Object.hasOwn(preview.tilesets, key)) {
     throw new Error(`Preview resources do not contain tileset ${key}.`);
@@ -44555,23 +45506,23 @@ function composeSomRoom(room, preview, story) {
   const assets = preview.tilesets[key], states = { ...room.previewStory, ...story }, pieces = [];
   let columns = 0, rows2 = 0, placementWork = 0;
   for (const [sourceIndex, piece] of room.pieces.entries()) {
-    integer(piece.variable, "Story variable", 0, 255);
-    integer(piece.minimum, "Story minimum", 0, 15);
-    integer(piece.maximum, "Story maximum", piece.minimum, 15);
-    const value = integer(states[piece.variable], `Preview story ${piece.variable}`, 0, 255);
+    integer2(piece.variable, "Story variable", 0, 255);
+    integer2(piece.minimum, "Story minimum", 0, 15);
+    integer2(piece.maximum, "Story maximum", piece.minimum, 15);
+    const value = integer2(states[piece.variable], `Preview story ${piece.variable}`, 0, 255);
     if (value < piece.minimum || value > piece.maximum) {
       continue;
     }
-    integer(piece.x, "Piece x", 0, 127);
-    integer(piece.y, "Piece y", 0, 127);
-    integer(piece.layer, "Piece layer", 1, 2);
-    integer(piece.layout, "Layout id", 1, 1023);
+    integer2(piece.x, "Piece x", 0, 127);
+    integer2(piece.y, "Piece y", 0, 127);
+    integer2(piece.layer, "Piece layer", 1, 2);
+    integer2(piece.layout, "Layout id", 1, 1023);
     const layout2 = Object.hasOwn(preview.layouts, piece.layout) ? preview.layouts[piece.layout] : void 0;
     if (!layout2) {
       throw new Error("Missing or incomplete layout preview.");
     }
-    integer(layout2.width, "Layout width", 1, 128);
-    integer(layout2.height, "Layout height", 1, 128);
+    integer2(layout2.width, "Layout width", 1, 128);
+    integer2(layout2.height, "Layout height", 1, 128);
     const area = layout2.width * layout2.height;
     if (!Array.isArray(layout2.tiles) || layout2.tiles.length !== area) {
       throw new Error("Missing or incomplete layout preview.");
@@ -44587,7 +45538,7 @@ function composeSomRoom(room, preview, story) {
       ASSET_LIMITS.renderPixels,
       "Room placement work"
     );
-    layout2.tiles.forEach((tile) => integer(tile, "Static metatile id", 0, 191));
+    layout2.tiles.forEach((tile) => integer2(tile, "Static metatile id", 0, 191));
     pieces.push({ ...piece, sourceIndex, width: layout2.width, height: layout2.height });
   }
   if (!pieces.length) {
@@ -44617,7 +45568,7 @@ function composeSomRoom(room, preview, story) {
   }
   const paletteWords = Uint16Array.from(
     assets.colors,
-    (word2) => integer(word2, "Palette word", 0, 65535)
+    (word2) => integer2(word2, "Palette word", 0, 65535)
   ), palette = Array.from(
     paletteWords,
     (word2, index2) => somRoomPaletteColor(word2, index2 % 16 === 0)
@@ -44626,7 +45577,7 @@ function composeSomRoom(room, preview, story) {
     if (!Array.isArray(words) || words.length !== 768) {
       throw new Error("Incomplete metatile preview.");
     }
-    words.forEach((word2) => integer(word2, "Metatile word", 0, 65535));
+    words.forEach((word2) => integer2(word2, "Metatile word", 0, 65535));
   }
   const tiles = decodePlanarTiles(graphics, 4).map((tile) => Uint8Array.from(tile.flat())), passOrder = [
     [2, 0],
@@ -44685,7 +45636,7 @@ function composeSomRoom(room, preview, story) {
 }
 function renderSomRoomComposition(composition, layer) {
   if (layer !== void 0) {
-    integer(layer, "Room render layer", 1, 2);
+    integer2(layer, "Room render layer", 1, 2);
   }
   const area = rasterArea(
     composition.width,
@@ -44694,8 +45645,8 @@ function renderSomRoomComposition(composition, layer) {
     ASSET_LIMITS.interchangeSide
   );
   let work = 0;
-  integer(composition.passes.length, "Room passes", 1, 4);
-  integer(composition.tiles.length, "Room tiles", 1, 1024);
+  integer2(composition.passes.length, "Room passes", 1, 4);
+  integer2(composition.tiles.length, "Room tiles", 1, 1024);
   if (composition.palette.length !== 128) {
     throw new Error("Incomplete room render palette.");
   }
@@ -44705,8 +45656,8 @@ function renderSomRoomComposition(composition, layer) {
     }
   }
   for (const pass of composition.passes) {
-    integer(pass.layer, "Room pass layer", 1, 2);
-    integer(pass.priority, "Room pass priority", 0, 1);
+    integer2(pass.layer, "Room pass layer", 1, 2);
+    integer2(pass.priority, "Room pass priority", 0, 1);
     if (layer !== void 0 && pass.layer !== layer) {
       continue;
     }
@@ -44717,10 +45668,10 @@ function renderSomRoomComposition(composition, layer) {
       "Room rendering work"
     );
     for (const cell of pass.cells) {
-      integer(cell.x, "Room cell x", 0, composition.width - 8);
-      integer(cell.y, "Room cell y", 0, composition.height - 8);
-      integer(cell.tile, "Room cell tile", 0, composition.tiles.length - 1);
-      integer(cell.palette, "Room cell palette", 0, 7);
+      integer2(cell.x, "Room cell x", 0, composition.width - 8);
+      integer2(cell.y, "Room cell y", 0, composition.height - 8);
+      integer2(cell.tile, "Room cell tile", 0, composition.tiles.length - 1);
+      integer2(cell.palette, "Room cell palette", 0, 7);
     }
   }
   const rgba = new Uint8Array(
@@ -44751,22 +45702,22 @@ function renderSomRoomComposition(composition, layer) {
 }
 
 // packages/assets/src/secret-of-mana/som-room-assets.ts
-function isRecord10(value) {
+function isRecord15(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isRoomEntity(value) {
-  return isRecord10(value);
+  return isRecord15(value);
 }
 function isRoomPiece(value) {
-  return isRecord10(value);
+  return isRecord15(value);
 }
 function isRoomPreview(value) {
-  return isRecord10(value) && value.format === "som.room.preview" && value.version === 1 && isRecord10(value.tilesets) && isRecord10(value.layouts);
+  return isRecord15(value) && value.format === "som.room.preview" && value.version === 1 && isRecord15(value.tilesets) && isRecord15(value.layouts);
 }
 function isRoomAsset(value) {
-  return isRecord10(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
+  return isRecord15(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
 }
-function integer2(value, maximum, name) {
+function integer3(value, maximum, name) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maximum) {
     fail(`${name} must be 0..${maximum}.`);
   }
@@ -44775,18 +45726,18 @@ function integer2(value, maximum, name) {
 function parseRoomAsset(source) {
   equal(source.mediaType, "application/json", "Room source must be JSON.");
   const parsed = JSON.parse(new TextDecoder().decode(source.bytes));
-  if (!isRecord10(parsed)) {
+  if (!isRecord15(parsed)) {
     fail("Room source must be a JSON object.");
   }
   equal(parsed.format, "som.room");
   equal(parsed.version, 1);
-  integer2(parsed.id, 510, "room id");
+  integer3(parsed.id, 510, "room id");
   invariant(
     Array.isArray(parsed.header) && parsed.header.length === 8,
     "Room header requires eight bytes."
   );
   for (const byte of parsed.header) {
-    integer2(byte, 255, "header byte");
+    integer3(byte, 255, "header byte");
   }
   for (const key of ["entities", "pieces", "triggers"]) {
     invariant(Array.isArray(parsed[key]), `Missing room ${key}.`);
@@ -44798,7 +45749,7 @@ function parseRoomAsset(source) {
 }
 function parseRoomPreview(bytes) {
   const parsed = JSON.parse(new TextDecoder().decode(bytes));
-  if (!isRecord10(parsed)) {
+  if (!isRecord15(parsed)) {
     fail("Room preview resource must be a JSON object.");
   }
   equal(parsed.format, "som.room.preview");
@@ -44809,8 +45760,8 @@ function parseRoomPreview(bytes) {
   return parsed;
 }
 function condition(record4) {
-  const variable = integer2(record4.variable, 255, "story variable");
-  const minimum = integer2(record4.minimum, 15, "story minimum"), maximum = integer2(record4.maximum, 15, "story maximum");
+  const variable = integer3(record4.variable, 255, "story variable");
+  const minimum = integer3(record4.minimum, 15, "story minimum"), maximum = integer3(record4.maximum, 15, "story maximum");
   invariant(minimum <= maximum, "Story range is reversed.");
   return [variable, minimum << 4 | maximum];
 }
@@ -44823,17 +45774,17 @@ function encodeRoomSection(room, section) {
   if (section === "objects") {
     bytes.push(...room.header);
     for (const entity of room.entities) {
-      const flags = integer2(entity.flags, 255, "entity flags");
+      const flags = integer3(entity.flags, 255, "entity flags");
       equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
-      const event = integer2(entity.event, 4095, "entity event");
+      const event = integer3(entity.event, 4095, "entity event");
       bytes.push(
         ...condition(entity),
-        integer2(entity.x, 127, "entity x") | (flags & 64) << 1,
-        integer2(entity.y, 127, "entity y") | flags & 128,
-        integer2(entity.orientationAndLayer, 255, "orientation/layer byte"),
-        integer2(entity.entity, 255, "entity id"),
+        integer3(entity.x, 127, "entity x") | (flags & 64) << 1,
+        integer3(entity.y, 127, "entity y") | flags & 128,
+        integer3(entity.orientationAndLayer, 255, "orientation/layer byte"),
+        integer3(entity.entity, 255, "entity id"),
         event & 255,
-        integer2(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
+        integer3(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
       );
     }
   } else if (section === "assembly") {
@@ -44847,18 +45798,18 @@ function encodeRoomSection(room, section) {
       equal(piece.layer, layer, "A layer change requires an explicit marker.");
       const predicate = condition(piece);
       invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
-      const layout2 = integer2(piece.layout, 1023, "layout id");
+      const layout2 = integer3(piece.layout, 1023, "layout id");
       invariant(layout2 > 0, "Native layout IDs are one-based.");
       bytes.push(
         ...predicate,
         layout2 & 255,
-        integer2(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
-        integer2(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
+        integer3(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
+        integer3(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
       );
     }
   } else {
     for (const trigger of room.triggers) {
-      integer2(trigger, 65535, "packed trigger word");
+      integer3(trigger, 65535, "packed trigger word");
       bytes.push(trigger & 255, trigger >>> 8);
     }
   }
@@ -44906,7 +45857,7 @@ function validateAtlasDocument(document2) {
   validateIndexedPixels(document2);
   rasterArea(document2.width, document2.height, "Atlas", ASSET_LIMITS.interchangeSide);
   indexedPalette(document2.palette);
-  integer(document2.transparentIndex, "Atlas transparent slot", 0, document2.palette.length - 1);
+  integer2(document2.transparentIndex, "Atlas transparent slot", 0, document2.palette.length - 1);
   if (document2.indexes.some((index2) => index2 >= document2.palette.length)) {
     throw new Error("Atlas pixel references a missing palette slot.");
   }
@@ -47612,7 +48563,7 @@ var Cursor = class {
   position = 0;
   /** Advance the cursor and return an owned subarray of exactly `length` bytes. */
   take(length) {
-    integer(length, "Aseprite field size", 0, this.bytes.length - this.position);
+    integer2(length, "Aseprite field size", 0, this.bytes.length - this.position);
     const value = this.bytes.subarray(this.position, this.position + length);
     this.position += length;
     return value;
@@ -47686,7 +48637,7 @@ var Fields = class {
   /** Append a UTF-8 string prefixed by its uint16 byte length. */
   text(value) {
     const bytes = new TextEncoder().encode(value);
-    integer(bytes.length, "Aseprite text size", 0, 65535);
+    integer2(bytes.length, "Aseprite text size", 0, 65535);
     return this.u16(bytes.length).raw(bytes);
   }
   /** Concatenate appended parts into one owned buffer. */
@@ -47704,7 +48655,7 @@ function chunk(type, data) {
   return new Fields().u32(data.length + 6).u16(type).raw(data).build();
 }
 function rasterZlibSync(bytes, expected) {
-  integer(expected, "Decoded payload", 0, ASSET_LIMITS.decodedBytes);
+  integer2(expected, "Decoded payload", 0, ASSET_LIMITS.decodedBytes);
   const output = new Uint8Array(expected);
   let offset = 0;
   const inflator = new Inflate2({ windowBits: 15, chunkSize: 16 * 1024 });
@@ -47740,8 +48691,8 @@ function rasterZlibSync(bytes, expected) {
 // packages/assets/src/aseprite-document.ts
 var ID_PREFIX = "uttori-atlas-export:";
 function resolveAsepriteCels(document2) {
-  integer(document2.frames.length, "Aseprite frames", 1, ASSET_LIMITS.frames);
-  integer(document2.layers.length, "Aseprite layers", 1, ASSET_LIMITS.layers);
+  integer2(document2.frames.length, "Aseprite frames", 1, ASSET_LIMITS.frames);
+  integer2(document2.layers.length, "Aseprite layers", 1, ASSET_LIMITS.layers);
   let references = 0;
   const byFrame = document2.frames.map((frame) => {
     references = boundedSum(
@@ -47752,12 +48703,12 @@ function resolveAsepriteCels(document2) {
     );
     const layers = /* @__PURE__ */ new Map();
     for (const cel of frame.cels) {
-      integer(cel.layer, "Cel layer", 0, document2.layers.length - 1);
+      integer2(cel.layer, "Cel layer", 0, document2.layers.length - 1);
       if (layers.has(cel.layer)) {
         throw new Error("Duplicate Aseprite cel on one frame/layer.");
       }
       if (cel.kind === "linked") {
-        integer(cel.frame, "Linked frame", 0, document2.frames.length - 1);
+        integer2(cel.frame, "Linked frame", 0, document2.frames.length - 1);
       } else {
         if (cel.kind !== "raster" && cel.kind !== "tilemap") {
           throw new Error("Unsupported Aseprite cel kind.");
@@ -47806,20 +48757,20 @@ function textSize(value) {
   if (typeof value !== "string") {
     throw new TypeError("Aseprite metadata must be text.");
   }
-  return integer(new TextEncoder().encode(value).length, "Aseprite text bytes", 0, 65535);
+  return integer2(new TextEncoder().encode(value).length, "Aseprite text bytes", 0, 65535);
 }
 function validateMasks(cel) {
   if (![8, 16, 32].includes(cel.bits)) {
     throw new Error("Unsupported Aseprite tile word width.");
   }
   const maximum = 2 ** cel.bits - 1;
-  integer(cel.idMask, "Tile ID mask", 1, maximum);
+  integer2(cel.idMask, "Tile ID mask", 1, maximum);
   if ((cel.idMask & cel.idMask + 1) !== 0) {
     throw new Error("Aseprite tile ID mask must use contiguous low bits.");
   }
   let claimed = cel.idMask;
   for (const mask of [cel.flipXMask, cel.flipYMask, cel.diagonalMask]) {
-    integer(mask, "Tile transform mask", 0, maximum);
+    integer2(mask, "Tile transform mask", 0, maximum);
     if ((mask & mask - 1) !== 0 || (mask & claimed) !== 0) {
       throw new Error("Aseprite tile masks overlap or have multiple transform bits.");
     }
@@ -47829,14 +48780,14 @@ function validateMasks(cel) {
 function validateAsepriteDocument(document2) {
   rasterArea(document2.width, document2.height, "Aseprite", ASSET_LIMITS.interchangeSide);
   indexedPalette(document2.palette);
-  integer(document2.transparentIndex, "Aseprite transparent slot", 0, document2.palette.length - 1);
+  integer2(document2.transparentIndex, "Aseprite transparent slot", 0, document2.palette.length - 1);
   if (document2.exportId !== void 0 && !/^[\da-f-]{36}$/.test(document2.exportId)) {
     throw new Error("Invalid Aseprite export identity.");
   }
-  integer(document2.frames.length, "Aseprite frames", 1, ASSET_LIMITS.frames);
-  integer(document2.layers.length, "Aseprite layers", 1, ASSET_LIMITS.layers);
-  integer(document2.tilesets.length, "Aseprite tilesets", 0, ASSET_LIMITS.tilesets);
-  integer(document2.tags.length, "Aseprite tags", 0, ASSET_LIMITS.frames);
+  integer2(document2.frames.length, "Aseprite frames", 1, ASSET_LIMITS.frames);
+  integer2(document2.layers.length, "Aseprite layers", 1, ASSET_LIMITS.layers);
+  integer2(document2.tilesets.length, "Aseprite tilesets", 0, ASSET_LIMITS.tilesets);
+  integer2(document2.tags.length, "Aseprite tags", 0, ASSET_LIMITS.frames);
   let bytes = 0, metadata = 0, references = 0;
   const addText = (value) => {
     if (value !== void 0) {
@@ -47851,19 +48802,19 @@ function validateAsepriteDocument(document2) {
   addText(document2.userData);
   const tilesets = /* @__PURE__ */ new Map();
   for (const set of document2.tilesets) {
-    integer(set.id, "Tileset ID", 0, 4294967295);
-    integer(set.flags, "Tileset flags", 0, 62);
+    integer2(set.id, "Tileset ID", 0, 4294967295);
+    integer2(set.flags, "Tileset flags", 0, 62);
     if (tilesets.has(set.id) || set.flags & ~62 || !(set.flags & 2)) {
       throw new Error("Duplicate, external or unsupported Aseprite tileset.");
     }
-    integer(set.baseIndex, "Tileset base index", -32768, 32767);
+    integer2(set.baseIndex, "Tileset base index", -32768, 32767);
     const area = rasterArea(
       set.tileWidth,
       set.tileHeight,
       "Aseprite tile",
       ASSET_LIMITS.interchangeSide
     );
-    integer(set.tileCount, "Aseprite tiles", 1, ASSET_LIMITS.owners);
+    integer2(set.tileCount, "Aseprite tiles", 1, ASSET_LIMITS.owners);
     const length = boundedProduct(area, set.tileCount, ASSET_LIMITS.decodedBytes, "Tileset pixels");
     if (!(set.indexes instanceof Uint8Array) || set.indexes.length !== length || set.tileData.length !== set.tileCount) {
       throw new Error("Aseprite tileset pixel or metadata inventory mismatch.");
@@ -47880,7 +48831,7 @@ function validateAsepriteDocument(document2) {
     tilesets.set(set.id, set);
   }
   for (const layer of document2.layers) {
-    integer(layer.flags, "Layer flags", 0, 127);
+    integer2(layer.flags, "Layer flags", 0, 127);
     if (layer.flags & (8 | 64) || layer.kind !== "raster" && layer.kind !== "tilemap") {
       throw new Error("Unsupported Aseprite background/reference/group layer.");
     }
@@ -47894,7 +48845,7 @@ function validateAsepriteDocument(document2) {
     addText(layer.userData);
   }
   for (const frame of document2.frames) {
-    integer(frame.durationMs, "Frame duration milliseconds", 1, 65535);
+    integer2(frame.durationMs, "Frame duration milliseconds", 1, 65535);
     references = boundedSum(
       references,
       frame.cels.length,
@@ -47903,17 +48854,17 @@ function validateAsepriteDocument(document2) {
     );
     const layers = /* @__PURE__ */ new Set();
     for (const cel of frame.cels) {
-      integer(cel.layer, "Cel layer", 0, document2.layers.length - 1);
+      integer2(cel.layer, "Cel layer", 0, document2.layers.length - 1);
       if (layers.has(cel.layer)) {
         throw new Error("Duplicate Aseprite cel on one frame/layer.");
       }
       layers.add(cel.layer);
-      integer(cel.x, "Cel x", -32768, 32767);
-      integer(cel.y, "Cel y", -32768, 32767);
-      integer(cel.zIndex, "Cel z-index", -32768, 32767);
+      integer2(cel.x, "Cel x", -32768, 32767);
+      integer2(cel.y, "Cel y", -32768, 32767);
+      integer2(cel.zIndex, "Cel z-index", -32768, 32767);
       addText(cel.userData);
       if (cel.kind === "linked") {
-        integer(cel.frame, "Linked frame", 0, document2.frames.length - 1);
+        integer2(cel.frame, "Linked frame", 0, document2.frames.length - 1);
       } else if (cel.kind === "raster") {
         validateIndexedPixels(cel);
         if (document2.layers[cel.layer].kind !== "raster" || cel.indexes.some((slot) => slot >= document2.palette.length)) {
@@ -47927,8 +48878,8 @@ function validateAsepriteDocument(document2) {
         );
       } else if (cel.kind === "tilemap") {
         validateMasks(cel);
-        integer(cel.columns, "Tilemap columns", 1, 65535);
-        integer(cel.rows, "Tilemap rows", 1, 65535);
+        integer2(cel.columns, "Tilemap columns", 1, 65535);
+        integer2(cel.rows, "Tilemap rows", 1, 65535);
         const count = boundedProduct(
           cel.columns,
           cel.rows,
@@ -47950,10 +48901,10 @@ function validateAsepriteDocument(document2) {
     }
   }
   for (const tag of document2.tags) {
-    integer(tag.from, "Tag first frame", 0, document2.frames.length - 1);
-    integer(tag.to, "Tag final frame", tag.from, document2.frames.length - 1);
-    integer(tag.direction, "Tag direction", 0, 3);
-    integer(tag.repeat, "Tag repeat", 0, 65535);
+    integer2(tag.from, "Tag first frame", 0, document2.frames.length - 1);
+    integer2(tag.to, "Tag final frame", tag.from, document2.frames.length - 1);
+    integer2(tag.direction, "Tag direction", 0, 3);
+    integer2(tag.repeat, "Tag repeat", 0, 65535);
     addText(tag.name);
     addText(tag.userData);
   }
@@ -47984,14 +48935,14 @@ function validateAsepriteDocument(document2) {
   }
 }
 function* parseAsepriteDocument(bytes, signal) {
-  integer(bytes.length, "Aseprite input bytes", 144, ASSET_LIMITS.asepriteBytes);
+  integer2(bytes.length, "Aseprite input bytes", 144, ASSET_LIMITS.asepriteBytes);
   signal?.throwIfAborted();
   const file = new Cursor(Uint8Array.from(bytes));
   const header = new Cursor(file.take(128));
   if (header.u32() !== bytes.length || header.u16() !== 42464) {
     throw new Error("Invalid Aseprite header/length.");
   }
-  const frameCount = integer(header.u16(), "Aseprite frames", 1, ASSET_LIMITS.frames);
+  const frameCount = integer2(header.u16(), "Aseprite frames", 1, ASSET_LIMITS.frames);
   const width = header.u16(), height = header.u16();
   rasterArea(width, height, "Aseprite", ASSET_LIMITS.interchangeSide);
   if (header.u16() !== 8) {
@@ -48006,7 +48957,7 @@ function* parseAsepriteDocument(bytes, signal) {
   const transparentIndex = header.u8();
   header.take(3);
   let paletteSize = header.u16() || 256;
-  integer(paletteSize, "Palette size", 1, 256);
+  integer2(paletteSize, "Palette size", 1, 256);
   const ratioX = header.u8(), ratioY = header.u8();
   if (ratioX && ratioY && ratioX !== ratioY) {
     throw new Error("Unsupported Aseprite pixel aspect ratio.");
@@ -48021,7 +48972,7 @@ function* parseAsepriteDocument(bytes, signal) {
   };
   for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
     signal?.throwIfAborted();
-    const frameSize = integer(
+    const frameSize = integer2(
       file.u32(),
       "Frame extent",
       16,
@@ -48045,7 +48996,7 @@ function* parseAsepriteDocument(bytes, signal) {
     let lastCel;
     for (let i = 0; i < count; i++) {
       signal?.throwIfAborted();
-      const size = integer(frame.u32(), "Chunk extent", 6, frame.bytes.length - frame.position + 4);
+      const size = integer2(frame.u32(), "Chunk extent", 6, frame.bytes.length - frame.position + 4);
       const type = frame.u16(), data = new Cursor(frame.take(size - 6));
       if (type !== 8224 && type !== 8198) {
         attachment = void 0;
@@ -48053,7 +49004,7 @@ function* parseAsepriteDocument(bytes, signal) {
       }
       if ([8217, 4, 17].includes(type)) {
         if (type === 8217) {
-          paletteSize = integer(data.u32(), "Palette size", 1, 256);
+          paletteSize = integer2(data.u32(), "Palette size", 1, 256);
           const first = data.u32(), last = data.u32();
           data.take(8);
           if (first > last || last >= paletteSize) {
@@ -48072,7 +49023,7 @@ function* parseAsepriteDocument(bytes, signal) {
           }
           modern = true;
         } else {
-          const packets = integer(data.u16(), "Palette packets", 0, 256);
+          const packets = integer2(data.u16(), "Palette packets", 0, 256);
           let start = 0;
           for (let packet = 0; packet < packets; packet++) {
             start += data.u8();
@@ -48084,7 +49035,7 @@ function* parseAsepriteDocument(bytes, signal) {
               const rgb = [data.u8(), data.u8(), data.u8()];
               if (type === 17) {
                 for (let channel = 0; channel < 3; channel++) {
-                  integer(rgb[channel], "Legacy palette channel", 0, 63);
+                  integer2(rgb[channel], "Legacy palette channel", 0, 63);
                   rgb[channel] = rgb[channel] << 2 | rgb[channel] >> 4;
                 }
               }
@@ -48210,7 +49161,7 @@ function* parseAsepriteDocument(bytes, signal) {
         if (tilesetFlags & ~62 || !(tilesetFlags & 2)) {
           throw new Error("External or unsupported Aseprite tileset.");
         }
-        integer(tileCount, "Tileset tiles", 1, ASSET_LIMITS.owners);
+        integer2(tileCount, "Tileset tiles", 1, ASSET_LIMITS.owners);
         const length = reserve(
           boundedProduct(
             rasterArea(tileWidth, tileHeight, "Aseprite tile"),
@@ -48247,7 +49198,7 @@ function* parseAsepriteDocument(bytes, signal) {
           }
         };
       } else if (type === 8216) {
-        const length = integer(data.u16(), "Tag count", 0, ASSET_LIMITS.frames - tags.length);
+        const length = integer2(data.u16(), "Tag count", 0, ASSET_LIMITS.frames - tags.length);
         data.take(8);
         const firstTag = tags.length;
         for (let tagIndex = 0; tagIndex < length; tagIndex++) {
@@ -48280,7 +49231,7 @@ function* parseAsepriteDocument(bytes, signal) {
           data.take(4);
         }
         if (userFlags & 4) {
-          const length = integer(
+          const length = integer2(
             data.u32(),
             "Property extent",
             8,
@@ -48568,7 +49519,7 @@ async function encodeAsepriteDocument(document2, signal) {
         chunks.push(userDataChunk(cel.userData));
       }
     }
-    integer(chunks.length, "Frame chunks", 0, ASSET_LIMITS.chunks);
+    integer2(chunks.length, "Frame chunks", 0, ASSET_LIMITS.chunks);
     const payload = new Fields();
     for (const bytes2 of chunks) {
       payload.raw(bytes2);
@@ -48627,8 +49578,8 @@ function nativeSlot(view, slot, owner) {
   return mapped;
 }
 function validateIndexedOwnership(snapshot) {
-  integer(snapshot.owners.length, "Owner count", 1, ASSET_LIMITS.owners);
-  integer(snapshot.views.length, "View count", 1, ASSET_LIMITS.owners);
+  integer2(snapshot.owners.length, "Owner count", 1, ASSET_LIMITS.owners);
+  integer2(snapshot.views.length, "View count", 1, ASSET_LIMITS.owners);
   const owners = /* @__PURE__ */ new Map();
   let bytes = 0;
   for (const owner of snapshot.owners) {
@@ -48641,13 +49592,13 @@ function validateIndexedOwnership(snapshot) {
       throw new Error(`Owner ${owner.id}: invalid edit authority.`);
     }
     bytes = boundedSum(bytes, owner.indexes.length, ASSET_LIMITS.decodedBytes, "Ownership payload");
-    integer(owner.allowedIndexes.length, "Allowed slot count", 1, 256);
+    integer2(owner.allowedIndexes.length, "Allowed slot count", 1, 256);
     const allowed = new Set(owner.allowedIndexes);
     if (allowed.size !== owner.allowedIndexes.length) {
       throw new Error(`Owner ${owner.id}: duplicate allowed slot.`);
     }
     for (const slot of allowed) {
-      integer(slot, "Native slot", 0, 255);
+      integer2(slot, "Native slot", 0, 255);
     }
     if (owner.indexes.some((slot) => !allowed.has(slot))) {
       throw new Error(`Owner ${owner.id}: forbidden baseline slot.`);
@@ -48672,10 +49623,10 @@ function validateIndexedOwnership(snapshot) {
         throw new Error(`View ${view.id}: invalid reflection.`);
       }
     }
-    integer(view.indexMap.length, "Display slot map", 1, 256);
+    integer2(view.indexMap.length, "Display slot map", 1, 256);
     for (const slot of view.indexMap) {
       if (slot !== null) {
-        integer(slot, "Mapped native slot", 0, 255);
+        integer2(slot, "Mapped native slot", 0, 255);
       }
     }
     for (let i = 0; i < view.indexes.length; i++) {
@@ -49054,7 +50005,7 @@ function bindingResourceKey(binding, resource) {
 function planIndexedPresentation(nativeWidth, nativeHeight, tileWidth, tileHeight, views) {
   rasterArea(nativeWidth, nativeHeight, "Native presentation", ASSET_LIMITS.interchangeSide);
   rasterArea(tileWidth, tileHeight, "Inventory tile", ASSET_LIMITS.interchangeSide);
-  integer(views, "Inventory views", 1, ASSET_LIMITS.owners);
+  integer2(views, "Inventory views", 1, ASSET_LIMITS.owners);
   const pageTiles = Math.min(
     views,
     Math.floor(ASSET_LIMITS.rasterPixels / (tileWidth * tileHeight))
@@ -49083,7 +50034,7 @@ function planIndexedPresentation(nativeWidth, nativeHeight, tileWidth, tileHeigh
     throw new Error("Native presentation leaves no complete inventory tile capacity.");
   }
   const pages = Math.ceil(views / capacity);
-  integer(pages, "Inventory pages", 1, ASSET_LIMITS.frames);
+  integer2(pages, "Inventory pages", 1, ASSET_LIMITS.frames);
   return { width, height, columns, rows: rows2, capacity, pages };
 }
 
@@ -50570,14 +51521,14 @@ function normalizeSomSource(source, options, resources, catalog, codecs = indexe
 }
 
 // packages/assets/src/secret-of-mana/som-boss-background.ts
-function integer3(value, minimum, maximum) {
+function integer4(value, minimum, maximum) {
   if (!Number.isInteger(value) || value < minimum || value > maximum) {
     throw new Error(`Boss background value must be ${minimum}..${maximum}.`);
   }
   return value;
 }
 function decodeBossTilemap(source, size) {
-  integer3(size, 2, 65534);
+  integer4(size, 2, 65534);
   if (size % 2) {
     throw new Error("Boss tilemaps require complete two-byte tile words.");
   }
@@ -50595,11 +51546,11 @@ function decodeBossTilemap(source, size) {
   return { ...result, consumed: result.consumed + 1, tag };
 }
 function encodeBossTilemap(data, tag = 1) {
-  integer3(data.length, 2, 65534);
+  integer4(data.length, 2, 65534);
   if (data.length % 2) {
     throw new Error("Boss tilemaps require complete two-byte tile words.");
   }
-  integer3(tag, 0, 255);
+  integer4(tag, 0, 255);
   const body = tag ? encodeBossMask(data) : data;
   const result = new Uint8Array(body.length + 1);
   result[0] = tag;
@@ -50869,13 +51820,13 @@ function hexBytes(value) {
   }
   return Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 }
-function isRecord11(value) {
+function isRecord16(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function hasDialogueLayoutShape(value) {
-  return isRecord11(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord11(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
-      (slot) => isRecord11(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
+  return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
+    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+      (slot) => isRecord16(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
   );
 }
@@ -54968,11 +55919,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord12(value) {
+function isRecord17(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord12(configured) ? configured : {};
+  const value = isRecord17(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -57059,7 +58010,7 @@ for (const encoder of [...withAudioEncoder(withImageEncoders(snesNativeEncoders)
 var supportsGameAssetPreview = (id2) => somPreviewAdapters.some((adapter) => adapter.formats.includes(id2));
 
 // packages/core/src/lsp/overlay-file-provider.ts
-import path5 from "node:path";
+import path10 from "node:path";
 var OverlayFileProvider = class {
   /** Open document contents keyed by absolute, normalized path. */
   overlay;
@@ -57091,7 +58042,7 @@ var OverlayFileProvider = class {
     if (baseResolved) {
       return baseResolved;
     }
-    if (path5.isAbsolute(normalized) && this.overlay.has(normalized)) {
+    if (path10.isAbsolute(normalized) && this.overlay.has(normalized)) {
       return normalized;
     }
     for (const candidate of this.candidatePaths(normalized, options)) {
@@ -57152,23 +58103,23 @@ var OverlayFileProvider = class {
    * @returns The candidate absolute paths to probe in the overlay.
    */
   candidatePaths(normalized, options) {
-    if (path5.isAbsolute(normalized)) {
+    if (path10.isAbsolute(normalized)) {
       return [normalized];
     }
     const baseDirectories = [
-      options.macroSourceFile ? path5.dirname(options.macroSourceFile) : void 0,
-      options.currentFile ? path5.dirname(options.currentFile) : void 0,
+      options.macroSourceFile ? path10.dirname(options.macroSourceFile) : void 0,
+      options.currentFile ? path10.dirname(options.currentFile) : void 0,
       ...options.includePaths ?? [],
       process.cwd()
     ].filter((entry) => Boolean(entry));
-    return baseDirectories.map((directory) => path5.resolve(directory, normalized));
+    return baseDirectories.map((directory) => path10.resolve(directory, normalized));
   }
 };
 
 // packages/core/src/lsp/root-analysis-cache.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { existsSync as existsSync2, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import path6 from "node:path";
+import path11 from "node:path";
 var CACHE_VERSION = 8;
 var RootAnalysisCache = class {
   /** Resolved absolute directory holding one JSON file per cached root. */
@@ -57178,7 +58129,7 @@ var RootAnalysisCache = class {
    * @param cacheDir Absolute directory used to store cache JSON files.
    */
   constructor(cacheDir) {
-    this.cacheDir = path6.resolve(cacheDir);
+    this.cacheDir = path11.resolve(cacheDir);
   }
   /**
    * Loads a cached analysis when every recorded file hash still matches.
@@ -57211,7 +58162,7 @@ var RootAnalysisCache = class {
       if (!isCachePayload(payload)) {
         return void 0;
       }
-      if (payload.version !== CACHE_VERSION || payload.root !== path6.resolve(root)) {
+      if (payload.version !== CACHE_VERSION || payload.root !== path11.resolve(root)) {
         return void 0;
       }
       if (!identitiesMatch(payload.identity, identity2)) {
@@ -57260,7 +58211,7 @@ var RootAnalysisCache = class {
       mkdirSync(this.cacheDir, { recursive: true });
       const payload = {
         version: CACHE_VERSION,
-        root: path6.resolve(root),
+        root: path11.resolve(root),
         fingerprint: fingerprintForSorted(fileHashes),
         identity: {
           target: identity2.target,
@@ -57295,18 +58246,18 @@ var RootAnalysisCache = class {
    * @returns Cache JSON path for the root.
    */
   entryPath(root) {
-    const id2 = createHash2("sha256").update(path6.resolve(root)).digest("hex").slice(0, 32);
-    return path6.join(this.cacheDir, `${id2}.json`);
+    const id2 = createHash3("sha256").update(path11.resolve(root)).digest("hex").slice(0, 32);
+    return path11.join(this.cacheDir, `${id2}.json`);
   }
 };
 function fingerprintForSorted(sortedFileHashes) {
   const material = Object.entries(sortedFileHashes).map(([file, hash]) => `${file}:${hash}`).join("\n");
-  return createHash2("sha256").update(material).digest("hex");
+  return createHash3("sha256").update(material).digest("hex");
 }
 function hashBytes2(bytes) {
-  return createHash2("sha256").update(bytes).digest("hex");
+  return createHash3("sha256").update(bytes).digest("hex");
 }
-function isUnknownArray4(value) {
+function isUnknownArray6(value) {
   return Array.isArray(value);
 }
 function isStringRecord(value) {
@@ -57316,10 +58267,10 @@ function isNumberRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((entry) => typeof entry === "number");
 }
 function isCacheIdentity(value) {
-  return typeof value === "object" && value !== null && "target" in value && typeof value.target === "string" && "architecture" in value && typeof value.architecture === "string" && "converterIdentity" in value && typeof value.converterIdentity === "string" && "targetOptionsIdentity" in value && typeof value.targetOptionsIdentity === "string" && "includePaths" in value && isUnknownArray4(value.includePaths) && value.includePaths.every((entry) => typeof entry === "string");
+  return typeof value === "object" && value !== null && "target" in value && typeof value.target === "string" && "architecture" in value && typeof value.architecture === "string" && "converterIdentity" in value && typeof value.converterIdentity === "string" && "targetOptionsIdentity" in value && typeof value.targetOptionsIdentity === "string" && "includePaths" in value && isUnknownArray6(value.includePaths) && value.includePaths.every((entry) => typeof entry === "string");
 }
 function isCachedAnalysis(value) {
-  return typeof value === "object" && value !== null && "followedIncludes" in value && typeof value.followedIncludes === "boolean" && "diagnostics" in value && isUnknownArray4(value.diagnostics) && "symbols" in value && isUnknownArray4(value.symbols) && "references" in value && isUnknownArray4(value.references) && "includeEdges" in value && isUnknownArray4(value.includeEdges) && "assetDependencies" in value && typeof value.assetDependencies === "object" && value.assetDependencies !== null && !Array.isArray(value.assetDependencies);
+  return typeof value === "object" && value !== null && "followedIncludes" in value && typeof value.followedIncludes === "boolean" && "diagnostics" in value && isUnknownArray6(value.diagnostics) && "symbols" in value && isUnknownArray6(value.symbols) && "references" in value && isUnknownArray6(value.references) && "includeEdges" in value && isUnknownArray6(value.includeEdges) && "assetDependencies" in value && typeof value.assetDependencies === "object" && value.assetDependencies !== null && !Array.isArray(value.assetDependencies);
 }
 function isCachePayload(value) {
   return typeof value === "object" && value !== null && "version" in value && typeof value.version === "number" && "root" in value && typeof value.root === "string" && "fingerprint" in value && typeof value.fingerprint === "string" && "identity" in value && isCacheIdentity(value.identity) && "fileHashes" in value && isStringRecord(value.fileHashes) && "analysis" in value && isCachedAnalysis(value.analysis) && (!("fileMtimes" in value) || value.fileMtimes === void 0 || isNumberRecord(value.fileMtimes));
@@ -57340,7 +58291,7 @@ function identitiesMatch(stored, current) {
 }
 
 // packages/core/src/lsp/workspace-index.ts
-import path7 from "node:path";
+import path12 from "node:path";
 var WORKSPACE_ANALYSIS_SNAPSHOT_VERSION = 5;
 var WorkspaceIndex = class _WorkspaceIndex {
   /** Open editor buffers keyed by absolute path. */
@@ -57437,7 +58388,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
     this.environment = options.environment;
     this.target = options.target;
     this.toolingCatalog = this.environment.getToolingCatalog(this.target);
-    this.entryPoints = (options.entryPoints ?? []).map((entry) => path7.resolve(entry));
+    this.entryPoints = (options.entryPoints ?? []).map((entry) => path12.resolve(entry));
     this.includePaths = options.includePaths ?? ["./"];
     this.architecture = options.architecture ?? this.environment.getTarget(this.target)?.defaultArchitecture ?? "";
     this.targetOptions = Object.freeze({ ...options.targetOptions });
@@ -57516,7 +58467,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
       this.moduleRoots = normalizeModuleRoots(options.moduleRoots);
     }
     if (options.entryPoints) {
-      this.entryPoints = options.entryPoints.map((entry) => path7.resolve(entry));
+      this.entryPoints = options.entryPoints.map((entry) => path12.resolve(entry));
     }
     if (options.includePaths) {
       this.includePaths = options.includePaths;
@@ -57533,7 +58484,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @param content The current document text.
    */
   openDocument(file, content) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     this.overlay.set(resolved, content);
     const diskContent = this.readDiskRoot(resolved);
     if (content !== diskContent) {
@@ -57556,7 +58507,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @param content The new document text.
    */
   updateDocument(file, content) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     this.overlay.set(resolved, content);
     this.dirtyFiles.add(resolved);
   }
@@ -57565,7 +58516,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @param file The absolute path of the document.
    */
   closeDocument(file) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     this.overlay.delete(resolved);
     this.dirtyFiles.add(resolved);
     this.reindex();
@@ -57575,7 +58526,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @param file The changed absolute path.
    */
   invalidateFile(file) {
-    this.dirtyFiles.add(path7.resolve(file));
+    this.dirtyFiles.add(path12.resolve(file));
   }
   /**
    * Returns the current text for a file, preferring the open buffer.
@@ -57583,7 +58534,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The file text, or undefined when unavailable.
    */
   getText(file) {
-    return this.overlay.get(path7.resolve(file));
+    return this.overlay.get(path12.resolve(file));
   }
   /**
    * Returns the text for a file from the open buffer, falling back to disk.
@@ -57593,7 +58544,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The file text, or undefined when unreadable.
    */
   getFileText(file) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     const open = this.overlay.get(resolved);
     if (open !== void 0) {
       return open;
@@ -57614,7 +58565,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The per-file analysis, or undefined.
    */
   getFileAnalysis(file) {
-    return this.fileAnalysis.get(path7.resolve(file));
+    return this.fileAnalysis.get(path12.resolve(file));
   }
   /**
    * Returns diagnostics for a file.
@@ -57676,7 +58627,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns Whether callers should schedule {@link reindex}.
    */
   isFileDirtyOrUncovered(file) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     if (this.dirtyFiles.has(resolved) || this.fullReindexRequired) {
       return true;
     }
@@ -57711,7 +58662,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns Whether a covering full-pass analysis exists.
    */
   isCoveredByFullPass(file) {
-    return this.#coveredByFullPass.has(path7.resolve(file));
+    return this.#coveredByFullPass.has(path12.resolve(file));
   }
   /**
    * True when a different full-pass root already includes this file.
@@ -57721,7 +58672,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns Whether another covering full-pass root exists.
    */
   isCoveredByOtherFullPassRoot(file) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     for (const [root, covered] of this.#coverageByRoot) {
       if (root !== resolved && covered.has(resolved)) {
         return true;
@@ -57824,7 +58775,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
     const followIncludes = options.followIncludes ?? true;
     this.lastRootServedFromCache = false;
     this.logger?.info(
-      `Analyzing ${path7.basename(root)} (followIncludes=${followIncludes}, ${content.length} chars)...`
+      `Analyzing ${path12.basename(root)} (followIncludes=${followIncludes}, ${content.length} chars)...`
     );
     if (followIncludes && this.cache) {
       const cached = this.cache.read(
@@ -57836,7 +58787,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
       if (cached) {
         this.lastRootServedFromCache = true;
         this.logger?.info(
-          `Using cached analysis for ${path7.basename(root)} (followIncludes=true, symbols=${cached.symbols.length}, refs=${cached.references.length}, edges=${cached.includeEdges.length}, errors=${cached.diagnostics.length})`
+          `Using cached analysis for ${path12.basename(root)} (followIncludes=true, symbols=${cached.symbols.length}, refs=${cached.references.length}, edges=${cached.includeEdges.length}, errors=${cached.diagnostics.length})`
         );
         return cached;
       }
@@ -57848,7 +58799,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
         "lspAssemblerConstruct",
         () => new Assembler({
           environment: this.environment,
-          module: this.moduleRoots[path7.resolve(root)] ?? this.module,
+          module: this.moduleRoots[path12.resolve(root)] ?? this.module,
           target: this.target,
           architecture: this.architecture,
           targetOptions: this.targetOptions,
@@ -57870,7 +58821,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
         assetDependencies: result.assetDependencies ?? {}
       };
       this.logger?.info(
-        `Analyzed ${path7.basename(root)} in ${Date.now() - started}ms (followIncludes=${followIncludes}, symbols=${result.symbols.length}, refs=${result.references.length}, edges=${result.includeEdges.length}, errors=${result.diagnostics.length})`
+        `Analyzed ${path12.basename(root)} in ${Date.now() - started}ms (followIncludes=${followIncludes}, symbols=${result.symbols.length}, refs=${result.references.length}, edges=${result.includeEdges.length}, errors=${result.diagnostics.length})`
       );
       if (followIncludes && this.cache) {
         const collected = measureInternalPhase(
@@ -57888,7 +58839,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
       return analysis;
     } catch (error) {
       this.logger?.info(
-        `Analysis failed for ${path7.basename(root)} after ${Date.now() - started}ms: ` + (error instanceof Error ? error.message : String(error))
+        `Analysis failed for ${path12.basename(root)} after ${Date.now() - started}ms: ` + (error instanceof Error ? error.message : String(error))
       );
       return void 0;
     } finally {
@@ -57962,7 +58913,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The mutable analysis bucket.
    */
   bucketFor(file) {
-    const resolved = path7.resolve(file);
+    const resolved = path12.resolve(file);
     let bucket = this.fileAnalysis.get(resolved);
     if (!bucket) {
       bucket = { file: resolved, diagnostics: [], symbols: [], references: [] };
@@ -58002,7 +58953,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The include paths to hand to the assembler.
    */
   deriveIncludePaths(root) {
-    const directory = path7.dirname(root);
+    const directory = path12.dirname(root);
     return [.../* @__PURE__ */ new Set([directory, ...this.includePaths])];
   }
   /**
@@ -58120,7 +59071,7 @@ function normalizeModuleRoots(value) {
   return Object.freeze(
     Object.fromEntries(
       Object.entries(value ?? {}).map(([file, module]) => [
-        path7.resolve(file),
+        path12.resolve(file),
         Object.freeze({ ...module })
       ]).toSorted(([a], [b]) => a < b ? -1 : Number(a > b))
     )
@@ -58359,8 +59310,8 @@ var import_vscode_languageserver2 = __toESM(require_api3(), 1);
 
 // packages/language-server/src/providers/spans.ts
 var import_vscode_languageserver = __toESM(require_api3(), 1);
-import fs2 from "node:fs";
-import path8 from "node:path";
+import fs5 from "node:fs";
+import path13 from "node:path";
 import { pathToFileURL as pathToFileURL2, fileURLToPath as fileURLToPath2 } from "node:url";
 var IDENTIFIER_CHAR = /[\w!]/;
 function pathToUri(filePath) {
@@ -58781,21 +59732,21 @@ function referenceRange(index2, reference2) {
 function resolveIncludeTarget2(index2, file, target) {
   const trimmed = target.replace(/^["'`](.*)["'`]$/, "$1");
   const normalizedTarget = trimmed.replace(/\\/g, "/");
-  const base = path8.basename(normalizedTarget);
+  const base = path13.basename(normalizedTarget);
   const edges = index2.getIncludeEdges().filter((edge) => edge.fromFile === file);
   const match = edges.find(
-    (edge) => edge.toFile === normalizedTarget || edge.toFile.replace(/\\/g, "/") === normalizedTarget || path8.basename(edge.toFile) === base
+    (edge) => edge.toFile === normalizedTarget || edge.toFile.replace(/\\/g, "/") === normalizedTarget || path13.basename(edge.toFile) === base
   );
   if (match?.toFile) {
     return match.toFile;
   }
   const searchRoots = [
-    path8.dirname(file),
-    ...index2.includePaths.map((entry) => path8.resolve(path8.dirname(file), entry))
+    path13.dirname(file),
+    ...index2.includePaths.map((entry) => path13.resolve(path13.dirname(file), entry))
   ];
   for (const root of searchRoots) {
-    const candidate = path8.isAbsolute(trimmed) ? trimmed : path8.resolve(root, trimmed);
-    if (fs2.existsSync(candidate)) {
+    const candidate = path13.isAbsolute(trimmed) ? trimmed : path13.resolve(root, trimmed);
+    if (fs5.existsSync(candidate)) {
       return candidate;
     }
   }
@@ -59022,7 +59973,7 @@ function diagnosticsFor(index2, file) {
 
 // packages/language-server/src/providers/outline.ts
 var import_vscode_languageserver4 = __toESM(require_api3(), 1);
-import path9 from "node:path";
+import path14 from "node:path";
 function toSymbolKind(kind) {
   switch (kind) {
     case "define":
@@ -59094,8 +60045,8 @@ function documentSymbolsFor(index2, file) {
 function projectOutlineFor(index2) {
   const childrenByParent = /* @__PURE__ */ new Map();
   for (const edge of index2.getIncludeEdges()) {
-    const from = path9.resolve(edge.fromFile);
-    const to = path9.resolve(edge.toFile);
+    const from = path14.resolve(edge.fromFile);
+    const to = path14.resolve(edge.toFile);
     const list2 = childrenByParent.get(from) ?? [];
     if (!list2.includes(to)) {
       list2.push(to);
@@ -59104,11 +60055,11 @@ function projectOutlineFor(index2) {
   }
   const visited = /* @__PURE__ */ new Set();
   const buildFile = (file) => {
-    const resolved = path9.resolve(file);
+    const resolved = path14.resolve(file);
     if (visited.has(resolved)) {
       return {
         id: `include:${resolved}:${visited.size}`,
-        label: path9.basename(resolved),
+        label: path14.basename(resolved),
         detail: "include",
         kind: "include",
         uri: pathToUri(resolved)
@@ -59117,22 +60068,22 @@ function projectOutlineFor(index2) {
     visited.add(resolved);
     return {
       id: `file:${resolved}`,
-      label: path9.basename(resolved),
+      label: path14.basename(resolved),
       kind: "file",
       uri: pathToUri(resolved),
       children: (childrenByParent.get(resolved) ?? []).map((child) => buildFile(child))
     };
   };
-  const entries3 = index2.resolveRoots().map((root) => path9.resolve(root));
+  const entries3 = index2.resolveRoots().map((root) => path14.resolve(root));
   const roots = entries3.map((entry) => ({
     id: `entry:${entry}`,
-    label: `Entry: ${path9.basename(entry)}`,
+    label: `Entry: ${path14.basename(entry)}`,
     kind: "entry",
     uri: pathToUri(entry),
     children: [buildFile(entry)]
   }));
   const reachable = visited;
-  const analyzed = index2.getAnalyzedFiles().map((file) => path9.resolve(file));
+  const analyzed = index2.getAnalyzedFiles().map((file) => path14.resolve(file));
   const orphans = analyzed.filter((file) => !reachable.has(file));
   if (orphans.length === 0) {
     return roots;
@@ -59145,7 +60096,7 @@ function projectOutlineFor(index2) {
       kind: "orphanGroup",
       children: orphans.map((file) => ({
         id: `orphan:${file}`,
-        label: path9.basename(file),
+        label: path14.basename(file),
         kind: "file",
         uri: pathToUri(file)
       }))
@@ -59477,8 +60428,8 @@ function identifierAt(index2, file, position) {
 
 // packages/language-server/src/providers/language.ts
 var import_vscode_languageserver6 = __toESM(require_api3(), 1);
-import fs3 from "node:fs";
-import path10 from "node:path";
+import fs6 from "node:fs";
+import path15 from "node:path";
 function hoverFor(index2, file, position, text2) {
   const assetCall = assetCallAt(text2, position);
   if (assetCall && position.character >= assetCall.span.start && position.character <= assetCall.span.end) {
@@ -59495,7 +60446,7 @@ function hoverFor(index2, file, position, text2) {
       }
       let size;
       try {
-        size = fs3.statSync(resolved).size;
+        size = fs6.statSync(resolved).size;
       } catch {
         return markdownHover(
           `Asset \`${displayPath}\` changed or is unreadable. Build Binary will report its diagnostic.`
@@ -59706,7 +60657,7 @@ function renderSymbolDocs(index2, symbol) {
   if (annotation) {
     lines.push("", annotation.replace(/\n/g, "  \n"));
   }
-  lines.push("", `Defined in \`${path10.basename(symbol.location.file)}\``);
+  lines.push("", `Defined in \`${path15.basename(symbol.location.file)}\``);
   return lines.join("\n");
 }
 function symbolAnnotation(index2, symbol) {
@@ -59932,7 +60883,7 @@ var AssetPreviewService = class {
         output
       };
       const observedInputs = [...resourceSnapshots].map(([path22, bytes]) => ({ path: path22, bytes }));
-      const hash = createHash3("sha256");
+      const hash = createHash4("sha256");
       hash.update(format.id).update(format.version).update(JSON.stringify(allOptions)).update(output ?? "");
       hash.update(source.bytes);
       for (const [name, resource] of Object.entries(resources).toSorted(
@@ -59978,12 +60929,12 @@ var AssetPreviewService = class {
 };
 
 // packages/language-server/src/build.ts
-import fs4 from "node:fs";
-import path11 from "node:path";
+import fs7 from "node:fs";
+import path16 from "node:path";
 var temporaryArtifactSequence = 0;
 var sameFileContent = (file, content) => {
   try {
-    return Buffer.from(content).equals(fs4.readFileSync(file));
+    return Buffer.from(content).equals(fs7.readFileSync(file));
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       return false;
@@ -59993,49 +60944,49 @@ var sameFileContent = (file, content) => {
 };
 var stageArtifact = (file, content) => {
   temporaryArtifactSequence += 1;
-  const staged = path11.join(
-    path11.dirname(file),
-    `.${path11.basename(file)}.${process.pid}.${temporaryArtifactSequence}.tmp`
+  const staged = path16.join(
+    path16.dirname(file),
+    `.${path16.basename(file)}.${process.pid}.${temporaryArtifactSequence}.tmp`
   );
-  fs4.writeFileSync(staged, content, { flag: "wx" });
+  fs7.writeFileSync(staged, content, { flag: "wx" });
   return staged;
 };
 function commitBuildArtifactPair(outputPath, output, debugMapJson) {
-  const resolvedOutput = path11.resolve(outputPath);
+  const resolvedOutput = path16.resolve(outputPath);
   const debugMapPath = `${resolvedOutput}.debug.json`;
   const mapBytes = Buffer.from(debugMapJson, "utf8");
-  fs4.mkdirSync(path11.dirname(resolvedOutput), { recursive: true });
+  fs7.mkdirSync(path16.dirname(resolvedOutput), { recursive: true });
   const outputChanged = !sameFileContent(resolvedOutput, output);
   const debugMapChanged = !sameFileContent(debugMapPath, mapBytes);
   if (!outputChanged && !debugMapChanged) {
     return { outputPath: resolvedOutput, debugMapPath, outputChanged, debugMapChanged };
   }
-  const oldOutput = fs4.existsSync(resolvedOutput) ? fs4.readFileSync(resolvedOutput) : void 0;
+  const oldOutput = fs7.existsSync(resolvedOutput) ? fs7.readFileSync(resolvedOutput) : void 0;
   const stagedOutput = stageArtifact(resolvedOutput, output);
   let stagedMap;
   let outputCommitted = false;
   try {
     stagedMap = stageArtifact(debugMapPath, mapBytes);
-    fs4.renameSync(stagedOutput, resolvedOutput);
+    fs7.renameSync(stagedOutput, resolvedOutput);
     outputCommitted = true;
-    fs4.renameSync(stagedMap, debugMapPath);
+    fs7.renameSync(stagedMap, debugMapPath);
     stagedMap = void 0;
   } catch (error) {
     if (outputCommitted) {
       if (oldOutput) {
         const rollback = stageArtifact(resolvedOutput, oldOutput);
-        fs4.renameSync(rollback, resolvedOutput);
-      } else if (fs4.existsSync(resolvedOutput)) {
-        fs4.unlinkSync(resolvedOutput);
+        fs7.renameSync(rollback, resolvedOutput);
+      } else if (fs7.existsSync(resolvedOutput)) {
+        fs7.unlinkSync(resolvedOutput);
       }
     }
     throw error;
   } finally {
-    if (fs4.existsSync(stagedOutput)) {
-      fs4.unlinkSync(stagedOutput);
+    if (fs7.existsSync(stagedOutput)) {
+      fs7.unlinkSync(stagedOutput);
     }
-    if (stagedMap && fs4.existsSync(stagedMap)) {
-      fs4.unlinkSync(stagedMap);
+    if (stagedMap && fs7.existsSync(stagedMap)) {
+      fs7.unlinkSync(stagedMap);
     }
   }
   return { outputPath: resolvedOutput, debugMapPath, outputChanged, debugMapChanged };
@@ -60044,12 +60995,12 @@ function resolveBuildEntry(requestedFile, entryPoints, workspaceRoot2) {
   const resolvedEntries = [
     ...new Set(
       entryPoints.map(
-        (entry) => path11.isAbsolute(entry) ? path11.normalize(entry) : path11.resolve(workspaceRoot2, entry)
+        (entry) => path16.isAbsolute(entry) ? path16.normalize(entry) : path16.resolve(workspaceRoot2, entry)
       )
     )
   ];
   if (requestedFile) {
-    const requested = path11.resolve(requestedFile);
+    const requested = path16.resolve(requestedFile);
     if (resolvedEntries.some((entry) => entry === requested)) {
       return {
         file: requested,
@@ -60061,7 +61012,7 @@ function resolveBuildEntry(requestedFile, entryPoints, workspaceRoot2) {
     if (resolvedEntries.length > 0) {
       return {
         file: resolvedEntries[0],
-        reason: `active file ${path11.basename(requested)} is not a project entry point. Using ${path11.basename(resolvedEntries[0])}`,
+        reason: `active file ${path16.basename(requested)} is not a project entry point. Using ${path16.basename(resolvedEntries[0])}`,
         usedEntryPoint: true,
         requestedFile: requested
       };
@@ -60076,14 +61027,14 @@ function resolveBuildEntry(requestedFile, entryPoints, workspaceRoot2) {
   if (resolvedEntries.length > 0) {
     return {
       file: resolvedEntries[0],
-      reason: `no active editor. Using first project entry point ${path11.basename(resolvedEntries[0])}`,
+      reason: `no active editor. Using first project entry point ${path16.basename(resolvedEntries[0])}`,
       usedEntryPoint: true
     };
   }
   throw new Error("Open a source file or set asm.entryPoints before building.");
 }
 function emptyOutputMessage(file, usedEntryPoint) {
-  const base = path11.basename(file);
+  const base = path16.basename(file);
   if (usedEntryPoint) {
     return `Assembly produced 0 bytes for ${base}. Writes to unmapped addresses are skipped. the root file likely never set a mapper/org, or every store landed outside ROM.`;
   }
@@ -66621,11 +67572,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord18 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord13(configured) ? configured : {};
+  const value = isRecord18(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -67060,195 +68011,19 @@ var IndexWorkerClient = class {
 
 // packages/language-server/src/project-environment.ts
 import { existsSync as existsSync3 } from "node:fs";
-import path13 from "node:path";
+import path18 from "node:path";
 
 // packages/plugin-loader-node/src/build-configuration.ts
-import fs5 from "node:fs";
-import path12 from "node:path";
-
-// packages/core/src/linker/value.ts
-function isRecord14(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function record(value, purpose) {
-  if (!isRecord14(value)) {
-    throw new Error(`${purpose} must be a record.`);
-  }
-  return value;
-}
-function list(value, purpose) {
-  if (!Array.isArray(value) || value.length > 1e6) {
-    throw new Error(`${purpose} must be a bounded array.`);
-  }
-  return value;
-}
-function textValue(value, purpose) {
-  if (typeof value !== "string" || !value.trim() || value.length > 65536) {
-    throw new Error(`${purpose} must be nonempty text.`);
-  }
-  return value;
-}
-function integer4(value, purpose, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw new Error(`${purpose} is outside ${minimum}..${maximum}.`);
-  }
-  return value;
-}
-
-// packages/core/src/linker/validation.ts
-var binaryOperators2 = /* @__PURE__ */ new Set([
-  "+",
-  "-",
-  "*",
-  "/",
-  "%",
-  "**",
-  "<<",
-  ">>",
-  "&",
-  "|",
-  "^",
-  "<",
-  ">",
-  "<=",
-  ">=",
-  "=",
-  "==",
-  "!=",
-  "&&",
-  "||"
-]);
-var unaryOperators = /* @__PURE__ */ new Set(["-", "~", "low", "high", "bank"]);
-function assertLinkExpression(value, depth = 0, budget = { nodes: 0 }) {
-  if (depth > 128 || ++budget.nodes > 1e5) {
-    throw new Error("Link expression exceeds nesting/node limits.");
-  }
-  const node = record(value, "Link expression");
-  switch (node.kind) {
-    case "constant":
-      integer4(node.value, "Link constant", -Number.MAX_SAFE_INTEGER);
-      return;
-    case "symbol":
-      textValue(node.name, "Symbol name");
-      if (node.module !== void 0) {
-        textValue(node.module, "Symbol module");
-      }
-      return;
-    case "section":
-      textValue(node.module, "Section module");
-      textValue(node.section, "Section name");
-      integer4(node.offset, "Section offset", 0, 16777216);
-      return;
-    case "unary":
-      if (!unaryOperators.has(String(node.operator))) {
-        throw new Error("Unknown unary link operator.");
-      }
-      assertLinkExpression(node.argument, depth + 1, budget);
-      return;
-    case "binary":
-      if (!binaryOperators2.has(String(node.operator))) {
-        throw new Error("Unknown binary link operator.");
-      }
-      assertLinkExpression(node.left, depth + 1, budget);
-      assertLinkExpression(node.right, depth + 1, budget);
-      return;
-    default:
-      throw new Error("Unknown link expression kind.");
-  }
-}
-
-// packages/core/src/linker/recipe.ts
-function assertLinkRecipe(input2) {
-  const recipe = record(input2, "Link recipe");
-  textValue(recipe.target, "Link target");
-  if (recipe.targetOptions !== void 0) {
-    record(recipe.targetOptions, "Link target options");
-  }
-  if (recipe.checksumPolicy !== void 0 && recipe.checksumPolicy !== "preserve" && recipe.checksumPolicy !== "recompute") {
-    throw new Error("Unknown checksum policy.");
-  }
-  for (const value of list(recipe.regions, "Memory regions")) {
-    const region = record(value, "Memory region");
-    textValue(region.name, "Region name");
-    integer4(region.start, "Region start");
-    integer4(region.size, "Region size");
-    if (region.outputOffset !== void 0) {
-      integer4(region.outputOffset, "Region output offset");
-    }
-    if (region.fillByte !== void 0) {
-      integer4(region.fillByte, "Region fill byte", 0, 255);
-    }
-    if (region.addressSpace !== void 0) {
-      textValue(region.addressSpace, "Region address space");
-    }
-    if (region.initialBytes !== void 0) {
-      list(region.initialBytes, "Container bytes").forEach(
-        (byte) => integer4(byte, "Container byte", 0, 255)
-      );
-    }
-  }
-  for (const value of list(recipe.placements, "Section placements")) {
-    const placement = record(value, "Section placement");
-    for (const key of ["section", "load", "run"]) {
-      textValue(placement[key], `Placement ${key}`);
-    }
-    if (placement.start !== void 0) {
-      integer4(placement.start, "Placement start");
-    }
-    for (const key of ["alignment", "bankSize"]) {
-      if (placement[key] !== void 0) {
-        integer4(placement[key], key, 1, 16777216);
-      }
-    }
-  }
-  for (const value of list(recipe.symbols ?? [], "Recipe symbols")) {
-    const symbol = record(value, "Recipe symbol");
-    textValue(symbol.name, "Recipe symbol name");
-    if (symbol.expression !== void 0) {
-      assertLinkExpression(symbol.expression);
-    } else {
-      textValue(symbol.section, "Derived section");
-      if (!["load", "run", "size", "runEnd"].includes(String(symbol.property))) {
-        throw new Error("Unknown derived symbol property.");
-      }
-    }
-  }
-  for (const value of list(recipe.assumptions ?? [], "Link assumptions")) {
-    const assumption = record(value, "Link assumption");
-    textValue(assumption.section, "Assumption section");
-    if (assumption.module !== void 0) {
-      textValue(assumption.module, "Assumption module");
-    }
-    if (assumption.dataBank !== void 0 && assumption.dataBank !== "program") {
-      integer4(assumption.dataBank, "Data bank", 0, 255);
-    }
-    if (assumption.directPage !== void 0) {
-      integer4(assumption.directPage, "Direct page", 0, 65535);
-    }
-    if (assumption.state !== void 0) {
-      for (const expected of Object.values(record(assumption.state, "Processor assumptions"))) {
-        if (typeof expected !== "boolean") {
-          integer4(expected, "Processor assumption", -Number.MAX_SAFE_INTEGER);
-        }
-      }
-    }
-  }
-  for (const value of list(recipe.assertions ?? [], "Link assertions")) {
-    const assertion = record(value, "Link assertion");
-    textValue(assertion.message, "Assertion message");
-    assertLinkExpression(assertion.expression);
-  }
-}
-
-// packages/plugin-loader-node/src/build-configuration.ts
+import fs8 from "node:fs";
+import path17 from "node:path";
 function isModuleRecipeSelection(value) {
-  return isRecord15(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
+  return isRecord19(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
 }
-var isRecord15 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord19 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText);
 function assertBuildManifest(value) {
-  if (!isRecord15(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord19(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -67288,7 +68063,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord15(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord19(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -67299,7 +68074,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText(value.recipe) && !isRecord15(value.recipe)) {
+  if (!isText(value.recipe) && !isRecord19(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -67317,10 +68092,10 @@ function readAssemblyBuildManifest(value) {
   return structuredClone(value);
 }
 function readAssemblyBuildConfiguration(manifestFile) {
-  const file = path12.resolve(manifestFile);
-  const directory = path12.dirname(file);
+  const file = path17.resolve(manifestFile);
+  const directory = path17.dirname(file);
   const manifest = readAssemblyBuildManifest(readBuildJson(file));
-  const recipeFile = typeof manifest.recipe === "string" ? path12.resolve(directory, manifest.recipe) : void 0;
+  const recipeFile = typeof manifest.recipe === "string" ? path17.resolve(directory, manifest.recipe) : void 0;
   const recipe = recipeFile ? readBuildJson(recipeFile) : manifest.recipe;
   if (!isModuleRecipeSelection(recipe)) {
     assertLinkRecipe(recipe);
@@ -67328,7 +68103,7 @@ function readAssemblyBuildConfiguration(manifestFile) {
   const configFile = discoverProjectConfigurationPath(directory, manifest.config);
   const moduleRoots = {};
   for (const module of manifest.modules ?? []) {
-    const source = path12.resolve(directory, module.source);
+    const source = path17.resolve(directory, module.source);
     moduleRoots[source] ??= {
       id: module.id,
       ...module.sourceAdapter ? { sourceAdapter: module.sourceAdapter } : {}
@@ -67343,10 +68118,10 @@ function readAssemblyBuildConfiguration(manifestFile) {
   };
 }
 function readBuildJson(input2) {
-  if (fs5.statSync(input2).size > 16 * 1024 * 1024) {
+  if (fs8.statSync(input2).size > 16 * 1024 * 1024) {
     throw new Error(`Build JSON exceeds 16 MiB: ${input2}`);
   }
-  const bytes = fs5.readFileSync(input2);
+  const bytes = fs8.readFileSync(input2);
   if (bytes.length > 16 * 1024 * 1024) {
     throw new Error(`Build JSON exceeds 16 MiB: ${input2}`);
   }
@@ -67404,8 +68179,8 @@ var ProjectEnvironmentController = class {
    * @throws {Error} Configuration, plugin loading, or initial indexing fails.
    */
   async replace(settings2, overlays = /* @__PURE__ */ new Map()) {
-    const link = settings2.workspaceTrusted && settings2.linkProject ? readAssemblyBuildConfiguration(path13.resolve(settings2.cwd, settings2.linkProject)) : void 0;
-    const cwd = link?.directory ?? path13.resolve(settings2.cwd);
+    const link = settings2.workspaceTrusted && settings2.linkProject ? readAssemblyBuildConfiguration(path18.resolve(settings2.cwd, settings2.linkProject)) : void 0;
+    const cwd = link?.directory ?? path18.resolve(settings2.cwd);
     const pluginModules = link ? [] : configuredPluginModules(settings2.plugins);
     const configuredPath = link ? link.configFile : discoverProjectConfigurationPath(cwd, settings2.configFile);
     const hasWorkspaceConfiguration = Boolean(configuredPath && existsSync3(configuredPath)) || Boolean(!link && settings2.configFile);
@@ -67445,7 +68220,7 @@ var ProjectEnvironmentController = class {
         moduleRoots: link?.moduleRoots,
         includePaths: [...loaded.includePaths],
         logger: this.options.logger,
-        cacheDir: path13.join(cwd, ".uttori-asm", "cache")
+        cacheDir: path18.join(cwd, ".uttori-asm", "cache")
       };
       let index2 = new WorkspaceIndex(indexOptions);
       for (const [file, content] of overlays) {
@@ -67535,530 +68310,6 @@ var ProjectEnvironmentController = class {
 import fs10 from "node:fs";
 import path20 from "node:path";
 
-// packages/disassembler/src/model/project-labels.ts
-var validateSourceLabelName = (name) => {
-  if (typeof name !== "string" || name.length > 256 || !/^[A-Z_a-z]\w*$/.test(name)) {
-    throw new Error(
-      "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
-    );
-  }
-};
-var legacySourceLabelName = (name) => `L_${name.replaceAll(/\W/g, "_").replaceAll(/_+/g, "_") || "unnamed"}`;
-var projectSourceLabelNames = (labels, reserved = []) => {
-  const names = /* @__PURE__ */ new Map();
-  const used = new Set([...reserved].map((name) => name.toLowerCase()));
-  const sorted = labels.filter((label) => !label.suppressed).toSorted((a, b) => a.id.localeCompare(b.id));
-  for (const label of sorted.filter((candidate) => candidate.sourceName === void 0)) {
-    const base = legacySourceLabelName(label.name);
-    let name = base;
-    let suffix = 2;
-    while (used.has(name.toLowerCase())) {
-      name = `${base}_${suffix++}`;
-    }
-    used.add(name.toLowerCase());
-    names.set(label.id, name);
-  }
-  for (const label of sorted.filter((candidate) => candidate.sourceName !== void 0)) {
-    const name = label.sourceName;
-    validateSourceLabelName(name);
-    if (used.has(name.toLowerCase())) {
-      throw new Error(`Source label '${name}' conflicts with another symbol.`);
-    }
-    used.add(name.toLowerCase());
-    names.set(label.id, name);
-  }
-  return names;
-};
-
-// packages/disassembler/src/model/research-mapping.ts
-function isRecord16(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isResearchMapping(value) {
-  if (!isRecord16(value)) {
-    return false;
-  }
-  const record4 = value;
-  if (Object.keys(record4).some((key) => key !== "fileOffset" && key !== "state")) {
-    return false;
-  }
-  if (record4.fileOffset !== void 0 && !(Number.isSafeInteger(record4.fileOffset) && Number(record4.fileOffset) >= 0)) {
-    return false;
-  }
-  let fields = 0;
-  if (record4.state !== void 0) {
-    if (typeof record4.state !== "object" || record4.state === null || Array.isArray(record4.state)) {
-      return false;
-    }
-    const entries3 = Object.entries(record4.state);
-    if (entries3.length === 0 || entries3.length > 64) {
-      return false;
-    }
-    for (const [key, entry] of entries3) {
-      if (!/^[A-Za-z][\w.]{0,63}$/.test(key) || typeof entry !== "boolean" && !(Number.isSafeInteger(entry) && Number(entry) >= 0)) {
-        return false;
-      }
-    }
-    fields = entries3.length;
-  }
-  return record4.fileOffset !== void 0 || fields > 0;
-}
-
-// packages/disassembler/src/research-inputs/inputs.ts
-import fs6 from "node:fs";
-import path15 from "node:path";
-
-// packages/disassembler/src/internal/source-inputs.ts
-import { createHash as createHash4 } from "node:crypto";
-import path14 from "node:path";
-var sourceContentHash = (value) => createHash4("sha256").update(value).digest("hex");
-function assertSourcePath(relative2) {
-  if (!relative2 || relative2.includes("\0") || relative2.includes("\\") || path14.isAbsolute(relative2) || /^[A-Za-z]:/.test(relative2) || relative2.split("/").some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) {
-    throw new Error(`Invalid source project path: ${relative2}`);
-  }
-}
-
-// packages/disassembler/src/model/target-state.ts
-function record2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function is65816(value) {
-  return Object.entries(value).every(([field, item]) => {
-    if (["e", "m", "x", "carry"].includes(field)) {
-      return typeof item === "boolean";
-    }
-    const maximum = field === "programBank" || field === "dataBank" ? 255 : 65535;
-    return ["programBank", "dataBank", "directPage", "stackPointer"].includes(field) && typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= maximum;
-  });
-}
-function readAnalysisTargetState(architecture, value) {
-  if (value === void 0) {
-    return void 0;
-  }
-  if (!record2(value)) {
-    throw new Error("Invalid target state: expected a register map.");
-  }
-  if (architecture === "snes.65816" && is65816(value)) {
-    return { codec: architecture, version: 1, state: Object.freeze({ ...value }) };
-  }
-  if (architecture === "snes.spc700" && Object.keys(value).every((key) => key === "directPage") && (value.directPage === void 0 || value.directPage === 0 || value.directPage === 256)) {
-    return {
-      codec: architecture,
-      version: 1,
-      state: Object.freeze(value.directPage === void 0 ? {} : { directPage: value.directPage })
-    };
-  }
-  if (architecture === "65xx.2a03" && Object.keys(value).every((key) => key === "carry") && (value.carry === void 0 || typeof value.carry === "boolean")) {
-    return {
-      codec: architecture,
-      version: 1,
-      state: Object.freeze(value.carry === void 0 ? {} : { carry: value.carry })
-    };
-  }
-  if (Object.keys(value).length === 0) {
-    return void 0;
-  }
-  throw new Error(`Invalid state fields for architecture '${architecture}'.`);
-}
-
-// packages/disassembler/src/model/metadata-validation.ts
-function isRecord17(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isStringList(value) {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
-}
-function isInteger(value) {
-  return typeof value === "number" && Number.isInteger(value);
-}
-function isSafeInteger(value) {
-  return typeof value === "number" && Number.isSafeInteger(value);
-}
-function isStateRecord(value) {
-  return typeof value === "object" && value !== null;
-}
-function stateEntries(state) {
-  if (typeof state === "string") {
-    const entries4 = [];
-    for (let index2 = 0; index2 < state.length; index2 += 1) {
-      entries4.push([String(index2), state[index2]]);
-    }
-    return entries4;
-  }
-  if (!isStateRecord(state)) {
-    return [];
-  }
-  const entries3 = [];
-  for (const field of Object.keys(state)) {
-    entries3.push([field, state[field]]);
-  }
-  return entries3;
-}
-var CLASSIFICATIONS = [
-  "unreached",
-  "opcode",
-  "operand",
-  "data8",
-  "data16",
-  "data24",
-  "data32",
-  "pointer16",
-  "pointer24",
-  "pointer32",
-  "graphics",
-  "music",
-  "compressed",
-  "asset",
-  "empty",
-  "text"
-];
-var validateEditableMetadataRecord = (shard, record4) => {
-  if (!isRecord17(record4) || typeof record4.id !== "string" || !/^\w[\w./:-]*$/.test(record4.id) || !isStringList(record4.evidence)) {
-    throw new Error("Metadata needs a stable record ID and evidence list.");
-  }
-  if (record4.mapping !== void 0 && !isResearchMapping(record4.mapping)) {
-    throw new Error("Invalid research mapping selector.");
-  }
-  if (record4.kind === "target-set" && record4.mapping && "fileOffset" in record4.mapping) {
-    throw new Error(
-      "Target sets use mapper state; a single physical anchor cannot select multiple targets."
-    );
-  }
-  const address3 = record4.address;
-  if ("address" in record4 && !(isSafeInteger(address3) && address3 >= 0)) {
-    throw new Error("Metadata needs a nonnegative integer address.");
-  }
-  if (typeof record4.addressSpace !== "string") {
-    throw new Error("Metadata needs a named address space.");
-  }
-  if (shard === "labels") {
-    const name = record4.name;
-    if (typeof name !== "string" || name === "" || !("address" in record4) || "kind" in record4) {
-      throw new Error("Invalid label metadata.");
-    }
-    const sourceName = record4.sourceName;
-    if (sourceName !== void 0) {
-      if (typeof sourceName !== "string") {
-        throw new Error(
-          "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
-        );
-      }
-      validateSourceLabelName(sourceName);
-    }
-    if (record4.suppressed !== void 0 && typeof record4.suppressed !== "boolean") {
-      throw new Error("Invalid label suppression flag.");
-    }
-    for (const value of [record4.comment, record4.inlineComment]) {
-      if (value !== void 0 && (typeof value !== "string" || value.includes("\0"))) {
-        throw new Error("Invalid label comment.");
-      }
-    }
-  } else if (shard === "comments") {
-    const text2 = record4.text;
-    if (typeof text2 !== "string" || !text2.trim() || text2.includes("\0") || !("address" in record4) || "kind" in record4) {
-      throw new Error("A standalone comment needs nonempty text.");
-    }
-  } else if (shard === "annotations") {
-    const classification = record4.classification;
-    const architecture = record4.architecture;
-    if (typeof classification !== "string" || !CLASSIFICATIONS.some((candidate) => candidate === classification) || typeof architecture !== "string" || architecture === "") {
-      throw new Error("Invalid classification metadata.");
-    }
-    const start = record4.start;
-    const end = record4.end;
-    if (!(isSafeInteger(start) && isSafeInteger(end) && start >= 0 && end > start)) {
-      throw new Error("Classification bounds must describe a nonempty half-open interval.");
-    }
-    const state = record4.state ?? {};
-    for (const [field, value] of stateEntries(state)) {
-      if (field === "e" || field === "m" || field === "x" || field === "carry") {
-        if (typeof value !== "boolean") {
-          throw new Error(`State ${field} must be true or false; omit it to clear the hint.`);
-        }
-      } else {
-        const maximum = field === "programBank" || field === "dataBank" ? 255 : 65535;
-        if (field !== "programBank" && field !== "dataBank" && field !== "directPage" && field !== "stackPointer" || !(isInteger(value) && value >= 0 && value <= maximum)) {
-          throw new Error(`Invalid state field '${field}'.`);
-        }
-      }
-    }
-    readAnalysisTargetState(architecture, record4.state);
-    const points = record4.points;
-    if (Array.isArray(points) && points.some(
-      (point) => point !== "in" && point !== "out" && point !== "end" && point !== "read" || typeof point !== "string"
-    )) {
-      throw new Error("Invalid entry-point metadata.");
-    }
-  } else {
-    const kind = record4.kind;
-    const targets = record4.targets;
-    if (kind !== "target-override" && kind !== "target-set" || !Array.isArray(targets) || targets.some((value) => !Number.isSafeInteger(value) || value < 0)) {
-      throw new Error("Only target overrides and target sets are editable analysis records.");
-    }
-    if (kind === "target-set" && (typeof record4.name !== "string" || !record4.name.trim())) {
-      throw new Error("A target set needs a name.");
-    }
-    if (kind === "target-override" && !Number.isSafeInteger(record4.address)) {
-      throw new Error("A target override needs an instruction anchor.");
-    }
-  }
-};
-
-// packages/disassembler/src/research-inputs/inputs.ts
-var isArray2 = (value) => Array.isArray(value);
-function isRecord18(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isUnknownArray5(value) {
-  return Array.isArray(value);
-}
-function isResearchCollection(value) {
-  return RESEARCH_COLLECTIONS.some((collection) => collection === value);
-}
-function isSafeInteger2(value) {
-  return typeof value === "number" && Number.isSafeInteger(value);
-}
-function isConfidence(value) {
-  return value === "certain" || value === "high" || value === "medium" || value === "low" || value === "unknown";
-}
-var RESEARCH_COLLECTIONS = [
-  "labels",
-  "comments",
-  "annotations",
-  "regions",
-  "analysis",
-  "evidence"
-];
-var RESEARCH_INPUT_LIMIT_NAMES = [
-  "researchDocumentBytes",
-  "researchBytes",
-  "researchFiles"
-];
-function validateResearchSnapshot(snapshot) {
-  if (!snapshot || typeof snapshot.project !== "string" || !/^[\w.-]+$/.test(snapshot.project) || typeof snapshot.romSha256 !== "string" || !/^[\da-f]{64}$/.test(snapshot.romSha256) || !isArray2(snapshot.decisions)) {
-    throw new Error("Invalid research snapshot identity.");
-  }
-  const keys = /* @__PURE__ */ new Set();
-  for (const decision of snapshot.decisions) {
-    validateResearchDecision(decision);
-    const key = `${decision.collection}:${decision.id}`;
-    if (keys.has(key)) {
-      throw new Error(`Duplicate research decision: ${key}`);
-    }
-    keys.add(key);
-  }
-  const decisions = [...snapshot.decisions].toSorted(compareDecisions);
-  if (snapshot.hash !== sourceContentHash(
-    canonicalJson({ project: snapshot.project, romSha256: snapshot.romSha256, decisions })
-  )) {
-    throw new Error("Research snapshot content differs from its identity.");
-  }
-}
-var compareDecisions = (a, b) => Buffer.compare(Buffer.from(`${a.collection}:${a.id}`), Buffer.from(`${b.collection}:${b.id}`));
-function validateResearchDecision(decision) {
-  if (!isRecord18(decision)) {
-    throw new Error("Research decisions require a known collection and stable ID.");
-  }
-  const collection = decision.collection;
-  const id2 = decision.id;
-  if (!isResearchCollection(collection) || typeof id2 !== "string" || !/^\w[\w./:-]*$/.test(id2)) {
-    throw new Error("Research decisions require a known collection and stable ID.");
-  }
-  const record4 = decision.value;
-  if (record4 === null) {
-    return;
-  }
-  if (!isRecord18(record4) || record4.id !== id2) {
-    throw new Error(`Research record identity mismatch: ${id2}`);
-  }
-  if (collection === "evidence") {
-    const sourceId = record4.sourceId;
-    const detail = record4.detail;
-    if (record4.source !== "manual" || typeof sourceId !== "string" || sourceId === "" || !isConfidence(record4.confidence) || detail !== void 0 && typeof detail !== "string") {
-      throw new Error("Research files may author only valid manual evidence.");
-    }
-    return;
-  }
-  const evidence = record4.evidence;
-  if (!isUnknownArray5(evidence) || evidence.some((entry) => typeof entry !== "string")) {
-    throw new Error(`Research record ${id2} needs an evidence list.`);
-  }
-  if (record4.mapping !== void 0 && !isResearchMapping(record4.mapping)) {
-    throw new Error("Invalid research mapping selector.");
-  }
-  if (collection === "regions") {
-    const name = record4.name;
-    const start = record4.start;
-    const end = record4.end;
-    if (typeof name !== "string" || name === "" || !(isSafeInteger2(start) && isSafeInteger2(end) && start >= 0 && end > start)) {
-      throw new Error(`Invalid research region: ${id2}`);
-    }
-  } else {
-    validateEditableMetadataRecord(collection, record4);
-  }
-  if (collection === "labels" && record4.aliases !== void 0) {
-    const aliases3 = record4.aliases;
-    if (!isUnknownArray5(aliases3)) {
-      throw new Error("Symbol aliases must be an array.");
-    }
-    for (const alias of aliases3) {
-      if (typeof alias !== "string") {
-        throw new Error(
-          "Use a global label name containing letters, digits, and underscores, starting with a letter or underscore."
-        );
-      }
-      validateSourceLabelName(alias);
-    }
-    if (new Set(aliases3).size !== aliases3.length) {
-      throw new Error("Symbol aliases must be unique.");
-    }
-  }
-}
-function parseResearchDocument(value) {
-  if (!isRecord18(value)) {
-    throw new Error("Invalid research document header.");
-  }
-  const project = value.project;
-  const romSha256 = value.romSha256;
-  const decisions = value.decisions;
-  if (value.format !== "uttori-research" || value.version !== 1 || typeof project !== "string" || !/^[\w.-]+$/.test(project) || typeof romSha256 !== "string" || !/^[\da-f]{64}$/.test(romSha256) || !isUnknownArray5(decisions) || Object.keys(value).some(
-    (key) => !["format", "version", "project", "romSha256", "decisions"].includes(key)
-  )) {
-    throw new Error("Invalid research document header.");
-  }
-  const parsed = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const [index2, decision] of decisions.entries()) {
-    try {
-      validateResearchDecision(decision);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`decisions[${index2}]: ${detail}`, { cause: error });
-    }
-    const key = `${decision.collection}:${decision.id}`;
-    if (seen.has(key)) {
-      throw new Error(`Duplicate research decision: ${key}`);
-    }
-    seen.add(key);
-    parsed.push(decision);
-  }
-  return { format: "uttori-research", version: 1, project, romSha256, decisions: parsed };
-}
-function researchPath(root, relative2) {
-  assertSourcePath(relative2);
-  let current = root;
-  for (const part of relative2.split("/")) {
-    current = path15.join(current, part);
-    if (fs6.existsSync(current) && fs6.lstatSync(current).isSymbolicLink()) {
-      throw new Error(`Research inputs cannot follow symlinks: ${relative2}`);
-    }
-  }
-  return current;
-}
-function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ new Map(), limits = {}) {
-  for (const name of RESEARCH_INPUT_LIMIT_NAMES) {
-    const limit = limits[name];
-    if (limit !== void 0 && (!Number.isSafeInteger(limit) || limit < 1)) {
-      throw new Error(
-        `Invalid limits.${name}: use a positive safe integer in .uttori/project.json.`
-      );
-    }
-  }
-  const names = /* @__PURE__ */ new Set();
-  const files = [];
-  let totalBytes = 0;
-  const checkLimit = (name, actual, file, unit) => {
-    const limit = limits[name];
-    if (limit !== void 0 && actual > limit) {
-      throw new Error(
-        `Research input ${file}: ${actual.toLocaleString("en-US")} ${unit} exceeds limits.${name} (${limit.toLocaleString("en-US")} ${unit}). Increase or remove limits.${name} in .uttori/project.json, or reduce the selected research inputs.`
-      );
-    }
-  };
-  const visit = (initial) => {
-    const pending = [initial];
-    while (pending.length) {
-      const relative2 = pending.pop();
-      const file = researchPath(root, relative2);
-      const overlay = overlays.get(relative2);
-      const stat = fs6.existsSync(file) ? fs6.lstatSync(file) : void 0;
-      if (!stat && overlay === void 0) {
-        throw new Error(
-          `Research input does not exist: ${file}. Restore the selected path or correct researchRoots in .uttori/project.json.`
-        );
-      }
-      if (stat?.isDirectory()) {
-        for (const entry of fs6.readdirSync(file).toSorted().toReversed()) {
-          pending.push(`${relative2}/${entry}`);
-        }
-        continue;
-      }
-      if (stat && !stat.isFile()) {
-        throw new Error(
-          `Research input is not a regular file: ${file}. Select JSON files or directories in researchRoots.`
-        );
-      }
-      if (!relative2.endsWith(".json")) {
-        continue;
-      }
-      const name = relative2.normalize("NFC").toLowerCase();
-      if (names.has(name)) {
-        throw new Error(
-          `Repeated or ambiguous research input: ${file}. Remove overlapping researchRoots or conflicting filenames.`
-        );
-      }
-      names.add(name);
-      const size = overlay === void 0 ? stat.size : Buffer.byteLength(overlay);
-      totalBytes += size;
-      checkLimit("researchDocumentBytes", size, file, "bytes in this document");
-      checkLimit("researchBytes", totalBytes, file, "bytes across selected documents");
-      checkLimit("researchFiles", names.size, file, "selected JSON files");
-      let bytes;
-      let document2;
-      try {
-        bytes = overlay === void 0 ? fs6.readFileSync(file) : Buffer.from(overlay);
-        document2 = parseResearchDocument(JSON.parse(bytes.toString("utf8")));
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`Invalid research input ${file}: ${detail}`, { cause: error });
-      }
-      if (document2.project !== identity2.project || document2.romSha256 !== identity2.romSha256) {
-        throw new Error(
-          `Research input belongs to another project or ROM: ${file}. Expected project ${identity2.project} and ROM ${identity2.romSha256}; found project ${document2.project} and ROM ${document2.romSha256}.`
-        );
-      }
-      files.push({ path: relative2, sha256: sourceContentHash(bytes), document: document2 });
-    }
-  };
-  for (const relative2 of roots) {
-    visit(relative2);
-  }
-  for (const relative2 of overlays.keys()) {
-    if (roots.some((name) => relative2 === name || relative2.startsWith(`${name}/`)) && !names.has(relative2.normalize("NFC").toLowerCase())) {
-      visit(relative2);
-    }
-  }
-  files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-  const decisions = files.flatMap((file) => file.document.decisions);
-  const ids = /* @__PURE__ */ new Map();
-  for (const file of files) {
-    for (const decision of file.document.decisions) {
-      const key = `${decision.collection}:${decision.id}`;
-      const previous = ids.get(key);
-      if (previous !== void 0) {
-        throw new Error(
-          `Research decision has more than one authoring location: ${key} in ${previous} and ${file.path}. Keep the decision in one document.`
-        );
-      }
-      ids.set(key, file.path);
-    }
-  }
-  decisions.sort(compareDecisions);
-  const selected = { project: identity2.project, romSha256: identity2.romSha256 };
-  const hash = sourceContentHash(canonicalJson({ ...selected, decisions }));
-  return { ...selected, files, decisions, hash };
-}
-
 // packages/disassembler/src/research-inputs/symbols.ts
 function isProjectLabel(value) {
   return "name" in value && "address" in value && !("kind" in value) && !("start" in value);
@@ -68147,243 +68398,6 @@ function renameResearchSymbol(snapshot, identity2, newName, newDocumentPath, res
     )
   });
   return { path: relative2, expectedSha256: destination?.sha256 ?? null, document: document2, symbol };
-}
-
-// packages/disassembler/src/source-project/git.ts
-import { spawn } from "node:child_process";
-import path17 from "node:path";
-
-// packages/disassembler/src/source-project/file-transaction.ts
-import fs7 from "node:fs";
-import path16 from "node:path";
-var JOURNAL = "file-publication.json";
-var MAX_BYTES = 512 * 1024 * 1024;
-function journalFile(repository) {
-  storageDirectories(repository);
-  return path16.join(repository.stateDirectory, JOURNAL);
-}
-function storageDirectories(repository, suffix = []) {
-  const relative2 = path16.relative(repository.gitDirectory, repository.stateDirectory);
-  if (relative2.startsWith("../") || path16.isAbsolute(relative2)) {
-    throw new Error("Invalid source publication state directory.");
-  }
-  let current = repository.gitDirectory;
-  for (const part of ["", ...relative2.split(path16.sep), ...suffix]) {
-    current = path16.join(current, part);
-    if (!fs7.existsSync(current)) {
-      return;
-    }
-    const stat = fs7.lstatSync(current);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) {
-      throw new Error("Invalid source publication staging directory.");
-    }
-  }
-}
-function readSourceFileTransaction(repository) {
-  const file = journalFile(repository);
-  if (!fs7.existsSync(file)) {
-    return void 0;
-  }
-  if (fs7.lstatSync(file).isSymbolicLink() || fs7.statSync(file).size > 4 * 1024 * 1024) {
-    throw new Error("Invalid source publication journal.");
-  }
-  const value = JSON.parse(fs7.readFileSync(file, "utf8"));
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Invalid source publication journal.");
-  }
-  if (!("format" in value) || value.format !== "uttori-source-file-transaction" || !("version" in value) || value.version !== 1 && value.version !== 2 || !("id" in value) || typeof value.id !== "string" || !/^[\da-f-]{36}$/.test(value.id) || !("state" in value) || value.state !== "staged" && value.state !== "publishing" && value.state !== "completed" && value.state !== "recovery" || !("direction" in value) || value.direction !== "before" && value.direction !== "after" || !("files" in value) || !Array.isArray(value.files) || value.files.length > 65536) {
-    throw new Error("Unsupported or corrupt source publication journal.");
-  }
-  const files = [], seen = /* @__PURE__ */ new Set();
-  const entries3 = value.files;
-  for (const item of entries3) {
-    if (!item || typeof item !== "object" || !("path" in item) || typeof item.path !== "string" || !("before" in item) || item.before !== null && (typeof item.before !== "string" || !/^[\da-f]{64}$/.test(item.before)) || !("after" in item) || item.after !== null && (typeof item.after !== "string" || !/^[\da-f]{64}$/.test(item.after)) || item.before === null && item.after === null || value.version === 1 && (item.before === null || item.after === null) || seen.has(item.path)) {
-      throw new Error("Invalid source publication entry.");
-    }
-    assertSourcePath(item.path);
-    seen.add(item.path);
-    files.push({ path: item.path, before: item.before, after: item.after });
-  }
-  return {
-    format: value.format,
-    version: value.version,
-    id: value.id,
-    state: value.state,
-    direction: value.direction,
-    files
-  };
-}
-function sourceFilePublicationEpoch(repository) {
-  const journal = readSourceFileTransaction(repository);
-  if (journal && journal.state !== "completed") {
-    throw new Error(
-      `Source publication ${journal.id} requires recovery before another source operation.`
-    );
-  }
-  return journal ? sourceContentHash(JSON.stringify(journal)) : "none";
-}
-
-// packages/disassembler/src/source-project/git.ts
-var SourceGitError = class extends Error {
-  constructor(args, result) {
-    super(`git ${args[0]} failed (${result.code}): ${result.stderr.toString("utf8").trim()}`);
-    this.args = args;
-    this.result = result;
-    this.name = "SourceGitError";
-  }
-  args;
-  result;
-};
-function sourceGit(root, args, options = {}) {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
-  for (const key of [
-    "GIT_DIR",
-    "GIT_COMMON_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES"
-  ]) {
-    delete env[key];
-  }
-  if (options.indexFile) {
-    env.GIT_INDEX_FILE = options.indexFile;
-  }
-  return new Promise((resolve, reject) => {
-    const child = spawn("git", [...args], {
-      cwd: root,
-      env,
-      signal: options.signal,
-      stdio: "pipe"
-    });
-    const stdout = [];
-    const stderr = [];
-    let bytes = 0;
-    let failure;
-    const collect = (chunks, chunk2) => {
-      bytes += chunk2.length;
-      if (bytes > (options.maxOutputBytes ?? 64 * 1024 * 1024)) {
-        failure = new Error("Git output exceeded the operation's bounded output budget.");
-        child.kill();
-      } else {
-        chunks.push(chunk2);
-      }
-    };
-    child.stdout.on("data", (chunk2) => collect(stdout, chunk2));
-    child.stderr.on("data", (chunk2) => collect(stderr, chunk2));
-    child.on("error", (error) => {
-      failure = error;
-    });
-    child.stdin.on("error", (error) => {
-      if (error.code !== "EPIPE") {
-        failure = error;
-      }
-    });
-    child.on("close", (code) => {
-      if (failure) {
-        reject(failure);
-        return;
-      }
-      const result = {
-        code: code ?? -1,
-        stdout: Buffer.concat(stdout),
-        stderr: Buffer.concat(stderr)
-      };
-      if (!(options.acceptedCodes ?? [0]).includes(result.code)) {
-        reject(new SourceGitError(args, result));
-      } else {
-        resolve(result);
-      }
-    });
-    child.stdin.end(options.input);
-  });
-}
-async function sourceRepository(directory) {
-  const results = await Promise.all([
-    sourceGit(directory, ["rev-parse", "--show-toplevel"]),
-    sourceGit(directory, ["rev-parse", "--absolute-git-dir"])
-  ]);
-  const [root, gitDirectory] = results.map(
-    (result) => result.stdout.toString("utf8").replace(/\n$/, "")
-  );
-  if (!root || !gitDirectory || !path17.isAbsolute(root) || !path17.isAbsolute(gitDirectory)) {
-    throw new Error("Source editing requires a non-bare Git working tree.");
-  }
-  return { root, gitDirectory, stateDirectory: path17.join(gitDirectory, "uttori-source") };
-}
-
-// packages/disassembler/src/source-project/project.ts
-import fs8 from "node:fs";
-import path18 from "node:path";
-function isUnknownArray6(value) {
-  return Array.isArray(value);
-}
-function isRecord19(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function isSafeInteger3(value) {
-  return typeof value === "number" && Number.isSafeInteger(value);
-}
-function assertSourceProjectConfiguration(value) {
-  if (!isRecord19(value)) {
-    throw new Error("Invalid Git source project configuration.");
-  }
-  const id2 = value.id;
-  const target = value.target;
-  const romSha256 = value.romSha256;
-  const sourceRoots = value.sourceRoots;
-  const researchRoots = value.researchRoots;
-  if (value.format !== "uttori-source-project" || value.version !== 1 || typeof id2 !== "string" || !/^[\w.-]+$/.test(id2) || typeof target !== "string" || target === "" || typeof romSha256 !== "string" || !/^[\da-f]{64}$/.test(romSha256) || !isUnknownArray6(sourceRoots) || sourceRoots.length === 0 || !isUnknownArray6(researchRoots) || researchRoots.length === 0) {
-    throw new Error("Invalid Git source project configuration.");
-  }
-  for (const name of [
-    ...sourceRoots,
-    ...researchRoots,
-    value.buildConfig,
-    value.layout,
-    value.captures
-  ]) {
-    if (typeof name !== "string") {
-      throw new Error("Source project paths must be strings.");
-    }
-    assertSourcePath(name);
-  }
-  if (value.limits !== void 0) {
-    if (!isRecord19(value.limits)) {
-      throw new Error("Source work limits must be an object.");
-    }
-    for (const [name, limit] of Object.entries(value.limits)) {
-      if (name !== "captureBytes" && name !== "analysisWorkItems" && name !== "analysisCallDepth" && !RESEARCH_INPUT_LIMIT_NAMES.some((field) => field === name) || !(isSafeInteger3(limit) && limit >= (name === "analysisCallDepth" ? 0 : 1))) {
-        throw new Error(
-          `Invalid source work limit limits.${name} in .uttori/project.json. Use a positive safe integer; analysisCallDepth also accepts zero. Supported fields: captureBytes, analysisWorkItems, analysisCallDepth, ${RESEARCH_INPUT_LIMIT_NAMES.join(", ")}.`
-        );
-      }
-    }
-  }
-}
-function parseSourceProject(value) {
-  assertSourceProjectConfiguration(value);
-  return value;
-}
-async function openSourceProject(directory) {
-  const repository = await sourceRepository(directory);
-  sourceFilePublicationEpoch(repository);
-  const configuration = parseSourceProject(
-    JSON.parse(fs8.readFileSync(path18.join(repository.root, ".uttori/project.json"), "utf8"))
-  );
-  const research = readResearchInputs(
-    repository.root,
-    configuration.researchRoots,
-    { project: configuration.id, romSha256: configuration.romSha256 },
-    void 0,
-    configuration.limits
-  );
-  return {
-    repository,
-    configuration,
-    research,
-    configurationSha256: sourceContentHash(canonicalJson(configuration))
-  };
 }
 
 // packages/language-server/src/research-rename.ts
@@ -69626,6 +69640,7 @@ var reindexWorker = new IndexWorkerClient();
 var configurationIndexer = new IndexWorkerClient();
 var documentRevision = 0;
 var indexStale = false;
+var configurationRejected = false;
 var configurationRevision = 0;
 var environmentController = new ProjectEnvironmentController({
   ...bundledProjectOptions,
@@ -69672,7 +69687,7 @@ function isProjectConfigFile(file) {
   if (settings.configFile && resolved === resolveAgainstWorkspace(settings.configFile)) {
     return true;
   }
-  return path21.basename(file) === PROJECT_CONFIG_FILENAME;
+  return path21.basename(file) === PROJECT_CONFIG_FILENAME || resolved.endsWith(path21.join(".uttori", "project.json"));
 }
 function stringValue(value) {
   return typeof value === "string" && value.trim() ? value : void 0;
@@ -69706,6 +69721,16 @@ function mergeServerSettings(previous, value) {
   };
 }
 function applyConfigFileDefaults(next) {
+  const source = discoverSourceProject(workspaceRoot());
+  if (source) {
+    let configFile = source.file;
+    try {
+      const configuration = parseSourceProject(JSON.parse(fs11.readFileSync(source.file, "utf8")));
+      configFile = path21.join(source.root, configuration.buildConfig);
+    } catch {
+    }
+    next = { ...defaultSettings, workspaceTrusted: next.workspaceTrusted, configFile };
+  }
   const discovered = discoverProjectConfigurationPath(workspaceRoot(), next.configFile);
   if (!discovered || !fs11.existsSync(discovered)) {
     return next;
@@ -69773,6 +69798,7 @@ async function replaceProjectEnvironment(next) {
       scheduleReindex();
     }
     settings = next;
+    configurationRejected = false;
     setConfigurationDiagnostic(next, state.trustNotice, import_node.DiagnosticSeverity.Warning);
     publishAllDiagnostics();
     notifyIndexUpdated();
@@ -69782,7 +69808,10 @@ async function replaceProjectEnvironment(next) {
     }
     const message = error instanceof Error ? error.message : String(error);
     settings = next;
-    connection.console.error(`Assembly project configuration failed: ${message}`);
+    configurationRejected = true;
+    if (configurationDiagnostic?.message !== message) {
+      connection.console.error(`Assembly project configuration failed: ${message}`);
+    }
     setConfigurationDiagnostic(next, message);
     publishAllDiagnostics();
     throw error;
@@ -69806,6 +69835,9 @@ function enqueueProjectEnvironment(next) {
 }
 async function reindexNow() {
   await configurationQueue;
+  if (configurationRejected) {
+    return;
+  }
   const active = requireIndex();
   const revision = documentRevision;
   const overlays = currentOverlays();
@@ -69926,7 +69958,8 @@ async function refreshConfiguration() {
       section: "asm",
       scopeUri: pathToUri(workspaceRoot())
     });
-    editorSettings = mergeServerSettings(editorSettings, config);
+    const pulled = mergeServerSettings(defaultSettings, config);
+    editorSettings = { ...pulled, workspaceTrusted: editorSettings.workspaceTrusted };
     enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
   } catch (error) {
     connection.console.warn(
@@ -69935,11 +69968,11 @@ async function refreshConfiguration() {
   }
 }
 connection.onDidChangeConfiguration((params) => {
-  if (hasConfigurationCapability) {
+  const changed = params.settings;
+  if (hasConfigurationCapability && !isRecord24(changed)) {
     void refreshConfiguration();
     return;
   }
-  const changed = params.settings;
   const asm = isRecord24(changed) ? changed.asm ?? changed : changed;
   editorSettings = mergeServerSettings(editorSettings, asm);
   enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
@@ -70267,7 +70300,7 @@ connection.onReferences(
   )
 );
 connection.onDocumentSymbol(async (params, token) => {
-  await flushCurrentIndex(token);
+  await flushCurrentIndex(token, true);
   return documentSymbolsFor(requireIndex(), uriToPath(params.textDocument.uri));
 });
 connection.onWorkspaceSymbol((params) => {
@@ -70297,12 +70330,21 @@ connection.onSignatureHelp((params) => {
   return signatureHelpFor(lineText, requireIndex());
 });
 var freshIndexRequest;
-async function flushCurrentIndex(token) {
+async function flushCurrentIndex(token, allowPrevious = false) {
   while (true) {
     if (token.isCancellationRequested) {
       throw new import_node.ResponseError(import_node.LSPErrorCodes.RequestCancelled, "Index request cancelled.");
     }
     await configurationQueue;
+    if (configurationRejected) {
+      if (allowPrevious) {
+        return;
+      }
+      throw new import_node.ResponseError(
+        import_node.LSPErrorCodes.RequestFailed,
+        `Fix the assembly configuration before renaming: ${configurationDiagnostic?.message ?? ""}`
+      );
+    }
     if (!indexStale) {
       return;
     }

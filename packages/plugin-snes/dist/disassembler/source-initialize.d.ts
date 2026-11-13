@@ -5,6 +5,7 @@ import { type InitializeSourceOptions } from "@uttori/asm-disassembler/source-pr
  */
 export declare function initializeSnesSourceProject(options: InitializeSourceOptions): Promise<{
     directory: string;
+    entrySource: string;
     generation: string;
     verification: import("@uttori/asm-disassembler/source-project").SourceBuildVerification;
     analysis: {

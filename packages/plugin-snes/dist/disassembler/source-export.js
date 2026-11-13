@@ -59,8 +59,8 @@ const sourceFlowTarget = (instruction, sourceAddress) => {
  * Replace only a direct transfer operand, preserving near width and an encoded long-call mirror.
  * @param source Formatted instruction text before trailing comments are attached.
  * @param flow Direct destination resolved for the emitted instruction's bank.
- * @param name Symbol present at the destination's final emitted span boundary.
- * @param labelAddress 24-bit CPU address assigned to that emitted symbol.
+ * @param name Emitted destination symbol or expression naming the exact byte of a bound field.
+ * @param labelAddress Canonical 24-bit CPU address of the symbol or expression.
  * @returns Symbolic instruction text retaining the original transfer width and bus-address alias.
  */
 const renderFlowLabel = (source, flow, name, labelAddress) => {
@@ -112,7 +112,8 @@ function isAssetIncludeEntry(value) {
         start >= 0 &&
         end > start &&
         typeof directive === "string" &&
-        /^includeAsset\([^\n\r]+\)$/.test(directive));
+        /^includeAsset\([^\n\r]+\)$/.test(directive) &&
+        (!("comment" in value) || (typeof value.comment === "string" && !/[\n\r]/.test(value.comment))));
 }
 /**
  * Load exact ROM span replacements without making the exporter game-specific.
@@ -188,7 +189,7 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             throw new Error(`Asset include at ROM offset ${hex(entry.start)} does not start on one bank-local span.`);
         }
         let end = entry.start;
-        const entryComments = [];
+        const entryComments = entry.comment ? [entry.comment] : [];
         const interiorComments = [];
         while (index < spans.length && end < entry.end) {
             splitRawAt(entry.end);
@@ -210,7 +211,9 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             // belongs beside the bytes. Capture it once at the record start before dropping spans.
             const record = span.structRecord ?? span.structField?.record;
             const comment = record?.binding.entryComments?.[record.index];
-            if (record?.start === span.start && comment) {
+            // A curated asset caption identifies the whole carrier; detailed record identities
+            // remain in the struct map instead of expanding into a repeated preamble.
+            if (entry.comment === undefined && record?.start === span.start && comment) {
                 entryComments.push(`${record.binding.name}[${record.index}]: ${comment}`);
             }
             end = span.end;
@@ -970,9 +973,10 @@ const reconcileInferredFunctionMarkers = (metadata, instructions) => {
  * @param annotations Reusable file-space annotation index.
  * @param structure Field-aligned header/vector source plan.
  * @param structFields Physical fields in explicitly bound ROM arrays.
+ * @param structIndex Reusable index of the bound ROM fields.
  * @returns Complete, ordered, non-overlapping export plan.
  */
-const planSpans = (rom, mapper, shards, instructions, metadata, annotations, structure, structFields, typedData) => {
+const planSpans = (rom, mapper, shards, instructions, metadata, annotations, structure, structFields, structIndex, typedData) => {
     const bankSize = mapper === "hirom" || mapper === "exhirom" || mapper === "norom" ? 0x10000 : 0x8000;
     const cuts = new Set([0, rom.length]);
     const addExternalCut = (offset) => {
@@ -991,7 +995,6 @@ const planSpans = (rom, mapper, shards, instructions, metadata, annotations, str
         cuts.add(field.start);
         cuts.add(field.end);
     }
-    const structIndex = new HalfOpenIntervalIndex(structFields);
     const instructionIndex = new HalfOpenIntervalIndex([...instructions.values()]);
     for (const field of structFields) {
         if (structure && field.start < structure.end && structure.start < field.end) {
@@ -1180,6 +1183,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
     const structMap = loadSnesStructMap(directory);
     verifySnesAssetRequirements(assetIncludes?.requirements ?? [], assetIncludes?.entries ?? [], structMap);
     const structRomFields = planSnesStructRomFields(structMap, rom.length, (offset) => snesRomAddressSpace.fromOutputOffset(offset, context));
+    const structIndex = new HalfOpenIntervalIndex(structRomFields);
     const structFields = indexSnesStructFields(structMap);
     const indexedStructFields = indexSnesStructFields(structMap, true);
     const instructionUses = indexSnesStructInstructionUses(structMap?.instructionUses, rom, (address) => toFileOffset(SNES_CPU_ADDRESS_SPACE, address, mapper, rom.length));
@@ -1194,11 +1198,31 @@ const planSnes65816Source = (project, rom, directory, options) => {
             throw new Error(`Struct-map name '${name}' conflicts with a RAM variable.`);
         }
     }
-    const names = snesSourceLabelNames(project.shards, mapper, rom.length, [
+    // A bound ROM field owns its source bytes. A speculative function there must neither
+    // reserve a name nor split a record. Explicit labels and code/data overlap checks still apply.
+    const typedFunctionTargets = new Map();
+    const labelShards = {
+        ...project.shards,
+        analysis: project.shards.analysis.filter((record) => {
+            if (record.kind !== "function") {
+                return true;
+            }
+            const offset = toFileOffset(record.addressSpace, record.address, mapper, rom.length);
+            if (offset !== undefined) {
+                const field = structIndex.at(offset)[0];
+                if (field) {
+                    typedFunctionTargets.set(offset, field);
+                    return false;
+                }
+            }
+            return true;
+        }),
+    };
+    const names = snesSourceLabelNames(labelShards, mapper, rom.length, [
         ...ramMap.variables.map(({ name }) => name),
         ...structNames,
     ]);
-    const initialMetadata = metadataLines(project.shards, mapper, rom.length, names);
+    const initialMetadata = metadataLines(labelShards, mapper, rom.length, names);
     // Build one immutable index for both instruction rejection and raw/padding span roles. Keeping a
     // single instance is essential: these consumers collectively issue a query for most CFG nodes
     // and planned spans in a production ROM.
@@ -1213,7 +1237,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
             throw new Error(`Struct instruction use at ${hex(use.address)} requires an accepted instruction.`);
         }
     }
-    const fieldPlan = planSpans(rom, mapper, project.shards, instructions, metadata, annotations, structure, structRomFields, typedData);
+    const fieldPlan = planSpans(rom, mapper, project.shards, instructions, metadata, annotations, structure, structRomFields, structIndex, typedData);
     const bankSize = mapper === "hirom" || mapper === "exhirom" || mapper === "norom" ? 0x10000 : 0x8000;
     const planned = applyAssetIncludes(groupStructRecords(fieldPlan, metadata, project.shards, mapper, rom.length), assetIncludes, metadata, bankSize);
     // Instruction planning can suppress inferred operand-interior markers. Only labels emitted at
@@ -1261,6 +1285,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
         bankSize,
         planned,
         emittedLabels,
+        typedFunctionTargets,
         formatComments,
         structLineWidth,
         configuration,
@@ -1268,7 +1293,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
 };
 /** Emit a completed plan without rereading authoring inputs or choosing instruction boundaries. */
 const emitSnes65816Source = (project, rom, directory, options, plan) => {
-    const { mapper, context, structure, assetIncludes, ramMap, structMap, typedData, instructions, metadata, bankSize, planned, emittedLabels, formatComments, structLineWidth, configuration, } = plan;
+    const { mapper, context, structure, assetIncludes, ramMap, structMap, typedData, instructions, metadata, bankSize, planned, emittedLabels, typedFunctionTargets, formatComments, structLineWidth, configuration, } = plan;
     const emitFile = (_root, relative, bytes, kind, files) => {
         const value = typeof bytes === "string" ? Buffer.from(bytes) : bytes;
         options.emitFile({ path: relative, bytes: value });
@@ -1416,10 +1441,21 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 const flow = span.instruction.flow;
                 if (flow) {
                     const targetOffset = toFileOffset(SNES_CPU_ADDRESS_SPACE, flow.address, mapper, rom.length);
-                    const name = targetOffset === undefined ? undefined : emittedLabels.get(targetOffset);
-                    if (name && targetOffset !== undefined) {
-                        const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
-                        source = renderFlowLabel(source, flow, name, labelAddress);
+                    if (targetOffset !== undefined) {
+                        const field = typedFunctionTargets.get(targetOffset);
+                        let name = emittedLabels.get(targetOffset);
+                        // A real transfer can still encode a data address. Keep it symbolic using the owning
+                        // field and byte displacement instead of declaring a function inside the record.
+                        if (!name && field) {
+                            const displacement = targetOffset - field.start;
+                            name = displacement
+                                ? `(${field.expression} + ${hex(displacement, 1)})`
+                                : field.expression;
+                        }
+                        if (name) {
+                            const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
+                            source = renderFlowLabel(source, flow, name, labelAddress);
+                        }
                     }
                 }
                 lines.push(`  ${source}${inline.length ? ` ; ${inline.join(" | ")}` : ""}`);

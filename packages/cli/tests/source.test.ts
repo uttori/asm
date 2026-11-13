@@ -26,7 +26,9 @@ import {
   sourceProjectLocalInputs,
   readSourceCaptureCatalog,
   sourceContentHash,
-  readSourceInputSnapshot,
+  createSourceInputSnapshot,
+  readSourceGenerationInputs,
+  SOURCE_INPUT_ARCHIVE_FILE,
   SOURCE_INPUT_SNAPSHOT_FILE,
 } from "@uttori/asm-disassembler/source-project";
 import {
@@ -368,6 +370,15 @@ async function fixture(teardown: (cleanup: () => void) => void) {
     path: "source/uttori-asm.config.json",
     bytes: fs.readFileSync(path.join(directory, "source/uttori-asm.config.json")),
   });
+  // This baseline predates archive parents and must migrate through the normal merge.
+  const snapshot = createSourceInputSnapshot([
+    {
+      path: ".uttori/research/names.json",
+      bytes: fs.readFileSync(path.join(directory, ".uttori/research/names.json")),
+    },
+  ]);
+  fs.writeFileSync(path.join(directory, snapshot.path), snapshot.bytes);
+  files.push(snapshot);
   await sourceGit(directory, ["add", "--all"]);
   await sourceGit(directory, ["commit", "-m", "Initial source"]);
   const repository = await sourceRepository(directory);
@@ -396,6 +407,13 @@ test("headless source commands preserve an edited raw byte through verified rege
   const repository = await sourceRepository(directory);
   const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
   const baseline = await acceptedSourceGeneration(repository, head);
+  const legacyInputs = await readSourceGenerationInputs(repository, baseline);
+  t.deepEqual(legacyInputs, [
+    {
+      path: ".uttori/research/names.json",
+      bytes: fs.readFileSync(path.join(directory, ".uttori/research/names.json")),
+    },
+  ]);
   const tree = (await sourceGit(directory, ["rev-parse", `${baseline}^{tree}`])).stdout
     .toString()
     .trim();
@@ -451,6 +469,7 @@ test("headless source commands preserve an edited raw byte through verified rege
     isMergePreview,
   );
   t.deepEqual(preview.conflicts, []);
+  t.is(preview.base, baseline);
   fs.unlinkSync(previewFile);
   await t.throwsAsync(executeSourceOperation({ directory, action: "apply", candidate }), {
     message: /Preview this generation with current edits/,
@@ -504,18 +523,20 @@ test("headless source commands preserve an edited raw byte through verified rege
   t.deepEqual([...fs.readFileSync(built.outputFile)], [...expected]);
   t.false(fs.existsSync(path.join(directory, "source/generated-files.json")));
   t.false(fs.existsSync(path.join(directory, "source/source-ownership.json")));
+  t.false(fs.existsSync(path.join(directory, SOURCE_INPUT_SNAPSHOT_FILE)));
+  t.true(fs.statSync(path.join(directory, SOURCE_INPUT_ARCHIVE_FILE)).size < 1024);
   const cloned = directory + "-clone";
   t.teardown(() => fs.rmSync(cloned, { recursive: true, force: true }));
   await sourceGit(directory, ["clone", "--no-local", directory, cloned]);
-  const recovered = readSourceInputSnapshot(
-    (await sourceGit(cloned, ["show", `${candidate}:${SOURCE_INPUT_SNAPSHOT_FILE}`])).stdout,
-  );
+  const clonedRepository = await sourceRepository(cloned);
+  const recovered = await readSourceGenerationInputs(clonedRepository, candidate);
   t.deepEqual(recovered.find((file) => file.path === "source/ram-map.json")?.bytes, capturedRecipe);
   t.deepEqual(
     recovered.find((file) => file.path === ".uttori/research/names.json")?.bytes,
     capturedResearch,
   );
   t.true(recovered.some((file) => file.path === ".uttori/evidence-snapshot.json"));
+  t.deepEqual(await readSourceGenerationInputs(clonedRepository, baseline), legacyInputs);
   t.false(fs.existsSync(path.join(cloned, ".uttori-local/evidence")));
 });
 
@@ -1058,6 +1079,95 @@ r 32768 U
   );
 }
 
+test("source initialization preserves existing inputs, JSONC and unrelated Git staging", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-init-existing-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const rom = Buffer.alloc(0x8000);
+  rom[0] = 0xdb;
+  for (let offset = 0x7fe0; offset < rom.length; offset += 2) {
+    rom.writeUInt16LE(0x8000, offset);
+  }
+  const file = path.join(directory, "original.sfc");
+  fs.writeFileSync(file, rom);
+  fs.writeFileSync(path.join(directory, ".gitignore"), "# custom\n!/*.sfc\n!.uttori-asm/\n");
+  fs.writeFileSync(path.join(directory, "README.md"), "My notes\n");
+  fs.mkdirSync(path.join(directory, ".vscode"));
+  fs.writeFileSync(
+    path.join(directory, ".vscode/tasks.json"),
+    '{"tasks": [/* custom */ {"label": "My Task"}]}',
+  );
+  await sourceGit(directory, ["init", "-b", "main"]);
+  await sourceGit(directory, ["add", ".gitignore", "README.md", ".vscode/tasks.json"]);
+  await sourceGit(directory, [
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.test",
+    "commit",
+    "-m",
+    "Existing project",
+  ]);
+  fs.writeFileSync(path.join(directory, "staged.txt"), "staged\n");
+  await sourceGit(directory, ["add", "staged.txt"]);
+  const before = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
+  const index = fs.readFileSync(path.join(directory, ".git/index"));
+  const init = { action: "init", directory, rom: file, mapper: "lorom" } as const;
+  const hooks = path.join(directory, ".git/hooks/pre-commit");
+  fs.writeFileSync(hooks, "#!/bin/sh\nexit 42\n", { mode: 0o755 });
+  await t.throwsAsync(executeSourceOperation(init), { message: /Initialization commit failed/ });
+  t.deepEqual(fs.readFileSync(path.join(directory, ".git/index")), index);
+  t.false(fs.existsSync(path.join(directory, "source")));
+  fs.unlinkSync(hooks);
+  fs.mkdirSync(path.join(directory, "source"));
+  const collision = path.join(directory, "source/main.asm");
+  fs.writeFileSync(collision, "existing\n");
+  await t.throwsAsync(executeSourceOperation(init), { message: /source\/main.asm/ });
+  t.is(fs.readFileSync(collision, "utf8"), "existing\n");
+  t.deepEqual(fs.readFileSync(path.join(directory, ".git/index")), index);
+  fs.unlinkSync(collision);
+  const initialized = await expectOperation(init, isInitResult);
+  t.is((await sourceGit(directory, ["rev-parse", "HEAD^1"])).stdout.toString().trim(), before);
+  t.is(
+    (await sourceGit(directory, ["diff", "--cached", "--name-only"])).stdout.toString().trim(),
+    "staged.txt",
+  );
+  t.is(fs.readFileSync(path.join(directory, "README.md"), "utf8"), "My notes\n");
+  t.true(
+    fs.readFileSync(path.join(directory, ".vscode/tasks.json"), "utf8").includes("/* custom */"),
+  );
+  t.deepEqual(fs.readFileSync(file), rom);
+  for (const name of [
+    "original.sfc",
+    "trace.ACT2",
+    "trace.act2.context/data",
+    "source/.uttori-asm/cache",
+    ".uttori-local/saves/game.ram",
+    "source/.DS_Store",
+  ]) {
+    t.is((await sourceGit(directory, ["check-ignore", "--", name])).stdout.toString().trim(), name);
+  }
+  for (const name of [
+    "source/assets/editable.sfc",
+    "source/extra.asm",
+    ".uttori/research/new.json",
+    ".vscode/launch.json",
+  ]) {
+    t.is(
+      (
+        await sourceGit(directory, ["check-ignore", "--no-index", "--", name], {
+          acceptedCodes: [1],
+        })
+      ).code,
+      1,
+    );
+  }
+  const project = await openSourceProject(directory);
+  const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
+  t.is(await acceptedSourceGeneration(project.repository, head), initialized.generation);
+  const prepared = await expectOperation({ action: "prepare", directory }, isPreparedGeneration);
+  t.is(prepared.generation.commit, initialized.generation);
+});
+
 test("linked disassembly migration verifies pristine objects then preserves working edits through native Git integration", async (t) => {
   const { directory, rom } = await fixture((cleanup) => t.teardown(cleanup));
   const rawFile = path.join(directory, "source/assets/raw/000000.bin");
@@ -1102,8 +1212,12 @@ test("linked disassembly migration verifies pristine objects then preserves work
   const candidate = prepared.generation.commit;
   const preview = await executeSourceOperation({ directory, action: "preview", candidate });
   t.deepEqual(preview.conflicts, []);
-  await executeSourceOperation({ directory, action: "apply", candidate });
-  const finished = await executeSourceOperation({ directory, action: "finish" });
+  const finished = await executeSourceOperation({
+    directory,
+    action: "apply",
+    candidate,
+    finishClean: true,
+  });
   t.is(finished.phase, "verified");
   t.deepEqual(fs.readFileSync(path.join(directory, ".uttori/research/names.json")), research);
   t.regex(fs.readFileSync(bankFile, "utf8"), /section "rom_bank_000"/);

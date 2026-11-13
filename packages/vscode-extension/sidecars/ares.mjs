@@ -19182,6 +19182,7 @@ Required:
 Optional:
   --save-dir path       Persistent SRAM/state root, independent of runtime updates
   --rom-sha256 hash     Expected ROM SHA-256 from a verified build (64 hex digits)
+  --rom-content-sha256 hash  Verified payload hash for a SNES original with a copier header
   --system name         Ares system name (default: Super Famicom)
   --no-fast-boot        Disable the ares fast-boot setting
   --help                Show this help
@@ -19191,6 +19192,7 @@ var optionNames = /* @__PURE__ */ new Set([
   "--ares",
   "--rom",
   "--rom-sha256",
+  "--rom-content-sha256",
   "--runtime-dir",
   "--save-dir",
   "--system"
@@ -19231,8 +19233,13 @@ var parseAresSidecarArguments = (arguments_) => {
   if (romSha256 !== void 0 && !/^[\da-f]{64}$/i.test(romSha256)) {
     throw new Error("--rom-sha256 requires a 64-digit SHA-256 from the selected build.");
   }
+  const romContentSha256 = values.get("--rom-content-sha256");
+  if (romContentSha256 !== void 0 && (!romSha256 || !/^[\da-f]{64}$/i.test(romContentSha256))) {
+    throw new Error("--rom-content-sha256 requires a 64-digit SHA-256 and --rom-sha256.");
+  }
   return {
     ...romSha256 ? { romSha256: romSha256.toLowerCase() } : {},
+    ...romContentSha256 ? { romContentSha256: romContentSha256.toLowerCase() } : {},
     manifest: required("--manifest"),
     executable: required("--ares"),
     rom: required("--rom"),
@@ -19280,6 +19287,12 @@ var runAresSidecar = async (arguments_, environment = process.env) => {
     }
     nesPrgFileOffset = 16 + (romBytes[6] & 4 ? 512 : 0);
     contentSha256 = createHash3("sha256").update(romBytes.subarray(16)).digest("hex");
+  } else if (options.romContentSha256) {
+    const romBytes = await readFile3(options.rom);
+    if (romBytes.length % 32768 !== 512 || createHash3("sha256").update(romBytes.subarray(512)).digest("hex") !== options.romContentSha256) {
+      throw new Error("SNES copier-header payload differs from the verified debug map.");
+    }
+    contentSha256 = options.romContentSha256;
   }
   const backend = new AresRspDebugBackend({
     nesPrgFileOffset,

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { RomImage, openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
-import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceInputSnapshot, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
+import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
 import { lostCodeRanges } from "./code-preservation.js";
 import { buildSnesSource } from "./source-build.js";
 import { exportSnes65816Source } from "./source-export.js";
@@ -308,7 +308,8 @@ export async function prepareSnesGeneration(options) {
             });
         }
         const generation = await retainSourceGeneration(options.repository, {
-            files: [...generated.values(), createSourceInputSnapshot(options.inputFiles)],
+            files: [...generated.values()],
+            inputFiles: options.inputFiles,
             inputs: options.inputs,
             parent: options.parent,
             signal: options.signal,

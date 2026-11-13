@@ -250,6 +250,8 @@ export interface InitializeSourceOptions {
   readonly onProgress?: (message: string) => void;
   /** Expected toolchain fingerprint recorded in the initialization receipt. */
   readonly toolchainSha256: string;
+  /** Full host fingerprint archived alongside the other immutable generation inputs. */
+  readonly toolchainSnapshot?: { readonly sha256: string };
   /** Load assembler environment for the initial pure generation pass. */
   readonly loadEnvironment: SourceGenerationOptions["loadEnvironment"];
 }
@@ -258,6 +260,8 @@ export interface InitializeSourceOptions {
 export interface SourceInitializationResult {
   /** Project directory containing the published initialization artifacts. */
   readonly directory: string;
+  /** Repository-relative entry opened after successful publication. */
+  readonly entrySource?: string;
   /** Published generation commit or tree identity from initialization. */
   readonly generation: string;
   /** Exact rebuild verification tying output back to the original ROM. */

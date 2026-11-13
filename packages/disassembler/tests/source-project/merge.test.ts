@@ -79,6 +79,42 @@ async function commit(repository: SourceRepository, message: string): Promise<vo
   await sourceGit(repository.root, ["commit", "-m", message]);
 }
 
+test("generation payload binds a reusable input archive and rejects a substituted parent", async (t) => {
+  const { repository, baseline } = await fixture();
+  t.teardown(() => fs.rmSync(repository.root, { recursive: true, force: true }));
+  const options = {
+    parent: baseline.commit,
+    inputs,
+    files: [{ path: "main.asm", bytes: Buffer.from("db $06\n") }],
+    inputFiles: [{ path: "notes.md", bytes: Buffer.from("User research\n") }],
+  };
+  const candidate = await retainSourceGeneration(repository, options);
+  t.is((await retainSourceGeneration(repository, options)).commit, candidate.commit);
+  const { archive } = await verifySourceGeneration(repository, candidate.commit);
+  const checkoutBlob = (await sourceGit(repository.root, ["rev-parse", "HEAD:notes.md"])).stdout;
+  t.deepEqual(
+    (await sourceGit(repository.root, ["rev-parse", `${archive}:notes.md`])).stdout,
+    checkoutBlob,
+  );
+  const wrongArchive = (
+    await sourceGit(repository.root, ["commit-tree", baseline.tree], { input: "Unrelated root\n" })
+  ).stdout
+    .toString("utf8")
+    .trim();
+  const substituted = (
+    await sourceGit(
+      repository.root,
+      ["commit-tree", candidate.tree, "-p", baseline.commit, "-p", wrongArchive],
+      { input: "Invalid archive parent\n" },
+    )
+  ).stdout
+    .toString("utf8")
+    .trim();
+  await t.throwsAsync(verifySourceGeneration(repository, substituted), {
+    message: /archive parent does not match/,
+  });
+});
+
 for (const change of ["switch", "rename", "older-baseline"] as const) {
   test(`completed regeneration does not block another branch after ${change}`, async (t) => {
     const { repository, baseline } = await fixture();
@@ -567,6 +603,7 @@ test("successful preparation replaces packed candidate backlogs only in its work
   const incoming = candidates.at(-1)!;
   t.deepEqual(await prepareSourceGeneration(repository, async () => ({ generation: incoming })), {
     generation: incoming,
+    previewRetained: false,
   });
   const refs = (
     await sourceGit(repository.root, ["for-each-ref", "--format=%(refname)", "refs/uttori/"])
@@ -579,7 +616,19 @@ test("successful preparation replaces packed candidate backlogs only in its work
   t.deepEqual((await sourceGit(repository.root, ["rev-parse", "HEAD"])).stdout, before.head);
   t.deepEqual(fs.readFileSync(path.join(repository.gitDirectory, "index")), before.index);
   t.deepEqual(fs.readFileSync(path.join(repository.root, "main.asm")), before.source);
-  await prepareSourceGeneration(repository, async () => ({ generation: incoming }));
+  const matching = await previewSourceGeneration(repository, incoming.commit);
+  fs.writeFileSync(previewFile, JSON.stringify(matching));
+  t.true(
+    (await prepareSourceGeneration(repository, async () => ({ generation: incoming })))
+      .previewRetained,
+  );
+  t.true(fs.existsSync(previewFile));
+  fs.appendFileSync(path.join(repository.root, "main.asm"), "db $fe\n");
+  t.false(
+    (await prepareSourceGeneration(repository, async () => ({ generation: incoming })))
+      .previewRetained,
+  );
+  t.false(fs.existsSync(previewFile));
   t.is((await verifySourceGeneration(repository, incoming.commit)).files.length, 1);
   t.is(
     (await sourceGit(repository.root, ["rev-parse", otherRef])).stdout.toString().trim(),

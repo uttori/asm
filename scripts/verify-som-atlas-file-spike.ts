@@ -11,11 +11,13 @@ import {
   finishSourceGeneration,
   previewSourceGeneration,
   readSourceBlobs,
+  readSourceGenerationInputs,
   retainSourceGeneration,
   sourceContentHash,
   sourceGit,
   sourceRepository,
   verifySourceGeneration,
+  SOURCE_INPUT_ARCHIVE_FILE,
 } from "@uttori/asm-disassembler/source-project";
 import { somSpriteSourceAdapter } from "@uttori/asm-game-secret-of-mana/workflows";
 import {
@@ -215,11 +217,15 @@ async function regenerate(root: string, outputs: string, original: Buffer): Prom
   const head = (await sourceGit(root, ["rev-parse", "HEAD"])).stdout.toString().trim();
   let parent = await acceptedSourceGeneration(repository, head);
   const baseline = await verifySourceGeneration(repository, parent);
+  const inputFiles = baseline.archive
+    ? await readSourceGenerationInputs(repository, parent)
+    : undefined;
+  const generatedFiles = baseline.files.filter((file) => file.path !== SOURCE_INPUT_ARCHIVE_FILE);
   const blobs = await readSourceBlobs(
     repository,
-    baseline.files.map(({ blob }) => blob),
+    generatedFiles.map(({ blob }) => blob),
   );
-  const files = baseline.files.map((file) => ({
+  const files = generatedFiles.map((file) => ({
     path: file.path,
     bytes: blobs.get(file.blob)!,
     executable: file.mode === "100755",
@@ -244,6 +250,7 @@ async function regenerate(root: string, outputs: string, original: Buffer): Prom
     const candidate = await retainSourceGeneration(repository, {
       parent,
       files: generated,
+      inputFiles,
       inputs: {
         ...baseline.descriptor.inputs,
         researchSha256: sourceContentHash(Buffer.from(text)),
@@ -254,8 +261,10 @@ async function regenerate(root: string, outputs: string, original: Buffer): Prom
       root,
       new Map(
         generated
-          .filter(({ path }) => !path.endsWith("config.json") && !path.endsWith("source-raw.json"))
-          .map(({ path, bytes }) => [path, bytes]),
+          .filter(
+            (file) => !file.path.endsWith("config.json") && !file.path.endsWith("source-raw.json"),
+          )
+          .map((file) => [file.path, file.bytes]),
       ),
     );
     assert.deepEqual(pure.diagnostics, []);

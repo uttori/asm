@@ -9,6 +9,7 @@ export {
   sourceRepository,
   sourceStatus,
   sourceStatusPaths,
+  sourceCheckpointPaths,
   assertNoSourceOperation,
   assertSourceCheckpoint,
   assertSourceObjectId,
@@ -32,6 +33,8 @@ export {
   type SourceGeneration,
   type SourceGenerationEntry,
   verifySourceGeneration,
+  hasSourceGenerationParent,
+  readSourceGenerationInputs,
   sourceCandidateRef,
   pinSourceCandidate,
   parseSourceGeneration,
@@ -41,6 +44,7 @@ export {
 } from "./source-project/generation.js";
 export {
   SOURCE_INPUT_SNAPSHOT_FILE,
+  SOURCE_INPUT_ARCHIVE_FILE,
   createSourceInputSnapshot,
   readSourceInputSnapshot,
 } from "./source-project/input-snapshot.js";
@@ -64,6 +68,7 @@ export {
   type SourceProjectLocalInputs,
   type SourceProject,
   parseSourceProject,
+  discoverSourceProject,
   openSourceProject,
   sourceProjectLocalInputs,
   readSourceProjectLocalInputs,
@@ -136,3 +141,4 @@ export {
   type SourceBuildCoverage,
   type SourceBuildSummary,
 } from "./source-project/build-coverage.js";
+export { SourceInitialization } from "./source-project/initialization.js";

@@ -641,7 +641,7 @@ var require_parse = __commonJS({
   "node_modules/semver/functions/parse.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse2 = (version, options, throwErrors = false) => {
+    var parse4 = (version, options, throwErrors = false) => {
       if (version instanceof SemVer) {
         return version;
       }
@@ -654,7 +654,7 @@ var require_parse = __commonJS({
         throw er;
       }
     };
-    module.exports = parse2;
+    module.exports = parse4;
   }
 });
 
@@ -662,9 +662,9 @@ var require_parse = __commonJS({
 var require_valid = __commonJS({
   "node_modules/semver/functions/valid.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var valid = (version, options) => {
-      const v = parse2(version, options);
+      const v = parse4(version, options);
       return v ? v.version : null;
     };
     module.exports = valid;
@@ -675,9 +675,9 @@ var require_valid = __commonJS({
 var require_clean = __commonJS({
   "node_modules/semver/functions/clean.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var clean = (version, options) => {
-      const s = parse2(version.trim().replace(/^[=v]+/, ""), options);
+      const s = parse4(version.trim().replace(/^[=v]+/, ""), options);
       return s ? s.version : null;
     };
     module.exports = clean;
@@ -712,10 +712,10 @@ var require_inc = __commonJS({
 var require_diff = __commonJS({
   "node_modules/semver/functions/diff.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var diff = (version1, version2) => {
-      const v1 = parse2(version1, null, true);
-      const v2 = parse2(version2, null, true);
+      const v1 = parse4(version1, null, true);
+      const v2 = parse4(version2, null, true);
       const comparison = v1.compare(v2);
       if (comparison === 0) {
         return null;
@@ -786,9 +786,9 @@ var require_patch = __commonJS({
 var require_prerelease = __commonJS({
   "node_modules/semver/functions/prerelease.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var prerelease = (version, options) => {
-      const parsed = parse2(version, options);
+      const parsed = parse4(version, options);
       return parsed && parsed.prerelease.length ? parsed.prerelease : null;
     };
     module.exports = prerelease;
@@ -974,7 +974,7 @@ var require_coerce = __commonJS({
   "node_modules/semver/functions/coerce.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var { safeRe: re, t } = require_re();
     var coerce = (version, options) => {
       if (version instanceof SemVer) {
@@ -1009,7 +1009,7 @@ var require_coerce = __commonJS({
       const patch = match[4] || "0";
       const prerelease = options.includePrerelease && match[5] ? `-${match[5]}` : "";
       const build = options.includePrerelease && match[6] ? `+${match[6]}` : "";
-      return parse2(`${major}.${minor}.${patch}${prerelease}${build}`, options);
+      return parse4(`${major}.${minor}.${patch}${prerelease}${build}`, options);
     };
     module.exports = coerce;
   }
@@ -1019,7 +1019,7 @@ var require_coerce = __commonJS({
 var require_truncate = __commonJS({
   "node_modules/semver/functions/truncate.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var constants2 = require_constants();
     var SemVer = require_semver();
     var truncate = (version, truncation, options) => {
@@ -1031,7 +1031,7 @@ var require_truncate = __commonJS({
     };
     var cloneInputVersion = (version, options) => {
       const versionStringToParse = version instanceof SemVer ? version.version : version;
-      return parse2(versionStringToParse, options);
+      return parse4(versionStringToParse, options);
     };
     var doTruncation = (version, truncation) => {
       if (isPrerelease(truncation)) {
@@ -1109,12 +1109,12 @@ var require_trim_comparator_whitespace = __commonJS({
     }
     var isWhitespace = (char) => char !== void 0 && whitespace[char.charCodeAt(0)] === 1;
     var isVersionPrefix = (char) => char === "v" || char === "=" || isWhitespace(char);
-    var isDigit = (char) => char !== void 0 && char >= "0" && char <= "9";
+    var isDigit2 = (char) => char !== void 0 && char >= "0" && char <= "9";
     var isLetter = (char) => char !== void 0 && (char >= "a" && char <= "z" || char >= "A" && char <= "Z");
-    var isIdentifierCharacter = (char) => isDigit(char) || isLetter(char) || char === "-";
-    var isVersionStart = (char) => isDigit(char) || char === "x" || char === "X" || char === "*";
+    var isIdentifierCharacter = (char) => isDigit2(char) || isLetter(char) || char === "-";
+    var isVersionStart = (char) => isDigit2(char) || char === "x" || char === "X" || char === "*";
     var findDigitsEndIndex = (range2, start, limit, digitRuns) => {
-      if (!isDigit(range2[start])) {
+      if (!isDigit2(range2[start])) {
         return start;
       }
       if (start >= digitRuns.start && start < digitRuns.end) {
@@ -1124,7 +1124,7 @@ var require_trim_comparator_whitespace = __commonJS({
         return Math.min(start + limit, digitRuns.previousEnd);
       }
       let end = start + 1;
-      while (isDigit(range2[end])) {
+      while (isDigit2(range2[end])) {
         end++;
       }
       digitRuns.previousStart = digitRuns.start;
@@ -1216,7 +1216,7 @@ var require_trim_comparator_whitespace = __commonJS({
       return findBuildEndIndex(range2, prereleaseEnd);
     };
     var findPartialVersionComponentEndIndex = (range2, start, digitRuns) => {
-      if (isDigit(range2[start])) {
+      if (isDigit2(range2[start])) {
         return findVersionNumberEndIndex(range2, start, false, digitRuns);
       }
       return isVersionStart(range2[start]) ? start + 1 : start;
@@ -2266,7 +2266,7 @@ var require_semver2 = __commonJS({
     var constants2 = require_constants();
     var SemVer = require_semver();
     var identifiers = require_identifiers();
-    var parse2 = require_parse();
+    var parse4 = require_parse();
     var valid = require_valid();
     var clean = require_clean();
     var inc = require_inc();
@@ -2305,7 +2305,7 @@ var require_semver2 = __commonJS({
     var simplifyRange = require_simplify();
     var subset = require_subset();
     module.exports = {
-      parse: parse2,
+      parse: parse4,
       valid,
       clean,
       inc,
@@ -3959,8 +3959,8 @@ var init_capture_context = __esm({
         ) || !isRecord14(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
           throw new Error("Invalid capture context artifact descriptor.");
         }
-        const file = path10.join(directory, name4), stat2 = await lstat2(file);
-        if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size !== artifact.bytes || name4 === "start.bst" && (stat2.size < 538 || stat2.size > 32 * 1048576) || name4.startsWith("wram-") && (nes || stat2.size !== 131072) || name4.startsWith("ram-") && (!nes || stat2.size !== 2048) || name4 === "start-extra.bin" && (!nes || stat2.size !== 38) || name4 === "end-state.bin" && (!nes || stat2.size < 2048 || stat2.size > 32 * 1048576) || name4 === "inputs.bin" && stat2.size % 18) {
+        const file = path10.join(directory, name4), stat3 = await lstat2(file);
+        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name4 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name4.startsWith("wram-") && (nes || stat3.size !== 131072) || name4.startsWith("ram-") && (!nes || stat3.size !== 2048) || name4 === "start-extra.bin" && (!nes || stat3.size !== 38) || name4 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name4 === "inputs.bin" && stat3.size % 18) {
           throw new Error(`Capture context artifact size/type mismatch: ${name4}.`);
         }
         if (await digestFile(file, signal) !== artifact.sha256) {
@@ -4028,7 +4028,7 @@ var require_ms = __commonJS({
       options = options || {};
       var type = typeof val;
       if (type === "string" && val.length > 0) {
-        return parse2(val);
+        return parse4(val);
       } else if (type === "number" && isFinite(val)) {
         return options.long ? fmtLong(val) : fmtShort(val);
       }
@@ -4036,7 +4036,7 @@ var require_ms = __commonJS({
         "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
       );
     };
-    function parse2(str) {
+    function parse4(str) {
       str = String(str);
       if (str.length > 100) {
         return;
@@ -4179,12 +4179,12 @@ var require_common = __commonJS({
             args.unshift("%O");
           }
           let index = 0;
-          args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+          args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format2) => {
             if (match === "%%") {
               return "%";
             }
             index++;
-            const formatter = createDebug.formatters[format];
+            const formatter = createDebug.formatters[format2];
             if (typeof formatter === "function") {
               const val = args[index];
               match = formatter.call(self, val);
@@ -4779,8 +4779,8 @@ var require_src = __commonJS({
 });
 
 // packages/cli/src/index.ts
-import * as fs50 from "node:fs";
-import path69 from "node:path";
+import * as fs51 from "node:fs";
+import path70 from "node:path";
 
 // packages/core/src/address-width.ts
 function maximumAddressForWidth(addressWidth) {
@@ -4825,12 +4825,12 @@ var CRC32 = class _CRC32 {
 // packages/core/src/addressToLine.ts
 var sourceIdentity = (filename, supplied) => {
   try {
-    const fs51 = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:fs");
+    const fs52 = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:fs");
     const crypto = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:crypto");
-    if (!fs51 || !crypto) {
+    if (!fs52 || !crypto) {
       return { crc: 0, size: 0, sha256: "" };
     }
-    const data = supplied ?? fs51.readFileSync(filename);
+    const data = supplied ?? fs52.readFileSync(filename);
     return {
       crc: CRC32.compute(data),
       size: data.length,
@@ -5415,7 +5415,7 @@ function bindSourceFragment(fragment, replacements2) {
 
 // packages/core/src/ir/define-template.ts
 function parseDefineTemplate(text4, escapes = "basic") {
-  const parse2 = (start, end) => {
+  const parse4 = (start, end) => {
     const parts2 = [];
     for (let index = start; index < end; index++) {
       const next = text4.at(index + 1);
@@ -5447,7 +5447,7 @@ function parseDefineTemplate(text4, escapes = "basic") {
           end: cursor,
           name: text4.slice(index + 2, cursor - 1),
           braced: true,
-          children: parse2(index + 2, cursor - 1)
+          children: parse4(index + 2, cursor - 1)
         });
         index = cursor - 1;
       } else if (next && /\w/.test(next)) {
@@ -5468,7 +5468,7 @@ function parseDefineTemplate(text4, escapes = "basic") {
     }
     return parts2;
   };
-  return { text: text4, parts: parse2(0, text4.length) };
+  return { text: text4, parts: parse4(0, text4.length) };
 }
 function bindDefineTemplate(template, fragment, resolve, errorMessage = "Error: Mismatched braces in define name.") {
   return bindSourceFragment(
@@ -6737,11 +6737,11 @@ var syntaxExpression = (value) => {
       return false;
   }
 };
-function syntaxCodec(version, parse2, guard) {
+function syntaxCodec(version, parse4, guard) {
   return {
     version,
     parse(input2) {
-      return copySyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+      return copySyntaxValue(JSON.parse(JSON.stringify(parse4(input2))));
     },
     validate: guard,
     read(payload) {
@@ -6752,11 +6752,11 @@ function syntaxCodec(version, parse2, guard) {
     }
   };
 }
-function immutableSyntaxCodec(version, parse2, guard) {
+function immutableSyntaxCodec(version, parse4, guard) {
   return {
     version,
     parse(input2) {
-      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse4(input2))));
     },
     validate: guard,
     read(payload) {
@@ -7347,7 +7347,7 @@ function bindNumericTemplate(template, values) {
     return void 0;
   }
   const counts = template.parameters.map(() => 0);
-  const visit = (node) => {
+  const visit2 = (node) => {
     if (node.type === "identifier") {
       const index = template.parameters.indexOf(node.name);
       if (index >= 0) {
@@ -7371,16 +7371,16 @@ function bindNumericTemplate(template, values) {
     }
     switch (node.type) {
       case "binary":
-        return { ...node, left: visit(node.left), right: visit(node.right) };
+        return { ...node, left: visit2(node.left), right: visit2(node.right) };
       case "unary":
-        return { ...node, argument: visit(node.argument) };
+        return { ...node, argument: visit2(node.argument) };
       case "call":
-        return { ...node, arguments: node.arguments.map(visit) };
+        return { ...node, arguments: node.arguments.map(visit2) };
       case "range":
-        return { ...node, start: visit(node.start), end: visit(node.end) };
+        return { ...node, start: visit2(node.start), end: visit2(node.end) };
       // Replacing reference roots/properties can change grammar; the fragment path owns those sites.
       case "index":
-        return { ...node, index: visit(node.index) };
+        return { ...node, index: visit2(node.index) };
       case "defineReference":
       case "error":
       case "literal":
@@ -7394,7 +7394,7 @@ function bindNumericTemplate(template, values) {
     }
     return node;
   };
-  const result = visit(template.syntax);
+  const result = visit2(template.syntax);
   return counts.every((count2, index) => count2 === template.sites[index].length) ? result : void 0;
 }
 function bindFunctionTemplate(template, values) {
@@ -8890,7 +8890,7 @@ var parseIncludeTarget = (words, directive3) => {
   const quoted = target.length >= 2 && ['"', "'", "`"].includes(quote) && target.endsWith(quote);
   return { path: quoted ? target.slice(1, -1) : target, quote: quoted ? quote : "" };
 };
-var resolveIncludeTarget = ({ path: path70, quote }, expander) => quote ? `${quote}${expander.resolveDefinesInStringLiteral(path70)}${quote}` : expander.resolveRegularDefines(path70);
+var resolveIncludeTarget = ({ path: path71, quote }, expander) => quote ? `${quote}${expander.resolveDefinesInStringLiteral(path71)}${quote}` : expander.resolveRegularDefines(path71);
 var splitIncbinArrow = (words) => {
   const arrowIndex = words.indexOf("->");
   if (arrowIndex === -1) {
@@ -9130,9 +9130,9 @@ var registerIncludeSourceDirectives = (registry5, context) => {
       directive3,
       ({ words }) => parseIncludeTarget(words, directive3),
       syntaxRecord({ path: syntaxString, quote: syntaxString }),
-      ({ path: path70, quote }) => {
+      ({ path: path71, quote }) => {
         const expander = context.defineEngine ?? IDENTITY_INCLUDE_DEFINES;
-        const filename = resolveIncludeTarget({ path: path70, quote }, expander);
+        const filename = resolveIncludeTarget({ path: path71, quote }, expander);
         if (directive3 === "incsrc") {
           context.includeSource.assembleFile(filename);
         } else {
@@ -9680,9 +9680,9 @@ var DirectiveRegistry = class {
     }
   }
   /** Core and target handlers share a versioned parser and checked, serializable execution payload. */
-  registerTyped(keywords, parse2, validate3, execute3) {
+  registerTyped(keywords, parse4, validate3, execute3) {
     const names = typeof keywords === "string" ? [keywords] : keywords;
-    const codec = syntaxCodec("1", parse2, validate3);
+    const codec = syntaxCodec("1", parse4, validate3);
     this.registerSyntax(
       names,
       `core.directive.${names[0]}`,
@@ -9695,9 +9695,9 @@ var DirectiveRegistry = class {
    * Guards must be pure; execution state belongs in the session, never in the payload.
    * Plugin registration remains mutable; unknown/transported payloads are copied before validation.
    */
-  registerImmutableTyped(keywords, parse2, validate3, execute3) {
+  registerImmutableTyped(keywords, parse4, validate3, execute3) {
     const names = typeof keywords === "string" ? [keywords] : keywords;
-    const codec = immutableSyntaxCodec("1", parse2, validate3);
+    const codec = immutableSyntaxCodec("1", parse4, validate3);
     this.registerSyntax(
       names,
       `core.directive.${names[0]}`,
@@ -9911,15 +9911,15 @@ var NodeAssemblyFileProvider = class {
   }
   /** Probes disk metadata without recording the path as a consumed dependency. */
   stat(filePath) {
-    const fs51 = requireNodeFs();
+    const fs52 = requireNodeFs();
     let st;
     try {
-      st = fs51.statSync(filePath);
+      st = fs52.statSync(filePath);
     } catch {
       return { exists: false, readable: false };
     }
     try {
-      fs51.accessSync(filePath, fs51.constants.R_OK);
+      fs52.accessSync(filePath, fs52.constants.R_OK);
       return { exists: true, readable: true, size: st.size, mtimeMs: st.mtimeMs };
     } catch {
       return { exists: true, readable: false, mtimeMs: st.mtimeMs };
@@ -9927,15 +9927,15 @@ var NodeAssemblyFileProvider = class {
   }
   /** Reads disk bytes and records the path in the build dependency set. */
   readFile(filePath) {
-    const fs51 = requireNodeFs();
+    const fs52 = requireNodeFs();
     this.readFiles.add(filePath);
-    return new Uint8Array(fs51.readFileSync(filePath));
+    return new Uint8Array(fs52.readFileSync(filePath));
   }
   /** Reads disk text and records the path in the build dependency set. */
   readTextFile(filePath, encoding = "utf8") {
-    const fs51 = requireNodeFs();
+    const fs52 = requireNodeFs();
     this.readFiles.add(filePath);
-    return fs51.readFileSync(filePath, encoding);
+    return fs52.readFileSync(filePath, encoding);
   }
 };
 var NodeAssemblySnapshotProvider = class extends NodeAssemblyFileProvider {
@@ -10006,13 +10006,13 @@ var NodeAssemblySnapshotProvider = class extends NodeAssemblyFileProvider {
   }
   /** Reject changed or removed saved inputs; copied overlays remain independent of the host disk. */
   assertUnchanged() {
-    const fs51 = requireNodeFs();
+    const fs52 = requireNodeFs();
     for (const [file, bytes3] of this.#snapshots) {
       if (this.#overlays.has(file)) {
         continue;
       }
       try {
-        if (fs51.statSync(file).size === bytes3.length && fs51.readFileSync(file).equals(bytes3)) {
+        if (fs52.statSync(file).size === bytes3.length && fs52.readFileSync(file).equals(bytes3)) {
           continue;
         }
       } catch (cause) {
@@ -10486,7 +10486,7 @@ var OperandTemplateBindingError = class extends Error {
   }
   reason;
 };
-function bindInstructionOperands(syntax2, bind, parse2) {
+function bindInstructionOperands(syntax2, bind, parse4) {
   if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
     return syntax2;
   }
@@ -10506,7 +10506,7 @@ function bindInstructionOperands(syntax2, bind, parse2) {
     if (next === text4) {
       throw new OperandTemplateBindingError("unbound", "Unbound operand template.");
     }
-    syntax2 = parse2(next);
+    syntax2 = parse4(next);
     if (syntax2.operands.length === 1 && syntax2.operands[0].kind === "template") {
       syntax2 = { ...syntax2, operands: [{ ...syntax2.operands[0], fragment }] };
     }
@@ -10644,7 +10644,7 @@ var ReferencePlanner = class {
     }
     incrementInternalCounter("referencePlanBuilds");
     const result = [];
-    const visit = (node) => {
+    const visit2 = (node) => {
       switch (node.type) {
         case "identifier":
         case "defineReference":
@@ -10655,19 +10655,19 @@ var ReferencePlanner = class {
         case "call":
           result.push(node);
           for (const argument of node.arguments) {
-            visit(argument);
+            visit2(argument);
           }
           return;
         case "unary":
-          visit(node.argument);
+          visit2(node.argument);
           return;
         case "binary":
-          visit(node.left);
-          visit(node.right);
+          visit2(node.left);
+          visit2(node.right);
           return;
         case "range":
-          visit(node.start);
-          visit(node.end);
+          visit2(node.start);
+          visit2(node.end);
           return;
         case "literal":
         case "string":
@@ -10679,7 +10679,7 @@ var ReferencePlanner = class {
           return;
       }
     };
-    visit(expression2);
+    visit2(expression2);
     const plan2 = result.length ? result : EMPTY_REFERENCES;
     this.expressions.set(expression2, plan2);
     return plan2;
@@ -12275,7 +12275,7 @@ var AssemblerEnvironment = class {
   getAssetFormats(targetId) {
     const target = this.getTarget(targetId)?.id ?? targetId;
     return [...this.#assetFormats.values()].map((record7) => record7.value).filter(
-      (format) => !format.targets || format.targets.some((supported) => canonical(supported) === canonical(target))
+      (format2) => !format2.targets || format2.targets.some((supported) => canonical(supported) === canonical(target))
     );
   }
   /**
@@ -13559,7 +13559,7 @@ function bindNumericMacroTemplate(template, args, fragment) {
     replacements2.set(part.payload, { type: "literal", value, numericValue });
   }
   let boundSites = 0;
-  const visit = (node) => {
+  const visit2 = (node) => {
     if (node.type === "template" && node.form === "parameter" && node.name) {
       const replacement = replacements2.get(node.name);
       if (replacement) {
@@ -13568,16 +13568,16 @@ function bindNumericMacroTemplate(template, args, fragment) {
       }
     }
     if (node.type === "binary") {
-      return { ...node, left: visit(node.left), right: visit(node.right) };
+      return { ...node, left: visit2(node.left), right: visit2(node.right) };
     }
     if (node.type === "unary") {
-      return { ...node, argument: visit(node.argument) };
+      return { ...node, argument: visit2(node.argument) };
     }
     if (node.type === "call") {
-      return { ...node, arguments: node.arguments.map(visit) };
+      return { ...node, arguments: node.arguments.map(visit2) };
     }
     if (node.type === "index") {
-      return { ...node, index: visit(node.index) };
+      return { ...node, index: visit2(node.index) };
     }
     return node;
   };
@@ -13593,7 +13593,7 @@ function bindNumericMacroTemplate(template, args, fragment) {
     ...template.numericData,
     operands: template.numericData.operands.map((operand) => ({
       text: bindText(operand.text),
-      expression: visit(operand.expression)
+      expression: visit2(operand.expression)
     }))
   };
   if (boundSites !== template.placeholders.named.length) {
@@ -14458,14 +14458,14 @@ var AssemblyOutputBuffer = class {
 };
 
 // packages/core/src/services/asset-resource-snapshot.ts
-function assetSourceMediaType(path70, format) {
-  const representation = format?.sourceRepresentations?.find(
-    (item) => item.extensions.some((extension2) => path70.toLowerCase().endsWith(extension2))
+function assetSourceMediaType(path71, format2) {
+  const representation = format2?.sourceRepresentations?.find(
+    (item) => item.extensions.some((extension2) => path71.toLowerCase().endsWith(extension2))
   );
   if (representation) {
     return representation.mediaType;
   }
-  const extension = path70.toLowerCase().split(".").pop();
+  const extension = path71.toLowerCase().split(".").pop();
   if (extension === "png") {
     return "image/png";
   }
@@ -14489,18 +14489,18 @@ function isUnknownArray(value) {
 function isDependency(value) {
   return !!value && typeof value === "object" && "key" in value && isName(value.key) && "path" in value && isName(value.path) && (!("relativeTo" in value) || value.relativeTo === void 0 || isName(value.relativeTo)) && (!("mediaType" in value) || value.mediaType === void 0 || isName(value.mediaType));
 }
-function resolveAssetResourceSnapshot(format, source2, options, host2) {
+function resolveAssetResourceSnapshot(format2, source2, options, host2) {
   const resources2 = {};
   const paths = {};
   Object.setPrototypeOf(resources2, null);
   Object.setPrototypeOf(paths, null);
   const parents = /* @__PURE__ */ new Map();
-  const declared = format.resourcePaths?.(structuredClone(options)) ?? [];
+  const declared = format2.resourcePaths?.(structuredClone(options)) ?? [];
   if (!isUnknownArray(declared) || !declared.every(isName)) {
-    throw new Error(`Asset format '${format.id}' returned invalid resource paths.`);
+    throw new Error(`Asset format '${format2.id}' returned invalid resource paths.`);
   }
   for (let depth = 0; depth < 32; depth++) {
-    const dynamic = format.resourceDependencies?.(
+    const dynamic = format2.resourceDependencies?.(
       { ...source2, bytes: source2.bytes.slice() },
       structuredClone(options),
       Object.fromEntries(
@@ -14511,13 +14511,13 @@ function resolveAssetResourceSnapshot(format, source2, options, host2) {
       )
     ) ?? [];
     if (!isUnknownArray(dynamic) || !dynamic.every(isDependency)) {
-      throw new Error(`Asset format '${format.id}' returned invalid resource dependencies.`);
+      throw new Error(`Asset format '${format2.id}' returned invalid resource dependencies.`);
     }
     if (declared.length + dynamic.length > 1024) {
-      throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
+      throw new Error(`Asset format '${format2.id}' exceeds the resource closure limit.`);
     }
     const requests = [
-      ...declared.map((path70) => ({ key: path70, path: path70, relativeTo: void 0, mediaType: void 0 })),
+      ...declared.map((path71) => ({ key: path71, path: path71, relativeTo: void 0, mediaType: void 0 })),
       ...dynamic
     ];
     let added = false;
@@ -14546,7 +14546,7 @@ function resolveAssetResourceSnapshot(format, source2, options, host2) {
         continue;
       }
       if (Object.keys(paths).length >= 1024) {
-        throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
+        throw new Error(`Asset format '${format2.id}' exceeds the resource closure limit.`);
       }
       paths[request.key] = resolved;
       parents.set(request.key, request.relativeTo);
@@ -14557,7 +14557,7 @@ function resolveAssetResourceSnapshot(format, source2, options, host2) {
       return { resources: resources2, paths };
     }
   }
-  throw new Error(`Asset format '${format.id}' exceeds the resource discovery depth limit.`);
+  throw new Error(`Asset format '${format2.id}' exceeds the resource discovery depth limit.`);
 }
 
 // packages/core/src/services/asset-assembly-service.ts
@@ -14622,8 +14622,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param path Provider identity.
    * @returns Owned snapshot copy, when the path was read.
    */
-  snapshot(path70) {
-    return this.#files.get(path70)?.slice();
+  snapshot(path71) {
+    return this.#files.get(path71)?.slice();
   }
   /**
    * Resolve a string operand after define expansion.
@@ -14689,13 +14689,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param path Source-relative path.
    * @returns Stable provider identity.
    */
-  #resolve(path70) {
+  #resolve(path71) {
     const resolved = this.session.fileProvider.resolvePath(
-      path70,
+      path71,
       this.session.includeSource.resolutionOptions
     );
     if (!resolved) {
-      throw new Error(`includeAsset cannot find '${path70}'.`);
+      throw new Error(`includeAsset cannot find '${path71}'.`);
     }
     return resolved;
   }
@@ -14705,19 +14705,19 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param kind Dependency role.
    * @returns Build-owned bytes.
    */
-  #read(path70, kind) {
-    const cached = this.#files.get(path70);
+  #read(path71, kind) {
+    const cached = this.#files.get(path71);
     if (cached) {
       return cached;
     }
-    const supplied = this.session.fileProvider.readFile(path70);
+    const supplied = this.session.fileProvider.readFile(path71);
     this.#snapshotBytes += supplied.length;
     if (this.#snapshotBytes > 256 * 1024 * 1024) {
       throw new Error("Asset dependency snapshot exceeds 256 MiB.");
     }
     const bytes3 = Uint8Array.from(supplied);
-    this.#files.set(path70, bytes3);
-    this.dependencies.set(path70, kind);
+    this.#files.set(path71, bytes3);
+    this.dependencies.set(path71, kind);
     return bytes3;
   }
   /**
@@ -14725,8 +14725,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param path Provider identity.
    * @returns Portable media type.
    */
-  #mediaType(path70, format) {
-    return assetSourceMediaType(path70, format);
+  #mediaType(path71, format2) {
+    return assetSourceMediaType(path71, format2);
   }
   /**
    * Canonical serialization makes equivalent option objects share one conversion.
@@ -14790,16 +14790,16 @@ var AssetAssemblyService = class _AssetAssemblyService {
     return resources2;
   }
   /** Resolve a bounded resource closure once per build. Provider callbacks cannot mutate cached bytes. */
-  #resources(format, source2, options) {
-    return resolveAssetResourceSnapshot(format, source2, options, {
-      resolve: (path70, declaringResource) => {
+  #resources(format2, source2, options) {
+    return resolveAssetResourceSnapshot(format2, source2, options, {
+      resolve: (path71, declaringResource) => {
         if (declaringResource) {
-          return this.session.fileProvider.resolvePath(path70, { currentFile: declaringResource });
+          return this.session.fileProvider.resolvePath(path71, { currentFile: declaringResource });
         }
-        return this.#resolve(path70);
+        return this.#resolve(path71);
       },
-      read: (path70) => this.#read(path70, "resource"),
-      mediaType: (path70) => this.#mediaType(path70, format)
+      read: (path71) => this.#read(path71, "resource"),
+      mediaType: (path71) => this.#mediaType(path71, format2)
     });
   }
   /**
@@ -14812,8 +14812,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
     );
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
-    const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
-    if (!format) {
+    const format2 = this.session.environment.getAssetFormat(formatName, this.session.targetId);
+    if (!format2) {
       throw new Error(
         `includeAsset format '${formatName}' is unavailable on '${this.session.targetId}'.`
       );
@@ -14825,10 +14825,10 @@ var AssetAssemblyService = class _AssetAssemblyService {
     delete options.compressOptions;
     delete options.maxSize;
     this.#resources(
-      format,
+      format2,
       {
         bytes: this.#read(sourcePath, "binary"),
-        mediaType: this.#mediaType(sourcePath, format)
+        mediaType: this.#mediaType(sourcePath, format2)
       },
       options
     );
@@ -14871,8 +14871,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
     );
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
-    const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
-    if (!format) {
+    const format2 = this.session.environment.getAssetFormat(formatName, this.session.targetId);
+    if (!format2) {
       throw new Error(
         `includeAsset format '${formatName}' is unavailable on '${this.session.targetId}'.`
       );
@@ -14897,35 +14897,35 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const source2 = {
       bytes: this.#read(sourcePath, "binary"),
-      mediaType: this.#mediaType(sourcePath, format)
+      mediaType: this.#mediaType(sourcePath, format2)
     };
-    const { resources: resources2, paths: resourcePaths } = this.#resources(format, source2, options);
+    const { resources: resources2, paths: resourcePaths } = this.#resources(format2, source2, options);
     this.dependencies.delete(sourcePath);
     this.dependencies.set(sourcePath, "binary");
     const resourceIdentities = Object.entries(resourcePaths);
     const conversionKey = this.#stable([
       sourcePath,
-      format.id,
-      format.version,
+      format2.id,
+      format2.version,
       options,
       resourceIdentities
     ]);
     let converted = this.#conversions.get(conversionKey);
     if (!converted) {
       try {
-        converted = format.convert(
+        converted = format2.convert(
           { ...source2, bytes: source2.bytes.slice() },
           structuredClone(options),
           copyAssetResources(resources2)
         );
       } catch (error) {
         throw new Error(
-          `Asset '${sourcePath}' format '${format.id}': ${error instanceof Error ? error.message : String(error)}`,
+          `Asset '${sourcePath}' format '${format2.id}': ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }
         );
       }
       if (!converted.primaryOutput || !Object.hasOwn(converted.outputs, converted.primaryOutput)) {
-        throw new Error(`Asset format '${format.id}' omitted its primary output.`);
+        throw new Error(`Asset format '${format2.id}' omitted its primary output.`);
       }
       const owned = Object.fromEntries(
         Object.entries(converted.outputs).map(([name4, part2]) => {
@@ -14940,7 +14940,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const selected = output ?? converted.primaryOutput;
     if (!Object.hasOwn(converted.outputs, selected)) {
-      throw new Error(`Asset format '${format.id}' has no output '${selected}'.`);
+      throw new Error(`Asset format '${format2.id}' has no output '${selected}'.`);
     }
     const part = converted.outputs[selected];
     let transformSpecs = [];
@@ -14982,13 +14982,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       const names = [.../* @__PURE__ */ new Set([...schemaResources, ...declared])];
       for (const name4 of names) {
-        const path70 = this.#resolve(name4);
-        transformResourcePaths[name4] = path70;
+        const path71 = this.#resolve(name4);
+        transformResourcePaths[name4] = path71;
         transformResources[name4] = {
-          bytes: this.#read(path70, "resource"),
-          mediaType: this.#mediaType(path70)
+          bytes: this.#read(path71, "resource"),
+          mediaType: this.#mediaType(path71)
         };
-        transformResourceIdentities.push(`${name4}\0${path70}`);
+        transformResourceIdentities.push(`${name4}\0${path71}`);
       }
       transforms.push({
         provider: transform,
@@ -15057,13 +15057,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     this.lastEmission = {
       sourcePath,
-      format: format.id,
+      format: format2.id,
       part: selected,
       size: bytes3.length,
       transforms: transforms.map((item) => item.provider.id),
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
-        version: format.version,
+        version: format2.version,
         options: structuredClone(options),
         resources: { ...resourcePaths },
         ...boundedSize === void 0 ? {} : { maxSize: boundedSize },
@@ -15484,18 +15484,18 @@ var DefineEngine = class {
   resolveOneLevelOfDefines(content) {
     const template = this.template(content, "none");
     let selected;
-    const visit = (parts2) => {
+    const visit2 = (parts2) => {
       for (const part of parts2) {
         if (part.kind === "error") {
           throw new Error(`Mismatched braces in content: ${content}`);
         }
         if (part.kind === "define" && part.braced) {
           selected = part;
-          visit(part.children);
+          visit2(part.children);
         }
       }
     };
-    visit(template.parts);
+    visit2(template.parts);
     if (!selected) {
       return this.resolveRegularDefines(content);
     }
@@ -18071,11 +18071,11 @@ var StructEngine = class {
     return root.length > 0 && this.host.structs.has(root);
   }
   /** Resolve a parsed path directly; index values are refreshed in the caller's active stage. */
-  resolveStructPath(path70, evaluate) {
-    const names = [path70.root];
+  resolveStructPath(path71, evaluate) {
+    const names = [path71.root];
     let indexNode;
     const members = [];
-    for (const segment of path70.segments) {
+    for (const segment of path71.segments) {
       if (segment.kind === "index") {
         if (indexNode) {
           throw new Error("Multiple struct indexes are not supported.");
@@ -21746,11 +21746,11 @@ var Assembler = class _Assembler {
       if (!resolvedPath) {
         throw new Error(`Could not get filesize for '${filename}'`);
       }
-      const stat2 = this.fileProvider.stat(resolvedPath);
-      if (stat2.size === void 0) {
+      const stat3 = this.fileProvider.stat(resolvedPath);
+      if (stat3.size === void 0) {
         throw new Error(`Could not get filesize for '${filename}'`);
       }
-      return stat2.size;
+      return stat3.size;
     },
     getFileStatus: (filename) => {
       const resolvedPath = this.resolveReadablePath(filename);
@@ -22793,25 +22793,25 @@ var Assembler = class _Assembler {
           value: this.symbolScope.resolveRelativeReference(resolved, relativeAddress)
         };
       }
-      const path70 = referencePath(resolved);
-      if (!path70) {
+      const path71 = referencePath(resolved);
+      if (!path71) {
         throw new Error("Unbound define reference.");
       }
-      if (!path70.segments.length) {
-        const loopValue = this.activeLoopVariables.get(path70.root);
+      if (!path71.segments.length) {
+        const loopValue = this.activeLoopVariables.get(path71.root);
         if (loopValue !== void 0) {
           return { kind: "resolved", value: loopValue };
         }
       }
       const structValue = this.structEngine.resolveStructPath(
-        path70,
+        path71,
         (node) => this.mathCore.math(this.resolveExpressionNode(node))
       );
       if (structValue !== void 0) {
         return { kind: "resolved", value: structValue };
       }
-      let name4 = path70.root;
-      for (const segment of path70.segments) {
+      let name4 = path71.root;
+      for (const segment of path71.segments) {
         if (segment.kind === "member") {
           name4 += `.${segment.name}`;
         } else {
@@ -24716,14 +24716,14 @@ var sorted = (values) => [...new Set(values)].toSorted();
 var key = (...values) => JSON.stringify(values);
 var buildAnalysisSourceCatalog = (shards, importTimes = /* @__PURE__ */ new Map()) => {
   const sources = /* @__PURE__ */ new Map();
-  const ensure = (id2, name4, format, sha2564) => {
+  const ensure = (id2, name4, format2, sha2564) => {
     let source2 = sources.get(id2);
     if (!source2) {
       source2 = {
         id: id2,
         names: /* @__PURE__ */ new Set(),
         kinds: /* @__PURE__ */ new Set(),
-        format,
+        format: format2,
         sha256: sha2564,
         evidenceIds: [],
         reports: []
@@ -24823,10 +24823,10 @@ function matchesResearchMapping(mapping, location2, delta = 0) {
 // packages/disassembler/src/analysis/static-analysis.ts
 var DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS = 1e6;
 var DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH = 16;
-var materializeEvidencePath = (path70) => {
+var materializeEvidencePath = (path71) => {
   const values = [];
-  values.length = path70?.length ?? 0;
-  for (let current = path70; current; current = current.parent) {
+  values.length = path71?.length ?? 0;
+  for (let current = path71; current; current = current.parent) {
     values[current.length - 1] = current.id;
   }
   return values;
@@ -24835,8 +24835,8 @@ var evidencePaths = /* @__PURE__ */ new WeakMap();
 function readEvidencePath() {
   return materializeEvidencePath(evidencePaths.get(this));
 }
-var withEvidencePath = (record7, path70) => {
-  evidencePaths.set(record7, path70);
+var withEvidencePath = (record7, path71) => {
+  evidencePaths.set(record7, path71);
   Object.defineProperty(record7, "evidencePath", { enumerable: true, get: readEvidencePath });
   return record7;
 };
@@ -25151,7 +25151,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     }
     ownedByNode.set(nodeId, byteOffsets);
     const outgoingState = adapter.transfer(instruction, incomingState);
-    const path70 = {
+    const path71 = {
       id: nodeId,
       parent: item.path,
       length: (item.path?.length ?? 0) + 1
@@ -25175,7 +25175,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
           entryPoint: item.entryPoint,
           evidence: nodeEvidence
         },
-        path70
+        path71
       )
     );
     if (item.predecessor && item.edgeKind) {
@@ -25244,7 +25244,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         context,
         entryPoint: item.entryPoint,
         evidence: targetEvidence,
-        path: path70,
+        path: path71,
         edgeKind: kind,
         predecessor: nodeId,
         indirect: target.indirect,
@@ -25264,7 +25264,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
                 evidence: targetEvidence,
                 evidencePredecessor: nodeId
               },
-              path70
+              path71
             )
           );
         }
@@ -25304,7 +25304,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
           context: item.context.slice(0, -1),
           entryPoint: item.entryPoint,
           evidence: nodeEvidence,
-          path: path70,
+          path: path71,
           edgeKind: "return",
           predecessor: nodeId
         });
@@ -25316,7 +25316,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         context: item.context,
         entryPoint: item.entryPoint,
         evidence: nodeEvidence,
-        path: path70,
+        path: path71,
         edgeKind: "fallthrough",
         predecessor: nodeId
       });
@@ -28113,7 +28113,7 @@ function isAnnotationState(value) {
 }
 function isPoints(value) {
   return value === void 0 || Array.isArray(value) && value.every(
-    (point) => point === "in" || point === "out" || point === "end" || point === "read"
+    (point) => point === "in" || point === "out" || point === "end" || point === "read" || point === "observed"
   );
 }
 function isCodecFields(value) {
@@ -29287,7 +29287,7 @@ var validateEditableMetadataRecord = (shard, record7) => {
     readAnalysisTargetState(architecture, record7.state);
     const points = record7.points;
     if (Array.isArray(points) && points.some(
-      (point) => point !== "in" && point !== "out" && point !== "end" && point !== "read" || typeof point !== "string"
+      (point) => point !== "in" && point !== "out" && point !== "end" && point !== "read" && point !== "observed"
     )) {
       throw new Error("Invalid entry-point metadata.");
     }
@@ -29477,25 +29477,25 @@ function readResearchInputs(root, roots, identity3, overlays = /* @__PURE__ */ n
       );
     }
   };
-  const visit = (initial) => {
+  const visit2 = (initial) => {
     const pending = [initial];
     while (pending.length) {
       const relative5 = pending.pop();
       const file = researchPath(root, relative5);
       const overlay = overlays.get(relative5);
-      const stat2 = fs4.existsSync(file) ? fs4.lstatSync(file) : void 0;
-      if (!stat2 && overlay === void 0) {
+      const stat3 = fs4.existsSync(file) ? fs4.lstatSync(file) : void 0;
+      if (!stat3 && overlay === void 0) {
         throw new Error(
           `Research input does not exist: ${file}. Restore the selected path or correct researchRoots in .uttori/project.json.`
         );
       }
-      if (stat2?.isDirectory()) {
+      if (stat3?.isDirectory()) {
         for (const entry of fs4.readdirSync(file).toSorted().toReversed()) {
           pending.push(`${relative5}/${entry}`);
         }
         continue;
       }
-      if (stat2 && !stat2.isFile()) {
+      if (stat3 && !stat3.isFile()) {
         throw new Error(
           `Research input is not a regular file: ${file}. Select JSON files or directories in researchRoots.`
         );
@@ -29510,7 +29510,7 @@ function readResearchInputs(root, roots, identity3, overlays = /* @__PURE__ */ n
         );
       }
       names.add(name4);
-      const size = overlay === void 0 ? stat2.size : Buffer.byteLength(overlay);
+      const size = overlay === void 0 ? stat3.size : Buffer.byteLength(overlay);
       totalBytes += size;
       checkLimit("researchDocumentBytes", size, file, "bytes in this document");
       checkLimit("researchBytes", totalBytes, file, "bytes across selected documents");
@@ -29533,11 +29533,11 @@ function readResearchInputs(root, roots, identity3, overlays = /* @__PURE__ */ n
     }
   };
   for (const relative5 of roots) {
-    visit(relative5);
+    visit2(relative5);
   }
   for (const relative5 of overlays.keys()) {
     if (roots.some((name4) => relative5 === name4 || relative5.startsWith(`${name4}/`)) && !names.has(relative5.normalize("NFC").toLowerCase())) {
-      visit(relative5);
+      visit2(relative5);
     }
   }
   files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
@@ -30100,14 +30100,14 @@ var prepareGraph = (db) => {
   for (const row of db.prepare("SELECT kind,payload FROM analysis WHERE kind IN ('cfg-node','cfg-edge')").iterate()) {
     if (row.kind === "cfg-node") {
       const node = requireNode(row.payload);
-      const path70 = node.evidencePath.length ? node.evidencePath : [node.id];
+      const path71 = node.evidencePath.length ? node.evidencePath : [node.id];
       let owner = node.functionEntry;
-      for (let i = path70.length - 1; i >= 0; i--) {
+      for (let i = path71.length - 1; i >= 0; i--) {
         if (owner) {
           break;
         }
-        if (entries3.has(path70[i])) {
-          owner = path70[i];
+        if (entries3.has(path71[i])) {
+          owner = path71[i];
           break;
         }
       }
@@ -32036,8 +32036,8 @@ function isIndexedExportInstruction(value, spaces, knownEvidence) {
   return typeof value.id === "string" && value.id !== "" && value.kind === "cfg-node" && isSafeInteger6(value.fileOffset) && value.fileOffset >= 0 && typeof addressSpace === "string" && isSafeInteger6(address3) && address3 >= 0 && address3 < (spaces.get(addressSpace) ?? 0) && isSafeInteger6(size) && size >= 1 && isSafeInteger6(opcode) && typeof value.specificationId === "string" && typeof incomingState === "object" && incomingState !== null && Array.isArray(evidenceList) && evidenceList.every((id2) => typeof id2 === "string" && knownEvidence.has(id2));
 }
 var sqliteFileIdentity = (file) => {
-  const stat2 = fs6.statSync(file, { bigint: true });
-  return `${stat2.dev}:${stat2.ino}`;
+  const stat3 = fs6.statSync(file, { bigint: true });
+  return `${stat3.dev}:${stat3.ino}`;
 };
 var SqliteAnalysisStore = class _SqliteAnalysisStore {
   /** Connection-scoped sharing bounds repeated provenance allocation in metadata query views. */
@@ -32467,7 +32467,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     return this.#synchronizeResearchInputs(snapshot);
   }
   /** A revision-pinned analyzer view can validate publication without decoding metadata twice. */
-  #synchronizeResearchInputs(snapshot, view) {
+  #synchronizeResearchInputs(snapshot, view, publishRevision = true) {
     this.#requireTransaction();
     const manifest = this.manifest();
     if (snapshot.romSha256 !== manifest.rom.contentSha256) {
@@ -32497,7 +32497,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       }
     );
     this.validateRuntimeEvidence();
-    const published = this.publishManifest(manifest);
+    const published = publishRevision ? this.publishManifest(manifest) : manifest;
     this.#database.prepare("INSERT OR REPLACE INTO meta (k,v) VALUES ('research-index-revision',?)").run(String(published.revision));
     this.#researchSuspended = false;
     return true;
@@ -32545,7 +32545,12 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     if (this.researchInputsIdentity() !== snapshot.hash) {
       throw new Error("Analysis publication requires the selected Git research snapshot.");
     }
+    const currentResearch = this.researchInputsAreCurrent(snapshot.hash);
+    const analysisWasDirty = Boolean(
+      this.#database.prepare("SELECT 1 FROM meta WHERE k='analysis-dirty'").get()
+    );
     this.suspendResearchInputs();
+    let changed = false;
     const projected = {};
     for (const key3 of Object.keys(updates)) {
       if (!isResearchUpdate(key3)) {
@@ -32584,15 +32589,18 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
           }
         }
       }
-      this.replaceTables({ [collection]: records });
+      changed = this.replaceTables({ [collection]: records }) || changed;
       onProgress?.(collection);
     }
-    this.publishManifest(this.manifest());
     let view;
     if (baseView !== void 0) {
       view = { ...baseView, ...projected, runtime: [] };
     }
-    this.#synchronizeResearchInputs(snapshot, view);
+    this.#synchronizeResearchInputs(
+      snapshot,
+      view,
+      changed || !currentResearch || analysisWasDirty
+    );
     this.#database.exec("DELETE FROM meta WHERE k='analysis-dirty'");
     return projected;
   }
@@ -32601,9 +32609,11 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
    * memory and deletes removed rows without rewriting unchanged metadata or runtime history.
    * Semantic validation belongs to the project publication API. This method must run in its transaction.
    * @param shards Validated replacements for explicitly named tables.
+   * @returns Whether a supplied table's contents changed. Runtime replacement is reported conservatively.
    */
   replaceTables(shards) {
     this.#requireTransaction();
+    let changed = false;
     this.#database.exec(`CREATE TEMP TABLE IF NOT EXISTS replacement_ids
       (id TEXT PRIMARY KEY,ordinal INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TEMP TABLE IF NOT EXISTS replacement_deletes(id TEXT PRIMARY KEY) WITHOUT ROWID`);
@@ -32614,6 +32624,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       const kind = key3;
       if (kind === "runtime") {
         this.#replaceRuntime(shards.runtime ?? []);
+        changed = true;
         continue;
       }
       const records = shards[kind] ?? [];
@@ -32621,10 +32632,12 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
         for (const record7 of records) {
           this.#insertRecord(kind, record7);
         }
+        changed = records.length > 0 || changed;
         continue;
       }
       if (records.length === 0) {
         this.#database.exec(`DELETE FROM ${kind}`);
+        changed = true;
         continue;
       }
       this.#database.exec("DELETE FROM temp.replacement_ids; DELETE FROM temp.replacement_deletes");
@@ -32685,13 +32698,14 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       }
       flush(unchanged, true);
       flush(deleted, false);
-      this.#database.exec(
-        `DELETE FROM ${kind} WHERE id IN (SELECT id FROM temp.replacement_deletes)`
-      );
+      const removed = this.#database.prepare(`DELETE FROM ${kind} WHERE id IN (SELECT id FROM temp.replacement_deletes)`).run();
+      changed = Number(removed.changes) > 0 || changed;
       for (const row of this.#database.prepare("SELECT ordinal FROM temp.replacement_ids ORDER BY ordinal").iterate()) {
         this.#insertRecord(kind, records[Number(row.ordinal)]);
+        changed = true;
       }
     }
+    return changed;
   }
   /**
    * Replace runtime by interned external identities, including virtual paired-state records.
@@ -34285,16 +34299,16 @@ function isRecord15(value) {
 }
 async function verifyRuntimeCaptureCompanion(file, recovery, signal) {
   const directory = `${file}.context`;
-  const stat2 = await lstat3(directory).catch((error) => {
+  const stat3 = await lstat3(directory).catch((error) => {
     if (error.code === "ENOENT") {
       return void 0;
     }
     throw error;
   });
-  if (!stat2) {
+  if (!stat3) {
     return;
   }
-  if (!stat2.isDirectory() || stat2.isSymbolicLink()) {
+  if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
     throw new Error("Capture companion must be a regular directory.");
   }
   const manifestFile = path11.join(directory, "manifest.json");
@@ -34734,11 +34748,11 @@ async function importRuntimeTraceSourceIntoProject(source2, directory, context, 
 // packages/disassembler/src/project/runtime-bus-project.ts
 import fs10 from "node:fs";
 var captureFileIdentity = (file) => {
-  const stat2 = fs10.statSync(file, { bigint: true });
-  if (!stat2.isFile()) {
+  const stat3 = fs10.statSync(file, { bigint: true });
+  if (!stat3.isFile()) {
     throw new Error("Capture input must be a regular file.");
   }
-  return `${stat2.dev}:${stat2.ino}:${stat2.size}:${stat2.mtimeNs}:${stat2.ctimeNs}`;
+  return `${stat3.dev}:${stat3.ino}:${stat3.size}:${stat3.mtimeNs}:${stat3.ctimeNs}`;
 };
 var importRuntimeBusTraceSourceIntoProject = async (source2, directory, context, options = {}) => {
   options.signal?.throwIfAborted();
@@ -34918,8 +34932,8 @@ function readCaptureImportNotes(directory, sha2564) {
   if (!fs11.existsSync(file)) {
     return void 0;
   }
-  const stat2 = fs11.lstatSync(file);
-  if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size > 16 * 1024 * 1024) {
+  const stat3 = fs11.lstatSync(file);
+  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 16 * 1024 * 1024) {
     throw new Error("Capture notes exceed their 16 MiB regular-file budget.");
   }
   const notes2 = JSON.parse(fs11.readFileSync(file, "utf8"));
@@ -40604,15 +40618,15 @@ var AudioWAV = class extends data_buffer_default {
   }
   /** Complete timing after all chunks, including metadata that follows the audio payload. */
   #updateDurations() {
-    const format = this.#format;
-    if (!format) {
+    const format2 = this.#format;
+    if (!format2) {
       if (this.#dataChunks.length) {
         this.#issue("Audio data has no decoded fmt chunk", 12);
       }
       return;
     }
-    const isPCM = format.audioFormatValue === 1 || format.audioFormatValue === 3 || format.audioFormatValue === 65534 && (format.subFormat_1 === 1 || format.subFormat_1 === 3) && format.subFormat_2 === 0 && format.subFormat_3 === 16 && format.subFormat_4 === 2852126848 && format.subFormat_5 === 1905997824;
-    const byteRate = format.byteRate || (isPCM ? format.sampleRate * format.blockAlign : 0);
+    const isPCM = format2.audioFormatValue === 1 || format2.audioFormatValue === 3 || format2.audioFormatValue === 65534 && (format2.subFormat_1 === 1 || format2.subFormat_1 === 3) && format2.subFormat_2 === 0 && format2.subFormat_3 === 16 && format2.subFormat_4 === 2852126848 && format2.subFormat_5 === 1905997824;
+    const byteRate = format2.byteRate || (isPCM ? format2.sampleRate * format2.blockAlign : 0);
     for (const entry2 of this.#dataChunks) {
       let duration = 0;
       if (entry2.size === 0) {
@@ -40625,7 +40639,7 @@ var AudioWAV = class extends data_buffer_default {
       entry2.value.duration = duration;
     }
     const entry = this.#dataChunks.length === 1 ? this.#dataChunks[0] : void 0;
-    if (entry?.complete && entry.size > 0 && format.sampleRate > 0) {
+    if (entry?.complete && entry.size > 0 && format2.sampleRate > 0) {
       let samples;
       if (this.#ds64 && (this.#ds64.sampleCountLow || this.#ds64.sampleCountHigh)) {
         try {
@@ -40637,7 +40651,7 @@ var AudioWAV = class extends data_buffer_default {
         samples = this.#fact.numberOfSamples;
       }
       if (samples !== void 0) {
-        entry.value.duration = samples / format.sampleRate;
+        entry.value.duration = samples / format2.sampleRate;
       }
     }
   }
@@ -40773,17 +40787,17 @@ var AudioWAV = class extends data_buffer_default {
       throw new Error(`Invalid or unrecorgnized file header: '${chunkID}'`);
     }
     const size = header.readUInt32(type !== "AIFF");
-    const format = header.readString(4);
-    if (type === "WAVE" && format !== "WAVE") {
-      throw new Error(`Invalid WAVE header, expected 'WAVE' and got '${format}'`);
+    const format2 = header.readString(4);
+    if (type === "WAVE" && format2 !== "WAVE") {
+      throw new Error(`Invalid WAVE header, expected 'WAVE' and got '${format2}'`);
     }
-    if (type === "AIFF" && !["AIFF", "AIFC"].includes(format)) {
-      throw new Error(`Invalid AIFF header, expected 'AIFF' or 'AIFC' and got '${format}'`);
+    if (type === "AIFF" && !["AIFF", "AIFC"].includes(format2)) {
+      throw new Error(`Invalid AIFF header, expected 'AIFF' or 'AIFC' and got '${format2}'`);
     }
     return {
       chunkID,
       size,
-      format,
+      format: format2,
       type
     };
   }
@@ -40796,9 +40810,9 @@ var AudioWAV = class extends data_buffer_default {
    * @returns The newley encoded header chunk.
    * @static
    */
-  static encodeHeader({ riff = "RIFF", size, format = "WAVE" }) {
-    debug2("encodeHeader:", { riff, size, format });
-    if (!/^[\x20-\x7e]{4}$/.test(riff) || !/^[\x20-\x7e]{4}$/.test(format)) {
+  static encodeHeader({ riff = "RIFF", size, format: format2 = "WAVE" }) {
+    debug2("encodeHeader:", { riff, size, format: format2 });
+    if (!/^[\x20-\x7e]{4}$/.test(riff) || !/^[\x20-\x7e]{4}$/.test(format2)) {
       throw new TypeError("Header IDs must contain exactly four printable ASCII characters");
     }
     const encodedSize = size === -1 && (riff === "RF64" || riff === "BW64") ? 4294967295 : size;
@@ -40812,7 +40826,7 @@ var AudioWAV = class extends data_buffer_default {
     } else {
       header.writeUInt32LE(encodedSize, 4);
     }
-    header.write(format, 8, 4, "ascii");
+    header.write(format2, 8, 4, "ascii");
     return header;
   }
   /**
@@ -41092,16 +41106,16 @@ var AudioWAV = class extends data_buffer_default {
    */
   static decodeFMT(chunk2) {
     debug2("decodeFMT");
-    const format = _a.#chunkBuffer(chunk2, 16);
-    const chunkID = format.readString(4);
-    const size = format.readUInt32(true);
-    const audioFormatValue = format.readUInt16(true);
+    const format2 = _a.#chunkBuffer(chunk2, 16);
+    const chunkID = format2.readString(4);
+    const size = format2.readUInt32(true);
+    const audioFormatValue = format2.readUInt16(true);
     const audioFormat = WAVE_FORMAT_TAGS[audioFormatValue] ?? `Unknown: ${audioFormatValue.toString(16)}`;
-    const channels = format.readUInt16(true);
-    const sampleRate = format.readUInt32(true);
-    const byteRate = format.readUInt32(true);
-    const blockAlign = format.readUInt16(true);
-    const bitsPerSample = format.readUInt16(true);
+    const channels = format2.readUInt16(true);
+    const sampleRate = format2.readUInt32(true);
+    const byteRate = format2.readUInt32(true);
+    const blockAlign = format2.readUInt16(true);
+    const bitsPerSample = format2.readUInt16(true);
     const value = {
       chunkID,
       size,
@@ -41114,19 +41128,19 @@ var AudioWAV = class extends data_buffer_default {
       bitsPerSample
     };
     if (size > 16) {
-      if (format.remainingBytes() < 2) {
+      if (format2.remainingBytes() < 2) {
         throw new RangeError("Truncated fmt extension size");
       }
-      value.extraParamSize = format.readUInt16(true);
-      if (value.extraParamSize > format.remainingBytes()) {
+      value.extraParamSize = format2.readUInt16(true);
+      if (value.extraParamSize > format2.remainingBytes()) {
         throw new RangeError("Truncated fmt extension data");
       }
       if (audioFormatValue === 65534) {
         if (value.extraParamSize < 22) {
           throw new RangeError("Extensible fmt requires at least 22 extension bytes");
         }
-        value.validBitsPerSample = format.readUInt16(true);
-        value.channelMask = format.readUInt32(true);
+        value.validBitsPerSample = format2.readUInt16(true);
+        value.channelMask = format2.readUInt32(true);
         value.channelMaskLabel = WAVE_CHANNEL_MASK_LABELS[value.channelMask];
         if (value.channelMaskLabel === void 0) {
           debug2("Unknown Channel Mask:", value.channelMask);
@@ -41137,16 +41151,16 @@ var AudioWAV = class extends data_buffer_default {
           }
           value.channelMaskLabel = labels.length ? labels.join(" | ") : "unspecified";
         }
-        value.subFormat_1 = format.readUInt32(true);
-        value.subFormat_2 = format.readUInt16(true);
-        value.subFormat_3 = format.readUInt16(true);
-        value.subFormat_4 = format.readUInt32(true);
-        value.subFormat_5 = format.readUInt32(true);
+        value.subFormat_1 = format2.readUInt32(true);
+        value.subFormat_2 = format2.readUInt16(true);
+        value.subFormat_3 = format2.readUInt16(true);
+        value.subFormat_4 = format2.readUInt32(true);
+        value.subFormat_5 = format2.readUInt32(true);
         if (value.extraParamSize > 22) {
-          value.extraParams = format.read(value.extraParamSize - 22, false);
+          value.extraParams = format2.read(value.extraParamSize - 22, false);
         }
       } else if (value.extraParamSize > 0) {
-        value.extraParams = format.read(value.extraParamSize, false);
+        value.extraParams = format2.read(value.extraParamSize, false);
       } else {
         value.extraParams = new Uint8Array();
       }
@@ -42582,7 +42596,7 @@ function decodeBrrPcm(bytes3, loopOffset, repeatCount = 0) {
   };
   play(0);
   if (loopOffset !== void 0) {
-    for (let repeat = 0; repeat < repeatCount; repeat++) {
+    for (let repeat2 = 0; repeat2 < repeatCount; repeat2++) {
       play(loopOffset / 9);
     }
   }
@@ -42718,21 +42732,21 @@ var waveImporter = Object.freeze({
     if (formatChunk.size !== 16 && !(formatChunk.size === 18 && u16le(formatChunk.bytes, 24) === 0)) {
       throw new Error("WAVE PCM fmt requires 16 bytes or an empty two-byte extension.");
     }
-    const format = audio_wav_default.decodeFMT(formatChunk.bytes);
-    if (format.audioFormatValue !== 1 || format.channels !== 1 || format.bitsPerSample !== 8 && format.bitsPerSample !== 16) {
+    const format2 = audio_wav_default.decodeFMT(formatChunk.bytes);
+    if (format2.audioFormatValue !== 1 || format2.channels !== 1 || format2.bitsPerSample !== 8 && format2.bitsPerSample !== 16) {
       throw new Error(
-        `Unsupported WAVE format: code ${format.audioFormatValue}, ${format.channels} channels, ${format.bitsPerSample} bits; expected mono PCM8/PCM16.`
+        `Unsupported WAVE format: code ${format2.audioFormatValue}, ${format2.channels} channels, ${format2.bitsPerSample} bits; expected mono PCM8/PCM16.`
       );
     }
-    const bytesPerSample = format.bitsPerSample / 8;
-    if (!Number.isSafeInteger(format.sampleRate) || format.sampleRate < 1 || format.sampleRate > 384e3 || format.blockAlign !== bytesPerSample || format.byteRate !== format.sampleRate * bytesPerSample || dataChunk.size % bytesPerSample !== 0 || dataChunk.size / bytesPerSample > MAX_SAMPLES) {
+    const bytesPerSample = format2.bitsPerSample / 8;
+    if (!Number.isSafeInteger(format2.sampleRate) || format2.sampleRate < 1 || format2.sampleRate > 384e3 || format2.blockAlign !== bytesPerSample || format2.byteRate !== format2.sampleRate * bytesPerSample || dataChunk.size % bytesPerSample !== 0 || dataChunk.size / bytesPerSample > MAX_SAMPLES) {
       throw new Error("WAVE sample rate, alignment, byte rate, or data length is invalid.");
     }
     const sampleCount = dataChunk.size / bytesPerSample;
     const samples = new Int16Array(sampleCount);
     const data = dataChunk.bytes.subarray(8);
     for (let index = 0; index < sampleCount; index++) {
-      if (format.bitsPerSample === 8) {
+      if (format2.bitsPerSample === 8) {
         samples[index] = data[index] - 128 << 8;
       } else {
         const unsigned3 = u16le(data, index * 2);
@@ -42764,8 +42778,8 @@ var waveImporter = Object.freeze({
     }
     const value = {
       kind: "pcm-audio",
-      sampleRate: format.sampleRate,
-      sourceBitDepth: format.bitsPerSample,
+      sampleRate: format2.sampleRate,
+      sourceBitDepth: format2.bitsPerSample,
       samples,
       loop
     };
@@ -45892,13 +45906,13 @@ function imageModel(document2) {
     rgba: value.rgba
   };
 }
-function encodeImage(document2, rawOptions, resources2, format) {
+function encodeImage(document2, rawOptions, resources2, format2) {
   const image = imageModel(document2);
   if (image.width % 8 !== 0 || image.height % 8 !== 0) {
     throw new Error(`Image ${image.width}\xD7${image.height} requires dimensions divisible by 8.`);
   }
-  const mode7 = format === "snes.tile.mode7";
-  const depth = mode7 ? 8 : Number(format.slice("snes.tile.".length, -3));
+  const mode7 = format2 === "snes.tile.mode7";
+  const depth = mode7 ? 8 : Number(format2.slice("snes.tile.".length, -3));
   const options = readOptions(rawOptions, image.kind === "indexed-image");
   const capacity2 = 2 ** depth;
   const selection = selectPalette(image, options, resources2, capacity2);
@@ -45935,7 +45949,7 @@ function encodeImage(document2, rawOptions, resources2, format) {
     tileBytes = encodePlanarTiles(tiles, depth);
     decodedTiles = decodePlanarTiles(tileBytes, depth);
   } else {
-    throw new Error(`Unsupported planar tile format '${format}'.`);
+    throw new Error(`Unsupported planar tile format '${format2}'.`);
   }
   const paletteBytes = encodeBgr555(colors);
   const decodedColors = decodeBgr555(paletteBytes);
@@ -51339,9 +51353,9 @@ function* parseAsepriteDocument(bytes3, signal) {
         data.take(8);
         const firstTag = tags.length;
         for (let tagIndex = 0; tagIndex < length; tagIndex++) {
-          const from = data.u16(), to = data.u16(), direction = data.u8(), repeat = data.u16();
+          const from = data.u16(), to = data.u16(), direction = data.u8(), repeat2 = data.u16();
           data.take(10);
-          const tag2 = { from, to, direction, repeat, name: data.text() };
+          const tag2 = { from, to, direction, repeat: repeat2, name: data.text() };
           tags.push(tag2);
         }
         let tag = firstTag;
@@ -53217,8 +53231,8 @@ function somSourceDependencies(_source, options, resources2, codecs = indexedSou
       return requests;
     }
     const binding = readAssetSourceBinding(resources2[name4].bytes);
-    for (const [key3, path70] of Object.entries(binding.resources)) {
-      requests.push({ key: bindingResourceKey(name4, key3), path: path70, relativeTo: name4 });
+    for (const [key3, path71] of Object.entries(binding.resources)) {
+      requests.push({ key: bindingResourceKey(name4, key3), path: path71, relativeTo: name4 });
     }
     if (name4 !== options.sourceBinding) {
       requests.push({
@@ -53828,7 +53842,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
         targets: ["snes.sfc"],
         resourcePaths: (options) => [options.layout, options.palettes, options.native].filter(
-          (path70) => typeof path70 === "string"
+          (path71) => typeof path71 === "string"
         ),
         convert: (source2, options, resources2) => convertBossImage2(source2, options, resources2, sourceCodecs)
       });
@@ -53838,7 +53852,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         sourceRepresentations: sourceCodecs.representations(),
         resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
         targets: ["snes.sfc"],
-        resourcePaths: (options) => [options.layout, options.palettes].filter((path70) => typeof path70 === "string"),
+        resourcePaths: (options) => [options.layout, options.palettes].filter((path71) => typeof path71 === "string"),
         convert(source2, options, resources2) {
           const catalog = readSpritePaletteCatalog(options, resources2);
           const normalized = options.sourceBinding !== void 0 || options.paletteSources !== void 0 ? normalizeSomSource(source2, options, resources2, catalog, sourceCodecs) : { source: source2, layout: readFrameLayout(options, resources2), catalog };
@@ -54554,7 +54568,7 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
     const dependencies = dependencyMap(parsed.dependencies, root);
     const optionalDependencies = dependencyMap(parsed.optionalDependencies, root);
     const files = [];
-    const visit = (directory) => {
+    const visit2 = (directory) => {
       for (const entry of fs13.readdirSync(directory, { withFileTypes: true }).toSorted((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
         if ([".DS_Store", "Thumbs.db", "desktop.ini"].includes(entry.name)) {
           continue;
@@ -54573,7 +54587,7 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
         }
         const file = path17.join(directory, entry.name);
         if (entry.isDirectory()) {
-          visit(file);
+          visit2(file);
         } else if (entry.isFile()) {
           totalBytes += fs13.statSync(file).size;
           if (++totalFiles > 5e4 || totalBytes > 512 * 1024 * 1024) {
@@ -54588,7 +54602,7 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
         }
       }
     };
-    visit(root);
+    visit2(root);
     packages.push({
       name: parsed.name,
       version: parsed.version,
@@ -54623,8 +54637,8 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
   }
   for (const file of bundles) {
     const resolved = file.startsWith("file:") ? fileURLToPath2(file) : path17.resolve(file);
-    const stat2 = fs13.lstatSync(resolved);
-    if (!stat2.isFile() || stat2.size > 512 * 1024 * 1024) {
+    const stat3 = fs13.lstatSync(resolved);
+    if (!stat3.isFile() || stat3.size > 512 * 1024 * 1024) {
       throw new Error("Invalid toolchain bundle.");
     }
     packages.push({
@@ -55487,7 +55501,7 @@ function expansionPlan(input2, start) {
     ...mathematical && !relative5 ? { math: mathematicalScalar } : {}
   };
 }
-function cachedOperandGrammar(parse2) {
+function cachedOperandGrammar(parse4) {
   const cache = /* @__PURE__ */ new Map();
   return (mnemonic, text4) => {
     const key3 = JSON.stringify([mnemonic, text4]);
@@ -55495,7 +55509,7 @@ function cachedOperandGrammar(parse2) {
     if (existing) {
       return existing;
     }
-    const syntax2 = parse2(mnemonic, text4);
+    const syntax2 = parse4(mnemonic, text4);
     freeze(syntax2);
     if (cache.size === 256) {
       cache.delete(cache.keys().next().value);
@@ -55549,7 +55563,7 @@ function parse65816Operands(mnemonic, text4) {
   if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
     wholeScalar = { ...wholeScalar, expression: { type: "identifier", name: body } };
   }
-  const repeat = Number.parseInt(body.replace(/^\$/, ""), 10);
+  const repeat2 = Number.parseInt(body.replace(/^\$/, ""), 10);
   return {
     ...common,
     cpu65816: {
@@ -55575,7 +55589,7 @@ function parse65816Operands(mnemonic, text4) {
       indexedLabel: /,\s*x$/i.test(text4) && !/^[\d!#$%([]/.test(text4.trim()),
       ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
       ...hex14 ? { hexDigits: hex14[1].length } : {},
-      ...Number.isNaN(repeat) ? {} : { impliedRepeat: repeat }
+      ...Number.isNaN(repeat2) ? {} : { impliedRepeat: repeat2 }
     }
   };
 }
@@ -61355,8 +61369,8 @@ var plugin = definePlugin({
   },
   validateOptions: targetOptions,
   activate(context) {
-    for (const format of snesAssetFormats) {
-      context.registerAssetFormat(format);
+    for (const format2 of snesAssetFormats) {
+      context.registerAssetFormat(format2);
     }
     context.registerSessionState({
       id: SNES_SESSION_STATE_ID,
@@ -63366,7 +63380,9 @@ var analyzeSnes65816 = (rom, mapper, options = {}) => {
     });
   }
   for (const annotation of annotations) {
-    if (!annotation.points?.includes("in")) {
+    const isEntry = annotation.points?.includes("in");
+    const isObserved = annotation.classification === "opcode" && annotation.points?.includes("observed");
+    if (!isEntry && !isObserved) {
       continue;
     }
     const address3 = projectAddress(annotation.addressSpace, annotation.start);
@@ -63377,7 +63393,8 @@ var analyzeSnes65816 = (rom, mapper, options = {}) => {
     seeds.push({
       id: `point:${annotation.id}`,
       address: address3,
-      kind: "manual",
+      // Recovered instruction bytes establish reachability independently of function ownership.
+      kind: isEntry ? "manual" : "observation",
       state: seeded.state,
       evidence: [.../* @__PURE__ */ new Set([...annotation.evidence, ...seeded.evidence])].toSorted()
     });
@@ -64497,7 +64514,7 @@ var SnesStructExpressionResolver = class {
       }
       let index;
       if (root.type === "index") {
-        index = visit(root.index).value;
+        index = visit2(root.index).value;
         root = root.object;
       }
       if (root.type !== "identifier") {
@@ -64538,7 +64555,7 @@ var SnesStructExpressionResolver = class {
       }
       return checked(value, expression2);
     };
-    const visit = (node) => {
+    const visit2 = (node) => {
       if (++nodes > 128) {
         throw new Error("Struct expression exceeds 128 nodes.");
       }
@@ -64558,7 +64575,7 @@ var SnesStructExpressionResolver = class {
             throw new Error(`Struct expression ${name4}() requires one argument.`);
           }
           if (name4 === "bank") {
-            const resolved2 = visit(callArgument);
+            const resolved2 = visit2(callArgument);
             return checked(resolved2.value >> 16 & 255, `bank(${resolved2.expression})`);
           }
           if (callArgument.type === "sourceText" && /^[A-Z_a-z]\w*$/.test(callArgument.text)) {
@@ -64587,7 +64604,7 @@ var SnesStructExpressionResolver = class {
           return checked(value, `${name4}(${callArgument.name})`);
         }
         case "unary": {
-          const arg = visit(node.argument);
+          const arg = visit2(node.argument);
           let value;
           switch (node.operator) {
             case "<:":
@@ -64615,8 +64632,8 @@ var SnesStructExpressionResolver = class {
           return checked(value, `(${node.operator}${arg.expression})`);
         }
         case "binary": {
-          const left = visit(node.left);
-          const right = visit(node.right);
+          const left = visit2(node.left);
+          const right = visit2(node.right);
           let value;
           switch (node.operator) {
             case "+":
@@ -64675,7 +64692,7 @@ var SnesStructExpressionResolver = class {
       }
       throw new Error("Unsupported struct expression syntax.");
     };
-    const resolved = visit(parseExpressionNode(input2));
+    const resolved = visit2(parseExpressionNode(input2));
     if (!references) {
       throw new Error(
         "Struct expressions must reference a layout or binding or declared constant."
@@ -66277,7 +66294,7 @@ var reconcileInferredFunctionMarkers = (metadata, instructions) => {
   }
   return result;
 };
-var planSpans = (rom, mapper, shards, instructions, metadata, annotations, structure, structFields, typedData) => {
+var planSpans = (rom, mapper, shards, instructions, metadata, annotations, structure, structFields, structIndex, typedData) => {
   const bankSize = mapper === "hirom" || mapper === "exhirom" || mapper === "norom" ? 65536 : 32768;
   const cuts = /* @__PURE__ */ new Set([0, rom.length]);
   const addExternalCut = (offset) => {
@@ -66296,7 +66313,6 @@ var planSpans = (rom, mapper, shards, instructions, metadata, annotations, struc
     cuts.add(field.start);
     cuts.add(field.end);
   }
-  const structIndex = new HalfOpenIntervalIndex(structFields);
   const instructionIndex = new HalfOpenIntervalIndex([...instructions.values()]);
   for (const field of structFields) {
     if (structure && field.start < structure.end && structure.start < field.end) {
@@ -66451,6 +66467,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
     rom.length,
     (offset) => snesRomAddressSpace.fromOutputOffset(offset, context)
   );
+  const structIndex = new HalfOpenIntervalIndex(structRomFields);
   const structFields = indexSnesStructFields(structMap);
   const indexedStructFields = indexSnesStructFields(structMap, true);
   const instructionUses = indexSnesStructInstructionUses(
@@ -66469,11 +66486,29 @@ var planSnes65816Source = (project, rom, directory, options) => {
       throw new Error(`Struct-map name '${name4}' conflicts with a RAM variable.`);
     }
   }
-  const names = snesSourceLabelNames(project.shards, mapper, rom.length, [
+  const typedFunctionTargets = /* @__PURE__ */ new Map();
+  const labelShards = {
+    ...project.shards,
+    analysis: project.shards.analysis.filter((record7) => {
+      if (record7.kind !== "function") {
+        return true;
+      }
+      const offset = toFileOffset(record7.addressSpace, record7.address, mapper, rom.length);
+      if (offset !== void 0) {
+        const field = structIndex.at(offset)[0];
+        if (field) {
+          typedFunctionTargets.set(offset, field);
+          return false;
+        }
+      }
+      return true;
+    })
+  };
+  const names = snesSourceLabelNames(labelShards, mapper, rom.length, [
     ...ramMap.variables.map(({ name: name4 }) => name4),
     ...structNames
   ]);
-  const initialMetadata = metadataLines(project.shards, mapper, rom.length, names);
+  const initialMetadata = metadataLines(labelShards, mapper, rom.length, names);
   const annotations = new HalfOpenIntervalIndex(
     project.shards.annotations.filter(
       ({ addressSpace }) => addressSpace === SNES_FILE_ADDRESS_SPACE
@@ -66511,6 +66546,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
     annotations,
     structure,
     structRomFields,
+    structIndex,
     typedData
   );
   const bankSize = mapper === "hirom" || mapper === "exhirom" || mapper === "norom" ? 65536 : 32768;
@@ -66559,6 +66595,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
     bankSize,
     planned,
     emittedLabels,
+    typedFunctionTargets,
     formatComments,
     structLineWidth,
     configuration
@@ -66578,6 +66615,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     bankSize,
     planned,
     emittedLabels,
+    typedFunctionTargets,
     formatComments,
     structLineWidth,
     configuration
@@ -66736,10 +66774,17 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
             mapper,
             rom.length
           );
-          const name4 = targetOffset === void 0 ? void 0 : emittedLabels.get(targetOffset);
-          if (name4 && targetOffset !== void 0) {
-            const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
-            source2 = renderFlowLabel(source2, flow, name4, labelAddress);
+          if (targetOffset !== void 0) {
+            const field = typedFunctionTargets.get(targetOffset);
+            let name4 = emittedLabels.get(targetOffset);
+            if (!name4 && field) {
+              const displacement = targetOffset - field.start;
+              name4 = displacement ? `(${field.expression} + ${hex9(displacement, 1)})` : field.expression;
+            }
+            if (name4) {
+              const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
+              source2 = renderFlowLabel(source2, flow, name4, labelAddress);
+            }
           }
         }
         lines.push(`  ${source2}${inline.length ? ` ; ${inline.join(" | ")}` : ""}`);
@@ -67038,7 +67083,7 @@ var exportSnes65816Source = (project, rom, directory, options) => emitSnes65816S
 );
 
 // packages/plugin-snes/src/disassembler/source-build.ts
-import path36 from "node:path";
+import path37 from "node:path";
 
 // packages/disassembler/src/source-project/git.ts
 import { spawn } from "node:child_process";
@@ -67071,8 +67116,8 @@ function sourceFile(repository, name4) {
       }
       return file;
     }
-    const stat2 = fs17.lstatSync(file);
-    if (stat2.isSymbolicLink() || (i === parts2.length - 1 ? !stat2.isFile() : !stat2.isDirectory())) {
+    const stat3 = fs17.lstatSync(file);
+    if (stat3.isSymbolicLink() || (i === parts2.length - 1 ? !stat3.isFile() : !stat3.isDirectory())) {
       throw new Error(`Source transaction requires regular in-project paths: ${name4}.`);
     }
   }
@@ -67097,8 +67142,8 @@ function storageDirectories(repository, suffix = []) {
     if (!fs17.existsSync(current)) {
       return;
     }
-    const stat2 = fs17.lstatSync(current);
-    if (!stat2.isDirectory() || stat2.isSymbolicLink()) {
+    const stat3 = fs17.lstatSync(current);
+    if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
       throw new Error("Invalid source publication staging directory.");
     }
   }
@@ -67172,8 +67217,8 @@ function stagedBytes(repository, journal, index, direction) {
   if (journal.files[index][direction] === null) {
     return null;
   }
-  const file = path21.join(stageDirectory(repository, journal.id), `${index}-${direction}`), stat2 = fs17.lstatSync(file);
-  if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size > MAX_BYTES2) {
+  const file = path21.join(stageDirectory(repository, journal.id), `${index}-${direction}`), stat3 = fs17.lstatSync(file);
+  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > MAX_BYTES2) {
     throw new Error("Invalid source publication staging file.");
   }
   const bytes3 = fs17.readFileSync(file);
@@ -67446,11 +67491,22 @@ function assertNoSourceOperation(repository) {
     }
   }
 }
-async function assertSourceCheckpoint(repository) {
+function sourceCheckpointPaths(status, captureCatalog) {
+  const blockers = sourceStatusPaths(status);
+  if (!captureCatalog || !blockers.includes(captureCatalog)) {
+    return blockers;
+  }
+  const entries3 = status.toString("utf8").split("\0");
+  const matching = entries3.filter((entry) => entry.slice(3) === captureCatalog);
+  if (matching.length === 1 && ["M ", " M"].includes(matching[0].slice(0, 2)) && blockers.filter((file) => file === captureCatalog).length === 1) {
+    return blockers.filter((file) => file !== captureCatalog);
+  }
+  return blockers;
+}
+async function assertSourceCheckpoint(repository, captureCatalog) {
   assertNoSourceOperation(repository);
-  const status = await sourceStatus(repository);
-  if (status.length) {
-    const files = sourceStatusPaths(status);
+  const files = sourceCheckpointPaths(await sourceStatus(repository), captureCatalog);
+  if (files.length) {
     throw new Error(
       `Commit or move these existing source changes and untracked files before applying regeneration: ${files.map((file) => JSON.stringify(file)).join(", ")}. Preview remains available; a clean checkout uses its existing commit.`
     );
@@ -67532,6 +67588,104 @@ async function readSourceBlobs(repository, objects, signal) {
 import fs21 from "node:fs";
 import path25 from "node:path";
 
+// packages/disassembler/src/source-project/input-snapshot.ts
+var SOURCE_INPUT_SNAPSHOT_FILE = ".uttori/generation-snapshot.json";
+var SOURCE_INPUT_ARCHIVE_FILE = ".uttori/generation-input-archive.json";
+var MAX_INPUT_BYTES = 40 * 1024 * 1024;
+var MAX_ARCHIVED_FILE_BYTES = 64 * 1024 * 1024;
+var MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
+var MAX_INPUT_FILES = 1024;
+function validateSourceInputArchiveFiles(files) {
+  const paths = /* @__PURE__ */ new Set();
+  let bytes3 = 0;
+  for (const file of files) {
+    assertSourcePath(file.path);
+    const key3 = file.path.normalize("NFC").toLowerCase();
+    bytes3 += file.size;
+    if (paths.has(key3) || file.executable || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_ARCHIVED_FILE_BYTES || bytes3 > MAX_ARCHIVE_BYTES) {
+      throw new Error("Invalid or oversized generation input archive entry: " + file.path);
+    }
+    paths.add(key3);
+  }
+  if (paths.size > MAX_INPUT_FILES) {
+    throw new Error("Generation input archive contains too many files.");
+  }
+}
+function createSourceInputArchiveManifest(tree) {
+  return {
+    path: SOURCE_INPUT_ARCHIVE_FILE,
+    bytes: Buffer.from(
+      canonicalJson({ format: "uttori-generation-input-archive", version: 1, tree })
+    )
+  };
+}
+function readSourceInputArchiveManifest(bytes3) {
+  if (bytes3.length > 1024) {
+    throw new Error("Oversized generation input archive manifest.");
+  }
+  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes3));
+  if (!isSnapshotRecord(value) || value.format !== "uttori-generation-input-archive" || value.version !== 1 || typeof value.tree !== "string") {
+    throw new Error("Invalid generation input archive manifest.");
+  }
+  assertSourceObjectId(value.tree);
+  return value.tree;
+}
+function createSourceInputSnapshot(files) {
+  const paths = /* @__PURE__ */ new Set();
+  let size = 0;
+  const entries3 = [...files].toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))).map((file) => {
+    assertSourcePath(file.path);
+    const identity3 = file.path.normalize("NFC").toLowerCase();
+    size += file.bytes.length;
+    if (paths.has(identity3) || paths.size >= MAX_INPUT_FILES || size > MAX_INPUT_BYTES || file.executable) {
+      throw new Error(
+        "Generation input snapshot contains duplicate paths or exceeds its compact-file budget."
+      );
+    }
+    paths.add(identity3);
+    return {
+      path: file.path,
+      sha256: sourceContentHash(file.bytes),
+      base64: Buffer.from(file.bytes).toString("base64")
+    };
+  });
+  return {
+    path: SOURCE_INPUT_SNAPSHOT_FILE,
+    bytes: Buffer.from(
+      canonicalJson({
+        format: "uttori-generation-input-snapshot",
+        version: 1,
+        files: entries3
+      })
+    )
+  };
+}
+function isSnapshotRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function readSourceInputSnapshot(bytes3) {
+  if (bytes3.length > MAX_INPUT_BYTES * 1.5) {
+    throw new Error("Generation input snapshot exceeds its serialized budget.");
+  }
+  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes3));
+  if (!isSnapshotRecord(value) || value.format !== "uttori-generation-input-snapshot" || value.version !== 1 || !Array.isArray(value.files) || value.files.length > MAX_INPUT_FILES) {
+    throw new Error("Invalid generation input snapshot.");
+  }
+  const files = value.files.map((entry) => {
+    if (!isSnapshotRecord(entry) || typeof entry.path !== "string" || typeof entry.base64 !== "string") {
+      throw new Error("Invalid generation input snapshot entry.");
+    }
+    const sha2564 = entry.sha256;
+    const contents = Buffer.from(entry.base64, "base64");
+    if (typeof sha2564 !== "string" || contents.toString("base64") !== entry.base64 || sourceContentHash(contents) !== sha2564) {
+      throw new Error(`Generation input snapshot content changed: ${entry.path}`);
+    }
+    return { path: entry.path, bytes: contents };
+  });
+  createSourceInputSnapshot(files);
+  return files;
+}
+
 // packages/disassembler/src/source-project/pins.ts
 import { createHash as createHash15 } from "node:crypto";
 import fs19 from "node:fs";
@@ -67567,8 +67721,8 @@ async function registerSourcePinOwner(repository) {
 }
 function retiredOwnerFile(common, directory, id2) {
   const file = path23.join(directory, `${id2}.json`);
-  const stat2 = fs19.lstatSync(file);
-  if (!stat2.isFile() || stat2.size > 4096) {
+  const stat3 = fs19.lstatSync(file);
+  if (!stat3.isFile() || stat3.size > 4096) {
     throw new Error("Unknown owner");
   }
   const owner = JSON.parse(fs19.readFileSync(file, "utf8"));
@@ -67659,8 +67813,8 @@ function pruneScratch(directory) {
         continue;
       }
       const marker = path24.join(root, "owner.json");
-      const stat2 = fs20.lstatSync(marker);
-      if (!stat2.isFile() || stat2.size > 4096) {
+      const stat3 = fs20.lstatSync(marker);
+      if (!stat3.isFile() || stat3.size > 4096) {
         throw new Error("Unrecognized scratch owner");
       }
       const owner = JSON.parse(fs20.readFileSync(marker, "utf8"));
@@ -67735,28 +67889,67 @@ var SOURCE_GENERATION_FILE = ".uttori/generation.json";
 function isGenerationFileMode(value) {
   return value === "100644" || value === "100755";
 }
+function generationTreeEntry(line) {
+  const tab = line.indexOf("	");
+  const [mode3, type, blob, size] = line.slice(0, tab).split(/\s+/);
+  const name4 = line.slice(tab + 1);
+  assertSourcePath(name4);
+  if (type !== "blob" || !isGenerationFileMode(mode3)) {
+    throw new Error("Pure generations and input archives contain regular files only.");
+  }
+  return { path: name4, mode: mode3, blob, size: Number(size) };
+}
+async function generationParents(repository, commit, signal) {
+  const result = await sourceGit(repository.root, ["rev-list", "--parents", "-n", "1", commit], {
+    signal,
+    acceptedCodes: [0, 128]
+  });
+  const [object7, ...parents] = result.stdout.toString("utf8").trim().split(" ");
+  return result.code === 0 && object7 === commit ? parents : void 0;
+}
+async function hasSourceGenerationParent(repository, commit, parent) {
+  assertSourceObjectId(commit);
+  const parents = await generationParents(repository, commit);
+  if (parents?.[0] !== parent) {
+    return false;
+  }
+  if (parents.length === 1) {
+    return true;
+  }
+  return parents.length === 2 && (await sourceGit(repository.root, [
+    "ls-tree",
+    "--name-only",
+    commit,
+    "--",
+    SOURCE_INPUT_ARCHIVE_FILE
+  ])).stdout.length > 0;
+}
+async function matchesArchiveParent(repository, commit, tree, signal) {
+  const result = await sourceGit(
+    repository.root,
+    ["show", "-s", "--no-notes", "--no-show-signature", "--format=%T%n%P", commit],
+    { signal }
+  );
+  return result.stdout.toString("utf8").trim() === tree;
+}
 async function verifySourceGeneration(repository, commit) {
   const descriptor3 = await generationAt(repository, commit);
   const listing = await sourceGit(repository.root, ["ls-tree", "-r", "-z", commit]);
-  const entries3 = listing.stdout.toString("utf8").split("\0").filter(Boolean).map((line) => {
-    const tab = line.indexOf("	");
-    const [mode3, type, blob] = line.slice(0, tab).split(" ");
-    const name4 = line.slice(tab + 1);
-    assertSourcePath(name4);
-    if (type !== "blob" || !isGenerationFileMode(mode3)) {
-      throw new Error("Pure generations contain regular files only.");
-    }
-    return { path: name4, mode: mode3, blob };
-  }).filter((entry) => entry.path !== SOURCE_GENERATION_FILE).toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+  const entries3 = listing.stdout.toString("utf8").split("\0").filter(Boolean).map(generationTreeEntry).filter((entry) => entry.path !== SOURCE_GENERATION_FILE).toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
   const files = [];
+  let archiveManifest;
   for (let start = 0; start < entries3.length; start += 32) {
     const batch = entries3.slice(start, start + 32);
     const blobs = await readSourceBlobs(
       repository,
       batch.map((entry) => entry.blob)
     );
-    for (const entry of batch) {
-      files.push({ ...entry, sha256: sourceContentHash(blobs.get(entry.blob)) });
+    for (const { path: name4, mode: mode3, blob } of batch) {
+      const bytes3 = blobs.get(blob);
+      if (name4 === SOURCE_INPUT_ARCHIVE_FILE) {
+        archiveManifest = bytes3;
+      }
+      files.push({ path: name4, mode: mode3, blob, sha256: sourceContentHash(bytes3) });
     }
   }
   const hash3 = sourceContentHash(
@@ -67773,7 +67966,44 @@ async function verifySourceGeneration(repository, commit) {
       "Pure generation payload differs from its descriptor. Do not use edited source as a generation parent."
     );
   }
-  return { descriptor: descriptor3, files };
+  const parents = await generationParents(repository, commit);
+  if (!parents || parents.length > (archiveManifest ? 2 : 1)) {
+    throw new Error("Invalid pure generation ancestry.");
+  }
+  if (!archiveManifest) {
+    return { descriptor: descriptor3, files, parent: parents[0] };
+  }
+  const archive = parents.at(-1);
+  const archiveTree = readSourceInputArchiveManifest(archiveManifest);
+  if (files.some((file) => file.path === SOURCE_INPUT_SNAPSHOT_FILE) || !archive || !await matchesArchiveParent(repository, archive, archiveTree)) {
+    throw new Error("Generation input archive parent does not match its manifest.");
+  }
+  return { descriptor: descriptor3, files, parent: parents.length === 2 ? parents[0] : void 0, archive };
+}
+async function readSourceGenerationInputs(repository, commit) {
+  const { files, archive } = await verifySourceGeneration(repository, commit);
+  if (!archive) {
+    const snapshot = files.find((file) => file.path === SOURCE_INPUT_SNAPSHOT_FILE);
+    if (!snapshot) {
+      return [];
+    }
+    const blobs2 = await readSourceBlobs(repository, [snapshot.blob]);
+    return readSourceInputSnapshot(blobs2.get(snapshot.blob));
+  }
+  const listing = await sourceGit(repository.root, ["ls-tree", "-r", "-l", "-z", archive]);
+  const entries3 = listing.stdout.toString("utf8").split("\0").filter(Boolean).map(generationTreeEntry);
+  validateSourceInputArchiveFiles(
+    entries3.map((entry) => ({
+      path: entry.path,
+      size: entry.size,
+      executable: entry.mode === "100755"
+    }))
+  );
+  const blobs = await readSourceBlobs(
+    repository,
+    entries3.map((entry) => entry.blob)
+  );
+  return entries3.map((entry) => ({ path: entry.path, bytes: blobs.get(entry.blob) }));
 }
 function sourceCandidateRef(repository, commit) {
   assertSourceObjectId(commit);
@@ -67845,6 +68075,48 @@ async function generationAt(repository, commit) {
   const result = await sourceGit(repository.root, ["show", `${commit}:${SOURCE_GENERATION_FILE}`]);
   return parseSourceGeneration(JSON.parse(result.stdout.toString("utf8")));
 }
+async function writeGenerationTree(repository, scratchDirectory, payload, signal) {
+  const gitOptions = { indexFile: path25.join(scratchDirectory, "index"), signal };
+  const blobsDirectory = path25.join(scratchDirectory, "blobs");
+  await sourceGit(repository.root, ["read-tree", "--empty"], gitOptions);
+  if (!payload.length) {
+    return (await sourceGit(repository.root, ["write-tree"], gitOptions)).stdout.toString("utf8").trim();
+  }
+  fs21.mkdirSync(blobsDirectory, { recursive: true });
+  for (let index = 0; index < payload.length; index++) {
+    signal?.throwIfAborted();
+    fs21.writeFileSync(path25.join(blobsDirectory, String(index)), payload[index].bytes);
+  }
+  const blobs = (await sourceGit(
+    blobsDirectory,
+    [
+      `--git-dir=${repository.gitDirectory}`,
+      "hash-object",
+      "-w",
+      "--no-filters",
+      "--stdin-paths"
+    ],
+    {
+      ...gitOptions,
+      input: payload.map((_, index) => `${index}
+`).join("")
+    }
+  )).stdout.toString("utf8").trim().split("\n");
+  if (blobs.length !== payload.length) {
+    throw new Error("Git returned an incomplete generation blob inventory.");
+  }
+  const entries3 = payload.map((file, index) => {
+    const blob = blobs[index];
+    assertSourceObjectId(blob);
+    const mode3 = file.executable ? "100755" : "100644";
+    return `${mode3} ${blob}	${file.path}\0`;
+  });
+  await sourceGit(repository.root, ["update-index", "-z", "--index-info"], {
+    ...gitOptions,
+    input: entries3.join("")
+  });
+  return (await sourceGit(repository.root, ["write-tree"], gitOptions)).stdout.toString("utf8").trim();
+}
 async function retainSourceGeneration(repository, options) {
   if (options.parent) {
     assertSourceObjectId(options.parent);
@@ -67860,80 +68132,62 @@ async function retainSourceGeneration(repository, options) {
   for (const file of files) {
     assertSourcePath(file.path);
     const normalized = file.path.normalize("NFC").toLowerCase();
-    if (names.has(normalized) || normalized === SOURCE_GENERATION_FILE) {
+    if (names.has(normalized) || normalized === SOURCE_GENERATION_FILE || normalized === SOURCE_INPUT_ARCHIVE_FILE) {
       throw new Error(`Duplicate or reserved generation path: ${file.path}`);
     }
     names.add(normalized);
   }
-  const payloadSha256 = sourceContentHash(
-    canonicalJson(
-      files.map((file) => ({
-        path: file.path,
-        executable: file.executable ?? false,
-        sha256: sourceContentHash(file.bytes)
-      }))
-    )
-  );
-  const descriptor3 = parseSourceGeneration({
-    format: "uttori-source-generation",
-    inputs: options.inputs,
-    payloadSha256,
-    id: sourceContentHash(canonicalJson({ inputs: options.inputs, payloadSha256 }))
-  });
+  if (options.inputFiles && names.has(SOURCE_INPUT_SNAPSHOT_FILE)) {
+    throw new Error("A Git-backed input archive cannot include an inline input snapshot.");
+  }
   fs21.mkdirSync(repository.stateDirectory, { recursive: true });
   const scratch = createSourceScratch(repository, "generation");
-  const indexFile = path25.join(scratch.directory, "index");
-  const blobsDirectory = path25.join(scratch.directory, "blobs");
-  const gitOptions = { indexFile, signal: options.signal };
+  const gitOptions = { signal: options.signal };
   try {
+    let archiveTree;
+    if (options.inputFiles) {
+      validateSourceInputArchiveFiles(
+        options.inputFiles.map((file) => ({
+          path: file.path,
+          size: file.bytes.length,
+          executable: file.executable
+        }))
+      );
+      archiveTree = await writeGenerationTree(
+        repository,
+        scratch.directory,
+        options.inputFiles,
+        options.signal
+      );
+      files.push(createSourceInputArchiveManifest(archiveTree));
+      files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+    }
+    const payloadSha256 = sourceContentHash(
+      canonicalJson(
+        files.map((file) => ({
+          path: file.path,
+          executable: file.executable ?? false,
+          sha256: sourceContentHash(file.bytes)
+        }))
+      )
+    );
+    const descriptor3 = parseSourceGeneration({
+      format: "uttori-source-generation",
+      inputs: options.inputs,
+      payloadSha256,
+      id: sourceContentHash(canonicalJson({ inputs: options.inputs, payloadSha256 }))
+    });
     if (options.parent && (await generationAt(repository, options.parent)).id === descriptor3.id) {
       const tree2 = (await sourceGit(repository.root, ["rev-parse", `${options.parent}^{tree}`])).stdout.toString("utf8").trim();
       const ref2 = await pinSourceCandidate(repository, options.parent, options.signal);
       return { commit: options.parent, tree: tree2, ref: ref2, descriptor: descriptor3 };
     }
-    await sourceGit(repository.root, ["read-tree", "--empty"], gitOptions);
-    const payload = [
-      ...files,
-      {
-        path: SOURCE_GENERATION_FILE,
-        bytes: Buffer.from(canonicalJson(descriptor3)),
-        executable: false
-      }
-    ];
-    fs21.mkdirSync(blobsDirectory);
-    for (let index = 0; index < payload.length; index++) {
-      options.signal?.throwIfAborted();
-      fs21.writeFileSync(path25.join(blobsDirectory, String(index)), payload[index].bytes);
-    }
-    const blobs = (await sourceGit(
-      blobsDirectory,
-      [
-        `--git-dir=${repository.gitDirectory}`,
-        "hash-object",
-        "-w",
-        "--no-filters",
-        "--stdin-paths"
-      ],
-      {
-        ...gitOptions,
-        input: payload.map((_, index) => `${index}
-`).join("")
-      }
-    )).stdout.toString("utf8").trim().split("\n");
-    if (blobs.length !== payload.length) {
-      throw new Error("Git returned an incomplete generation blob inventory.");
-    }
-    const entries3 = payload.map((file, index) => {
-      const blob = blobs[index];
-      assertSourceObjectId(blob);
-      const mode3 = file.executable ? "100755" : "100644";
-      return `${mode3} ${blob}	${file.path}\0`;
-    });
-    await sourceGit(repository.root, ["update-index", "-z", "--index-info"], {
-      ...gitOptions,
-      input: entries3.join("")
-    });
-    const tree = (await sourceGit(repository.root, ["write-tree"], gitOptions)).stdout.toString("utf8").trim();
+    const tree = await writeGenerationTree(
+      repository,
+      scratch.directory,
+      [...files, { path: SOURCE_GENERATION_FILE, bytes: Buffer.from(canonicalJson(descriptor3)) }],
+      options.signal
+    );
     const parents = options.parent ? ["-p", options.parent] : [];
     const matching = await sourceGit(
       repository.root,
@@ -67947,12 +68201,26 @@ async function retainSourceGeneration(repository, options) {
       gitOptions
     );
     for (const existing of matching.stdout.toString("utf8").trim().split("\n").filter(Boolean)) {
-      const ancestry = (await sourceGit(repository.root, ["rev-list", "--parents", "-n", "1", existing], gitOptions)).stdout.toString("utf8").trim().split(" ");
+      const ancestry = await generationParents(repository, existing, options.signal);
+      if (!ancestry || ancestry.length !== Number(Boolean(options.parent)) + Number(Boolean(archiveTree))) {
+        continue;
+      }
+      if (options.parent && ancestry[0] !== options.parent) {
+        continue;
+      }
       const existingTree = (await sourceGit(repository.root, ["rev-parse", `${existing}^{tree}`], gitOptions)).stdout.toString("utf8").trim();
-      if (existingTree === tree && ancestry.slice(1).join(" ") === (options.parent ?? "")) {
+      if (existingTree === tree && (!archiveTree || await matchesArchiveParent(repository, ancestry.at(-1), archiveTree, options.signal))) {
         const ref2 = await pinSourceCandidate(repository, existing, options.signal);
         return { commit: existing, tree, ref: ref2, descriptor: descriptor3 };
       }
+    }
+    if (archiveTree) {
+      const archive = (await sourceGit(repository.root, ["commit-tree", archiveTree], {
+        ...gitOptions,
+        input: "Archive generation inputs\n"
+      })).stdout.toString("utf8").trim();
+      assertSourceObjectId(archive);
+      parents.push("-p", archive);
     }
     const commit = (await sourceGit(repository.root, ["commit-tree", tree, ...parents], {
       ...gitOptions,
@@ -67987,40 +68255,6 @@ async function acceptedSourceGeneration(repository, sourceCommit) {
   );
 }
 
-// packages/disassembler/src/source-project/input-snapshot.ts
-var SOURCE_INPUT_SNAPSHOT_FILE = ".uttori/generation-snapshot.json";
-var MAX_INPUT_BYTES = 40 * 1024 * 1024;
-function createSourceInputSnapshot(files) {
-  const paths = /* @__PURE__ */ new Set();
-  let size = 0;
-  const entries3 = [...files].toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))).map((file) => {
-    assertSourcePath(file.path);
-    const identity3 = file.path.normalize("NFC").toLowerCase();
-    size += file.bytes.length;
-    if (paths.has(identity3) || paths.size >= 1024 || size > MAX_INPUT_BYTES || file.executable) {
-      throw new Error(
-        "Generation input snapshot contains duplicate paths or exceeds its compact-file budget."
-      );
-    }
-    paths.add(identity3);
-    return {
-      path: file.path,
-      sha256: sourceContentHash(file.bytes),
-      base64: Buffer.from(file.bytes).toString("base64")
-    };
-  });
-  return {
-    path: SOURCE_INPUT_SNAPSHOT_FILE,
-    bytes: Buffer.from(
-      canonicalJson({
-        format: "uttori-generation-input-snapshot",
-        version: 1,
-        files: entries3
-      })
-    )
-  };
-}
-
 // packages/disassembler/src/source-project/merge.ts
 import { randomUUID as randomUUID6 } from "node:crypto";
 import fs23 from "node:fs";
@@ -68043,17 +68277,17 @@ import path26 from "node:path";
 function matchesRawBlob(root, entry, buffer, fileMode) {
   const file = path26.join(root, entry.file);
   try {
-    const stat2 = fs22.lstatSync(file);
+    const stat3 = fs22.lstatSync(file);
     const hash3 = createHash16("sha1");
     if (entry.mode === "120000") {
-      if (!stat2.isSymbolicLink()) {
+      if (!stat3.isSymbolicLink()) {
         return false;
       }
       const target = fs22.readlinkSync(file, { encoding: "buffer" });
       hash3.update(`blob ${target.length}\0`);
       hash3.update(target);
     } else {
-      if (!stat2.isFile() || fileMode && Boolean(stat2.mode & 64) !== (entry.mode === "100755")) {
+      if (!stat3.isFile() || fileMode && Boolean(stat3.mode & 64) !== (entry.mode === "100755")) {
         return false;
       }
       const handle = fs22.openSync(file, "r");
@@ -68203,7 +68437,7 @@ var SourceSnapshotIndex = class {
 
 // packages/disassembler/src/source-project/merge.ts
 var journalFile2 = (repository) => path27.join(repository.stateDirectory, "merge.json");
-async function prepareSourceGeneration(repository, render, signal) {
+async function prepareSourceGeneration(repository, render, signal, overlays = []) {
   signal?.throwIfAborted();
   const lease = acquireSourceOperationLease(repository);
   try {
@@ -68217,13 +68451,35 @@ async function prepareSourceGeneration(repository, render, signal) {
     const prepared = await render();
     signal?.throwIfAborted();
     await verifySourceGeneration(repository, prepared.generation.commit);
+    const previewRetained = await matchesPreparedPreview(
+      repository,
+      prepared.generation.commit,
+      overlays
+    );
     signal?.throwIfAborted();
     await retireSupersededCandidates(repository, prepared.generation, signal);
-    await clearSourcePreview(repository);
-    return prepared;
+    if (!previewRetained) {
+      await clearSourcePreview(repository);
+    }
+    return { ...prepared, previewRetained };
   } finally {
     lease.release();
   }
+}
+async function matchesPreparedPreview(repository, candidate, overlays) {
+  let preview;
+  try {
+    preview = JSON.parse(
+      fs23.readFileSync(path27.join(repository.stateDirectory, "preview.json"), "utf8")
+    );
+  } catch {
+    return false;
+  }
+  if (typeof preview !== "object" || preview === null || !("candidate" in preview) || preview.candidate !== candidate || !("base" in preview) || !("sourceTree" in preview)) {
+    return false;
+  }
+  const head = (await sourceMergeStatus(repository)).head;
+  return preview.base === await acceptedSourceGeneration(repository, head) && preview.sourceTree === await snapshotSourceTree(repository, overlays);
 }
 async function retireSupersededCandidates(repository, generation, signal) {
   const ref = sourceCandidateRef(repository, generation.commit);
@@ -68279,6 +68535,10 @@ function readJournal(repository) {
   if (validatedTree) {
     assertSourceObjectId(gitObjectId(validatedTree));
   }
+  if (value.catalog) {
+    assertSourcePath(value.catalog.path);
+    assertSourceObjectId(value.catalog.tree);
+  }
   return value;
 }
 function isJournalRecord(value) {
@@ -68293,7 +68553,7 @@ function isMergeJournal(value) {
   }
   const branch = value.branch;
   const candidateRef = value.candidateRef;
-  return value.format === "uttori-source-merge" && isMergeKind(value.kind) && typeof branch === "string" && branch.startsWith("refs/heads/") && typeof candidateRef === "string" && /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef);
+  return value.format === "uttori-source-merge" && isMergeKind(value.kind) && typeof branch === "string" && branch.startsWith("refs/heads/") && typeof candidateRef === "string" && /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef) && (value.catalog === void 0 || isJournalRecord(value.catalog) && typeof value.catalog.path === "string" && typeof value.catalog.tree === "string");
 }
 function gitObjectId(value) {
   if (typeof value !== "string") {
@@ -68326,14 +68586,26 @@ async function previewSourceGeneration(repository, candidate, overlays = []) {
       messages: ""
     };
   }
-  const parents = (await sourceGit(repository.root, ["rev-list", "--parents", "-n", "1", candidate])).stdout.toString("utf8").trim().split(" ");
-  if (parents.length !== 2 || parents[1] !== base) {
+  const {
+    descriptor: incoming,
+    parent,
+    archive
+  } = await verifySourceGeneration(repository, candidate);
+  if (parent !== base) {
     throw new SourceOperationError(
       "stale",
       "Generate the candidate from this source branch's accepted generation."
     );
   }
-  const { descriptor: incoming } = await verifySourceGeneration(repository, candidate);
+  if (archive) {
+    const mergeBase = await sourceGit(repository.root, ["merge-base", "--all", head, candidate]);
+    if (mergeBase.stdout.toString("utf8").trim() !== base) {
+      throw new SourceOperationError(
+        "stale",
+        "Candidate does not merge from the accepted generation alone."
+      );
+    }
+  }
   const previous = await generationAt(repository, base);
   if (incoming.inputs.project !== previous.inputs.project || incoming.inputs.romSha256 !== previous.inputs.romSha256) {
     throw new Error("Incoming generation has a different project or ROM identity.");
@@ -68427,7 +68699,7 @@ async function sourceMergeStatus(repository) {
   const phase = tree === journal.validatedTree && journal.verification ? "verified" : "committed";
   return { phase, head, conflicts, journal };
 }
-async function beginJournal(repository, generation, kind) {
+async function beginJournal(repository, generation, kind, catalog) {
   assertSourceObjectId(generation.commit);
   if (!/^refs\/uttori\/candidates\/[\w-]+$/.test(generation.ref)) {
     throw new Error("Invalid generation candidate ref.");
@@ -68440,7 +68712,7 @@ async function beginJournal(repository, generation, kind) {
   if (["merging", "diverged"].includes(status.phase)) {
     throw new Error("Resolve the previous regeneration operation first.");
   }
-  const before = await assertSourceCheckpoint(repository);
+  const before = await assertSourceCheckpoint(repository, catalog?.path);
   const branch = (await sourceGit(repository.root, ["symbolic-ref", "-q", "HEAD"])).stdout.toString("utf8").trim();
   const pinned = (await sourceGit(repository.root, ["rev-parse", generation.ref])).stdout.toString("utf8").trim();
   if (pinned !== generation.commit) {
@@ -68453,17 +68725,23 @@ async function beginJournal(repository, generation, kind) {
     candidate: generation.commit,
     candidateRef: generation.ref,
     branch,
-    kind
+    kind,
+    catalog
   };
   durableReplace(journalFile2(repository), canonicalJson(journal));
   return journal;
 }
-async function applySourceGeneration(repository, generation, preview) {
+async function applySourceGeneration(repository, generation, preview, captureCatalog) {
   const lease = acquireFileLease(path27.join(repository.stateDirectory, "operation.lock"));
   try {
-    const head = await assertSourceCheckpoint(repository);
+    if (captureCatalog) {
+      assertSourcePath(captureCatalog);
+    }
+    const head = await assertSourceCheckpoint(repository, captureCatalog);
     const tree = (await sourceGit(repository.root, ["rev-parse", `${head}^{tree}`])).stdout.toString("utf8").trim();
-    if (generation.commit !== preview.candidate || tree !== preview.sourceTree || await acceptedSourceGeneration(repository, head) !== preview.base) {
+    const catalogChanged = captureCatalog && sourceStatusPaths(await sourceStatus(repository)).includes(captureCatalog);
+    const sourceTree = catalogChanged ? await snapshotSourceTree(repository) : tree;
+    if (generation.commit !== preview.candidate || sourceTree !== preview.sourceTree || await acceptedSourceGeneration(repository, head) !== preview.base) {
       throw new SourceOperationError(
         "stale",
         "Regeneration preview is stale. Preview the current checkpoint again."
@@ -68472,15 +68750,114 @@ async function applySourceGeneration(repository, generation, preview) {
     if (generation.commit === preview.base) {
       return await sourceMergeStatus(repository);
     }
-    await previewSourceGeneration(repository, generation.commit);
-    await beginJournal(repository, generation, "regenerate");
-    await sourceGit(repository.root, ["merge", "--no-ff", "--no-commit", generation.commit], {
-      acceptedCodes: [0, 1]
-    });
-    return await sourceMergeStatus(repository);
+    const fresh = await previewSourceGeneration(repository, generation.commit);
+    let catalog;
+    if (catalogChanged && captureCatalog) {
+      const changed = await sourceGit(repository.root, [
+        "diff",
+        "--name-only",
+        "-z",
+        head,
+        fresh.sourceTree
+      ]);
+      if (fresh.sourceTree !== preview.sourceTree || !changed.stdout.equals(Buffer.from(captureCatalog + "\0")) || fresh.conflicts.includes(captureCatalog) || (await sourceGit(
+        repository.root,
+        [
+          "--literal-pathspecs",
+          "diff",
+          "--quiet",
+          fresh.sourceTree,
+          fresh.resultTree,
+          "--",
+          captureCatalog
+        ],
+        { acceptedCodes: [0, 1] }
+      )).code !== 0) {
+        throw new SourceOperationError(
+          "stale",
+          "The capture catalog differs from the reviewed merge. Preview it again or commit the catalog first."
+        );
+      }
+      catalog = { path: captureCatalog, tree: fresh.sourceTree };
+    }
+    const journal = await beginJournal(repository, generation, "regenerate", catalog);
+    if (journal.before !== head) {
+      throw new SourceOperationError(
+        "stale",
+        "HEAD changed before the merge started. Preview it again."
+      );
+    }
+    await sourceGit(
+      repository.root,
+      [
+        "merge",
+        "--no-ff",
+        "--no-commit",
+        catalog ? "--autostash" : "--no-autostash",
+        generation.commit
+      ],
+      {
+        acceptedCodes: [0, 1]
+      }
+    );
+    const applied = await sourceMergeStatus(repository);
+    if (catalog && applied.phase === "merging") {
+      await stageMergeCatalog(repository, catalog);
+    }
+    return applied;
   } finally {
     lease.release();
   }
+}
+async function stageMergeCatalog(repository, catalog) {
+  const stash = await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"]);
+  const saved = stash.stdout.toString().trim();
+  const changed = await sourceGit(repository.root, [
+    "diff",
+    "--name-only",
+    "-z",
+    `${saved}^1`,
+    saved
+  ]);
+  const staged = await sourceGit(repository.root, [
+    "diff",
+    "--name-only",
+    "-z",
+    `${saved}^1`,
+    `${saved}^2`
+  ]);
+  const expected = Buffer.from(catalog.path + "\0");
+  const bytes3 = await sourceGit(
+    repository.root,
+    ["--literal-pathspecs", "diff", "--quiet", saved, catalog.tree, "--", catalog.path],
+    { acceptedCodes: [0, 1] }
+  );
+  if (!changed.stdout.equals(expected) || staged.stdout.length && !staged.stdout.equals(expected) || bytes3.code !== 0) {
+    throw new SourceOperationError(
+      "stale",
+      "Source changed before the merge started. Abort to recover the saved edits."
+    );
+  }
+  const diff = await sourceGit(
+    repository.root,
+    ["--literal-pathspecs", "diff", "--quiet", "--", catalog.path],
+    { acceptedCodes: [0, 1] }
+  );
+  if (diff.code !== 0) {
+    throw new SourceOperationError(
+      "stale",
+      "The capture catalog changed during the merge. Review it in Source Control."
+    );
+  }
+  await sourceGit(repository.root, [
+    "--literal-pathspecs",
+    "restore",
+    `--source=${catalog.tree}`,
+    "--staged",
+    "--worktree",
+    "--",
+    catalog.path
+  ]);
 }
 async function finishSourceGeneration(repository, options) {
   const lease = acquireFileLease(path27.join(repository.stateDirectory, "operation.lock"));
@@ -68501,7 +68878,26 @@ async function finishSourceGeneration(repository, options) {
         "Resolve and stage every merge conflict before verification."
       );
     }
+    if (!alreadyCommitted && status.journal.catalog) {
+      const catalog = status.journal.catalog;
+      const reviewed = await sourceGit(
+        repository.root,
+        ["--literal-pathspecs", "diff", "--cached", "--quiet", catalog.tree, "--", catalog.path],
+        { acceptedCodes: [0, 1] }
+      );
+      if (reviewed.code !== 0) {
+        throw new Error(
+          `Stage the reviewed capture catalog (${catalog.path}) before finishing, or Abort to restore it.`
+        );
+      }
+    }
     const staged = (await sourceGit(repository.root, ["write-tree"])).stdout.toString("utf8").trim();
+    if (options.expectedTree && options.expectedTree !== staged) {
+      throw new SourceOperationError(
+        "stale",
+        "The staged merge differs from the reviewed tree. Review it in Source Control before choosing Finish."
+      );
+    }
     options.onProgress?.("Checking staged source against the current working tree.");
     if (staged !== await snapshot.snapshot()) {
       throw new Error(
@@ -68614,7 +69010,22 @@ async function abortSourceGeneration(repository) {
     if (status.phase !== "merging") {
       throw new Error("There is no matching regeneration merge to abort.");
     }
+    const catalog = status.journal?.catalog;
+    const stash = catalog && await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"], {
+      acceptedCodes: [0, 128]
+    });
     await sourceGit(repository.root, ["merge", "--abort"]);
+    if (catalog && stash?.code === 0) {
+      const saved = stash.stdout.toString().trim();
+      await sourceGit(repository.root, [
+        "--literal-pathspecs",
+        "restore",
+        `--source=${saved}^2`,
+        "--staged",
+        "--",
+        catalog.path
+      ]);
+    }
     return await sourceMergeStatus(repository);
   } finally {
     lease.release();
@@ -68698,7 +69109,9 @@ function sourceProjectLocalInputs(project) {
   return readSourceProjectLocalInputs(project.repository.root);
 }
 function assertSourceProjectLocalInputs(value) {
-  if (!isRecord33(value) || value.format !== "uttori-source-local" || value.version !== 1 || typeof value.rom !== "string" || value.rom === "" || typeof value.evidence !== "string" || value.evidence === "") {
+  if (!isRecord33(value) || value.format !== "uttori-source-local" || value.version !== 1 || typeof value.rom !== "string" || value.rom === "" || typeof value.evidence !== "string" || value.evidence === "" || [value.romFileSha256, value.originalDebugMapSha256].some(
+    (hash3) => hash3 !== void 0 && (typeof hash3 !== "string" || !/^[\da-f]{64}$/.test(hash3))
+  )) {
     throw new Error(
       "Configure the local ROM and evidence paths before running this source project."
     );
@@ -68825,8 +69238,8 @@ function readSourceCaptureCatalog(root, name4, romSha256) {
   const file = catalogPath(root, name4);
   let bytes3;
   try {
-    const stat2 = fs25.lstatSync(file);
-    if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size > 8 * 1024 * 1024) {
+    const stat3 = fs25.lstatSync(file);
+    if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 8 * 1024 * 1024) {
       throw new Error("Capture catalog must be a regular file within its 8 MiB budget.");
     }
     bytes3 = fs25.readFileSync(file);
@@ -68954,8 +69367,8 @@ async function fingerprintSourceCapture(file, signal, maxBytes = DEFAULT_SOURCE_
   const manifestFile = `${file}.context/manifest.json`;
   let companionSha256;
   try {
-    const stat2 = fs25.lstatSync(manifestFile);
-    if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size > 1048576) {
+    const stat3 = fs25.lstatSync(manifestFile);
+    if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 1048576) {
       throw new Error("Invalid capture companion manifest.");
     }
     companionSha256 = sourceContentHash(fs25.readFileSync(manifestFile));
@@ -69087,8 +69500,8 @@ function prunePriorSourceBuilds(directory, incoming, fileName) {
   let current = incoming;
   if (fs26.existsSync(pointer)) {
     try {
-      const stat2 = fs26.lstatSync(pointer);
-      if (!stat2.isFile() || stat2.size > 16 * 1024 * 1024) {
+      const stat3 = fs26.lstatSync(pointer);
+      if (!stat3.isFile() || stat3.size > 16 * 1024 * 1024) {
         return [];
       }
       const parsed = JSON.parse(fs26.readFileSync(pointer, "utf8"));
@@ -69137,9 +69550,9 @@ function pruneSourceBuilds(directory, current, fileName) {
         receiptName = "build.json";
       }
       const receipt = path31.join(root, receiptName);
-      const stat2 = fs26.statSync(receipt);
+      const stat3 = fs26.statSync(receipt);
       const limit = owned ? 4096 : 16 * 1024 * 1024;
-      if (stat2.size > limit) {
+      if (stat3.size > limit) {
         throw new Error("oversized build receipt");
       }
       const parsed = JSON.parse(fs26.readFileSync(receipt, "utf8"));
@@ -69673,11 +70086,11 @@ function assertAssemblyModule(input2) {
   const dependencies = /* @__PURE__ */ new Set();
   for (const item of list(module.dependencies, "Dependencies")) {
     const dependency = record5(item, "Dependency");
-    const path70 = textValue(dependency.path, "Dependency path");
-    if (dependencies.has(path70)) {
+    const path71 = textValue(dependency.path, "Dependency path");
+    if (dependencies.has(path71)) {
       throw new Error("Duplicate dependency identity.");
     }
-    dependencies.add(path70);
+    dependencies.add(path71);
     if (dependency.size !== void 0) {
       integer7(dependency.size, "Dependency size");
     }
@@ -70676,20 +71089,20 @@ function linkedDebugMap(modules, symbols, output, target) {
       new Map(module.dependencies.map((input2) => [input2.path, input2]))
     ])
   );
-  const sourceId = (module, path70) => {
-    const key3 = allocationKey(module.id, path70);
+  const sourceId = (module, path71) => {
+    const key3 = allocationKey(module.id, path71);
     let id2 = sourceIds.get(key3);
     if (id2 === void 0) {
-      const dependency = dependencies.get(module.id)?.get(path70);
+      const dependency = dependencies.get(module.id)?.get(path71);
       if (!dependency) {
         throw new LinkError(
           "source-metadata",
-          `Module '${module.id}' has no dependency receipt for '${path70}'.`
+          `Module '${module.id}' has no dependency receipt for '${path71}'.`
         );
       }
       id2 = mapping.fileList.length;
       mapping.fileList.push({
-        name: path70,
+        name: path71,
         sha256: dependency.sha256,
         size: dependency.size ?? 0,
         crc: dependency.crc32 ?? 0
@@ -71129,6 +71542,1721 @@ function sourceBuildCoverage(mapping, root, raw) {
     convertedBytes: raw.original.length - remainingBytes
   };
 }
+
+// packages/disassembler/src/source-project/initialization.ts
+import { randomUUID as randomUUID8 } from "node:crypto";
+import fs29 from "node:fs";
+import path36 from "node:path";
+
+// node_modules/jsonc-parser/lib/esm/impl/scanner.js
+function createScanner(text4, ignoreTrivia = false) {
+  const len = text4.length;
+  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
+  function scanHexDigits(count2, exact) {
+    let digits = 0;
+    let value2 = 0;
+    while (digits < count2 || !exact) {
+      let ch = text4.charCodeAt(pos);
+      if (ch >= 48 && ch <= 57) {
+        value2 = value2 * 16 + ch - 48;
+      } else if (ch >= 65 && ch <= 70) {
+        value2 = value2 * 16 + ch - 65 + 10;
+      } else if (ch >= 97 && ch <= 102) {
+        value2 = value2 * 16 + ch - 97 + 10;
+      } else {
+        break;
+      }
+      pos++;
+      digits++;
+    }
+    if (digits < count2) {
+      value2 = -1;
+    }
+    return value2;
+  }
+  function setPosition(newPosition) {
+    pos = newPosition;
+    value = "";
+    tokenOffset = 0;
+    token = 16;
+    scanError = 0;
+  }
+  function scanNumber() {
+    let start = pos;
+    if (text4.charCodeAt(pos) === 48) {
+      pos++;
+    } else {
+      pos++;
+      while (pos < text4.length && isDigit(text4.charCodeAt(pos))) {
+        pos++;
+      }
+    }
+    if (pos < text4.length && text4.charCodeAt(pos) === 46) {
+      pos++;
+      if (pos < text4.length && isDigit(text4.charCodeAt(pos))) {
+        pos++;
+        while (pos < text4.length && isDigit(text4.charCodeAt(pos))) {
+          pos++;
+        }
+      } else {
+        scanError = 3;
+        return text4.substring(start, pos);
+      }
+    }
+    let end = pos;
+    if (pos < text4.length && (text4.charCodeAt(pos) === 69 || text4.charCodeAt(pos) === 101)) {
+      pos++;
+      if (pos < text4.length && text4.charCodeAt(pos) === 43 || text4.charCodeAt(pos) === 45) {
+        pos++;
+      }
+      if (pos < text4.length && isDigit(text4.charCodeAt(pos))) {
+        pos++;
+        while (pos < text4.length && isDigit(text4.charCodeAt(pos))) {
+          pos++;
+        }
+        end = pos;
+      } else {
+        scanError = 3;
+      }
+    }
+    return text4.substring(start, end);
+  }
+  function scanString() {
+    let result = "", start = pos;
+    while (true) {
+      if (pos >= len) {
+        result += text4.substring(start, pos);
+        scanError = 2;
+        break;
+      }
+      const ch = text4.charCodeAt(pos);
+      if (ch === 34) {
+        result += text4.substring(start, pos);
+        pos++;
+        break;
+      }
+      if (ch === 92) {
+        result += text4.substring(start, pos);
+        pos++;
+        if (pos >= len) {
+          scanError = 2;
+          break;
+        }
+        const ch2 = text4.charCodeAt(pos++);
+        switch (ch2) {
+          case 34:
+            result += '"';
+            break;
+          case 92:
+            result += "\\";
+            break;
+          case 47:
+            result += "/";
+            break;
+          case 98:
+            result += "\b";
+            break;
+          case 102:
+            result += "\f";
+            break;
+          case 110:
+            result += "\n";
+            break;
+          case 114:
+            result += "\r";
+            break;
+          case 116:
+            result += "	";
+            break;
+          case 117:
+            const ch3 = scanHexDigits(4, true);
+            if (ch3 >= 0) {
+              result += String.fromCharCode(ch3);
+            } else {
+              scanError = 4;
+            }
+            break;
+          default:
+            scanError = 5;
+        }
+        start = pos;
+        continue;
+      }
+      if (ch >= 0 && ch <= 31) {
+        if (isLineBreak(ch)) {
+          result += text4.substring(start, pos);
+          scanError = 2;
+          break;
+        } else {
+          scanError = 6;
+        }
+      }
+      pos++;
+    }
+    return result;
+  }
+  function scanNext() {
+    value = "";
+    scanError = 0;
+    tokenOffset = pos;
+    lineStartOffset = lineNumber;
+    prevTokenLineStartOffset = tokenLineStartOffset;
+    if (pos >= len) {
+      tokenOffset = len;
+      return token = 17;
+    }
+    let code = text4.charCodeAt(pos);
+    if (isWhiteSpace(code)) {
+      do {
+        pos++;
+        value += String.fromCharCode(code);
+        code = text4.charCodeAt(pos);
+      } while (isWhiteSpace(code));
+      return token = 15;
+    }
+    if (isLineBreak(code)) {
+      pos++;
+      value += String.fromCharCode(code);
+      if (code === 13 && text4.charCodeAt(pos) === 10) {
+        pos++;
+        value += "\n";
+      }
+      lineNumber++;
+      tokenLineStartOffset = pos;
+      return token = 14;
+    }
+    switch (code) {
+      // tokens: []{}:,
+      case 123:
+        pos++;
+        return token = 1;
+      case 125:
+        pos++;
+        return token = 2;
+      case 91:
+        pos++;
+        return token = 3;
+      case 93:
+        pos++;
+        return token = 4;
+      case 58:
+        pos++;
+        return token = 6;
+      case 44:
+        pos++;
+        return token = 5;
+      // strings
+      case 34:
+        pos++;
+        value = scanString();
+        return token = 10;
+      // comments
+      case 47:
+        const start = pos - 1;
+        if (text4.charCodeAt(pos + 1) === 47) {
+          pos += 2;
+          while (pos < len) {
+            if (isLineBreak(text4.charCodeAt(pos))) {
+              break;
+            }
+            pos++;
+          }
+          value = text4.substring(start, pos);
+          return token = 12;
+        }
+        if (text4.charCodeAt(pos + 1) === 42) {
+          pos += 2;
+          const safeLength = len - 1;
+          let commentClosed = false;
+          while (pos < safeLength) {
+            const ch = text4.charCodeAt(pos);
+            if (ch === 42 && text4.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              commentClosed = true;
+              break;
+            }
+            pos++;
+            if (isLineBreak(ch)) {
+              if (ch === 13 && text4.charCodeAt(pos) === 10) {
+                pos++;
+              }
+              lineNumber++;
+              tokenLineStartOffset = pos;
+            }
+          }
+          if (!commentClosed) {
+            pos++;
+            scanError = 1;
+          }
+          value = text4.substring(start, pos);
+          return token = 13;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+      // numbers
+      case 45:
+        value += String.fromCharCode(code);
+        pos++;
+        if (pos === len || !isDigit(text4.charCodeAt(pos))) {
+          return token = 16;
+        }
+      // found a minus, followed by a number so
+      // we fall through to proceed with scanning
+      // numbers
+      case 48:
+      case 49:
+      case 50:
+      case 51:
+      case 52:
+      case 53:
+      case 54:
+      case 55:
+      case 56:
+      case 57:
+        value += scanNumber();
+        return token = 11;
+      // literals and unknown symbols
+      default:
+        while (pos < len && isUnknownContentCharacter(code)) {
+          pos++;
+          code = text4.charCodeAt(pos);
+        }
+        if (tokenOffset !== pos) {
+          value = text4.substring(tokenOffset, pos);
+          switch (value) {
+            case "true":
+              return token = 8;
+            case "false":
+              return token = 9;
+            case "null":
+              return token = 7;
+          }
+          return token = 16;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+    }
+  }
+  function isUnknownContentCharacter(code) {
+    if (isWhiteSpace(code) || isLineBreak(code)) {
+      return false;
+    }
+    switch (code) {
+      case 125:
+      case 93:
+      case 123:
+      case 91:
+      case 34:
+      case 58:
+      case 44:
+      case 47:
+        return false;
+    }
+    return true;
+  }
+  function scanNextNonTrivia() {
+    let result;
+    do {
+      result = scanNext();
+    } while (result >= 12 && result <= 15);
+    return result;
+  }
+  return {
+    setPosition,
+    getPosition: () => pos,
+    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
+    getToken: () => token,
+    getTokenValue: () => value,
+    getTokenOffset: () => tokenOffset,
+    getTokenLength: () => pos - tokenOffset,
+    getTokenStartLine: () => lineStartOffset,
+    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
+    getTokenError: () => scanError
+  };
+}
+function isWhiteSpace(ch) {
+  return ch === 32 || ch === 9;
+}
+function isLineBreak(ch) {
+  return ch === 10 || ch === 13;
+}
+function isDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+var CharacterCodes;
+(function(CharacterCodes2) {
+  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
+  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
+  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
+  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
+  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
+  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
+  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
+  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
+  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
+  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
+  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
+  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
+  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
+  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
+  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
+  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
+  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
+  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
+  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
+  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
+  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
+  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
+  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
+  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
+  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
+  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
+  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
+  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
+  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
+  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
+  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
+  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
+  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
+  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
+  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
+  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
+  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
+  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
+  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
+  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
+  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
+  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
+  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
+  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
+  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
+  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
+  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
+  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
+  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
+  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
+  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
+  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
+  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
+  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
+  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
+  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
+  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
+  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
+  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
+  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
+  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
+  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
+  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
+  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
+  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
+  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
+  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
+  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
+  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
+  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
+  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
+  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
+  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
+  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
+  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
+  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
+  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
+  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
+  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
+  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
+})(CharacterCodes || (CharacterCodes = {}));
+
+// node_modules/jsonc-parser/lib/esm/impl/string-intern.js
+var cachedSpaces = new Array(20).fill(0).map((_, index) => {
+  return " ".repeat(index);
+});
+var maxCachedValues = 200;
+var cachedBreakLinesWithSpaces = {
+  " ": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\n" + " ".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + " ".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r\n" + " ".repeat(index);
+    })
+  },
+  "	": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\n" + "	".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + "	".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r\n" + "	".repeat(index);
+    })
+  }
+};
+var supportedEols = ["\n", "\r", "\r\n"];
+
+// node_modules/jsonc-parser/lib/esm/impl/format.js
+function format(documentText, range2, options) {
+  let initialIndentLevel;
+  let formatText;
+  let formatTextStart;
+  let rangeStart;
+  let rangeEnd;
+  if (range2) {
+    rangeStart = range2.offset;
+    rangeEnd = rangeStart + range2.length;
+    formatTextStart = rangeStart;
+    while (formatTextStart > 0 && !isEOL(documentText, formatTextStart - 1)) {
+      formatTextStart--;
+    }
+    let endOffset = rangeEnd;
+    while (endOffset < documentText.length && !isEOL(documentText, endOffset)) {
+      endOffset++;
+    }
+    formatText = documentText.substring(formatTextStart, endOffset);
+    initialIndentLevel = computeIndentLevel(formatText, options);
+  } else {
+    formatText = documentText;
+    initialIndentLevel = 0;
+    formatTextStart = 0;
+    rangeStart = 0;
+    rangeEnd = documentText.length;
+  }
+  const eol = getEOL(options, documentText);
+  const eolFastPathSupported = supportedEols.includes(eol);
+  let numberLineBreaks = 0;
+  let indentLevel = 0;
+  let indentValue;
+  if (options.insertSpaces) {
+    indentValue = cachedSpaces[options.tabSize || 4] ?? repeat(cachedSpaces[1], options.tabSize || 4);
+  } else {
+    indentValue = "	";
+  }
+  const indentType = indentValue === "	" ? "	" : " ";
+  let scanner = createScanner(formatText, false);
+  let hasError = false;
+  function newLinesAndIndent() {
+    if (numberLineBreaks > 1) {
+      return repeat(eol, numberLineBreaks) + repeat(indentValue, initialIndentLevel + indentLevel);
+    }
+    const amountOfSpaces = indentValue.length * (initialIndentLevel + indentLevel);
+    if (!eolFastPathSupported || amountOfSpaces > cachedBreakLinesWithSpaces[indentType][eol].length) {
+      return eol + repeat(indentValue, initialIndentLevel + indentLevel);
+    }
+    if (amountOfSpaces <= 0) {
+      return eol;
+    }
+    return cachedBreakLinesWithSpaces[indentType][eol][amountOfSpaces];
+  }
+  function scanNext() {
+    let token = scanner.scan();
+    numberLineBreaks = 0;
+    while (token === 15 || token === 14) {
+      if (token === 14 && options.keepLines) {
+        numberLineBreaks += 1;
+      } else if (token === 14) {
+        numberLineBreaks = 1;
+      }
+      token = scanner.scan();
+    }
+    hasError = token === 16 || scanner.getTokenError() !== 0;
+    return token;
+  }
+  const editOperations = [];
+  function addEdit(text4, startOffset, endOffset) {
+    if (!hasError && (!range2 || startOffset < rangeEnd && endOffset > rangeStart) && documentText.substring(startOffset, endOffset) !== text4) {
+      editOperations.push({ offset: startOffset, length: endOffset - startOffset, content: text4 });
+    }
+  }
+  let firstToken = scanNext();
+  if (options.keepLines && numberLineBreaks > 0) {
+    addEdit(repeat(eol, numberLineBreaks), 0, 0);
+  }
+  if (firstToken !== 17) {
+    let firstTokenStart = scanner.getTokenOffset() + formatTextStart;
+    let initialIndent = indentValue.length * initialIndentLevel < 20 && options.insertSpaces ? cachedSpaces[indentValue.length * initialIndentLevel] : repeat(indentValue, initialIndentLevel);
+    addEdit(initialIndent, formatTextStart, firstTokenStart);
+  }
+  while (firstToken !== 17) {
+    let firstTokenEnd = scanner.getTokenOffset() + scanner.getTokenLength() + formatTextStart;
+    let secondToken = scanNext();
+    let replaceContent = "";
+    let needsLineBreak = false;
+    while (numberLineBreaks === 0 && (secondToken === 12 || secondToken === 13)) {
+      let commentTokenStart = scanner.getTokenOffset() + formatTextStart;
+      addEdit(cachedSpaces[1], firstTokenEnd, commentTokenStart);
+      firstTokenEnd = scanner.getTokenOffset() + scanner.getTokenLength() + formatTextStart;
+      needsLineBreak = secondToken === 12;
+      replaceContent = needsLineBreak ? newLinesAndIndent() : "";
+      secondToken = scanNext();
+    }
+    if (secondToken === 2) {
+      if (firstToken !== 1) {
+        indentLevel--;
+      }
+      ;
+      if (options.keepLines && numberLineBreaks > 0 || !options.keepLines && firstToken !== 1) {
+        replaceContent = newLinesAndIndent();
+      } else if (options.keepLines) {
+        replaceContent = cachedSpaces[1];
+      }
+    } else if (secondToken === 4) {
+      if (firstToken !== 3) {
+        indentLevel--;
+      }
+      ;
+      if (options.keepLines && numberLineBreaks > 0 || !options.keepLines && firstToken !== 3) {
+        replaceContent = newLinesAndIndent();
+      } else if (options.keepLines) {
+        replaceContent = cachedSpaces[1];
+      }
+    } else {
+      switch (firstToken) {
+        case 3:
+        case 1:
+          indentLevel++;
+          if (options.keepLines && numberLineBreaks > 0 || !options.keepLines) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 5:
+          if (options.keepLines && numberLineBreaks > 0 || !options.keepLines) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 12:
+          replaceContent = newLinesAndIndent();
+          break;
+        case 13:
+          if (numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (!needsLineBreak) {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 6:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (!needsLineBreak) {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 10:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (secondToken === 6 && !needsLineBreak) {
+            replaceContent = "";
+          }
+          break;
+        case 7:
+        case 8:
+        case 9:
+        case 11:
+        case 2:
+        case 4:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            if ((secondToken === 12 || secondToken === 13) && !needsLineBreak) {
+              replaceContent = cachedSpaces[1];
+            } else if (secondToken !== 5 && secondToken !== 17) {
+              hasError = true;
+            }
+          }
+          break;
+        case 16:
+          hasError = true;
+          break;
+      }
+      if (numberLineBreaks > 0 && (secondToken === 12 || secondToken === 13)) {
+        replaceContent = newLinesAndIndent();
+      }
+    }
+    if (secondToken === 17) {
+      if (options.keepLines && numberLineBreaks > 0) {
+        replaceContent = newLinesAndIndent();
+      } else {
+        replaceContent = options.insertFinalNewline ? eol : "";
+      }
+    }
+    const secondTokenStart = scanner.getTokenOffset() + formatTextStart;
+    addEdit(replaceContent, firstTokenEnd, secondTokenStart);
+    firstToken = secondToken;
+  }
+  return editOperations;
+}
+function repeat(s, count2) {
+  let result = "";
+  for (let i = 0; i < count2; i++) {
+    result += s;
+  }
+  return result;
+}
+function computeIndentLevel(content, options) {
+  let i = 0;
+  let nChars = 0;
+  const tabSize = options.tabSize || 4;
+  while (i < content.length) {
+    let ch = content.charAt(i);
+    if (ch === cachedSpaces[1]) {
+      nChars++;
+    } else if (ch === "	") {
+      nChars += tabSize;
+    } else {
+      break;
+    }
+    i++;
+  }
+  return Math.floor(nChars / tabSize);
+}
+function getEOL(options, text4) {
+  for (let i = 0; i < text4.length; i++) {
+    const ch = text4.charAt(i);
+    if (ch === "\r") {
+      if (i + 1 < text4.length && text4.charAt(i + 1) === "\n") {
+        return "\r\n";
+      }
+      return "\r";
+    } else if (ch === "\n") {
+      return "\n";
+    }
+  }
+  return options && options.eol || "\n";
+}
+function isEOL(text4, offset) {
+  return "\r\n".indexOf(text4.charAt(offset)) !== -1;
+}
+
+// node_modules/jsonc-parser/lib/esm/impl/parser.js
+var ParseOptions;
+(function(ParseOptions2) {
+  ParseOptions2.DEFAULT = {
+    allowTrailingComma: false
+  };
+})(ParseOptions || (ParseOptions = {}));
+function parse(text4, errors = [], options = ParseOptions.DEFAULT) {
+  let currentProperty = null;
+  let currentParent = [];
+  const previousParents = [];
+  function onValue(value) {
+    if (Array.isArray(currentParent)) {
+      currentParent.push(value);
+    } else if (currentProperty !== null) {
+      currentParent[currentProperty] = value;
+    }
+  }
+  const visitor = {
+    onObjectBegin: () => {
+      const object7 = {};
+      onValue(object7);
+      previousParents.push(currentParent);
+      currentParent = object7;
+      currentProperty = null;
+    },
+    onObjectProperty: (name4) => {
+      currentProperty = name4;
+    },
+    onObjectEnd: () => {
+      currentParent = previousParents.pop();
+    },
+    onArrayBegin: () => {
+      const array = [];
+      onValue(array);
+      previousParents.push(currentParent);
+      currentParent = array;
+      currentProperty = null;
+    },
+    onArrayEnd: () => {
+      currentParent = previousParents.pop();
+    },
+    onLiteralValue: onValue,
+    onError: (error, offset, length) => {
+      errors.push({ error, offset, length });
+    }
+  };
+  visit(text4, visitor, options);
+  return currentParent[0];
+}
+function parseTree(text4, errors = [], options = ParseOptions.DEFAULT) {
+  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
+  function ensurePropertyComplete(endOffset) {
+    if (currentParent.type === "property") {
+      currentParent.length = endOffset - currentParent.offset;
+      currentParent = currentParent.parent;
+    }
+  }
+  function onValue(valueNode) {
+    currentParent.children.push(valueNode);
+    return valueNode;
+  }
+  const visitor = {
+    onObjectBegin: (offset) => {
+      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onObjectProperty: (name4, offset, length) => {
+      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
+      currentParent.children.push({ type: "string", value: name4, offset, length, parent: currentParent });
+    },
+    onObjectEnd: (offset, length) => {
+      ensurePropertyComplete(offset + length);
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onArrayBegin: (offset, length) => {
+      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onArrayEnd: (offset, length) => {
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onLiteralValue: (value, offset, length) => {
+      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
+      ensurePropertyComplete(offset + length);
+    },
+    onSeparator: (sep, offset, length) => {
+      if (currentParent.type === "property") {
+        if (sep === ":") {
+          currentParent.colonOffset = offset;
+        } else if (sep === ",") {
+          ensurePropertyComplete(offset);
+        }
+      }
+    },
+    onError: (error, offset, length) => {
+      errors.push({ error, offset, length });
+    }
+  };
+  visit(text4, visitor, options);
+  const result = currentParent.children[0];
+  if (result) {
+    delete result.parent;
+  }
+  return result;
+}
+function findNodeAtLocation(root, path71) {
+  if (!root) {
+    return void 0;
+  }
+  let node = root;
+  for (let segment of path71) {
+    if (typeof segment === "string") {
+      if (node.type !== "object" || !Array.isArray(node.children)) {
+        return void 0;
+      }
+      let found = false;
+      for (const propertyNode of node.children) {
+        if (Array.isArray(propertyNode.children) && propertyNode.children[0].value === segment && propertyNode.children.length === 2) {
+          node = propertyNode.children[1];
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        return void 0;
+      }
+    } else {
+      const index = segment;
+      if (node.type !== "array" || index < 0 || !Array.isArray(node.children) || index >= node.children.length) {
+        return void 0;
+      }
+      node = node.children[index];
+    }
+  }
+  return node;
+}
+function visit(text4, visitor, options = ParseOptions.DEFAULT) {
+  const _scanner = createScanner(text4, false);
+  const _jsonPath = [];
+  let suppressedCallbacks = 0;
+  function toNoArgVisit(visitFunction) {
+    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisit(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisitWithPath(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
+  }
+  function toBeginVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks++;
+      } else {
+        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
+        if (cbReturn === false) {
+          suppressedCallbacks = 1;
+        }
+      }
+    } : () => true;
+  }
+  function toEndVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks--;
+      }
+      if (suppressedCallbacks === 0) {
+        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
+      }
+    } : () => true;
+  }
+  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
+  const disallowComments = options && options.disallowComments;
+  const allowTrailingComma = options && options.allowTrailingComma;
+  function scanNext() {
+    while (true) {
+      const token = _scanner.scan();
+      switch (_scanner.getTokenError()) {
+        case 4:
+          handleError(
+            14
+            /* ParseErrorCode.InvalidUnicode */
+          );
+          break;
+        case 5:
+          handleError(
+            15
+            /* ParseErrorCode.InvalidEscapeCharacter */
+          );
+          break;
+        case 3:
+          handleError(
+            13
+            /* ParseErrorCode.UnexpectedEndOfNumber */
+          );
+          break;
+        case 1:
+          if (!disallowComments) {
+            handleError(
+              11
+              /* ParseErrorCode.UnexpectedEndOfComment */
+            );
+          }
+          break;
+        case 2:
+          handleError(
+            12
+            /* ParseErrorCode.UnexpectedEndOfString */
+          );
+          break;
+        case 6:
+          handleError(
+            16
+            /* ParseErrorCode.InvalidCharacter */
+          );
+          break;
+      }
+      switch (token) {
+        case 12:
+        case 13:
+          if (disallowComments) {
+            handleError(
+              10
+              /* ParseErrorCode.InvalidCommentToken */
+            );
+          } else {
+            onComment();
+          }
+          break;
+        case 16:
+          handleError(
+            1
+            /* ParseErrorCode.InvalidSymbol */
+          );
+          break;
+        case 15:
+        case 14:
+          break;
+        default:
+          return token;
+      }
+    }
+  }
+  function handleError(error, skipUntilAfter = [], skipUntil = []) {
+    onError(error);
+    if (skipUntilAfter.length + skipUntil.length > 0) {
+      let token = _scanner.getToken();
+      while (token !== 17) {
+        if (skipUntilAfter.indexOf(token) !== -1) {
+          scanNext();
+          break;
+        } else if (skipUntil.indexOf(token) !== -1) {
+          break;
+        }
+        token = scanNext();
+      }
+    }
+  }
+  function parseString(isValue) {
+    const value = _scanner.getTokenValue();
+    if (isValue) {
+      onLiteralValue(value);
+    } else {
+      onObjectProperty(value);
+      _jsonPath.push(value);
+    }
+    scanNext();
+    return true;
+  }
+  function parseLiteral() {
+    switch (_scanner.getToken()) {
+      case 11:
+        const tokenValue = _scanner.getTokenValue();
+        let value = Number(tokenValue);
+        if (isNaN(value)) {
+          handleError(
+            2
+            /* ParseErrorCode.InvalidNumberFormat */
+          );
+          value = 0;
+        }
+        onLiteralValue(value);
+        break;
+      case 7:
+        onLiteralValue(null);
+        break;
+      case 8:
+        onLiteralValue(true);
+        break;
+      case 9:
+        onLiteralValue(false);
+        break;
+      default:
+        return false;
+    }
+    scanNext();
+    return true;
+  }
+  function parseProperty() {
+    if (_scanner.getToken() !== 10) {
+      handleError(3, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+      return false;
+    }
+    parseString(false);
+    if (_scanner.getToken() === 6) {
+      onSeparator(":");
+      scanNext();
+      if (!parseValue()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+    } else {
+      handleError(5, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+    }
+    _jsonPath.pop();
+    return true;
+  }
+  function parseObject() {
+    onObjectBegin();
+    scanNext();
+    let needsComma = false;
+    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 2 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (!parseProperty()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onObjectEnd();
+    if (_scanner.getToken() !== 2) {
+      handleError(7, [
+        2
+        /* SyntaxKind.CloseBraceToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseArray() {
+    onArrayBegin();
+    scanNext();
+    let isFirstElement = true;
+    let needsComma = false;
+    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 4 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (isFirstElement) {
+        _jsonPath.push(0);
+        isFirstElement = false;
+      } else {
+        _jsonPath[_jsonPath.length - 1]++;
+      }
+      if (!parseValue()) {
+        handleError(4, [], [
+          4,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onArrayEnd();
+    if (!isFirstElement) {
+      _jsonPath.pop();
+    }
+    if (_scanner.getToken() !== 4) {
+      handleError(8, [
+        4
+        /* SyntaxKind.CloseBracketToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseValue() {
+    switch (_scanner.getToken()) {
+      case 3:
+        return parseArray();
+      case 1:
+        return parseObject();
+      case 10:
+        return parseString(true);
+      default:
+        return parseLiteral();
+    }
+  }
+  scanNext();
+  if (_scanner.getToken() === 17) {
+    if (options.allowEmptyContent) {
+      return true;
+    }
+    handleError(4, [], []);
+    return false;
+  }
+  if (!parseValue()) {
+    handleError(4, [], []);
+    return false;
+  }
+  if (_scanner.getToken() !== 17) {
+    handleError(9, [], []);
+  }
+  return true;
+}
+function getNodeType(value) {
+  switch (typeof value) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+    case "object": {
+      if (!value) {
+        return "null";
+      } else if (Array.isArray(value)) {
+        return "array";
+      }
+      return "object";
+    }
+    default:
+      return "null";
+  }
+}
+
+// node_modules/jsonc-parser/lib/esm/impl/edit.js
+function setProperty(text4, originalPath, value, options) {
+  const path71 = originalPath.slice();
+  const errors = [];
+  const root = parseTree(text4, errors);
+  let parent = void 0;
+  let lastSegment = void 0;
+  while (path71.length > 0) {
+    lastSegment = path71.pop();
+    parent = findNodeAtLocation(root, path71);
+    if (parent === void 0 && value !== void 0) {
+      if (typeof lastSegment === "string") {
+        value = { [lastSegment]: value };
+      } else {
+        value = [value];
+      }
+    } else {
+      break;
+    }
+  }
+  if (!parent) {
+    if (value === void 0) {
+      throw new Error("Can not delete in empty document");
+    }
+    return withFormatting(text4, { offset: root ? root.offset : 0, length: root ? root.length : 0, content: JSON.stringify(value) }, options);
+  } else if (parent.type === "object" && typeof lastSegment === "string" && Array.isArray(parent.children)) {
+    const existing = findNodeAtLocation(parent, [lastSegment]);
+    if (existing !== void 0) {
+      if (value === void 0) {
+        if (!existing.parent) {
+          throw new Error("Malformed AST");
+        }
+        const propertyIndex = parent.children.indexOf(existing.parent);
+        let removeBegin;
+        let removeEnd = existing.parent.offset + existing.parent.length;
+        if (propertyIndex > 0) {
+          let previous = parent.children[propertyIndex - 1];
+          removeBegin = previous.offset + previous.length;
+        } else {
+          removeBegin = parent.offset + 1;
+          if (parent.children.length > 1) {
+            let next = parent.children[1];
+            removeEnd = next.offset;
+          }
+        }
+        return withFormatting(text4, { offset: removeBegin, length: removeEnd - removeBegin, content: "" }, options);
+      } else {
+        return withFormatting(text4, { offset: existing.offset, length: existing.length, content: JSON.stringify(value) }, options);
+      }
+    } else {
+      if (value === void 0) {
+        return [];
+      }
+      const newProperty = `${JSON.stringify(lastSegment)}: ${JSON.stringify(value)}`;
+      const index = options.getInsertionIndex ? options.getInsertionIndex(parent.children.map((p) => p.children[0].value)) : parent.children.length;
+      let edit;
+      if (index > 0) {
+        let previous = parent.children[index - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      } else if (parent.children.length === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty };
+      } else {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty + "," };
+      }
+      return withFormatting(text4, edit, options);
+    }
+  } else if (parent.type === "array" && typeof lastSegment === "number" && Array.isArray(parent.children)) {
+    const insertIndex = lastSegment;
+    if (insertIndex === -1) {
+      const newProperty = `${JSON.stringify(value)}`;
+      let edit;
+      if (parent.children.length === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty };
+      } else {
+        const previous = parent.children[parent.children.length - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      }
+      return withFormatting(text4, edit, options);
+    } else if (value === void 0 && parent.children.length >= 0) {
+      const removalIndex = lastSegment;
+      const toRemove = parent.children[removalIndex];
+      let edit;
+      if (parent.children.length === 1) {
+        edit = { offset: parent.offset + 1, length: parent.length - 2, content: "" };
+      } else if (parent.children.length - 1 === removalIndex) {
+        let previous = parent.children[removalIndex - 1];
+        let offset = previous.offset + previous.length;
+        let parentEndOffset = parent.offset + parent.length;
+        edit = { offset, length: parentEndOffset - 2 - offset, content: "" };
+      } else {
+        edit = { offset: toRemove.offset, length: parent.children[removalIndex + 1].offset - toRemove.offset, content: "" };
+      }
+      return withFormatting(text4, edit, options);
+    } else if (value !== void 0) {
+      let edit;
+      const newProperty = `${JSON.stringify(value)}`;
+      if (!options.isArrayInsertion && parent.children.length > lastSegment) {
+        const toModify = parent.children[lastSegment];
+        edit = { offset: toModify.offset, length: toModify.length, content: newProperty };
+      } else if (parent.children.length === 0 || lastSegment === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: parent.children.length === 0 ? newProperty : newProperty + "," };
+      } else {
+        const index = lastSegment > parent.children.length ? parent.children.length : lastSegment;
+        const previous = parent.children[index - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      }
+      return withFormatting(text4, edit, options);
+    } else {
+      throw new Error(`Can not ${value === void 0 ? "remove" : options.isArrayInsertion ? "insert" : "modify"} Array index ${insertIndex} as length is not sufficient`);
+    }
+  } else {
+    throw new Error(`Can not add ${typeof lastSegment !== "number" ? "index" : "property"} to parent of type ${parent.type}`);
+  }
+}
+function withFormatting(text4, edit, options) {
+  if (!options.formattingOptions) {
+    return [edit];
+  }
+  let newText = applyEdit(text4, edit);
+  let begin = edit.offset;
+  let end = edit.offset + edit.content.length;
+  if (edit.length === 0 || edit.content.length === 0) {
+    while (begin > 0 && !isEOL(newText, begin - 1)) {
+      begin--;
+    }
+    while (end < newText.length && !isEOL(newText, end)) {
+      end++;
+    }
+  }
+  const edits = format(newText, { offset: begin, length: end - begin }, { ...options.formattingOptions, keepLines: false });
+  for (let i = edits.length - 1; i >= 0; i--) {
+    const edit2 = edits[i];
+    newText = applyEdit(newText, edit2);
+    begin = Math.min(begin, edit2.offset);
+    end = Math.max(end, edit2.offset + edit2.length);
+    end += edit2.content.length - edit2.length;
+  }
+  const editLength = text4.length - (newText.length - end) - begin;
+  return [{ offset: begin, length: editLength, content: newText.substring(begin, end) }];
+}
+function applyEdit(text4, edit) {
+  return text4.substring(0, edit.offset) + edit.content + text4.substring(edit.offset + edit.length);
+}
+
+// node_modules/jsonc-parser/lib/esm/main.js
+var ScanError;
+(function(ScanError2) {
+  ScanError2[ScanError2["None"] = 0] = "None";
+  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
+  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
+  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
+  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
+  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
+  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
+})(ScanError || (ScanError = {}));
+var SyntaxKind;
+(function(SyntaxKind2) {
+  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
+  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
+  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
+  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
+  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
+  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
+  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
+  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
+  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
+  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
+  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
+  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
+  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
+  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
+  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
+  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
+  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
+})(SyntaxKind || (SyntaxKind = {}));
+var parse2 = parse;
+var ParseErrorCode;
+(function(ParseErrorCode2) {
+  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
+  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
+  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
+  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
+  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
+  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
+  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
+  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
+  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
+  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
+  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
+})(ParseErrorCode || (ParseErrorCode = {}));
+function modify(text4, path71, value, options) {
+  return setProperty(text4, path71, value, options);
+}
+function applyEdits(text4, edits) {
+  let sortedEdits = edits.slice(0).sort((a, b) => {
+    const diff = a.offset - b.offset;
+    if (diff === 0) {
+      return a.length - b.length;
+    }
+    return diff;
+  });
+  let lastModifiedOffset = text4.length;
+  for (let i = sortedEdits.length - 1; i >= 0; i--) {
+    let e = sortedEdits[i];
+    if (e.offset + e.length <= lastModifiedOffset) {
+      text4 = applyEdit(text4, e);
+    } else {
+      throw new Error("Overlapping edit");
+    }
+    lastModifiedOffset = e.offset;
+  }
+  return text4;
+}
+
+// packages/disassembler/src/source-project/initialization.ts
+var ignoreDefaults = [
+  "!/source/",
+  "!/source/**",
+  "!/.uttori/",
+  "!/.uttori/**",
+  "!/.vscode/",
+  "!/.vscode/settings.json",
+  "!/.vscode/tasks.json",
+  "!/.vscode/launch.json",
+  ".DS_Store",
+  ".uttori-local/",
+  ".uttori-asm/",
+  "node_modules/",
+  "bower_components/",
+  "/*.[sS][fF][cC]",
+  "/*.[sS][mM][cC]",
+  "/*.[nN][eE][sS]",
+  "/*.[rR][aA][mM]",
+  "/*.[aA][cC][tT]2",
+  "/*.[aA][cC][tT]2.context/",
+  "/*.[dD][iI][zZ][rR][aA][wW]",
+  "/captures/"
+].join("\n") + "\n";
+var stat2 = (file) => fs29.lstatSync(file, { throwIfNoEntry: false });
+function fileAt(root, name4) {
+  let current = root;
+  for (const segment of name4.split("/").slice(0, -1)) {
+    current = path36.join(current, segment);
+    const info = stat2(current);
+    if (info && !info.isDirectory()) {
+      throw new Error(`Source initialization would overwrite ${current}.`);
+    }
+  }
+  return stat2(path36.join(root, name4));
+}
+function listFiles(root, prefix = "") {
+  return fs29.readdirSync(path36.join(root, prefix), { withFileTypes: true }).flatMap((entry) => {
+    const name4 = path36.posix.join(prefix, entry.name);
+    if (name4 === ".git") {
+      return [];
+    }
+    return entry.isDirectory() ? listFiles(root, name4) : [name4];
+  });
+}
+function isRecord38(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function mergeEditorDefaults(name4, existing, defaults) {
+  const errors = [];
+  const current = parse2(existing, errors, { allowTrailingComma: true });
+  if (errors.length || !isRecord38(current)) {
+    throw new Error(`Fix malformed editor configuration before importing: ${name4}`);
+  }
+  const formattingOptions = { insertSpaces: true, tabSize: 2 };
+  for (const [key3, value] of Object.entries(defaults)) {
+    if (!(key3 in current)) {
+      existing = applyEdits(existing, modify(existing, [key3], value, { formattingOptions }));
+      continue;
+    }
+    if (!Array.isArray(value)) {
+      continue;
+    }
+    const entries3 = current[key3];
+    if (!Array.isArray(entries3)) {
+      throw new Error(`Expected an array for ${key3} in ${name4}`);
+    }
+    for (const entry of value.filter(isRecord38)) {
+      const field = key3 === "tasks" ? "label" : "name";
+      if (!entries3.some((item) => isRecord38(item) && item[field] === entry[field])) {
+        existing = applyEdits(existing, modify(existing, [key3, -1], entry, { formattingOptions }));
+      }
+    }
+  }
+  return existing;
+}
+var SourceInitialization = class {
+  #previous = /* @__PURE__ */ new Map();
+  #destination;
+  #existed;
+  constructor(destination) {
+    this.#destination = destination;
+    const info = stat2(destination);
+    if (info && !info.isDirectory()) {
+      throw new Error(`Source project destination must be a directory: ${destination}`);
+    }
+    this.#existed = Boolean(info);
+    if (this.#existed && fileAt(destination, ".uttori/project.json")) {
+      throw new Error(
+        `Source initialization never replaces an existing project: ${path36.join(destination, ".uttori/project.json")}`
+      );
+    }
+  }
+  /** Capture existing editor/ignore files before staging so concurrent edits can be detected. */
+  #readExisting(name4) {
+    const file = path36.join(this.#destination, name4);
+    const info = this.#existed ? fileAt(this.#destination, name4) : void 0;
+    if (!info) {
+      return void 0;
+    }
+    if (!info.isFile()) {
+      throw new Error(`Source initialization would overwrite ${file}.`);
+    }
+    const bytes3 = fs29.readFileSync(file);
+    this.#previous.set(name4, bytes3);
+    return bytes3;
+  }
+  /** Keep ROM companion screenshots private while allowing unrelated images to be authored. */
+  ignoreFile(rom) {
+    const current = this.#readExisting(".gitignore")?.toString("utf8") ?? "";
+    let defaults = ignoreDefaults;
+    const stem = path36.parse(rom).name;
+    if (path36.dirname(rom) === this.#destination && !/[\n\r]/.test(stem)) {
+      const escaped = stem.replace(/[ *?[\\\]]/g, "\\$&");
+      defaults += `/${escaped}.png
+/${escaped}.[0-9][0-9][0-9].png
+`;
+    }
+    if (current.endsWith(defaults)) {
+      return current;
+    }
+    const separator = !current || current.endsWith("\n") ? "" : "\n";
+    return current + separator + defaults;
+  }
+  /** Capture and preserve existing JSONC, adding only missing setup values. */
+  editorFile(name4, defaults) {
+    const existing = this.#readExisting(name4);
+    return existing ? mergeEditorDefaults(name4, existing.toString("utf8"), defaults) : JSON.stringify(defaults, void 0, 2) + "\n";
+  }
+  /** Only supply a README for a destination without one. */
+  readme(text4) {
+    return this.#readExisting("README.md") ? void 0 : text4;
+  }
+  /** Honor existing repository hooks in disposable staging before publishing any real files. */
+  async commit(staging) {
+    const destination = this.#destination;
+    let args = [];
+    if (this.#existed && stat2(path36.join(destination, ".git"))) {
+      const hooks = await sourceGit(destination, [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "hooks"
+      ]);
+      args = ["-c", `core.hooksPath=${hooks.stdout.toString().trimEnd()}`];
+    }
+    try {
+      await sourceGit(staging, [
+        ...args,
+        "commit",
+        "-m",
+        "Initialize editable source and Git research"
+      ]);
+    } catch (error) {
+      throw new Error(`Initialization commit failed: ${String(error)}`, { cause: error });
+    }
+  }
+  #preflight(names) {
+    const destination = this.#destination;
+    for (const name4 of names) {
+      const info = fileAt(destination, name4);
+      const previous = this.#previous.get(name4);
+      if (previous) {
+        if (!info?.isFile() || !fs29.readFileSync(path36.join(destination, name4)).equals(previous)) {
+          throw new Error(
+            `Existing file changed during source initialization: ${path36.join(destination, name4)}`
+          );
+        }
+      } else if (info) {
+        throw new Error(`Source initialization would overwrite ${path36.join(destination, name4)}.`);
+      }
+    }
+  }
+  /** A native index lock blocks other Git writers through publication. HEAD advances by compare-and-swap. */
+  async #publishInGit(repository, staging, names, signal) {
+    const root = repository.root;
+    assertNoSourceOperation(repository);
+    const branch = (await sourceGit(root, ["symbolic-ref", "HEAD"])).stdout.toString().trimEnd();
+    const resolved = await sourceGit(root, ["rev-parse", "--verify", "HEAD"], {
+      acceptedCodes: [0, 128]
+    });
+    const head = resolved.code === 0 ? resolved.stdout.toString().trim() : void 0;
+    const incoming = (await sourceGit(staging, ["rev-parse", "HEAD"])).stdout.toString().trim();
+    const index = path36.join(repository.gitDirectory, "index");
+    const lock = `${index}.lock`;
+    const fd = fs29.openSync(lock, "wx");
+    const temporary = path36.join(repository.gitDirectory, `uttori-init-${randomUUID8()}`);
+    const commitIndex = `${temporary}-commit`;
+    const publication = { lockHeld: true };
+    try {
+      const actual = { indexFile: temporary };
+      const next = { indexFile: commitIndex };
+      if (stat2(index)) {
+        fs29.copyFileSync(index, temporary, fs29.constants.COPYFILE_EXCL);
+      }
+      const staged = (await sourceGit(root, ["ls-files", "-z"], actual)).stdout.toString().split("\0").filter(Boolean);
+      const atHead = head ? (await sourceGit(root, ["ls-tree", "-r", "--name-only", "-z", head])).stdout.toString().split("\0").filter(Boolean) : [];
+      const inventory2 = /* @__PURE__ */ new Set([...staged, ...atHead]);
+      const tracked = names.filter((name4) => inventory2.has(name4));
+      for (const name4 of tracked) {
+        if (!this.#previous.has(name4)) {
+          throw new Error(
+            `Source initialization would overwrite tracked file ${path36.join(root, name4)}.`
+          );
+        }
+      }
+      if (tracked.length) {
+        const changes = await sourceGit(
+          root,
+          ["status", "--porcelain=v1", "-z", "--", ...tracked],
+          actual
+        );
+        if (changes.stdout.length) {
+          throw new Error(
+            `Save or commit changes to these setup files before importing: ${tracked.join(", ")}`
+          );
+        }
+      }
+      await sourceGit(root, ["fetch", "--no-write-fetch-head", "--no-tags", staging, "HEAD"], {
+        signal
+      });
+      const entries3 = (await sourceGit(root, ["ls-tree", "-r", "-z", incoming])).stdout;
+      await sourceGit(root, ["update-index", "-z", "--index-info"], { ...actual, input: entries3 });
+      await sourceGit(root, head ? ["read-tree", head] : ["read-tree", "--empty"], next);
+      await sourceGit(root, ["update-index", "-z", "--index-info"], { ...next, input: entries3 });
+      const tree = (await sourceGit(root, ["write-tree"], next)).stdout.toString().trim();
+      const parents = head ? ["-p", head, "-p", incoming] : ["-p", incoming];
+      const commit = (await sourceGit(root, ["commit-tree", tree, ...parents], {
+        input: "Initialize editable source and Git research\n"
+      })).stdout.toString().trim();
+      fs29.writeFileSync(fd, fs29.readFileSync(temporary));
+      signal?.throwIfAborted();
+      await this.#publishFiles(staging, names, async () => {
+        signal?.throwIfAborted();
+        if ((await sourceGit(root, ["symbolic-ref", "HEAD"])).stdout.toString().trimEnd() !== branch) {
+          throw new Error("The Git branch changed during source initialization.");
+        }
+        await sourceGit(root, ["update-ref", branch, commit, head ?? ""]);
+        try {
+          fs29.renameSync(lock, index);
+          publication.lockHeld = false;
+        } catch (error) {
+          await sourceGit(
+            root,
+            head ? ["update-ref", branch, head, commit] : ["update-ref", "-d", branch, commit]
+          );
+          throw error;
+        }
+      });
+    } finally {
+      fs29.closeSync(fd);
+      if (publication.lockHeld) {
+        fs29.rmSync(lock, { force: true });
+      }
+      for (const file of [temporary, commitIndex]) {
+        fs29.rmSync(file, { force: true });
+      }
+    }
+  }
+  /** Roll back only files and directories installed by this publication. */
+  async #publishFiles(staging, names, finish) {
+    const root = this.#destination;
+    this.#preflight(names);
+    const installed = [];
+    const directories = [];
+    const makeParents = (directory) => {
+      if (stat2(directory)) {
+        return;
+      }
+      makeParents(path36.dirname(directory));
+      fs29.mkdirSync(directory);
+      directories.push(directory);
+    };
+    try {
+      for (const name4 of names) {
+        const target = path36.join(root, name4);
+        const prepared = path36.join(staging, name4);
+        makeParents(path36.dirname(target));
+        const previous = this.#previous.get(name4);
+        if (previous) {
+          if (fs29.readFileSync(prepared).equals(previous)) {
+            continue;
+          }
+          fs29.renameSync(prepared, target);
+        } else {
+          fs29.linkSync(prepared, target);
+        }
+        installed.push(name4);
+      }
+      await finish();
+    } catch (error) {
+      for (const name4 of installed.toReversed()) {
+        const target = path36.join(root, name4);
+        const previous = this.#previous.get(name4);
+        if (previous) {
+          fs29.writeFileSync(target, previous);
+        } else {
+          fs29.unlinkSync(target);
+        }
+      }
+      for (const directory of directories.toReversed()) {
+        if (fs29.readdirSync(directory).length === 0) {
+          fs29.rmdirSync(directory);
+        }
+      }
+      throw error;
+    }
+  }
+  /** Publish the verified staging tree and preserve the original checkout on a reported failure. */
+  async publish(staging, signal) {
+    const root = this.#destination;
+    signal?.throwIfAborted();
+    if (!this.#existed) {
+      if (stat2(root)) {
+        throw new Error(`Project destination appeared during initialization: ${root}`);
+      }
+      fs29.renameSync(staging, root);
+      return;
+    }
+    if (!stat2(root)?.isDirectory()) {
+      throw new Error(`Project destination changed during initialization: ${root}`);
+    }
+    const names = listFiles(staging);
+    this.#preflight(names);
+    if (stat2(path36.join(root, ".git"))) {
+      return this.#publishInGit(await sourceRepository(root), staging, names, signal);
+    }
+    await this.#publishFiles(staging, names, () => {
+      signal?.throwIfAborted();
+      if (stat2(path36.join(root, ".git"))) {
+        throw new Error(`A Git repository appeared during initialization: ${root}`);
+      }
+      fs29.renameSync(path36.join(staging, ".git"), path36.join(root, ".git"));
+      return Promise.resolve();
+    });
+  }
+};
 
 // packages/plugin-snes/src/disassembler/rom-layout/relocate.ts
 var RELOCATION_ENCODINGS = [
@@ -71909,12 +74037,12 @@ function checkSnesRomExpansion(output, original, size, policy, objects = []) {
 // packages/plugin-snes/src/disassembler/source-build.ts
 function inspectSnesSourceModule(options) {
   options.signal?.throwIfAborted();
-  const root = path36.resolve(options.root);
-  const entry = path36.resolve(root, options.entrySource);
+  const root = path37.resolve(options.root);
+  const entry = path37.resolve(root, options.entrySource);
   const overlays = /* @__PURE__ */ new Map();
   for (const [name4, bytes3] of options.overlays ?? []) {
     assertSourcePath(name4);
-    overlays.set(path36.resolve(root, name4), bytes3);
+    overlays.set(path37.resolve(root, name4), bytes3);
   }
   const files = new NodeAssemblySnapshotProvider({ overlays });
   const assembler = new Assembler({
@@ -71925,7 +74053,7 @@ function inspectSnesSourceModule(options) {
     fileProvider: files
   });
   try {
-    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path36.dirname(entry), ...options.includePaths ?? []])]);
+    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path37.dirname(entry), ...options.includePaths ?? []])]);
     assembler.assembleSource(files.readTextFile(entry), entry);
     options.signal?.throwIfAborted();
     files.assertUnchanged();
@@ -71936,7 +74064,7 @@ function inspectSnesSourceModule(options) {
     }
     const module = assembler.getAssemblyModule();
     const inputs = [...files.snapshots].map(([name4, bytes3]) => ({
-      path: path36.relative(root, name4).split(path36.sep).join("/"),
+      path: path37.relative(root, name4).split(path37.sep).join("/"),
       sha256: sourceContentHash(bytes3)
     })).toSorted((a, b) => a.path.localeCompare(b.path));
     const linkRecipe = options.link ? structuredClone(options.link.recipe) : assembler.getLinkRecipe();
@@ -71962,12 +74090,12 @@ function inspectSnesSourceModule(options) {
 }
 function inspectSnesSource(options) {
   options.signal?.throwIfAborted();
-  const root = path36.resolve(options.root);
-  const entrySource = path36.resolve(root, options.entrySource);
+  const root = path37.resolve(options.root);
+  const entrySource = path37.resolve(root, options.entrySource);
   const overlays = /* @__PURE__ */ new Map();
   for (const [name4, bytes3] of options.overlays ?? []) {
     assertSourcePath(name4);
-    overlays.set(path36.resolve(root, name4), bytes3);
+    overlays.set(path37.resolve(root, name4), bytes3);
   }
   const files = new NodeAssemblySnapshotProvider({ overlays });
   for (const input2 of [...options.controlInputs ?? [], ...options.link?.dependencies ?? []]) {
@@ -71986,7 +74114,7 @@ function inspectSnesSource(options) {
   });
   try {
     assembler.setIncludePaths([
-      .../* @__PURE__ */ new Set([path36.dirname(entrySource), ...options.includePaths ?? []])
+      .../* @__PURE__ */ new Set([path37.dirname(entrySource), ...options.includePaths ?? []])
     ]);
     assembler.setCurrentFile(entrySource);
     const source2 = files.readTextFile(entrySource);
@@ -72019,7 +74147,7 @@ function inspectSnesSource(options) {
         throw new Error("Invalid raw block size.");
       }
       for (let start = 0; start < original.length; start += blockSize) {
-        const file = path36.resolve(root, directory, `${start.toString(16).padStart(6, "0")}.bin`);
+        const file = path37.resolve(root, directory, `${start.toString(16).padStart(6, "0")}.bin`);
         if (files.stat(file).exists) {
           rawBlocks.push({
             file,
@@ -72108,8 +74236,8 @@ function buildSnesSource(options) {
       throw new Error("Source build needs exact toolchain and configuration identities.");
     }
   }
-  const root = path36.resolve(options.root);
-  const entrySource = path36.resolve(root, options.entrySource);
+  const root = path37.resolve(options.root);
+  const entrySource = path37.resolve(root, options.entrySource);
   const { output, mapping, diagnostics } = inspectSnesSource({
     ...options,
     overlays: void 0,
@@ -72123,7 +74251,7 @@ function buildSnesSource(options) {
     );
   }
   const sources = mapping.fileList.map((file) => ({
-    path: path36.relative(root, file.name).replaceAll(path36.sep, "/"),
+    path: path37.relative(root, file.name).replaceAll(path37.sep, "/"),
     sha256: file.sha256
   })).toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
   const outputSha256 = sourceContentHash(output);
@@ -72170,9 +74298,9 @@ function buildSnesSource(options) {
       ...options.rawBlocks ? ["edited-raw-byte-consumption"] : []
     ]
   };
-  const directory = path36.join(options.outputDirectory, inputSha256);
-  const outputFile = path36.join(directory, "program.sfc");
-  const debugMapFile = path36.join(directory, "program.sfc.debug.json");
+  const directory = path37.join(options.outputDirectory, inputSha256);
+  const outputFile = path37.join(directory, "program.sfc");
+  const debugMapFile = path37.join(directory, "program.sfc.debug.json");
   const result = {
     outputFile,
     debugMapFile,
@@ -72197,8 +74325,8 @@ function buildSnesSource(options) {
 }
 
 // packages/plugin-snes/src/disassembler/source-generation.ts
-import fs29 from "node:fs";
-import path37 from "node:path";
+import fs30 from "node:fs";
+import path38 from "node:path";
 function snesGenerationOptionsHash(options) {
   return sourceContentHash(
     canonicalJson({
@@ -72212,14 +74340,14 @@ function snesGenerationOptionsHash(options) {
     })
   );
 }
-function isRecord38(value) {
+function isRecord39(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isCodeRange(value) {
-  return isRecord38(value) && typeof value.start === "number" && typeof value.end === "number";
+  return isRecord39(value) && typeof value.start === "number" && typeof value.end === "number";
 }
 function isSourceCodeContract(value) {
-  return isRecord38(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange);
+  return isRecord39(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange);
 }
 async function prepareSnesGeneration(options) {
   assertSourcePath(options.sourceRoot);
@@ -72235,7 +74363,7 @@ async function prepareSnesGeneration(options) {
     try {
       validateSnesStructMap(JSON.parse(Buffer.from(structRecipe.bytes).toString("utf8")));
     } catch (error) {
-      const file = path37.join(options.repository.root, options.sourceRoot, structRecipe.path);
+      const file = path38.join(options.repository.root, options.sourceRoot, structRecipe.path);
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(
         `Invalid SNES struct map ${file}: ${detail} Correct this input before regenerating.`,
@@ -72252,16 +74380,16 @@ async function prepareSnesGeneration(options) {
   const entrySource = options.assembly === "linked" && compilerRecipe ? sourceLinkEntry(JSON.parse(Buffer.from(compilerRecipe.bytes).toString("utf8"))) : "main.asm";
   const scratch = createSourceScratch(options.repository, "prepare");
   const temporary = scratch.directory;
-  const source2 = path37.join(temporary, options.sourceRoot);
+  const source2 = path38.join(temporary, options.sourceRoot);
   const generated = /* @__PURE__ */ new Map();
   const write = (file) => {
     assertSourcePath(file.path);
     if (generated.has(file.path)) {
       throw new Error(`Duplicate generation output: ${file.path}`);
     }
-    const target = path37.join(temporary, file.path);
-    fs29.mkdirSync(path37.dirname(target), { recursive: true });
-    fs29.writeFileSync(target, file.bytes);
+    const target = path38.join(temporary, file.path);
+    fs30.mkdirSync(path38.dirname(target), { recursive: true });
+    fs30.writeFileSync(target, file.bytes);
     generated.set(file.path, file);
   };
   let openedStore;
@@ -72279,9 +74407,9 @@ async function prepareSnesGeneration(options) {
         throw new Error(`Unknown or repeated source recipe: ${recipe.path}`);
       }
       recipeNames.add(recipe.path);
-      const target = path37.join(source2, recipe.path);
-      fs29.mkdirSync(path37.dirname(target), { recursive: true });
-      fs29.writeFileSync(target, recipe.bytes);
+      const target = path38.join(source2, recipe.path);
+      fs30.mkdirSync(path38.dirname(target), { recursive: true });
+      fs30.writeFileSync(target, recipe.bytes);
     }
     if (!recipeNames.has("ram-map.json") || !recipeNames.has("uttori-asm.config.json")) {
       throw new Error("Generation requires explicit RAM map and build configuration.");
@@ -72417,19 +74545,19 @@ async function prepareSnesGeneration(options) {
     } else {
       write({ path: `${options.sourceRoot}/${configuration.path}`, bytes: configurationBytes });
     }
-    const configFile = path37.join(source2, configuration.path);
+    const configFile = path38.join(source2, configuration.path);
     const linkConfiguration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-    if (!isRecord38(linkConfiguration)) {
+    if (!isRecord39(linkConfiguration)) {
       throw new Error("Source compiler configuration must be an object.");
     }
     const link2 = readSourceLinkBuild(
       linkConfiguration,
       configFile,
-      path37.join(source2, entrySource),
-      (file) => fs29.readFileSync(file)
+      path38.join(source2, entrySource),
+      (file) => fs30.readFileSync(file)
     );
     options.onProgress?.("Assembling generated source and verifying original-ROM equality.");
-    const loaded = await options.loadEnvironment(path37.join(source2, configuration.path));
+    const loaded = await options.loadEnvironment(path38.join(source2, configuration.path));
     let build;
     try {
       build = buildSnesSource({
@@ -72446,7 +74574,7 @@ async function prepareSnesGeneration(options) {
           original: rom.read(0, rom.length),
           blockSize: 4096
         },
-        outputDirectory: path37.join(temporary, "build"),
+        outputDirectory: path38.join(temporary, "build"),
         toolchainSha256: options.inputs.toolchainSha256,
         configurationSha256: sourceContentHash(configurationBytes),
         signal: options.signal
@@ -72475,7 +74603,8 @@ async function prepareSnesGeneration(options) {
       });
     }
     const generation = await retainSourceGeneration(options.repository, {
-      files: [...generated.values(), createSourceInputSnapshot(options.inputFiles)],
+      files: [...generated.values()],
+      inputFiles: options.inputFiles,
       inputs: options.inputs,
       parent: options.parent,
       signal: options.signal
@@ -72497,8 +74626,8 @@ async function prepareSnesGeneration(options) {
 }
 
 // packages/plugin-snes/src/disassembler/rom-layout/source-relocation.ts
-import fs30 from "node:fs";
-import path38 from "node:path";
+import fs31 from "node:fs";
+import path39 from "node:path";
 var hex10 = (value) => `$${value.toString(16).toUpperCase()}`;
 function boundary(lines, symbol, table = false) {
   if (!/^[A-Z_a-z][\w.]*$/.test(symbol)) {
@@ -72533,14 +74662,14 @@ function rawLines(options, file, start, end) {
     }
     const block = Math.floor(offset / blockSize) * blockSize;
     const through = Math.min(end, block + blockSize);
-    const name4 = path38.join(directory, `${block.toString(16).padStart(6, "0")}.bin`);
-    const bytes3 = fs30.readFileSync(path38.resolve(options.root, name4));
+    const name4 = path39.join(directory, `${block.toString(16).padStart(6, "0")}.bin`);
+    const bytes3 = fs31.readFileSync(path39.resolve(options.root, name4));
     if (!Buffer.from(bytes3.subarray(offset - block, through - block)).equals(
       Buffer.from(original.subarray(offset, through))
     )) {
       throw new Error("Retired or free raw bytes contain edits. Reconcile them before relocation.");
     }
-    const relative5 = path38.relative(path38.dirname(file), name4).split(path38.sep).join("/");
+    const relative5 = path39.relative(path39.dirname(file), name4).split(path39.sep).join("/");
     if (/[\n\r"]/.test(relative5)) {
       throw new Error("Raw include path cannot be represented in assembly.");
     }
@@ -72638,21 +74767,21 @@ function prepareSnesSourceRelocation(options) {
       throw new Error("Movable code requires explicit E/M/X entry assumptions.");
     }
   }
-  const root = path38.resolve(options.build.root);
+  const root = path39.resolve(options.build.root);
   const files = /* @__PURE__ */ new Map();
   const overlays = new Map(options.build.overlays);
   const read = (name4) => {
     assertSourcePath(name4);
     let ancestor = root;
     for (const component of name4.split("/")) {
-      ancestor = path38.join(ancestor, component);
-      if (fs30.lstatSync(ancestor).isSymbolicLink()) {
+      ancestor = path39.join(ancestor, component);
+      if (fs31.lstatSync(ancestor).isSymbolicLink()) {
         throw new Error("Relocation source cannot follow symlinks.");
       }
     }
     let file = files.get(name4);
     if (!file) {
-      file = sourceLines(overlays.get(name4) ?? fs30.readFileSync(path38.join(root, name4)));
+      file = sourceLines(overlays.get(name4) ?? fs31.readFileSync(path39.join(root, name4)));
       files.set(name4, file);
     }
     return file;
@@ -72831,7 +74960,7 @@ function prepareSnesSourceRelocation(options) {
       return reference2;
     }
     const owner = referenceStatement(inspected, reference2);
-    const name4 = path38.relative(root, owner.file).split(path38.sep).join("/");
+    const name4 = path39.relative(root, owner.file).split(path39.sep).join("/");
     const statement = owner.statement;
     const file = read(name4);
     const text4 = file.lines.join(file.newline);
@@ -72941,8 +75070,8 @@ var SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR = Object.freeze({
 });
 
 // packages/plugin-snes/src/disassembler/project-initializer.ts
-import * as fs31 from "node:fs";
-import path39 from "node:path";
+import * as fs32 from "node:fs";
+import path40 from "node:path";
 
 // packages/plugin-snes/src/disassembler/runtime-code.ts
 import { createHash as createHash20 } from "node:crypto";
@@ -73243,7 +75372,7 @@ var throwIfCancelled = (signal) => {
   }
 };
 var assertDizRawFile = (file) => {
-  if (path39.extname(file).toLowerCase() !== ".dizraw") {
+  if (path40.extname(file).toLowerCase() !== ".dizraw") {
     throw new Error(
       "Only uncompressed .dizraw imports are supported. Compressed .diz input is not supported."
     );
@@ -73251,47 +75380,47 @@ var assertDizRawFile = (file) => {
 };
 var importDizRawFile = (file, rom) => {
   assertDizRawFile(file);
-  return importDizRaw(fs31.readFileSync(file, "utf8"), {
-    sourceName: path39.basename(file),
+  return importDizRaw(fs32.readFileSync(file, "utf8"), {
+    sourceName: path40.basename(file),
     expectedRomSize: rom.length
   });
 };
 var ensureWritableDestination = (directory) => {
-  if (!fs31.existsSync(directory)) {
+  if (!fs32.existsSync(directory)) {
     return;
   }
-  const stat2 = fs31.statSync(directory);
-  if (!stat2.isDirectory()) {
+  const stat3 = fs32.statSync(directory);
+  if (!stat3.isDirectory()) {
     throw new Error(`Destination '${directory}' is not a directory.`);
   }
-  if (fs31.readdirSync(directory).length > 0) {
+  if (fs32.readdirSync(directory).length > 0) {
     throw new Error(`Destination '${directory}' must be empty.`);
   }
 };
 var temporarySibling = (destination, suffix) => {
-  const resolved = path39.resolve(destination);
-  const parent = path39.dirname(resolved);
-  fs31.mkdirSync(parent, { recursive: true });
-  return fs31.mkdtempSync(path39.join(parent, `.${path39.basename(resolved)}.${suffix}-`));
+  const resolved = path40.resolve(destination);
+  const parent = path40.dirname(resolved);
+  fs32.mkdirSync(parent, { recursive: true });
+  return fs32.mkdtempSync(path40.join(parent, `.${path40.basename(resolved)}.${suffix}-`));
 };
 var removeDirectory = (directory) => {
-  fs31.rmSync(directory, { recursive: true, force: true });
+  fs32.rmSync(directory, { recursive: true, force: true });
 };
 var commitStagedDirectory = (staging, destination) => {
-  const resolved = path39.resolve(destination);
+  const resolved = path40.resolve(destination);
   ensureWritableDestination(resolved);
-  if (!fs31.existsSync(resolved)) {
-    fs31.renameSync(staging, resolved);
+  if (!fs32.existsSync(resolved)) {
+    fs32.renameSync(staging, resolved);
     return;
   }
-  const backup = `${resolved}.empty-${path39.basename(staging)}`;
-  fs31.renameSync(resolved, backup);
+  const backup = `${resolved}.empty-${path40.basename(staging)}`;
+  fs32.renameSync(resolved, backup);
   try {
-    fs31.renameSync(staging, resolved);
-    fs31.rmdirSync(backup);
+    fs32.renameSync(staging, resolved);
+    fs32.rmdirSync(backup);
   } catch (error) {
-    if (!fs31.existsSync(resolved) && fs31.existsSync(backup)) {
-      fs31.renameSync(backup, resolved);
+    if (!fs32.existsSync(resolved) && fs32.existsSync(backup)) {
+      fs32.renameSync(backup, resolved);
     }
     throw error;
   }
@@ -73300,7 +75429,7 @@ var probeSnesProject = (options) => {
   throwIfCancelled(options.signal);
   report(options, "probe", "Reading ROM and detecting the SNES cartridge mapping.");
   const rom = RomImage.load(
-    path39.resolve(options.romFile),
+    path40.resolve(options.romFile),
     options.headerSize === void 0 ? {} : { headerSize: options.headerSize }
   );
   const detection = detectSnesRom(rom, {
@@ -73308,7 +75437,7 @@ var probeSnesProject = (options) => {
     ...options.headerSize === void 0 ? {} : { headerSize: options.headerSize }
   });
   throwIfCancelled(options.signal);
-  const imported = options.dizRawFile ? importDizRawFile(path39.resolve(options.dizRawFile), rom) : void 0;
+  const imported = options.dizRawFile ? importDizRawFile(path40.resolve(options.dizRawFile), rom) : void 0;
   const detectedMapper = detection.mapper;
   const importedMapper = imported?.mapping.mapper;
   const conflict = options.mapper === void 0 && detectedMapper !== void 0 && importedMapper !== void 0 && detectedMapper !== importedMapper;
@@ -73336,7 +75465,7 @@ var probeSnesProject = (options) => {
   };
 };
 var createSnesAnalysisProject = (options) => {
-  const projectDirectory = path39.resolve(options.projectDirectory);
+  const projectDirectory = path40.resolve(options.projectDirectory);
   ensureWritableDestination(projectDirectory);
   const probe = probeSnesProject(options);
   if (probe.mapperSelectionRequired || probe.detection.mapper === void 0) {
@@ -73346,10 +75475,10 @@ var createSnesAnalysisProject = (options) => {
   }
   throwIfCancelled(options.signal);
   report(options, "create", "Creating the native analysis project.");
-  const rom = RomImage.load(path39.resolve(options.romFile), {
+  const rom = RomImage.load(path40.resolve(options.romFile), {
     headerSize: probe.rom.headerSize
   });
-  const imported = options.dizRawFile ? importDizRawFile(path39.resolve(options.dizRawFile), rom) : void 0;
+  const imported = options.dizRawFile ? importDizRawFile(path40.resolve(options.dizRawFile), rom) : void 0;
   const mapper = options.mapper ?? probe.detection.mapper;
   const importWarnings = imported && options.mapper && options.mapper !== imported.mapping.mapper ? [
     ...imported.report.warnings,
@@ -73413,7 +75542,7 @@ var analyzeSnesProject = (options) => {
   const elapsed = () => `${((Date.now() - started) / 1e3).toFixed(1)}s elapsed`;
   const progress = (stage, message) => report(options, stage, `${message} (${elapsed()})`);
   progress("analyze", "Phase 1/6: preparing SQL instruction indexes.");
-  const projectDirectory = path39.resolve(options.projectDirectory);
+  const projectDirectory = path40.resolve(options.projectDirectory);
   const store = openAnalysisProjectStore(projectDirectory);
   let previousCode = [];
   const loaded = (() => {
@@ -73483,7 +75612,7 @@ var analyzeSnesProject = (options) => {
     "analyze",
     `Loaded ${count(loaded.view.annotations.length)} annotations, ${count(loaded.view.labels.length)} labels, ${count(loaded.view.runtime.length)} execution seeds and ${count(previousCode.length)} known code ranges.`
   );
-  const rom = RomImage.load(path39.resolve(options.romFile), {
+  const rom = RomImage.load(path40.resolve(options.romFile), {
     headerSize: loaded.manifest.rom.headerSize
   });
   validateProjectRom(loaded.manifest, rom);
@@ -73760,7 +75889,7 @@ var analyzeSnesProject = (options) => {
 };
 
 // packages/plugin-snes/src/disassembler/rom-layout/source-expansion.ts
-import path40 from "node:path";
+import path41 from "node:path";
 var hex11 = (value) => `$${value.toString(16).toUpperCase()}`;
 function prepareSnesSourceExpansion(options) {
   const { build, size, expansion } = options;
@@ -73787,13 +75916,13 @@ function prepareSnesSourceExpansion(options) {
   if (owners.length !== 1) {
     throw new Error("Expansion needs the ROM-size header as one explicit db source statement.");
   }
-  const root = path40.resolve(build.root);
+  const root = path41.resolve(build.root);
   const sources = /* @__PURE__ */ new Map();
   const read = (name4) => {
     assertSourcePath(name4);
     let source2 = sources.get(name4);
     if (!source2) {
-      const bytes3 = before.snapshots.get(path40.resolve(root, name4));
+      const bytes3 = before.snapshots.get(path41.resolve(root, name4));
       if (!bytes3) {
         throw new Error(`Expansion source is not in the assembled input snapshot: ${name4}`);
       }
@@ -73808,7 +75937,7 @@ function prepareSnesSourceExpansion(options) {
     return source2;
   };
   const owner = owners[0];
-  const headerPath = path40.relative(root, before.mapping.fileList[owner.fileIdx].name).split(path40.sep).join("/");
+  const headerPath = path41.relative(root, before.mapping.fileList[owner.fileIdx].name).split(path41.sep).join("/");
   const headerSource = read(headerPath);
   const line = owner.line - 1;
   const statement = headerSource.lines[line];
@@ -73883,9 +76012,9 @@ function prepareSnesSourceExpansion(options) {
 }
 
 // packages/plugin-snes/src/disassembler/source-initialize.ts
-import { randomUUID as randomUUID8 } from "node:crypto";
-import fs32 from "node:fs";
-import path41 from "node:path";
+import { randomUUID as randomUUID9 } from "node:crypto";
+import fs33 from "node:fs";
+import path42 from "node:path";
 function importedResearchRecords(store, collection) {
   switch (collection) {
     case "labels":
@@ -73905,39 +76034,35 @@ function importedResearchRecords(store, collection) {
   }
 }
 async function initializeSnesSourceProject(options) {
-  const destination = path41.resolve(options.directory);
-  if (fs32.existsSync(destination)) {
-    throw new Error(
-      "Choose a new project folder. Source initialization never replaces an existing directory."
-    );
-  }
-  const id2 = options.id ?? path41.basename(destination).replaceAll(/[^\w.-]+/g, "-");
+  const destination = path42.resolve(options.directory);
+  const initialization = new SourceInitialization(destination);
+  const id2 = options.id ?? path42.basename(destination).replaceAll(/[^\w.-]+/g, "-");
   if (!/^[\w.-]+$/.test(id2)) {
     throw new Error("Project identity uses letters, digits, dots, underscores and hyphens.");
   }
-  const romFile = path41.resolve(options.rom);
+  const romFile = path42.resolve(options.rom);
   options.signal?.throwIfAborted();
-  fs32.mkdirSync(path41.dirname(destination), { recursive: true });
-  const staging = path41.join(path41.dirname(destination), `.source-init-${randomUUID8()}`);
-  fs32.mkdirSync(staging);
+  fs33.mkdirSync(path42.dirname(destination), { recursive: true });
+  const staging = path42.join(path42.dirname(destination), `.source-init-${randomUUID9()}`);
+  fs33.mkdirSync(staging);
   const write = (name4, bytes3) => {
-    const file = path41.join(staging, name4);
-    fs32.mkdirSync(path41.dirname(file), { recursive: true });
-    fs32.writeFileSync(file, bytes3);
+    const file = path42.join(staging, name4);
+    fs33.mkdirSync(path42.dirname(file), { recursive: true });
+    fs33.writeFileSync(file, bytes3);
   };
   const json4 = (name4, value) => write(name4, canonicalJson(value));
   try {
     await sourceGit(staging, ["init", "-b", "main"]);
     await sourceGit(staging, ["var", "GIT_AUTHOR_IDENT"]);
-    write(".gitignore", "/.uttori-local/\n/node_modules/\n");
-    fs32.mkdirSync(path41.join(staging, ".uttori-local"));
-    fs32.copyFileSync(
+    write(".gitignore", initialization.ignoreFile(romFile));
+    fs33.mkdirSync(path42.join(staging, ".uttori-local"));
+    fs33.copyFileSync(
       romFile,
-      path41.join(staging, ".uttori-local/original.sfc"),
-      fs32.constants.COPYFILE_EXCL
+      path42.join(staging, ".uttori-local/original.sfc"),
+      fs33.constants.COPYFILE_EXCL
     );
-    const localRom = path41.join(staging, ".uttori-local/original.sfc");
-    const evidenceDirectory = path41.join(staging, ".uttori-local/evidence");
+    const localRom = path42.join(staging, ".uttori-local/original.sfc");
+    const evidenceDirectory = path42.join(staging, ".uttori-local/evidence");
     const created = createSnesAnalysisProject({
       projectDirectory: evidenceDirectory,
       romFile: localRom,
@@ -73959,12 +76084,6 @@ async function initializeSnesSourceProject(options) {
       layout: ".uttori/layout.json",
       captures: ".uttori/captures.json",
       limits: options.limits
-    });
-    json4(".uttori-local/project.json", {
-      format: "uttori-source-local",
-      version: 1,
-      rom: ".uttori-local/original.sfc",
-      evidence: ".uttori-local/evidence"
     });
     const decisions = [];
     if (options.dizRawFile) {
@@ -74047,6 +76166,14 @@ async function initializeSnesSourceProject(options) {
       entryPoints: ["main.asm"],
       includePaths: ["./"]
     });
+    const localBinding = {
+      format: "uttori-source-local",
+      version: 1,
+      rom: ".uttori-local/original.sfc",
+      evidence: ".uttori-local/evidence",
+      romFileSha256: rom.identity.sha256
+    };
+    json4(".uttori-local/project.json", localBinding);
     const project = await openSourceProject(staging);
     synchronizeSourceResearch(project);
     const analysis = analyzeSnesProject({
@@ -74063,14 +76190,13 @@ async function initializeSnesSourceProject(options) {
     let evidenceSha256;
     let evidenceManifest;
     try {
-      store.prepareAnnotationQueries();
-      evidenceSha256 = store.transaction(() => {
+      evidenceSha256 = store.sourceExportSnapshot((instructionGroups) => {
         const view = store.sourceExportView();
         evidenceManifest = Buffer.from(canonicalJson(view.manifest));
         const identity3 = sourceContentHash(evidenceManifest);
-        exportSnes65816Source(view, rom, path41.join(staging, "source"), {
+        exportSnes65816Source(view, rom, path42.join(staging, "source"), {
           sourceProjectSha256: identity3,
-          instructionGroups: store.instructionExportGroups(),
+          instructionGroups,
           emitFile: (file) => {
             options.signal?.throwIfAborted();
             if (file.path === "annotation-report.json") {
@@ -74082,15 +76208,15 @@ async function initializeSnesSourceProject(options) {
           }
         });
         return identity3;
-      }, false);
+      }, options.signal);
     } finally {
       store.close();
     }
-    const configFile = path41.join(staging, "source/uttori-asm.config.json");
-    files.push({ path: "source/uttori-asm.config.json", bytes: fs32.readFileSync(configFile) });
+    const configFile = path42.join(staging, "source/uttori-asm.config.json");
+    files.push({ path: "source/uttori-asm.config.json", bytes: fs33.readFileSync(configFile) });
     const recipes = ["ram-map.json", "uttori-asm.config.json"].map((name4) => ({
       path: name4,
-      bytes: fs32.readFileSync(path41.join(staging, "source", name4))
+      bytes: fs33.readFileSync(path42.join(staging, "source", name4))
     }));
     json4(".uttori/generation-inputs.json", {
       format: "uttori-snes-generation-inputs",
@@ -74100,7 +76226,7 @@ async function initializeSnesSourceProject(options) {
       pristineAssets: [],
       codeWithdrawals: []
     });
-    const snapshot = createSourceInputSnapshot([
+    const inputFiles = [
       ...[
         ".uttori/project.json",
         ".uttori/generation-inputs.json",
@@ -74109,17 +76235,21 @@ async function initializeSnesSourceProject(options) {
         ...recipes.map((file) => `source/${file.path}`)
       ].map((name4) => ({
         path: name4,
-        bytes: fs32.readFileSync(path41.join(staging, name4))
+        bytes: fs33.readFileSync(path42.join(staging, name4))
       })),
-      { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest }
-    ]);
-    write(snapshot.path, snapshot.bytes);
-    files.push(snapshot);
+      { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest },
+      {
+        path: ".uttori/toolchain-snapshot.json",
+        bytes: Buffer.from(
+          canonicalJson(options.toolchainSnapshot ?? { sha256: options.toolchainSha256 })
+        )
+      }
+    ];
     const loaded = await options.loadEnvironment(configFile);
-    let verification;
+    let baseline;
     try {
       options.onProgress?.("Verifying the complete original ROM before creating source history.");
-      verification = buildSnesSource({
+      baseline = buildSnesSource({
         root: staging,
         entrySource: "source/main.asm",
         environment: loaded.environment,
@@ -74127,17 +76257,23 @@ async function initializeSnesSourceProject(options) {
         targetOptions: loaded.targetOptions,
         expectedSize: rom.length,
         originalContent: rom.bytes(),
-        outputDirectory: path41.join(staging, ".uttori-local/builds"),
-        configurationSha256: sourceContentHash(fs32.readFileSync(configFile)),
+        outputDirectory: path42.join(staging, ".uttori-local/builds"),
+        configurationSha256: sourceContentHash(fs33.readFileSync(configFile)),
         toolchainSha256: options.toolchainSha256,
         signal: options.signal
-      }).verification;
+      });
     } finally {
       await loaded.dispose();
     }
+    write(".uttori-local/original.debug.json", fs33.readFileSync(baseline.debugMapFile));
+    json4(".uttori-local/project.json", {
+      ...localBinding,
+      originalDebugMapSha256: baseline.verification.debugMapSha256
+    });
     const repository = await sourceRepository(staging);
     const generation = await retainSourceGeneration(repository, {
       files,
+      inputFiles,
       inputs: {
         project: id2,
         romSha256: rom.identity.contentSha256,
@@ -74162,32 +76298,71 @@ async function initializeSnesSourceProject(options) {
     });
     await sourceGit(staging, ["update-ref", "HEAD", generation.commit]);
     await sourceGit(staging, ["read-tree", generation.commit]);
-    json4(SOURCE_GENERATION_FILE, generation.descriptor);
     write(
-      "README.md",
+      SOURCE_INPUT_ARCHIVE_FILE,
+      (await sourceGit(staging, ["show", `${generation.commit}:${SOURCE_INPUT_ARCHIVE_FILE}`])).stdout
+    );
+    json4(SOURCE_GENERATION_FILE, generation.descriptor);
+    const readme = initialization.readme(
       `# ${id2}
 
 Edit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.
 
-Prepare and preview regeneration while editing. Commit a checkpoint before applying; resolve native Git conflicts, then validate and finish the merge.
+Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.
 `
     );
-    json4(".vscode/tasks.json", {
-      version: "2.0.0",
-      tasks: [
-        {
-          label: "Build and Check",
-          type: "uttori-source",
-          action: "build",
-          project: "${workspaceFolder}",
-          group: { kind: "build", isDefault: true }
-        }
-      ]
-    });
+    if (readme !== void 0) {
+      write("README.md", readme);
+    }
+    write(
+      ".vscode/tasks.json",
+      initialization.editorFile(".vscode/tasks.json", {
+        version: "2.0.0",
+        tasks: [
+          {
+            label: "Build and Check",
+            type: "uttori-source",
+            action: "build",
+            project: "${workspaceFolder}",
+            group: { kind: "build", isDefault: true }
+          }
+        ]
+      })
+    );
+    write(
+      ".vscode/launch.json",
+      initialization.editorFile(".vscode/launch.json", {
+        version: "0.2.0",
+        configurations: [
+          {
+            name: "Run/Debug Original ROM",
+            type: "uttori-asm",
+            request: "launch",
+            backend: "ares",
+            sourceOriginal: true
+          },
+          {
+            name: "Run/Debug Rebuilt ROM",
+            type: "uttori-asm",
+            request: "launch",
+            backend: "ares",
+            sourceProject: true
+          }
+        ]
+      })
+    );
+    write(
+      ".vscode/settings.json",
+      initialization.editorFile(".vscode/settings.json", {
+        "asm.editorInfo.inline.enabled": true,
+        "asm.debug.traceMode": "lossless-instructions",
+        "asm.debug.captureSink": "stream"
+      })
+    );
     await sourceGit(staging, ["add", "--all"]);
-    await sourceGit(staging, ["commit", "-m", "Initialize editable source and Git research"]);
+    await initialization.commit(staging);
     if ((await sourceStatus(repository)).length || files.some(
-      (file) => sourceContentHash(fs32.readFileSync(path41.join(staging, file.path))) !== sourceContentHash(file.bytes)
+      (file) => sourceContentHash(fs33.readFileSync(path42.join(staging, file.path))) !== sourceContentHash(file.bytes)
     )) {
       throw new Error(
         "Initialization hooks changed verified source. Review the hook before creating this project."
@@ -74198,15 +76373,12 @@ Prepare and preview regeneration while editing. Commit a checkpoint before apply
       throw new Error("Initialization inputs changed before publication.");
     }
     await sourceGit(staging, ["update-ref", "-d", generation.ref, generation.commit]);
-    options.signal?.throwIfAborted();
-    if (fs32.existsSync(destination)) {
-      throw new Error("Project destination appeared during initialization.");
-    }
-    fs32.renameSync(staging, destination);
+    await initialization.publish(staging, options.signal);
     return {
       directory: destination,
+      entrySource: "source/main.asm",
       generation: generation.commit,
-      verification,
+      verification: baseline.verification,
       analysis: {
         status: analysis.status,
         instructions: analysis.instructions,
@@ -74214,7 +76386,7 @@ Prepare and preview regeneration while editing. Commit a checkpoint before apply
       }
     };
   } finally {
-    fs32.rmSync(staging, { recursive: true, force: true });
+    fs33.rmSync(staging, { recursive: true, force: true });
   }
 }
 function checkedMapper(value) {
@@ -74226,8 +76398,8 @@ function checkedMapper(value) {
 }
 
 // packages/plugin-snes/src/disassembler/source-target.ts
-import fs33 from "node:fs";
-import path42 from "node:path";
+import fs34 from "node:fs";
+import path43 from "node:path";
 function assertSourceLayout(value, romSha256) {
   if (typeof value !== "object" || value === null || !("format" in value) || value.format !== "uttori-snes-layout" || !("version" in value) || value.version !== 1 || !("romSha256" in value) || value.romSha256 !== romSha256 || !("size" in value) || typeof value.size !== "number" || !Number.isSafeInteger(value.size) || value.size <= 0 || !("states" in value) || !isUnknownArray9(value.states) || !("extents" in value) || !isUnknownArray9(value.extents)) {
     throw new Error("Invalid SNES source layout contract.");
@@ -74239,14 +76411,14 @@ function isSnesMapper2(value) {
 function isExpandableMapper(value) {
   return value === "lorom" || value === "hirom";
 }
-var isRecord39 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord40 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isUnknownArray9 = (value) => Array.isArray(value);
 var isStringArray3 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 function readJson(file) {
-  if (fs33.statSync(file).size > 8 * 1024 * 1024) {
+  if (fs34.statSync(file).size > 8 * 1024 * 1024) {
     throw new Error(`Project contract is too large: ${file}`);
   }
-  return JSON.parse(fs33.readFileSync(file, "utf8"));
+  return JSON.parse(fs34.readFileSync(file, "utf8"));
 }
 async function withSourceBuild(project, host2, signal, run) {
   const publicationEpoch = sourceFilePublicationEpoch(project.repository);
@@ -74257,41 +76429,41 @@ async function withSourceBuild(project, host2, signal, run) {
     if (captured) {
       return captured;
     }
-    const bytes3 = Uint8Array.from(fs33.readFileSync(file));
+    const bytes3 = Uint8Array.from(fs34.readFileSync(file));
     environmentInputs.set(file, bytes3);
     return bytes3;
   };
-  const projectBytes = readEnvironment(path42.join(root, ".uttori/project.json"));
+  const projectBytes = readEnvironment(path43.join(root, ".uttori/project.json"));
   if (sourceContentHash(canonicalJson(JSON.parse(Buffer.from(projectBytes).toString("utf8")))) !== project.configurationSha256) {
     throw new Error("Source project configuration changed before inspection.");
   }
   const layout2 = JSON.parse(
-    Buffer.from(readEnvironment(path42.join(root, project.configuration.layout))).toString("utf8")
+    Buffer.from(readEnvironment(path43.join(root, project.configuration.layout))).toString("utf8")
   );
   assertSourceLayout(layout2, project.configuration.romSha256);
-  const configFile = path42.join(root, project.configuration.buildConfig);
+  const configFile = path43.join(root, project.configuration.buildConfig);
   const configurationBytes = readEnvironment(configFile);
   const configuration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-  const entryPoints = isRecord39(configuration) && isStringArray3(configuration.entryPoints) ? configuration.entryPoints : void 0;
-  if (!entryPoints || entryPoints.length !== 1 || !isRecord39(configuration) || configuration.baseImage) {
+  const entryPoints = isRecord40(configuration) && isStringArray3(configuration.entryPoints) ? configuration.entryPoints : void 0;
+  if (!entryPoints || entryPoints.length !== 1 || !isRecord40(configuration) || configuration.baseImage) {
     throw new Error(
       "Source projects require one complete ROM entry point and no base-image patch mode."
     );
   }
-  const entrySource = path42.relative(root, path42.resolve(path42.dirname(configFile), entryPoints[0])).split(path42.sep).join("/");
+  const entrySource = path43.relative(root, path43.resolve(path43.dirname(configFile), entryPoints[0])).split(path43.sep).join("/");
   assertSourcePath(entrySource);
   const link2 = readSourceLinkBuild(
     configuration,
     configFile,
-    path42.resolve(root, entrySource),
+    path43.resolve(root, entrySource),
     readEnvironment
   );
   const raw = JSON.parse(
-    Buffer.from(readEnvironment(path42.join(path42.dirname(configFile), "source-raw.json"))).toString(
+    Buffer.from(readEnvironment(path43.join(path43.dirname(configFile), "source-raw.json"))).toString(
       "utf8"
     )
   );
-  if (!isRecord39(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
+  if (!isRecord40(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
@@ -74344,14 +76516,14 @@ async function withSourceBuild(project, host2, signal, run) {
         expectedSize: layout2.size,
         expansion: layout2.expansion,
         rawBlocks: {
-          directory: path42.join(path42.dirname(project.configuration.buildConfig), "assets/raw"),
+          directory: path43.join(path43.dirname(project.configuration.buildConfig), "assets/raw"),
           original: original.read(0, original.length),
           blockSize: raw.blockSize
         },
         states: layout2.states,
         extents: layout2.extents,
         placements,
-        outputDirectory: path42.join(root, ".uttori-local/builds"),
+        outputDirectory: path43.join(root, ".uttori-local/builds"),
         toolchainSha256: toolchain.sha256,
         configurationSha256: sourceContentHash(
           canonicalJson({
@@ -74369,11 +76541,11 @@ async function withSourceBuild(project, host2, signal, run) {
       loaded.configuration.plugins.every((plugin3) => plugin3.bundled)
     );
     for (const [file, bytes3] of environmentInputs) {
-      if (sourceContentHash(fs33.readFileSync(file)) !== sourceContentHash(bytes3)) {
+      if (sourceContentHash(fs34.readFileSync(file)) !== sourceContentHash(bytes3)) {
         throw new Error("Source build environment changed during inspection.");
       }
     }
-    if (sourceFilePublicationEpoch(project.repository) !== publicationEpoch || sourceContentHash(fs33.readFileSync(configFile)) !== sourceContentHash(configurationBytes) || canonicalJson(readJson(path42.join(root, project.configuration.layout))) !== canonicalJson(layout2)) {
+    if (sourceFilePublicationEpoch(project.repository) !== publicationEpoch || sourceContentHash(fs34.readFileSync(configFile)) !== sourceContentHash(configurationBytes) || canonicalJson(readJson(path43.join(root, project.configuration.layout))) !== canonicalJson(layout2)) {
       throw new Error(
         "Build configuration or layout changed during source inspection. Retry with the current files."
       );
@@ -74441,7 +76613,7 @@ function expandSnesProject(project, host2, operation2) {
     });
     const edits = [...result.edits];
     const addJsonEdit = (name4, change) => {
-      const before = fs33.readFileSync(path42.join(repository.root, name4), "utf8");
+      const before = fs34.readFileSync(path43.join(repository.root, name4), "utf8");
       const parsed = JSON.parse(before);
       const after = JSON.stringify(change(parsed), null, 2) + "\n";
       if (before !== after) {
@@ -74460,8 +76632,8 @@ function expandSnesProject(project, host2, operation2) {
       };
     });
     addJsonEdit(project.configuration.buildConfig, (configuration) => {
-      const plugins = isRecord39(configuration) && Array.isArray(configuration.plugins) ? configuration.plugins.filter(
-        (plugin3) => isRecord39(plugin3) && plugin3.module === "@uttori/asm-plugin-snes" && (plugin3.options === void 0 || isRecord39(plugin3.options))
+      const plugins = isRecord40(configuration) && Array.isArray(configuration.plugins) ? configuration.plugins.filter(
+        (plugin3) => isRecord40(plugin3) && plugin3.module === "@uttori/asm-plugin-snes" && (plugin3.options === void 0 || isRecord40(plugin3.options))
       ) : void 0;
       if (plugins?.length !== 1) {
         throw new Error(
@@ -74486,8 +76658,8 @@ function relocateSnesProject(project, host2, operation2) {
         "Declare movable objects, proven free-space source blocks and complete references in the layout file first."
       );
     }
-    const layoutPath = path42.join(repository.root, project.configuration.layout);
-    const before = fs33.readFileSync(layoutPath, "utf8");
+    const layoutPath = path43.join(repository.root, project.configuration.layout);
+    const before = fs34.readFileSync(layoutPath, "utf8");
     if (canonicalJson(JSON.parse(before)) !== canonicalJson(layout2)) {
       throw new Error("Layout changed before relocation inspection.");
     }
@@ -74546,19 +76718,19 @@ var snesSourceTarget = {
 };
 
 // packages/workflows/src/asset-interchange/record-store.ts
-import { createHash as createHash21, randomUUID as randomUUID9 } from "node:crypto";
-import fs35 from "node:fs";
-import path44 from "node:path";
+import { createHash as createHash21, randomUUID as randomUUID10 } from "node:crypto";
+import fs36 from "node:fs";
+import path45 from "node:path";
 
 // packages/workflows/src/asset-interchange/paths.ts
-import fs34 from "node:fs";
-import path43 from "node:path";
+import fs35 from "node:fs";
+import path44 from "node:path";
 function assetPath(file) {
-  const absolute = path43.resolve(file);
+  const absolute = path44.resolve(file);
   if (process.platform === "darwin") {
     for (const alias of ["/var", "/tmp"]) {
       if (absolute === alias || absolute.startsWith(alias + "/")) {
-        return path43.join(fs34.realpathSync(alias), path43.relative(alias, absolute));
+        return path44.join(fs35.realpathSync(alias), path44.relative(alias, absolute));
       }
     }
   }
@@ -74579,12 +76751,12 @@ function readAssetStagingId(value) {
 }
 function recordDirectory(directory) {
   const absolute = storagePath(directory);
-  for (let current = absolute; ; current = path44.dirname(current)) {
-    const stat2 = fs35.lstatSync(current);
-    if (!stat2.isDirectory() || stat2.isSymbolicLink()) {
+  for (let current = absolute; ; current = path45.dirname(current)) {
+    const stat3 = fs36.lstatSync(current);
+    if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
       throw new Error("Invalid asset record directory.");
     }
-    if (path44.dirname(current) === current) {
+    if (path45.dirname(current) === current) {
       break;
     }
   }
@@ -74604,46 +76776,46 @@ function stagingFileLimit(name4) {
   throw new Error("Unexpected file in asset staging directory; cleanup stopped.");
 }
 function assetDirectory(directory) {
-  const absolute = storagePath(directory), parent = path44.dirname(absolute);
+  const absolute = storagePath(directory), parent = path45.dirname(absolute);
   if (parent !== absolute) {
     assetDirectory(parent);
   }
-  if (!fs35.existsSync(absolute)) {
-    fs35.mkdirSync(absolute);
+  if (!fs36.existsSync(absolute)) {
+    fs36.mkdirSync(absolute);
     syncDirectory(parent);
   }
-  const stat2 = fs35.lstatSync(absolute);
-  if (!stat2.isDirectory() || stat2.isSymbolicLink()) {
+  const stat3 = fs36.lstatSync(absolute);
+  if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
     throw new Error(`Asset storage requires regular directory components: ${absolute}.`);
   }
   return absolute;
 }
 function readAssetFile(file, limit) {
-  const stat2 = fs35.lstatSync(file);
-  if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size > limit) {
+  const stat3 = fs36.lstatSync(file);
+  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > limit) {
     throw new Error(`Asset input is not a bounded regular file: ${file}.`);
   }
-  const fd = fs35.openSync(file, "r");
+  const fd = fs36.openSync(file, "r");
   try {
-    const opened = fs35.fstatSync(fd);
-    if (opened.dev !== stat2.dev || opened.ino !== stat2.ino || opened.size !== stat2.size) {
+    const opened = fs36.fstatSync(fd);
+    if (opened.dev !== stat3.dev || opened.ino !== stat3.ino || opened.size !== stat3.size) {
       throw new Error(`Asset input changed while opening: ${file}.`);
     }
-    const bytes3 = new Uint8Array(stat2.size + 1);
+    const bytes3 = new Uint8Array(stat3.size + 1);
     let count2 = 0;
     while (count2 < bytes3.length) {
-      const next = fs35.readSync(fd, bytes3, count2, bytes3.length - count2, null);
+      const next = fs36.readSync(fd, bytes3, count2, bytes3.length - count2, null);
       if (!next) {
         break;
       }
       count2 += next;
     }
-    if (count2 !== stat2.size || fs35.fstatSync(fd).size !== stat2.size) {
+    if (count2 !== stat3.size || fs36.fstatSync(fd).size !== stat3.size) {
       throw new Error(`Asset input changed while reading: ${file}.`);
     }
     return bytes3.subarray(0, count2);
   } finally {
-    fs35.closeSync(fd);
+    fs36.closeSync(fd);
   }
 }
 function safeKey(key3) {
@@ -74836,7 +77008,7 @@ function unpack(metadata, directory) {
     }
     const size = input2.length * (input2.type === "u32" ? 4 : 1);
     decoded2 = boundedSum(decoded2, size, ASSET_LIMITS.decodedBytes, "Asset baseline payload");
-    const bytes3 = readAssetFile(path44.join(directory, input2.blob), size);
+    const bytes3 = readAssetFile(path45.join(directory, input2.blob), size);
     if (bytes3.length !== size || assetHash(bytes3) !== input2.blob) {
       throw new Error("Asset baseline blob hash mismatch.");
     }
@@ -74864,14 +77036,14 @@ var AssetRecordStore = class {
   directory;
   /** Enumerate complete records only; interrupted staging directories never become usable export authority. */
   inventory(validate3) {
-    if (!fs35.existsSync(this.directory)) {
+    if (!fs36.existsSync(this.directory)) {
       return [];
     }
-    const root = storagePath(this.directory), stat2 = fs35.lstatSync(root);
-    if (!stat2.isDirectory() || stat2.isSymbolicLink()) {
+    const root = storagePath(this.directory), stat3 = fs36.lstatSync(root);
+    if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
       throw new Error("Invalid asset record store directory.");
     }
-    const entries3 = fs35.readdirSync(root);
+    const entries3 = fs36.readdirSync(root);
     if (entries3.length > 65536) {
       throw new Error("Asset record inventory exceeds its count budget.");
     }
@@ -74885,17 +77057,17 @@ var AssetRecordStore = class {
   }
   /** Preview one explicitly selected crash leftover under the caller's operation lease; incomplete metadata is not decoded. */
   stagingInventory(id2) {
-    const directory = recordDirectory(path44.join(this.directory, readAssetStagingId(id2)));
-    const entries3 = fs35.readdirSync(directory).toSorted();
+    const directory = recordDirectory(path45.join(this.directory, readAssetStagingId(id2)));
+    const entries3 = fs36.readdirSync(directory).toSorted();
     if (entries3.length > ASSET_LIMITS.baselineMetadataNodes) {
       throw new Error("Asset staging file inventory exceeds its budget.");
     }
     let total = 0;
     const files = entries3.map((name4) => {
-      const limit = stagingFileLimit(name4), file = path44.join(directory, name4), stat2 = fs35.lstatSync(file);
+      const limit = stagingFileLimit(name4), file = path45.join(directory, name4), stat3 = fs36.lstatSync(file);
       total = boundedSum(
         total,
-        stat2.size,
+        stat3.size,
         ASSET_LIMITS.decodedBytes + ASSET_LIMITS.baselineMetadataBytes + 64,
         "Asset staging inventory bytes"
       );
@@ -74910,13 +77082,13 @@ var AssetRecordStore = class {
     if (current.hash !== expectedHash) {
       throw new Error("Asset staging directory changed after cleanup review.");
     }
-    const directory = storagePath(path44.join(this.directory, id2));
+    const directory = storagePath(path45.join(this.directory, id2));
     for (const file of current.files) {
-      fs35.unlinkSync(path44.join(directory, file.name));
+      fs36.unlinkSync(path45.join(directory, file.name));
     }
     syncDirectory(directory);
-    fs35.rmdirSync(directory);
-    syncDirectory(path44.dirname(directory));
+    fs36.rmdirSync(directory);
+    syncDirectory(path45.dirname(directory));
   }
   /**
    * Validate every file of an explicitly selected immutable record before coordinated retirement.
@@ -74927,8 +77099,8 @@ var AssetRecordStore = class {
     if (current.hash !== expectedHash) {
       throw new Error("Asset record changed after cleanup review.");
     }
-    const directory = storagePath(path44.join(this.directory, id2));
-    const entries3 = fs35.readdirSync(directory);
+    const directory = storagePath(path45.join(this.directory, id2));
+    const entries3 = fs36.readdirSync(directory);
     if (entries3.length > ASSET_LIMITS.baselineMetadataNodes) {
       throw new Error("Asset record file inventory exceeds its budget.");
     }
@@ -74936,7 +77108,7 @@ var AssetRecordStore = class {
       if (name4 === "record.json" || name4 === "record.sha256") {
         continue;
       }
-      if (!/^[\da-f]{64}$/.test(name4) || assetHash(readAssetFile(path44.join(directory, name4), ASSET_LIMITS.decodedBytes)) !== name4) {
+      if (!/^[\da-f]{64}$/.test(name4) || assetHash(readAssetFile(path45.join(directory, name4), ASSET_LIMITS.decodedBytes)) !== name4) {
         throw new Error("Unexpected or corrupt file in asset record; cleanup stopped.");
       }
     }
@@ -74944,34 +77116,34 @@ var AssetRecordStore = class {
   /** Recheck the preview immediately before retiring a complete record; callers coordinate the whole cleanup inventory. */
   retire(id2, expectedHash) {
     this.validateRetirement(id2, expectedHash);
-    const directory = storagePath(path44.join(this.directory, id2));
-    fs35.rmSync(directory, { recursive: true });
-    syncDirectory(path44.dirname(directory));
+    const directory = storagePath(path45.join(this.directory, id2));
+    fs36.rmSync(directory, { recursive: true });
+    syncDirectory(path45.dirname(directory));
   }
   /** Stage and flush all content before one directory rename makes the record discoverable. */
   publish(id2, value, signal) {
     if (!/^[\da-f-]{36}$/.test(id2) && !/^[\da-f]{64}$/.test(id2)) {
       throw new Error("Invalid asset record identity.");
     }
-    const packed = pack(value, signal), root = assetDirectory(this.directory), target = path44.join(root, id2);
-    if (fs35.existsSync(target)) {
+    const packed = pack(value, signal), root = assetDirectory(this.directory), target = path45.join(root, id2);
+    if (fs36.existsSync(target)) {
       throw new Error(`Asset record already exists: ${id2}.`);
     }
-    const stage = path44.join(root, `.staging-${randomUUID9()}`);
+    const stage = path45.join(root, `.staging-${randomUUID10()}`);
     assetDirectory(stage);
     try {
       for (const [digest3, bytes3] of packed.blobs) {
         signal?.throwIfAborted();
-        durableReplace(path44.join(stage, digest3), bytes3, 384);
+        durableReplace(path45.join(stage, digest3), bytes3, 384);
       }
-      durableReplace(path44.join(stage, "record.json"), packed.metadata, 384);
-      durableReplace(path44.join(stage, "record.sha256"), assetHash(packed.metadata), 384);
+      durableReplace(path45.join(stage, "record.json"), packed.metadata, 384);
+      durableReplace(path45.join(stage, "record.sha256"), assetHash(packed.metadata), 384);
       signal?.throwIfAborted();
-      fs35.renameSync(stage, target);
+      fs36.renameSync(stage, target);
       syncDirectory(root);
       return assetHash(packed.metadata);
     } finally {
-      fs35.rmSync(stage, { recursive: true, force: true });
+      fs36.rmSync(stage, { recursive: true, force: true });
     }
   }
   /** Private storage is still validated unknown data. The caller supplies the semantic schema validator. */
@@ -74979,13 +77151,13 @@ var AssetRecordStore = class {
     if (!/^[\da-f-]{36}$/.test(id2) && !/^[\da-f]{64}$/.test(id2)) {
       throw new Error("Invalid asset record identity.");
     }
-    const directory = recordDirectory(path44.join(this.directory, id2));
+    const directory = recordDirectory(path45.join(this.directory, id2));
     const metadata = readAssetFile(
-      path44.join(directory, "record.json"),
+      path45.join(directory, "record.json"),
       ASSET_LIMITS.baselineMetadataBytes
     );
     const expected = new TextDecoder().decode(
-      readAssetFile(path44.join(directory, "record.sha256"), 64)
+      readAssetFile(path45.join(directory, "record.sha256"), 64)
     );
     if (assetHash(metadata) !== expected) {
       throw new Error("Asset record metadata hash mismatch.");
@@ -74995,9 +77167,9 @@ var AssetRecordStore = class {
 };
 
 // packages/workflows/src/asset-interchange/service.ts
-import { randomUUID as randomUUID12 } from "node:crypto";
-import fs42 from "node:fs";
-import path55 from "node:path";
+import { randomUUID as randomUUID13 } from "node:crypto";
+import fs43 from "node:fs";
+import path56 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/assets/src/aseprite.ts
@@ -75101,7 +77273,7 @@ var fields = {
   status: ["candidate"],
   prepare: ["assembly"],
   preview: ["candidate"],
-  apply: ["candidate"],
+  apply: ["candidate", "finishClean"],
   finish: ["message"],
   abort: [],
   discard: ["candidate"],
@@ -75116,11 +77288,11 @@ var fields = {
   research: ["research"],
   import: ["capture", "captures", "recoverPartial"]
 };
-var isRecord40 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord41 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isAction = (value) => typeof value === "string" && Object.hasOwn(fields, value);
 var isText = (value) => typeof value === "string" && value.length > 0 && !value.includes("\0");
 function assertRequest(value) {
-  if (!isRecord40(value) || !isAction(value.action) || !isText(value.directory)) {
+  if (!isRecord41(value) || !isAction(value.action) || !isText(value.directory)) {
     throw new Error("Source operation requires a known action and project directory.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -75135,6 +77307,9 @@ function assertRequest(value) {
     if (field !== void 0 && !allowed.has(key3)) {
       throw new Error(`Source ${value.action} does not accept ${key3}.`);
     }
+  }
+  if (value.finishClean !== void 0 && typeof value.finishClean !== "boolean") {
+    throw new Error("Invalid source finishClean option.");
   }
   for (const key3 of [
     "rom",
@@ -75156,7 +77331,7 @@ function assertRequest(value) {
     throw new Error("Invalid source progress callback.");
   }
   if (value.overlays !== void 0 && (!Array.isArray(value.overlays) || value.overlays.length > 65536 || !value.overlays.every(
-    (item) => isRecord40(item) && isText(item.path) && item.bytes instanceof Uint8Array
+    (item) => isRecord41(item) && isText(item.path) && item.bytes instanceof Uint8Array
   ))) {
     throw new Error("Invalid source overlays.");
   }
@@ -75187,7 +77362,7 @@ function assertRequest(value) {
   }
   if (value.graphicsQuery !== void 0) {
     const query = value.graphicsQuery;
-    if (!isRecord40(query) || !isText(query.captureSha256)) {
+    if (!isRecord41(query) || !isText(query.captureSha256)) {
       throw new Error("Invalid source graphics selection.");
     }
     for (const key3 of ["pc", "physicalOffset", "limit"]) {
@@ -75198,12 +77373,12 @@ function assertRequest(value) {
   }
   if (value.research !== void 0) {
     const request = value.research;
-    if (!isRecord40(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText(request.symbolId)) {
+    if (!isRecord41(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText(request.symbolId)) {
       throw new Error("Invalid research request.");
     }
     const change = request.change;
     if (change !== void 0) {
-      if (!isRecord40(change)) {
+      if (!isRecord41(change)) {
         throw new Error("Invalid research change.");
       }
       if (request.kind === "analysis") {
@@ -75214,7 +77389,7 @@ function assertRequest(value) {
           if (!isText(change.id)) {
             throw new Error("Research removal requires a record ID.");
           }
-        } else if (change.kind !== "put" || !isText(change.path) || !isText(change.reason) || !isRecord40(change.value)) {
+        } else if (change.kind !== "put" || !isText(change.path) || !isText(change.reason) || !isRecord41(change.value)) {
           throw new Error("Invalid research analysis edit.");
         }
       } else if (change.kind === "aliases") {
@@ -77997,12 +80172,12 @@ function nesResearchInputs(rom, view) {
     annotations: view.annotations.filter((item) => !item.id.startsWith("nes:"))
   };
 }
-function isRecord41(value) {
+function isRecord42(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function nesStoredMapper(state) {
   const value = state.mapper;
-  if (!isRecord41(value) || !Array.isArray(value.banks) || value.banks.length !== 8) {
+  if (!isRecord42(value) || !Array.isArray(value.banks) || value.banks.length !== 8) {
     throw new Error("Invalid stored NES mapper state.");
   }
   const fields2 = {};
@@ -78299,7 +80474,7 @@ function analyzeNes(rom, options = {}) {
 }
 
 // packages/plugin-65xx/src/nes/project.ts
-import fs36 from "node:fs";
+import fs37 from "node:fs";
 
 // packages/plugin-65xx/src/nes/cartridge.ts
 var NesCartridge = class {
@@ -78389,7 +80564,7 @@ var NesCartridge = class {
 
 // packages/plugin-65xx/src/nes/project.ts
 function loadNesRom(file) {
-  const bytes3 = fs36.readFileSync(file);
+  const bytes3 = fs37.readFileSync(file);
   const cartridge = new NesCartridge(bytes3);
   validateNesMapper2(cartridge);
   return {
@@ -79151,7 +81326,7 @@ function nesSourceSegments(rom, _nodes = []) {
 function exportNesSource(rom, nodes, romSha256, research = {}, exportOptions = {}) {
   const segments = nesSourceSegments(rom, nodes);
   const files = [];
-  const add = (path70, value) => files.push({ path: path70, bytes: typeof value === "string" ? Buffer.from(value) : value });
+  const add = (path71, value) => files.push({ path: path71, bytes: typeof value === "string" ? Buffer.from(value) : value });
   const textTables = /* @__PURE__ */ new Map();
   const names = projectSourceLabelNames(
     research.labels ?? [],
@@ -79510,15 +81685,15 @@ ${layout2}
 }
 
 // packages/plugin-65xx/src/nes/source-build.ts
-import path45 from "node:path";
+import path46 from "node:path";
 function inspectNesSource(options) {
   options.signal?.throwIfAborted();
-  const root = path45.resolve(options.root);
-  const entry = path45.resolve(root, options.entrySource);
+  const root = path46.resolve(options.root);
+  const entry = path46.resolve(root, options.entrySource);
   const overlays = /* @__PURE__ */ new Map();
   for (const [file, bytes3] of options.overlays ?? []) {
     assertSourcePath(file);
-    overlays.set(path45.resolve(root, file), bytes3);
+    overlays.set(path46.resolve(root, file), bytes3);
   }
   const files = new NodeAssemblySnapshotProvider({ overlays });
   for (const input2 of [...options.controlInputs ?? [], ...options.link?.dependencies ?? []]) {
@@ -79536,7 +81711,7 @@ function inspectNesSource(options) {
     fileProvider: files
   });
   try {
-    assembler.setIncludePaths([path45.dirname(entry), ...options.includePaths ?? []]);
+    assembler.setIncludePaths([path46.dirname(entry), ...options.includePaths ?? []]);
     assembler.setCurrentFile(entry);
     assembler.assembleSource(files.readTextFile(entry), entry);
     const linked = options.link ? linkSourceAssembly(assembler, options.link, options.signal) : void 0;
@@ -79559,7 +81734,7 @@ function inspectNesSource(options) {
       }
       const blocks = [];
       for (let start = 0; start < original.length; start += blockSize) {
-        const file = path45.resolve(root, directory, `${start.toString(16).padStart(6, "0")}.bin`);
+        const file = path46.resolve(root, directory, `${start.toString(16).padStart(6, "0")}.bin`);
         if (files.stat(file).exists) {
           blocks.push({
             file,
@@ -79602,7 +81777,7 @@ function buildNesSource(options) {
   }
   const { output, mapping, snapshots: snapshots2 } = inspectNesSource({ ...options, overlays: void 0 });
   const inputs = [...snapshots2].map(([file, bytes3]) => ({
-    path: path45.relative(options.root, file).split(path45.sep).join("/"),
+    path: path46.relative(options.root, file).split(path46.sep).join("/"),
     sha256: sourceContentHash(bytes3)
   })).toSorted((a, b) => a.path.localeCompare(b.path));
   const inputSha256 = sourceContentHash(
@@ -79619,8 +81794,8 @@ function buildNesSource(options) {
   );
   const map = createDebugMap({ target: "65xx.nes", output, mapping, sourceRoot: options.root });
   const mapBytes = canonicalJson(map);
-  const directory = path45.join(options.outputDirectory, inputSha256);
-  const outputFile = path45.join(directory, "program.nes");
+  const directory = path46.join(options.outputDirectory, inputSha256);
+  const outputFile = path46.join(directory, "program.nes");
   const debugMapFile = `${outputFile}.debug.json`;
   const result = {
     outputFile,
@@ -79657,8 +81832,8 @@ function buildNesSource(options) {
 }
 
 // packages/plugin-65xx/src/nes/source-generation.ts
-import fs37 from "node:fs";
-import path46 from "node:path";
+import fs38 from "node:fs";
+import path47 from "node:path";
 function nesGenerationOptionsHash(options) {
   return sourceContentHash(
     canonicalJson({
@@ -79672,14 +81847,14 @@ function nesGenerationOptionsHash(options) {
     })
   );
 }
-function isRecord42(value) {
+function isRecord43(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isCodeRange2(value) {
-  return isRecord42(value) && typeof value.start === "number" && typeof value.end === "number";
+  return isRecord43(value) && typeof value.start === "number" && typeof value.end === "number";
 }
 function isSourceCodeContract2(value) {
-  return isRecord42(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange2);
+  return isRecord43(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange2);
 }
 async function prepareNesGeneration(options) {
   assertSourcePath(options.sourceRoot);
@@ -79698,16 +81873,16 @@ async function prepareNesGeneration(options) {
   const entrySource = options.assembly === "linked" && compilerRecipe ? sourceLinkEntry(JSON.parse(Buffer.from(compilerRecipe.bytes).toString("utf8"))) : "main.asm";
   const scratch = createSourceScratch(options.repository, "prepare");
   const temporary = scratch.directory;
-  const source2 = path46.join(temporary, options.sourceRoot);
+  const source2 = path47.join(temporary, options.sourceRoot);
   const generated = /* @__PURE__ */ new Map();
   const write = (file) => {
     assertSourcePath(file.path);
     if (generated.has(file.path)) {
       throw new Error(`Duplicate generation output: ${file.path}`);
     }
-    const target = path46.join(temporary, file.path);
-    fs37.mkdirSync(path46.dirname(target), { recursive: true });
-    fs37.writeFileSync(target, file.bytes);
+    const target = path47.join(temporary, file.path);
+    fs38.mkdirSync(path47.dirname(target), { recursive: true });
+    fs38.writeFileSync(target, file.bytes);
     generated.set(file.path, file);
   };
   let openedStore;
@@ -79851,18 +82026,18 @@ async function prepareNesGeneration(options) {
     } else {
       write({ path: `${options.sourceRoot}/${configuration.path}`, bytes: configurationBytes });
     }
-    const configFile = path46.join(source2, configuration.path);
+    const configFile = path47.join(source2, configuration.path);
     const linkConfiguration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-    if (!isRecord42(linkConfiguration)) {
+    if (!isRecord43(linkConfiguration)) {
       throw new Error("Source compiler configuration must be an object.");
     }
     const link2 = readSourceLinkBuild(
       linkConfiguration,
       configFile,
-      path46.join(source2, entrySource),
-      (file) => fs37.readFileSync(file)
+      path47.join(source2, entrySource),
+      (file) => fs38.readFileSync(file)
     );
-    const loaded = await options.loadEnvironment(path46.join(source2, configuration.path));
+    const loaded = await options.loadEnvironment(path47.join(source2, configuration.path));
     let build;
     try {
       build = buildNesSource({
@@ -79874,7 +82049,7 @@ async function prepareNesGeneration(options) {
         targetOptions: loaded.targetOptions,
         expectedSize: cartridge.bytes().length,
         originalContent: cartridge.bytes(),
-        outputDirectory: path46.join(temporary, "build"),
+        outputDirectory: path47.join(temporary, "build"),
         toolchainSha256: options.inputs.toolchainSha256,
         configurationSha256: sourceContentHash(configurationBytes),
         signal: options.signal
@@ -79902,7 +82077,8 @@ async function prepareNesGeneration(options) {
       });
     }
     const generation = await retainSourceGeneration(options.repository, {
-      files: [...generated.values(), createSourceInputSnapshot(options.inputFiles)],
+      files: [...generated.values()],
+      inputFiles: options.inputFiles,
       inputs: options.inputs,
       parent: options.parent,
       signal: options.signal
@@ -80038,10 +82214,10 @@ async function summarizeNesPPUCapture(file, options) {
 // packages/plugin-65xx/src/nes/ppu-project.ts
 init_src();
 import { open as open4, mkdir, writeFile, readFile as readFile3, mkdtemp, link, rm } from "node:fs/promises";
-import path48 from "node:path";
+import path49 from "node:path";
 
 // packages/plugin-65xx/src/nes/ppu-evidence.ts
-import path47 from "node:path";
+import path48 from "node:path";
 function createNesGraphicsProjection() {
   const facts = /* @__PURE__ */ new Map();
   return {
@@ -80109,7 +82285,7 @@ function publishNesGraphicsEvidence(options) {
           id: `import:nes-graphics:${sha2564}`,
           format: "uttori-nes-ppu-evidence",
           sourceVersion: "1",
-          sourceName: previous?.sourceName ?? path47.basename(options.file),
+          sourceName: previous?.sourceName ?? path48.basename(options.file),
           sourceSha256: sha2564,
           indexProfile: "nes-graphics-v1",
           imported: {
@@ -80194,18 +82370,18 @@ async function importNesPPUCapture(options) {
     ...limits,
     onBusEvent: projection?.push
   });
-  const directory = path48.resolve(options.directory);
+  const directory = path49.resolve(options.directory);
   await mkdir(directory, { recursive: true });
-  const report2 = path48.join(directory, `${summary.archiveSha256}.json`);
+  const report2 = path49.join(directory, `${summary.archiveSha256}.json`);
   const { timeline, ...busSummary } = summary;
   const hasTimeline = timeline.fetches + timeline.a12Edges + timeline.mapperWrites + timeline.irqEdges > 0;
   const payload = hasTimeline ? { version: 2, ...summary } : { version: 1, ...busSummary };
   const bytes3 = JSON.stringify({ format: "uttori-nes-ppu-evidence", ...payload }, null, 2) + "\n";
   options.signal?.throwIfAborted();
   let changed = true;
-  const staging = await mkdtemp(path48.join(directory, ".pending-"));
+  const staging = await mkdtemp(path49.join(directory, ".pending-"));
   try {
-    const temporary = path48.join(staging, "report.json");
+    const temporary = path49.join(staging, "report.json");
     await writeFile(temporary, bytes3, { flag: "wx" });
     try {
       await link(temporary, report2);
@@ -80236,61 +82412,44 @@ async function importNesPPUCapture(options) {
 }
 
 // packages/plugin-65xx/src/nes/source-initialize.ts
-import { randomUUID as randomUUID10 } from "node:crypto";
-import fs38 from "node:fs";
-import path49 from "node:path";
+import { randomUUID as randomUUID11 } from "node:crypto";
+import fs39 from "node:fs";
+import path50 from "node:path";
 async function initializeNesSourceProject(options) {
-  const destination = path49.resolve(options.directory);
-  const owned = [
-    ".git",
-    ".gitignore",
-    ".uttori",
-    ".uttori-local",
-    "source",
-    ".vscode",
-    "README.md"
-  ];
-  const existed = fs38.existsSync(destination);
-  if (existed && (!fs38.lstatSync(destination).isDirectory() || owned.some((name4) => fs38.existsSync(path49.join(destination, name4))))) {
-    throw new Error(
-      "NES initialization requires an unused project folder or a folder containing only original inputs."
-    );
-  }
+  const destination = path50.resolve(options.directory);
+  const initialization = new SourceInitialization(destination);
   if (options.mapper || options.dizRawFile) {
     throw new Error(
       "NES initialization reads its mapper from iNES and does not import SNES research."
     );
   }
-  const id2 = options.id ?? path49.basename(destination).replaceAll(/[^\w.-]+/g, "-");
+  const id2 = options.id ?? path50.basename(destination).replaceAll(/[^\w.-]+/g, "-");
   if (!/^[\w.-]+$/.test(id2)) {
     throw new Error("Project identity uses letters, digits, dots, underscores and hyphens.");
   }
-  const romFile = path49.resolve(options.rom);
+  const romFile = path50.resolve(options.rom);
   options.signal?.throwIfAborted();
-  fs38.mkdirSync(path49.dirname(destination), { recursive: true });
-  const staging = path49.join(path49.dirname(destination), `.source-init-${randomUUID10()}`);
-  fs38.mkdirSync(staging);
+  fs39.mkdirSync(path50.dirname(destination), { recursive: true });
+  const staging = path50.join(path50.dirname(destination), `.source-init-${randomUUID11()}`);
+  fs39.mkdirSync(staging);
   const write = (name4, bytes3) => {
-    const file = path49.join(staging, name4);
-    fs38.mkdirSync(path49.dirname(file), { recursive: true });
-    fs38.writeFileSync(file, bytes3);
+    const file = path50.join(staging, name4);
+    fs39.mkdirSync(path50.dirname(file), { recursive: true });
+    fs39.writeFileSync(file, bytes3);
   };
   const json4 = (name4, value) => write(name4, canonicalJson(value));
   try {
     await sourceGit(staging, ["init", "-b", "main"]);
     await sourceGit(staging, ["var", "GIT_AUTHOR_IDENT"]);
-    write(
-      ".gitignore",
-      ".DS_Store\n/.uttori-local/\n/.uttori-asm/\n/node_modules/\n/*.NES\n/*.nes\n/*.ram\n"
-    );
-    fs38.mkdirSync(path49.join(staging, ".uttori-local"));
-    fs38.copyFileSync(
+    write(".gitignore", initialization.ignoreFile(romFile));
+    fs39.mkdirSync(path50.join(staging, ".uttori-local"));
+    fs39.copyFileSync(
       romFile,
-      path49.join(staging, ".uttori-local/original.nes"),
-      fs38.constants.COPYFILE_EXCL
+      path50.join(staging, ".uttori-local/original.nes"),
+      fs39.constants.COPYFILE_EXCL
     );
-    const localRom = path49.join(staging, ".uttori-local/original.nes");
-    const evidenceDirectory = path49.join(staging, ".uttori-local/evidence");
+    const localRom = path50.join(staging, ".uttori-local/original.nes");
+    const evidenceDirectory = path50.join(staging, ".uttori-local/evidence");
     createNesAnalysisProject(evidenceDirectory, localRom);
     const { cartridge, rom } = loadNesRom(localRom);
     json4(".uttori/project.json", {
@@ -80305,12 +82464,6 @@ async function initializeNesSourceProject(options) {
       layout: ".uttori/layout.json",
       captures: ".uttori/captures.json",
       limits: options.limits
-    });
-    json4(".uttori-local/project.json", {
-      format: "uttori-source-local",
-      version: 1,
-      rom: ".uttori-local/original.nes",
-      evidence: ".uttori-local/evidence"
     });
     json4(".uttori/research/decisions.json", {
       format: "uttori-research",
@@ -80337,6 +82490,14 @@ async function initializeNesSourceProject(options) {
     for (const file of initial.files) {
       write(`source/${file.path}`, file.bytes);
     }
+    const localBinding = {
+      format: "uttori-source-local",
+      version: 1,
+      rom: ".uttori-local/original.nes",
+      evidence: ".uttori-local/evidence",
+      romFileSha256: rom.identity.sha256
+    };
+    json4(".uttori-local/project.json", localBinding);
     const project = await openSourceProject(staging);
     synchronizeSourceResearch(project);
     const analysis = analyzeNesProject({
@@ -80374,10 +82535,10 @@ async function initializeNesSourceProject(options) {
     } finally {
       store.close();
     }
-    const configFile = path49.join(staging, "source/uttori-asm.config.json");
+    const configFile = path50.join(staging, "source/uttori-asm.config.json");
     const recipes = ["uttori-asm.config.json"].map((name4) => ({
       path: name4,
-      bytes: fs38.readFileSync(path49.join(staging, "source", name4))
+      bytes: fs39.readFileSync(path50.join(staging, "source", name4))
     }));
     json4(".uttori/generation-inputs.json", {
       format: "uttori-nes-generation-inputs",
@@ -80387,7 +82548,7 @@ async function initializeNesSourceProject(options) {
       pristineAssets: [],
       codeWithdrawals: []
     });
-    const snapshot = createSourceInputSnapshot([
+    const inputFiles = [
       ...[
         ".uttori/project.json",
         ".uttori/generation-inputs.json",
@@ -80396,17 +82557,21 @@ async function initializeNesSourceProject(options) {
         ...recipes.map((file) => `source/${file.path}`)
       ].map((name4) => ({
         path: name4,
-        bytes: fs38.readFileSync(path49.join(staging, name4))
+        bytes: fs39.readFileSync(path50.join(staging, name4))
       })),
-      { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest }
-    ]);
-    write(snapshot.path, snapshot.bytes);
-    files.push(snapshot);
+      { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest },
+      {
+        path: ".uttori/toolchain-snapshot.json",
+        bytes: Buffer.from(
+          canonicalJson(options.toolchainSnapshot ?? { sha256: options.toolchainSha256 })
+        )
+      }
+    ];
     const loaded = await options.loadEnvironment(configFile);
-    let verification;
+    let baseline;
     try {
       options.onProgress?.("Verifying the complete original ROM before creating source history.");
-      verification = buildNesSource({
+      baseline = buildNesSource({
         root: staging,
         entrySource: "source/main.asm",
         environment: loaded.environment,
@@ -80414,17 +82579,23 @@ async function initializeNesSourceProject(options) {
         targetOptions: loaded.targetOptions,
         expectedSize: cartridge.size,
         originalContent: cartridge.bytes(),
-        outputDirectory: path49.join(staging, ".uttori-local/builds"),
-        configurationSha256: sourceContentHash(fs38.readFileSync(configFile)),
+        outputDirectory: path50.join(staging, ".uttori-local/builds"),
+        configurationSha256: sourceContentHash(fs39.readFileSync(configFile)),
         toolchainSha256: options.toolchainSha256,
         signal: options.signal
-      }).verification;
+      });
     } finally {
       await loaded.dispose();
     }
+    write(".uttori-local/original.debug.json", fs39.readFileSync(baseline.debugMapFile));
+    json4(".uttori-local/project.json", {
+      ...localBinding,
+      originalDebugMapSha256: baseline.verification.debugMapSha256
+    });
     const repository = await sourceRepository(staging);
     const generation = await retainSourceGeneration(repository, {
       files,
+      inputFiles,
       inputs: {
         project: id2,
         romSha256: rom.identity.contentSha256,
@@ -80449,32 +82620,64 @@ async function initializeNesSourceProject(options) {
     });
     await sourceGit(staging, ["update-ref", "HEAD", generation.commit]);
     await sourceGit(staging, ["read-tree", generation.commit]);
-    json4(SOURCE_GENERATION_FILE, generation.descriptor);
     write(
-      "README.md",
+      SOURCE_INPUT_ARCHIVE_FILE,
+      (await sourceGit(staging, ["show", `${generation.commit}:${SOURCE_INPUT_ARCHIVE_FILE}`])).stdout
+    );
+    json4(SOURCE_GENERATION_FILE, generation.descriptor);
+    const readme = initialization.readme(
       `# ${id2}
 
 Edit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.
 
-Prepare and preview regeneration while editing. Commit a checkpoint before applying; resolve native Git conflicts, then validate and finish the merge.
+Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.
 `
     );
-    json4(".vscode/tasks.json", {
-      version: "2.0.0",
-      tasks: [
-        {
-          label: "Build and Check",
-          type: "uttori-source",
-          action: "build",
-          project: "${workspaceFolder}",
-          group: { kind: "build", isDefault: true }
-        }
-      ]
-    });
+    if (readme !== void 0) {
+      write("README.md", readme);
+    }
+    write(
+      ".vscode/tasks.json",
+      initialization.editorFile(".vscode/tasks.json", {
+        version: "2.0.0",
+        tasks: [
+          {
+            label: "Build and Check",
+            type: "uttori-source",
+            action: "build",
+            project: "${workspaceFolder}",
+            group: { kind: "build", isDefault: true }
+          }
+        ]
+      })
+    );
+    write(
+      ".vscode/launch.json",
+      initialization.editorFile(".vscode/launch.json", {
+        version: "0.2.0",
+        configurations: [
+          {
+            name: "Run/Debug Original ROM",
+            type: "uttori-asm",
+            request: "launch",
+            backend: "ares",
+            sourceOriginal: true
+          },
+          {
+            name: "Run/Debug Rebuilt ROM",
+            type: "uttori-asm",
+            request: "launch",
+            backend: "ares",
+            sourceProject: true
+          }
+        ]
+      })
+    );
+    write(".vscode/settings.json", initialization.editorFile(".vscode/settings.json", {}));
     await sourceGit(staging, ["add", "--all"]);
-    await sourceGit(staging, ["commit", "-m", "Initialize editable source and Git research"]);
+    await initialization.commit(staging);
     if ((await sourceStatus(repository)).length || files.some(
-      (file) => sourceContentHash(fs38.readFileSync(path49.join(staging, file.path))) !== sourceContentHash(file.bytes)
+      (file) => sourceContentHash(fs39.readFileSync(path50.join(staging, file.path))) !== sourceContentHash(file.bytes)
     )) {
       throw new Error(
         "Initialization hooks changed verified source. Review the hook before creating this project."
@@ -80485,33 +82688,12 @@ Prepare and preview regeneration while editing. Commit a checkpoint before apply
       throw new Error("Initialization inputs changed before publication.");
     }
     await sourceGit(staging, ["update-ref", "-d", generation.ref, generation.commit]);
-    options.signal?.throwIfAborted();
-    if (!existed) {
-      if (fs38.existsSync(destination)) {
-        throw new Error("Project destination appeared during initialization.");
-      }
-      fs38.renameSync(staging, destination);
-    } else {
-      if (owned.some((name4) => fs38.existsSync(path49.join(destination, name4)))) {
-        throw new Error("Project files appeared during initialization.");
-      }
-      const installed = [];
-      try {
-        for (const name4 of owned) {
-          fs38.renameSync(path49.join(staging, name4), path49.join(destination, name4));
-          installed.push(name4);
-        }
-      } catch (error) {
-        for (const name4 of installed.toReversed()) {
-          fs38.renameSync(path49.join(destination, name4), path49.join(staging, name4));
-        }
-        throw error;
-      }
-    }
+    await initialization.publish(staging, options.signal);
     return {
       directory: destination,
+      entrySource: "source/main.asm",
       generation: generation.commit,
-      verification,
+      verification: baseline.verification,
       analysis: {
         status: analysis.status,
         instructions: analysis.instructions,
@@ -80519,26 +82701,26 @@ Prepare and preview regeneration while editing. Commit a checkpoint before apply
       }
     };
   } finally {
-    fs38.rmSync(staging, { recursive: true, force: true });
+    fs39.rmSync(staging, { recursive: true, force: true });
   }
 }
 
 // packages/plugin-65xx/src/nes/source-target.ts
-import fs39 from "node:fs";
-import path50 from "node:path";
+import fs40 from "node:fs";
+import path51 from "node:path";
 function assertSourceLayout2(value, romSha256) {
   if (typeof value !== "object" || value === null || !("format" in value) || value.format !== "uttori-nes-layout" || !("version" in value) || value.version !== 1 || !("romSha256" in value) || value.romSha256 !== romSha256 || !("size" in value) || typeof value.size !== "number" || !Number.isSafeInteger(value.size) || value.size <= 0 || !("states" in value) || !isUnknownArray10(value.states) || !("extents" in value) || !isUnknownArray10(value.extents)) {
     throw new Error("Invalid NES source layout contract.");
   }
 }
-var isRecord43 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord44 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isUnknownArray10 = (value) => Array.isArray(value);
 var isStringArray4 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 function readJson2(file) {
-  if (fs39.statSync(file).size > 8 * 1024 * 1024) {
+  if (fs40.statSync(file).size > 8 * 1024 * 1024) {
     throw new Error(`Project contract is too large: ${file}`);
   }
-  return JSON.parse(fs39.readFileSync(file, "utf8"));
+  return JSON.parse(fs40.readFileSync(file, "utf8"));
 }
 async function withSourceBuild2(project, host2, signal, run) {
   const publicationEpoch = sourceFilePublicationEpoch(project.repository);
@@ -80549,41 +82731,41 @@ async function withSourceBuild2(project, host2, signal, run) {
     if (captured) {
       return captured;
     }
-    const bytes3 = Uint8Array.from(fs39.readFileSync(file));
+    const bytes3 = Uint8Array.from(fs40.readFileSync(file));
     environmentInputs.set(file, bytes3);
     return bytes3;
   };
-  const projectBytes = readEnvironment(path50.join(root, ".uttori/project.json"));
+  const projectBytes = readEnvironment(path51.join(root, ".uttori/project.json"));
   if (sourceContentHash(canonicalJson(JSON.parse(Buffer.from(projectBytes).toString("utf8")))) !== project.configurationSha256) {
     throw new Error("Source project configuration changed before inspection.");
   }
   const layout2 = JSON.parse(
-    Buffer.from(readEnvironment(path50.join(root, project.configuration.layout))).toString("utf8")
+    Buffer.from(readEnvironment(path51.join(root, project.configuration.layout))).toString("utf8")
   );
   assertSourceLayout2(layout2, project.configuration.romSha256);
-  const configFile = path50.join(root, project.configuration.buildConfig);
+  const configFile = path51.join(root, project.configuration.buildConfig);
   const configurationBytes = readEnvironment(configFile);
   const configuration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-  const entryPoints = isRecord43(configuration) && isStringArray4(configuration.entryPoints) ? configuration.entryPoints : void 0;
-  if (!entryPoints || entryPoints.length !== 1 || !isRecord43(configuration) || configuration.baseImage) {
+  const entryPoints = isRecord44(configuration) && isStringArray4(configuration.entryPoints) ? configuration.entryPoints : void 0;
+  if (!entryPoints || entryPoints.length !== 1 || !isRecord44(configuration) || configuration.baseImage) {
     throw new Error(
       "Source projects require one complete ROM entry point and no base-image patch mode."
     );
   }
-  const entrySource = path50.relative(root, path50.resolve(path50.dirname(configFile), entryPoints[0])).split(path50.sep).join("/");
+  const entrySource = path51.relative(root, path51.resolve(path51.dirname(configFile), entryPoints[0])).split(path51.sep).join("/");
   assertSourcePath(entrySource);
   const link2 = readSourceLinkBuild(
     configuration,
     configFile,
-    path50.resolve(root, entrySource),
+    path51.resolve(root, entrySource),
     readEnvironment
   );
   const raw = JSON.parse(
-    Buffer.from(readEnvironment(path50.join(path50.dirname(configFile), "source-raw.json"))).toString(
+    Buffer.from(readEnvironment(path51.join(path51.dirname(configFile), "source-raw.json"))).toString(
       "utf8"
     )
   );
-  if (!isRecord43(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
+  if (!isRecord44(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
@@ -80621,11 +82803,11 @@ async function withSourceBuild2(project, host2, signal, run) {
         expectedSize: layout2.size,
         expectedHeader: original.fileBytes().subarray(0, 16),
         rawBlocks: {
-          directory: path50.join(path50.dirname(project.configuration.buildConfig), "assets/raw"),
+          directory: path51.join(path51.dirname(project.configuration.buildConfig), "assets/raw"),
           original: original.read(0, original.length),
           blockSize: raw.blockSize
         },
-        outputDirectory: path50.join(root, ".uttori-local/builds"),
+        outputDirectory: path51.join(root, ".uttori-local/builds"),
         toolchainSha256: toolchain.sha256,
         configurationSha256: sourceContentHash(
           canonicalJson({
@@ -80641,11 +82823,11 @@ async function withSourceBuild2(project, host2, signal, run) {
       environmentInputs
     );
     for (const [file, bytes3] of environmentInputs) {
-      if (sourceContentHash(fs39.readFileSync(file)) !== sourceContentHash(bytes3)) {
+      if (sourceContentHash(fs40.readFileSync(file)) !== sourceContentHash(bytes3)) {
         throw new Error("Source build environment changed during inspection.");
       }
     }
-    if (sourceFilePublicationEpoch(project.repository) !== publicationEpoch || sourceContentHash(fs39.readFileSync(configFile)) !== sourceContentHash(configurationBytes) || canonicalJson(readJson2(path50.join(root, project.configuration.layout))) !== canonicalJson(layout2)) {
+    if (sourceFilePublicationEpoch(project.repository) !== publicationEpoch || sourceContentHash(fs40.readFileSync(configFile)) !== sourceContentHash(configurationBytes) || canonicalJson(readJson2(path51.join(root, project.configuration.layout))) !== canonicalJson(layout2)) {
       throw new Error(
         "Build configuration or layout changed during source inspection. Retry with the current files."
       );
@@ -80728,7 +82910,7 @@ async function importNesGraphics(options) {
     ...options,
     file: options.capture,
     evidenceDirectory: local.evidence,
-    directory: path50.join(project.repository.root, ".uttori-local", "graphics", "reports"),
+    directory: path51.join(project.repository.root, ".uttori-local", "graphics", "reports"),
     romFileSha256: rom.identity.sha256,
     romContentSha256: rom.identity.contentSha256
   });
@@ -80755,7 +82937,7 @@ var builtinSourceTargets = [
 ];
 
 // packages/workflows/src/source-host.ts
-import path51 from "node:path";
+import path52 from "node:path";
 
 // packages/plugin-65xx/src/ca65-profile.ts
 var CA65_65XX_SESSION_STATE_ID = "65xx.ca65-session-state";
@@ -81399,11 +83581,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord44(value) {
+function isRecord45(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord44(configured) ? configured : {};
+  const value = isRecord45(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -81621,7 +83803,7 @@ var schema = syntaxUnion(
   }),
   syntaxRecord({ operation: operation("error"), message: syntaxString })
 );
-function parse(id2, { words }) {
+function parse3(id2, { words }) {
   const keyword = (words[0] ?? "").replace(/^\./, "").toLowerCase();
   const family2 = id2.slice("65xx.directive.".length);
   if (family2 === "pushcpu" || family2 === "popcpu" || family2 === "pushseg" || family2 === "popseg" || family2 === "endscope") {
@@ -81882,7 +84064,7 @@ function execute2(node, { session, state, targetId }, id2) {
   }
 }
 function ca65DirectiveSyntax(id2) {
-  const codec = syntaxCodec("1", (input2) => parse(id2, input2), schema);
+  const codec = syntaxCodec("1", (input2) => parse3(id2, input2), schema);
   return {
     ...codec,
     bind(context) {
@@ -83119,8 +85301,8 @@ function updatePredicates(session, architecture) {
   }
 }
 function register65xxContributions(context) {
-  for (const format of nesAssetFormats) {
-    context.registerAssetFormat(format);
+  for (const format2 of nesAssetFormats) {
+    context.registerAssetFormat(format2);
   }
   for (const [cpu, forms] of [
     [nmos6502Cpu, nmos6502Forms],
@@ -83399,7 +85581,7 @@ function createSourceWorkflowHost(plugins = [], targets) {
   return {
     targets,
     fingerprint: sourceToolchain,
-    loadEnvironment: (configFile) => loadProjectEnvironment({ cwd: path51.dirname(configFile), configFile, bundledPlugins })
+    loadEnvironment: (configFile) => loadProjectEnvironment({ cwd: path52.dirname(configFile), configFile, bundledPlugins })
   };
 }
 var defaultSourceHost = createSourceWorkflowHost();
@@ -83411,12 +85593,12 @@ function sourceToolchain(plugins) {
 }
 
 // packages/workflows/src/source.ts
-import { randomUUID as randomUUID11 } from "node:crypto";
-import fs41 from "node:fs";
-import path54 from "node:path";
+import { randomUUID as randomUUID12 } from "node:crypto";
+import fs42 from "node:fs";
+import path55 from "node:path";
 
 // packages/workflows/src/source-capture-imports.ts
-import path52 from "node:path";
+import path53 from "node:path";
 function summarize(capture, result) {
   if (typeof result !== "object" || result === null || !("sourceSha256" in result) || typeof result.sourceSha256 !== "string" || !("changed" in result) || typeof result.changed !== "boolean" || !("added" in result) || typeof result.added !== "object" || result.added === null || !("runtime" in result.added) || typeof result.added.runtime !== "number" || !("evidence" in result.added) || typeof result.added.evidence !== "number" || !("warnings" in result) || !Array.isArray(result.warnings) || result.warnings.some((warning) => typeof warning !== "string")) {
     throw new Error("Invalid capture import result.");
@@ -83433,7 +85615,7 @@ async function importSourceCaptures(captures, run, options = {}) {
   if (!Array.isArray(captures) || !captures.length || captures.some((capture) => typeof capture !== "string" || !capture.trim())) {
     throw new Error("Bulk import requires at least one non-empty capture archive path.");
   }
-  const files = [...new Set(captures.map((capture) => path52.resolve(capture)))];
+  const files = [...new Set(captures.map((capture) => path53.resolve(capture)))];
   const imports = [];
   for (const [index, capture] of files.entries()) {
     const prefix = `Capture ${index + 1}/${files.length} (${capture})`;
@@ -83496,22 +85678,22 @@ function createSourceMergeProgress(report2, now = () => performance.now()) {
 }
 
 // packages/workflows/src/source-research.ts
-import fs40 from "node:fs";
-import path53 from "node:path";
-function isRecord45(value) {
+import fs41 from "node:fs";
+import path54 from "node:path";
+function isRecord46(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray5(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function isProjectLabel3(value) {
-  if (!isRecord45(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || typeof value.address !== "number" || typeof value.name !== "string" || !isStringArray5(value.evidence)) {
+  if (!isRecord46(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || typeof value.address !== "number" || typeof value.name !== "string" || !isStringArray5(value.evidence)) {
     return false;
   }
   return (value.sourceName === void 0 || typeof value.sourceName === "string") && (value.aliases === void 0 || isStringArray5(value.aliases)) && (value.suppressed === void 0 || typeof value.suppressed === "boolean") && (value.analysisEntryPoint === void 0 || typeof value.analysisEntryPoint === "boolean");
 }
 function isResearchAnalysisRecord(value) {
-  if (!isRecord45(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || !isStringArray5(value.evidence)) {
+  if (!isRecord46(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || !isStringArray5(value.evidence)) {
     return false;
   }
   if (value.kind === "target-override" || value.kind === "target-set") {
@@ -83588,7 +85770,7 @@ function prepareSourceResearch(project, request = {}, buffers = []) {
       });
     }
     const edit2 = changeResearchAnalysis(snapshot, request.change, spaces);
-    const before2 = overlays.get(edit2.path) ?? fs40.readFileSync(path53.join(project.repository.root, edit2.path), "utf8");
+    const before2 = overlays.get(edit2.path) ?? fs41.readFileSync(path54.join(project.repository.root, edit2.path), "utf8");
     if (sourceContentHash(before2) !== edit2.expectedSha256) {
       throw new Error(
         "Research changed while preparing this edit. Retry with the current declaration."
@@ -83637,7 +85819,7 @@ function prepareSourceResearch(project, request = {}, buffers = []) {
     throw new Error("Choose a symbol and a research action.");
   }
   const edit = changeResearchSymbol(snapshot, request.symbolId, request.change);
-  const before = overlays.get(edit.path) ?? fs40.readFileSync(path53.join(project.repository.root, edit.path), "utf8");
+  const before = overlays.get(edit.path) ?? fs41.readFileSync(path54.join(project.repository.root, edit.path), "utf8");
   if (sourceContentHash(before) !== edit.expectedSha256) {
     throw new Error(
       "Research changed while preparing this edit. Retry with the current declaration."
@@ -83654,20 +85836,20 @@ function prepareSourceResearch(project, request = {}, buffers = []) {
 
 // packages/workflows/src/source.ts
 function readJson3(file) {
-  if (fs41.statSync(file).size > 8 * 1024 * 1024) {
+  if (fs42.statSync(file).size > 8 * 1024 * 1024) {
     throw new Error(`Project contract is too large: ${file}`);
   }
-  return JSON.parse(fs41.readFileSync(file, "utf8"));
+  return JSON.parse(fs42.readFileSync(file, "utf8"));
 }
 function savePreview(project, preview) {
   const directory = project.repository.stateDirectory;
-  fs41.mkdirSync(directory, { recursive: true });
-  const temporary = path54.join(directory, `preview-${randomUUID11()}.tmp`);
+  fs42.mkdirSync(directory, { recursive: true });
+  const temporary = path55.join(directory, `preview-${randomUUID12()}.tmp`);
   try {
-    fs41.writeFileSync(temporary, canonicalJson(preview));
-    fs41.renameSync(temporary, path54.join(directory, "preview.json"));
+    fs42.writeFileSync(temporary, canonicalJson(preview));
+    fs42.renameSync(temporary, path55.join(directory, "preview.json"));
   } finally {
-    fs41.rmSync(temporary, { force: true });
+    fs42.rmSync(temporary, { force: true });
   }
 }
 async function candidateGeneration(project, commit) {
@@ -83683,14 +85865,14 @@ function sourceActionName(action) {
 function isUnknownArray11(value) {
   return Array.isArray(value);
 }
-function isRecord46(value) {
+function isRecord47(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray6(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function assertSourceMergePreview(value) {
-  if (!isRecord46(value) || typeof value.head !== "string" || typeof value.sourceTree !== "string" || typeof value.candidate !== "string" || typeof value.base !== "string" || typeof value.resultTree !== "string" || !isStringArray6(value.conflicts) || typeof value.messages !== "string" || value.ref !== void 0 && typeof value.ref !== "string") {
+  if (!isRecord47(value) || typeof value.head !== "string" || typeof value.sourceTree !== "string" || typeof value.candidate !== "string" || typeof value.base !== "string" || typeof value.resultTree !== "string" || !isStringArray6(value.conflicts) || typeof value.messages !== "string" || value.ref !== void 0 && typeof value.ref !== "string") {
     throw new Error("Saved generation preview is incomplete. Prepare the generation again.");
   }
 }
@@ -83713,7 +85895,7 @@ function assertGenerationRecipe(value) {
   }
 }
 function generationRecipe(project) {
-  const recipe = readJson3(path54.join(project.repository.root, ".uttori/generation-inputs.json"));
+  const recipe = readJson3(path55.join(project.repository.root, ".uttori/generation-inputs.json"));
   assertGenerationRecipe(recipe);
   if (!project.configuration.sourceRoots.includes(recipe.sourceRoot)) {
     throw new Error("Invalid SNES generation input contract.");
@@ -83768,15 +85950,15 @@ async function generationInputs(project, host2, assembly) {
   }
   const recipes = recipe.recipes.map((name4) => ({
     path: name4,
-    bytes: fs41.readFileSync(path54.join(project.repository.root, recipe.sourceRoot, name4))
+    bytes: fs42.readFileSync(path55.join(project.repository.root, recipe.sourceRoot, name4))
   }));
   const compiler = recipes.find((file) => file.path === "uttori-asm.config.json");
   const configuration = compiler ? JSON.parse(Buffer.from(compiler.bytes).toString("utf8")) : void 0;
-  const linked = assembly === "linked" || isRecord46(configuration) && typeof configuration.linkProject === "string";
+  const linked = assembly === "linked" || isRecord47(configuration) && typeof configuration.linkProject === "string";
   const inputFiles = [
     ...recipes.map((file) => ({ ...file, path: `${recipe.sourceRoot}/${file.path}` })),
     ...project.research.files.map((file) => {
-      const bytes3 = fs41.readFileSync(path54.join(project.repository.root, file.path));
+      const bytes3 = fs42.readFileSync(path55.join(project.repository.root, file.path));
       if (sourceContentHash(bytes3) !== file.sha256) {
         throw new Error(`Research input changed while capturing generation: ${file.path}`);
       }
@@ -83789,7 +85971,7 @@ async function generationInputs(project, host2, assembly) {
       bytes: Buffer.from(canonicalJson(captureSnapshot.catalog))
     }
   ];
-  const configFile = path54.join(project.repository.root, project.configuration.buildConfig);
+  const configFile = path55.join(project.repository.root, project.configuration.buildConfig);
   const loaded = await host2.loadEnvironment(configFile);
   let toolchain;
   try {
@@ -83806,6 +85988,10 @@ async function generationInputs(project, host2, assembly) {
   const store = openAnalysisProjectStore(local.evidence);
   let evidenceSha256;
   try {
+    store.assertCurrentAnalysis();
+    if (!store.researchInputsAreCurrent(project.research.hash)) {
+      throw new Error("Selected research changed. Analyze the project before regenerating.");
+    }
     const reconciled = reconcileSourceCaptureCatalog(
       captureSnapshot.catalog,
       store.loadTable("imports")
@@ -83888,12 +86074,12 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     if (!operation2.rom) {
       throw new Error("Initialization requires an original ROM path.");
     }
-    const handle = fs41.openSync(operation2.rom, "r");
+    const handle = fs42.openSync(operation2.rom, "r");
     const prefix = Buffer.alloc(4);
     try {
-      fs41.readSync(handle, prefix, 0, 4, 0);
+      fs42.readSync(handle, prefix, 0, 4, 0);
     } finally {
-      fs41.closeSync(handle);
+      fs42.closeSync(handle);
     }
     const matches = (host2.targets ?? builtinSourceTargets).filter(
       (target2) => target2.matchesRom(prefix)
@@ -83902,6 +86088,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       throw new Error("Initialization requires exactly one matching source target.");
     }
     const initialize = matches[0].initialize;
+    const toolchainSnapshot = host2.fingerprint([]);
     return initialize({
       directory: operation2.directory,
       rom: operation2.rom,
@@ -83909,7 +86096,8 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       mapper: operation2.mapper,
       signal: operation2.signal,
       onProgress: operation2.onProgress,
-      toolchainSha256: host2.fingerprint([]).sha256,
+      toolchainSha256: toolchainSnapshot.sha256,
+      toolchainSnapshot,
       loadEnvironment: host2.loadEnvironment
     });
   }
@@ -83938,13 +86126,11 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       const accepted = await acceptedSourceGeneration(repository, status.head);
       candidateAccepted = accepted === operation2.candidate;
       if (!candidateAccepted) {
-        const ancestry = await sourceGit(
-          repository.root,
-          ["rev-list", "--parents", "-n", "1", operation2.candidate],
-          { acceptedCodes: [0, 128] }
+        candidateStale = !await hasSourceGenerationParent(
+          repository,
+          operation2.candidate,
+          accepted
         );
-        const parents = ancestry.stdout.toString("utf8").trim().split(" ");
-        candidateStale = ancestry.code !== 0 || parents.length !== 2 || parents[1] !== accepted;
       }
     }
     let analysisReady = false;
@@ -83983,6 +86169,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     return {
       ...status,
       dirty: working.length > 0,
+      checkpointRequired: sourceCheckpointPaths(working, project.configuration.captures).length > 0,
       unstaged: (await sourceGit(repository.root, ["diff", "--name-only"])).stdout.length > 0 || working.toString().split("\0").some((entry) => entry.startsWith("?? ")),
       candidateAccepted,
       candidateStale,
@@ -84094,7 +86281,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     if (!operation2.capture) {
       throw new Error("Import requires a capture archive path.");
     }
-    const capture = path54.resolve(operation2.capture);
+    const capture = path55.resolve(operation2.capture);
     const onProgress = (message) => operation2.onProgress?.(`Import ${capture}: ${message}`);
     try {
       onProgress("Starting capture import.");
@@ -84173,7 +86360,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       }
       const context = {
         projectRomContentSha256: project.configuration.romSha256,
-        sourceName: path54.basename(capture)
+        sourceName: path55.basename(capture)
       };
       const options = {
         signal: operation2.signal,
@@ -84194,7 +86381,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
             storageStatistics: false,
             recoverPartial: operation2.recoverPartial,
             validatedIndex: {
-              directory: path54.join(repository.root, ".uttori-local/validated-traces"),
+              directory: path55.join(repository.root, ".uttori-local/validated-traces"),
               identity: canonicalJson({ archive, toolchain: host2.fingerprint([]).sha256 }),
               verify: async () => {
                 if (canonicalJson(
@@ -84214,12 +86401,12 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
           options
         );
       }
-      if (target.importPrimary && target.companionArchive && selected?.kind === "instructions" && fs41.existsSync(`${capture}.context/manifest.json`)) {
+      if (target.importPrimary && target.companionArchive && selected?.kind === "instructions" && fs42.existsSync(`${capture}.context/manifest.json`)) {
         try {
           assertSourcePath(target.companionArchive);
           const graphics2 = await target.importPrimary({
             project,
-            capture: path54.join(`${capture}.context`, target.companionArchive),
+            capture: path55.join(`${capture}.context`, target.companionArchive),
             ...researchOptions,
             signal: operation2.signal,
             maxBytes: maxCaptureBytes
@@ -84228,7 +86415,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
             throw new Error("NES instruction context requires NES graphics evidence.");
           }
           const graphicsArchive = await fingerprintSourceCapture(
-            path54.join(`${capture}.context`, target.companionArchive),
+            path55.join(`${capture}.context`, target.companionArchive),
             operation2.signal,
             maxCaptureBytes
           );
@@ -84313,15 +86500,21 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       repository,
       async () => {
         operation2.onProgress?.("Capturing immutable generation inputs.");
+        const captured = await generationInputs(project, host2, operation2.assembly);
         const prepared = await target.prepare({
-          ...await generationInputs(project, host2, operation2.assembly),
+          ...captured,
           signal: operation2.signal,
           onProgress: operation2.onProgress
         });
         operation2.onProgress?.("Verifying the retained generation and replacing candidate pins.");
-        return prepared;
+        const unchanged = prepared.generation.commit === captured.parent;
+        if (unchanged) {
+          operation2.onProgress?.("No regeneration changes. Ready to build.");
+        }
+        return { ...prepared, unchanged };
       },
-      operation2.signal
+      operation2.signal,
+      operation2.overlays
     );
   }
   if (operation2.action === "apply") {
@@ -84336,9 +86529,9 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     }
     let preview;
     try {
-      preview = readJson3(path54.join(repository.stateDirectory, "preview.json"));
+      preview = readJson3(path55.join(repository.stateDirectory, "preview.json"));
     } catch (error) {
-      if (isRecord46(error) && error.code === "ENOENT") {
+      if (isRecord47(error) && error.code === "ENOENT") {
         throw new Error("Preview this generation with current edits before applying it.", {
           cause: error
         });
@@ -84348,10 +86541,28 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     assertSourceMergePreview(preview);
     const candidate = await candidateGeneration(project, operation2.candidate);
     const current = await generationInputs(project, host2, candidate.descriptor.inputs.assembly);
-    if (canonicalJson(current.inputs) !== canonicalJson(candidate.descriptor.inputs)) {
+    const archived = await readSourceGenerationInputs(repository, candidate.commit);
+    const captured = new Map(archived.map((file) => [file.path, sourceContentHash(file.bytes)]));
+    if (canonicalJson(current.inputs) !== canonicalJson(candidate.descriptor.inputs) || captured.size > 0 && (captured.size !== current.inputFiles.length || current.inputFiles.some(
+      (file) => captured.get(file.path) !== sourceContentHash(file.bytes)
+    ))) {
       throw new Error("Generation inputs changed since preparation. Prepare and preview again.");
     }
-    return applySourceGeneration(repository, candidate, preview);
+    const applied = await applySourceGeneration(
+      repository,
+      candidate,
+      preview,
+      project.configuration.captures
+    );
+    if (operation2.finishClean && applied.phase === "merging" && applied.conflicts.length === 0) {
+      return finishSourceGeneration(repository, {
+        message: "Integrate regenerated source",
+        expectedTree: preview.resultTree,
+        onProgress: operation2.onProgress,
+        validate: async () => (await buildProject(project, host2, operation2.signal)).verification
+      });
+    }
+    return applied;
   }
   if (sourceActionName(operation2.action) !== "finish") {
     throw new Error(`Unknown source action: ${sourceActionName(operation2.action)}`);
@@ -84516,9 +86727,9 @@ function sourceFile2(root, name4) {
   let file = root;
   const parts2 = name4.split("/");
   parts2.forEach((part, index) => {
-    file = path55.join(file, part);
-    const stat2 = fs42.lstatSync(file);
-    if (stat2.isSymbolicLink() || (index === parts2.length - 1 ? !stat2.isFile() : !stat2.isDirectory())) {
+    file = path56.join(file, part);
+    const stat3 = fs43.lstatSync(file);
+    if (stat3.isSymbolicLink() || (index === parts2.length - 1 ? !stat3.isFile() : !stat3.isDirectory())) {
       throw new Error(`Invalid asset source path: ${name4}.`);
     }
   });
@@ -84612,7 +86823,7 @@ function expectedOutput(build, changes) {
 function snapshots(build, dependencies) {
   const result = new Map(dependencies.map((item) => [item.path, item.sha256]));
   for (const [file, data] of build.snapshots) {
-    const name4 = path55.relative(build.root, file).split(path55.sep).join("/");
+    const name4 = path56.relative(build.root, file).split(path56.sep).join("/");
     assertSourcePath(name4);
     const sha2564 = assetHash(data), previous = result.get(name4);
     if (previous !== void 0 && previous !== sha2564) {
@@ -84673,8 +86884,8 @@ var AssetInterchangeService = class {
   }
   stores(root) {
     return {
-      exports: new AssetRecordStore(path55.join(root, ".uttori-local/asset-interchange/exports")),
-      reviews: new AssetRecordStore(path55.join(root, ".uttori-local/asset-interchange/reviews"))
+      exports: new AssetRecordStore(path56.join(root, ".uttori-local/asset-interchange/exports")),
+      reviews: new AssetRecordStore(path56.join(root, ".uttori-local/asset-interchange/reviews"))
     };
   }
   context(project, build, signal, reads) {
@@ -84697,10 +86908,10 @@ var AssetInterchangeService = class {
   }
   drafts(root, names, documents = []) {
     const paths = /* @__PURE__ */ new Set([
-      ...names.map((name4) => path55.resolve(root, name4)),
+      ...names.map((name4) => path56.resolve(root, name4)),
       ...documents.map(assetPath)
     ]);
-    const relevant = this.host.drafts?.().filter((draft) => paths.has(assetPath(path55.resolve(root, draft.path)))) ?? [];
+    const relevant = this.host.drafts?.().filter((draft) => paths.has(assetPath(path56.resolve(root, draft.path)))) ?? [];
     if (relevant.length) {
       throw new Error(
         `Save relevant asset drafts before interchange: ${relevant.map((draft) => draft.path + (draft.opaque ? " (opaque editor draft)" : "")).join(", ")}. Drafts are preserved.`
@@ -84844,7 +87055,7 @@ var AssetInterchangeService = class {
       assertNoSourceOperation(project.repository);
       const build = await this.host.inspect(this.directory, void 0, signal);
       cleanBuild(build);
-      const id2 = randomUUID12(), selection = this.adapter.readSelection(selectionValue), implementation = this.implementation();
+      const id2 = randomUUID13(), selection = this.adapter.readSelection(selectionValue), implementation = this.implementation();
       const adapterReads = /* @__PURE__ */ new Set(), context = this.context(project.project, build, signal, adapterReads);
       const exported = await this.adapter.export(context, selection, id2);
       const prepared = this.codec.prepare?.(exported.baseline) ?? exported.baseline;
@@ -84902,18 +87113,18 @@ var AssetInterchangeService = class {
         [outputs.document, payload],
         [outputs.manifest, new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n")]
       ]) {
-        const file = path55.join(
-          assetDirectory(path55.dirname(path55.resolve(name4))),
-          path55.basename(name4)
-        ), fd = fs42.openSync(file, "wx", 384);
+        const file = path56.join(
+          assetDirectory(path56.dirname(path56.resolve(name4))),
+          path56.basename(name4)
+        ), fd = fs43.openSync(file, "wx", 384);
         written.push({ file, hash: assetHash(data) });
         try {
-          fs42.writeFileSync(fd, data);
-          fs42.fsyncSync(fd);
+          fs43.writeFileSync(fd, data);
+          fs43.fsyncSync(fd);
         } finally {
-          fs42.closeSync(fd);
+          fs43.closeSync(fd);
         }
-        syncDirectory(path55.dirname(file));
+        syncDirectory(path56.dirname(file));
       }
       this.drafts(build.root, names, [outputs.document, outputs.manifest]);
       assertFiles(build.root, allInputs);
@@ -84924,8 +87135,8 @@ var AssetInterchangeService = class {
       return manifest;
     } catch (cause) {
       for (const item of written.toReversed()) {
-        if (fs42.existsSync(item.file) && assetHash(readAssetFile(item.file, this.codec.fileBytes)) === item.hash) {
-          fs42.unlinkSync(item.file);
+        if (fs43.existsSync(item.file) && assetHash(readAssetFile(item.file, this.codec.fileBytes)) === item.hash) {
+          fs43.unlinkSync(item.file);
         }
       }
       throw cause;
@@ -85020,7 +87231,7 @@ var AssetInterchangeService = class {
       if (assetHash(readAssetFile(documentFile, this.codec.fileBytes)) !== documentSha256 || details.implementation !== this.implementation()) {
         throw new Error("Document or installed asset implementation changed during review.");
       }
-      if (fs42.existsSync(path55.join(loaded.stores.reviews.directory, id2))) {
+      if (fs43.existsSync(path56.join(loaded.stores.reviews.directory, id2))) {
         loaded.stores.reviews.read(id2, (value) => this.parseReview(value));
       } else {
         loaded.stores.reviews.publish(id2, persisted, signal);
@@ -85057,8 +87268,8 @@ var AssetInterchangeService = class {
     }
     validate3();
     await this.host.beforePublish?.([
-      ...names.map((name4) => path55.resolve(loaded.build.root, name4)),
-      path55.resolve(documentFile)
+      ...names.map((name4) => path56.resolve(loaded.build.root, name4)),
+      path56.resolve(documentFile)
     ]);
     validate3();
     const transaction = applySourceFileTransaction(loaded.project.repository, reviewed.files, {
@@ -85080,10 +87291,10 @@ var AssetInterchangeService = class {
 };
 
 // packages/workflows/src/asset-interchange/operations.ts
-import path57 from "node:path";
+import path58 from "node:path";
 
 // packages/workflows/src/asset-interchange/maintenance.ts
-import path56 from "node:path";
+import path57 from "node:path";
 function retirementIds(value, read) {
   if (!Array.isArray(value) || value.length > 65536) {
     throw new Error("Invalid asset retirement inventory.");
@@ -85117,8 +87328,8 @@ async function cleanupAssetInterchange(directory, value, applyPlan) {
   const lease = acquireSourceOperationLease(repository);
   try {
     assertNoSourceOperation(repository);
-    const root = path56.join(repository.root, ".uttori-local/asset-interchange");
-    const exports = new AssetRecordStore(path56.join(root, "exports")), reviews = new AssetRecordStore(path56.join(root, "reviews"));
+    const root = path57.join(repository.root, ".uttori-local/asset-interchange");
+    const exports = new AssetRecordStore(path57.join(root, "exports")), reviews = new AssetRecordStore(path57.join(root, "reviews"));
     const exported = exports.inventory((entry) => {
       const input2 = object3(entry);
       if (input2.format !== "uttori-asset-baseline" || input2.version !== 2) {
@@ -85200,7 +87411,7 @@ async function recoverAssetInterchange(directory, direction, host2 = {}, signal)
     return journal;
   }
   signal?.throwIfAborted();
-  await host2.beforePublish?.(journal.files.map((file) => path56.resolve(repository.root, file.path)));
+  await host2.beforePublish?.(journal.files.map((file) => path57.resolve(repository.root, file.path)));
   signal?.throwIfAborted();
   const result = recoverSourceFileTransaction(repository, direction, {
     signal,
@@ -85377,7 +87588,7 @@ async function executeAssetOperation(value, options = {}) {
         beforePublish: async (paths) => {
           const relevant = new Set(paths.map(assetPath));
           const dirty = operation2.drafts?.filter(
-            (draft) => relevant.has(assetPath(path57.resolve(operation2.directory, draft.path)))
+            (draft) => relevant.has(assetPath(path58.resolve(operation2.directory, draft.path)))
           ) ?? [];
           if (dirty.length) {
             throw new Error(
@@ -85394,7 +87605,7 @@ async function executeAssetOperation(value, options = {}) {
 }
 function readJson4(file) {
   return JSON.parse(
-    new TextDecoder().decode(readAssetFile(path57.resolve(file), ASSET_LIMITS.metadataBytes))
+    new TextDecoder().decode(readAssetFile(path58.resolve(file), ASSET_LIMITS.metadataBytes))
   );
 }
 async function executeAssetFileOperation(operation2, options = {}) {
@@ -85429,28 +87640,28 @@ async function executeAssetFileOperation(operation2, options = {}) {
   if (operation2.action === "asset-export") {
     return service.export(
       readJson4(operation2.selection),
-      { document: path57.resolve(operation2.document), manifest: path57.resolve(operation2.manifest) },
+      { document: path58.resolve(operation2.document), manifest: path58.resolve(operation2.manifest) },
       options.signal
     );
   }
   if (operation2.action === "asset-review") {
-    return service.review(manifest, path57.resolve(operation2.document), options.signal);
+    return service.review(manifest, path58.resolve(operation2.document), options.signal);
   }
   return service.apply(
     manifest,
-    path57.resolve(operation2.document),
+    path58.resolve(operation2.document),
     operation2.review,
     options.signal
   );
 }
 
 // packages/workflows/src/asset-source/operations.ts
-import fs45 from "node:fs";
-import path61 from "node:path";
+import fs46 from "node:fs";
+import path62 from "node:path";
 
 // packages/workflows/src/asset-source-conversion.ts
-import fs44 from "node:fs";
-import path59 from "node:path";
+import fs45 from "node:fs";
+import path60 from "node:path";
 
 // packages/workflows/src/asset-source-edits.ts
 function maskComments(text4) {
@@ -85544,35 +87755,35 @@ function editAssetCall(text4, location2, options) {
 }
 
 // packages/workflows/src/asset-source-inventory.ts
-import fs43 from "node:fs";
-import path58 from "node:path";
+import fs44 from "node:fs";
+import path59 from "node:path";
 function assetSourceAssemblyInventory(root) {
-  const absoluteRoot = fs43.realpathSync(root);
+  const absoluteRoot = fs44.realpathSync(root);
   const project = parseSourceProject(
-    JSON.parse(fs43.readFileSync(path58.join(absoluteRoot, ".uttori/project.json"), "utf8"))
+    JSON.parse(fs44.readFileSync(path59.join(absoluteRoot, ".uttori/project.json"), "utf8"))
   );
   const files = [];
   let visited = 0;
-  const visit = (directory, depth = 0) => {
+  const visit2 = (directory, depth = 0) => {
     if (depth > 64) {
       throw new Error("Source conversion assembly discovery exceeds its directory depth budget.");
     }
-    for (const entry of fs43.readdirSync(directory, { withFileTypes: true })) {
+    for (const entry of fs44.readdirSync(directory, { withFileTypes: true })) {
       if (++visited > 65536) {
         throw new Error("Source conversion assembly discovery exceeds its file budget.");
       }
-      const file = path58.join(directory, entry.name);
+      const file = path59.join(directory, entry.name);
       if (entry.isSymbolicLink()) {
         files.push(file);
       } else if (entry.isDirectory()) {
-        visit(file, depth + 1);
+        visit2(file, depth + 1);
       } else if (/\.(asm|s|inc)$/i.test(entry.name)) {
         files.push(file);
       }
     }
   };
   for (const sourceRoot of project.sourceRoots) {
-    visit(path58.resolve(absoluteRoot, sourceRoot));
+    visit2(path59.resolve(absoluteRoot, sourceRoot));
   }
   return files.toSorted();
 }
@@ -85597,7 +87808,7 @@ var AssetSourceConversionService = class {
     signal?.throwIfAborted();
     const build = await this.host.inspect(request.directory, void 0, signal);
     assertBuild(build);
-    const file = fs44.realpathSync(path59.resolve(build.root, request.file));
+    const file = fs45.realpathSync(path60.resolve(build.root, request.file));
     const textBytes = build.snapshots.get(file);
     if (!textBytes) {
       throw new Error("The selected file is outside the current assembly context.");
@@ -85632,22 +87843,22 @@ var AssetSourceConversionService = class {
   /** Plan and validate a representation switch for the includeAsset under the cursor. */
   async prepare(request, signal) {
     const { build, selected, source: source2, current } = await this.resolve(request, signal);
-    const projectFile = path59.join(build.root, ".uttori/project.json");
-    const projectBytes = fs44.readFileSync(projectFile);
+    const projectFile = path60.join(build.root, ".uttori/project.json");
+    const projectBytes = fs45.readFileSync(projectFile);
     const inventory2 = assetSourceAssemblyInventory(build.root);
     const target = this.codecs.get(request.representation);
     if (current.id === target.id) {
       throw new Error(`Asset already uses ${target.id}.`);
     }
-    const destination = request.destination ? path59.resolve(build.root, request.destination) : source2.replace(/\.[^.]+$/, target.extensions[0]);
+    const destination = request.destination ? path60.resolve(build.root, request.destination) : source2.replace(/\.[^.]+$/, target.extensions[0]);
     const name4 = (absolute) => {
-      const relative5 = path59.relative(build.root, absolute).split(path59.sep).join("/");
+      const relative5 = path60.relative(build.root, absolute).split(path60.sep).join("/");
       assertSourcePath(relative5);
       return relative5;
     };
     name4(source2);
     const destinationName = name4(destination);
-    if (fs44.existsSync(destination)) {
+    if (fs45.existsSync(destination)) {
       throw new Error(
         `Conversion destination already exists: ${destinationName}. Choose a different destination.`
       );
@@ -85726,7 +87937,7 @@ var AssetSourceConversionService = class {
     const unresolvedDeclarations = inventory2.filter((file) => !build.snapshots.has(file));
     const incompleteScope = unresolvedDeclarations.length > 0;
     changes = changes.filter((change) => {
-      if (change.after === null && (incompleteScope || after.snapshots.has(path59.resolve(build.root, change.path)))) {
+      if (change.after === null && (incompleteScope || after.snapshots.has(path60.resolve(build.root, change.path)))) {
         retained.add(change.path);
         return false;
       }
@@ -85762,22 +87973,22 @@ var AssetSourceConversionService = class {
       throw new Error("Assembly discovery changed during conversion; try again.");
     }
     for (const snapshot of plan2.snapshots) {
-      if (sourceContentHash(fs44.readFileSync(path59.resolve(root, snapshot.path))) !== snapshot.sha256) {
+      if (sourceContentHash(fs45.readFileSync(path60.resolve(root, snapshot.path))) !== snapshot.sha256) {
         throw new Error(`Source changed during conversion: ${snapshot.path}.`);
       }
     }
     for (const change of plan2.changes) {
-      const file = path59.join(root, change.path);
-      const exists = fs44.existsSync(file);
-      if (change.before === null && exists || change.before !== null && (!exists || sourceContentHash(fs44.readFileSync(file)) !== sourceContentHash(change.before))) {
+      const file = path60.join(root, change.path);
+      const exists = fs45.existsSync(file);
+      if (change.before === null && exists || change.before !== null && (!exists || sourceContentHash(fs45.readFileSync(file)) !== sourceContentHash(change.before))) {
         throw new Error(`Conversion has a stale or colliding source path: ${change.path}.`);
       }
     }
     const dirty = this.host.drafts?.().filter(
       (draft) => plan2.snapshots.some(
-        (snapshot) => path59.resolve(root, snapshot.path) === path59.resolve(root, draft.path)
+        (snapshot) => path60.resolve(root, snapshot.path) === path60.resolve(root, draft.path)
       ) || plan2.changes.some(
-        (change) => path59.resolve(root, change.path) === path59.resolve(root, draft.path)
+        (change) => path60.resolve(root, change.path) === path60.resolve(root, draft.path)
       )
     ) ?? [];
     if (dirty.length) {
@@ -85793,8 +88004,8 @@ var AssetSourceConversionService = class {
     const root = opened.repository.root;
     await this.host.beforePublish?.([
       .../* @__PURE__ */ new Set([
-        ...plan2.snapshots.map((snapshot) => path59.resolve(root, snapshot.path)),
-        ...plan2.changes.map((change) => path59.join(root, change.path))
+        ...plan2.snapshots.map((snapshot) => path60.resolve(root, snapshot.path)),
+        ...plan2.changes.map((change) => path60.join(root, change.path))
       ])
     ]);
     const transaction = applySourceFileTransaction(opened.repository, plan2.changes, {
@@ -85814,7 +88025,7 @@ var AssetSourceConversionService = class {
 };
 
 // packages/workflows/src/asset-source/raster-adapter.ts
-import path60 from "node:path";
+import path61 from "node:path";
 var rasterSourceConversionAdapter = {
   id: "indexed.raster",
   supports: (emission) => emission.format.startsWith("snes.tile."),
@@ -85833,17 +88044,17 @@ var rasterSourceConversionAdapter = {
       bytes: await context.codecs.get(context.representation).encode(document2),
       changes: [
         {
-          path: path60.relative(context.build.root, context.source).split(path60.sep).join("/"),
+          path: path61.relative(context.build.root, context.source).split(path61.sep).join("/"),
           before: source2,
           after: null
         }
       ],
       updates: related.map((emission) => ({
         emission,
-        path: path60.relative(
-          path60.dirname(context.build.mapping.fileList[emission.fileIdx].name),
+        path: path61.relative(
+          path61.dirname(context.build.mapping.fileList[emission.fileIdx].name),
           context.destination
-        ).split(path60.sep).join("/"),
+        ).split(path61.sep).join("/"),
         values: {}
       })),
       retained: []
@@ -85855,17 +88066,17 @@ var rasterSourceConversionAdapter = {
 function createAssetSourceConversionService(host2 = savedAssetSourceHost, adapters = []) {
   return new AssetSourceConversionService([...adapters, rasterSourceConversionAdapter], host2);
 }
-function isRecord47(value) {
+function isRecord48(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 function isUnknownArray12(value) {
   return Array.isArray(value);
 }
 function isDraft(value) {
-  return isRecord47(value) && typeof value.path === "string" && typeof value.version === "number" && Number.isSafeInteger(value.version) && typeof value.opaque === "boolean";
+  return isRecord48(value) && typeof value.path === "string" && typeof value.version === "number" && Number.isSafeInteger(value.version) && typeof value.opaque === "boolean";
 }
 function readOperation(value) {
-  if (!isRecord47(value)) {
+  if (!isRecord48(value)) {
     throw new Error("Invalid source conversion request.");
   }
   const input2 = value;
@@ -85918,7 +88129,7 @@ async function executeAssetSourceOperation(value, options = {}) {
     drafts: () => "drafts" in operation2 ? operation2.drafts ?? [] : []
   };
   if (operation2.action === "asset-source-target") {
-    const text4 = fs45.readFileSync(path61.resolve(operation2.directory, operation2.file), "utf8");
+    const text4 = fs46.readFileSync(path62.resolve(operation2.directory, operation2.file), "utf8");
     const commands = preprocessBlockCommands(text4).sourcedCommands;
     const lineCount = text4.split("\n").length;
     const candidate = commands.some((command, index) => {
@@ -85938,11 +88149,11 @@ async function executeAssetSourceOperation(value, options = {}) {
       return void 0;
     }
     const inputs = [...resolved.build.snapshots].map(([file, bytes3]) => ({
-      path: path61.relative(resolved.build.root, file).split(path61.sep).join("/"),
+      path: path62.relative(resolved.build.root, file).split(path62.sep).join("/"),
       sha256: sourceContentHash(bytes3)
     }));
     const cacheable = resolved.build.bundledToolchain === true && inputs.length <= 65536 && resolved.build.mapping.assets.length <= 65536 && inputs.every(
-      (input2) => !path61.isAbsolute(input2.path) && input2.path !== ".." && !input2.path.startsWith("../")
+      (input2) => !path62.isAbsolute(input2.path) && input2.path !== ".." && !input2.path.startsWith("../")
     );
     const menus = [];
     if (cacheable) {
@@ -85954,7 +88165,7 @@ async function executeAssetSourceOperation(value, options = {}) {
           continue;
         }
         const file = resolved.build.mapping.fileList[emission.fileIdx].name;
-        const relative5 = path61.relative(resolved.build.root, file).split(path61.sep).join("/");
+        const relative5 = path62.relative(resolved.build.root, file).split(path62.sep).join("/");
         try {
           let source2 = texts.get(emission.fileIdx);
           if (!source2) {
@@ -86034,7 +88245,7 @@ async function executeAssetSourceOperation(value, options = {}) {
     {
       beforePublish: async (paths) => {
         const dirty = operation2.drafts?.filter(
-          (draft) => paths.includes(path61.resolve(repository.root, draft.path))
+          (draft) => paths.includes(path62.resolve(repository.root, draft.path))
         ) ?? [];
         if (dirty.length) {
           throw new Error("Save relevant conversion documents before completing publication.");
@@ -86059,7 +88270,7 @@ async function executeAssetSourceOperation(value, options = {}) {
 
 // packages/game-secret-of-mana/src/room-adapter.ts
 import { createHash as createHash23 } from "node:crypto";
-import path62 from "node:path";
+import path63 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // packages/assets/src/secret-of-mana/som-room-interchange.ts
@@ -86658,7 +88869,7 @@ function json(value) {
   return new TextEncoder().encode(JSON.stringify(value, null, 2) + "\n");
 }
 function relative2(context, absolute) {
-  return name2(path62.relative(context.build.root, absolute).split(path62.sep).join("/"));
+  return name2(path63.relative(context.build.root, absolute).split(path63.sep).join("/"));
 }
 function romOffset(address3) {
   if (!Number.isInteger(address3) || address3 < 12582912 || address3 > 16777215) {
@@ -86732,7 +88943,7 @@ function inspect(context, selection) {
   let stateBytes = 0;
   const rooms = selection.rooms.map((file) => {
     const room = parseRoomAsset({ bytes: source2(file), mediaType: "application/json" }), emissions = context.build.mapping.assets.filter(
-      (entry) => entry.format === "som.room" && context.build.mapping.fileList[entry.assetFileIdx].name === path62.join(context.build.root, file)
+      (entry) => entry.format === "som.room" && context.build.mapping.fileList[entry.assetFileIdx].name === path63.join(context.build.root, file)
     );
     const parts2 = /* @__PURE__ */ new Set();
     for (const entry of emissions) {
@@ -86988,7 +89199,7 @@ var somRoomSourceAdapter = {
     const effects4 = [];
     for (const file of files) {
       for (const emission of context.build.mapping.assets) {
-        if (context.build.mapping.fileList[emission.assetFileIdx].name !== path62.join(context.build.root, file.path)) {
+        if (context.build.mapping.fileList[emission.assetFileIdx].name !== path63.join(context.build.root, file.path)) {
           continue;
         }
         if (emission.format !== "raw" || emission.outputOffset === void 0 || emission.inputStart === void 0 || emission.inputEnd === void 0 || emission.inputEnd - emission.inputStart !== emission.size) {
@@ -87069,12 +89280,12 @@ var somRoomSourceAdapter = {
 };
 
 // packages/game-secret-of-mana/src/source-adapter.ts
-import { randomUUID as randomUUID13 } from "node:crypto";
-import fs46 from "node:fs";
-import path63 from "node:path";
+import { randomUUID as randomUUID14 } from "node:crypto";
+import fs47 from "node:fs";
+import path64 from "node:path";
 var json2 = (value) => new TextEncoder().encode(JSON.stringify(value, null, 2) + "\n");
-var relative3 = (from, to) => path63.relative(path63.dirname(from), to).split(path63.sep).join("/");
-function isRecord48(value) {
+var relative3 = (from, to) => path64.relative(path64.dirname(from), to).split(path64.sep).join("/");
+function isRecord49(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 function isUnknownArray13(value) {
@@ -87124,7 +89335,7 @@ var somSourceConversionAdapter = {
     const nativeFiles = /* @__PURE__ */ new Map();
     const updates = [];
     const projectName = (absolute) => {
-      const result = path63.relative(build.root, absolute).split(path63.sep).join("/");
+      const result = path64.relative(build.root, absolute).split(path64.sep).join("/");
       assertSourcePath(result);
       return result;
     };
@@ -87187,7 +89398,7 @@ var somSourceConversionAdapter = {
       binding = {
         format: "uttori-asset-source",
         version: 1,
-        id: randomUUID13(),
+        id: randomUUID14(),
         adapter: this.id,
         source: {
           path: relative3(bindingFile, destination),
@@ -87279,18 +89490,18 @@ var somSourceConversionAdapter = {
         values
       });
     }
-    const declaration = path63.join(build.root, "asset-includes.json");
-    if (fs46.existsSync(declaration)) {
-      const before = fs46.readFileSync(declaration);
+    const declaration = path64.join(build.root, "asset-includes.json");
+    if (fs47.existsSync(declaration)) {
+      const before = fs47.readFileSync(declaration);
       if (before.length > 16 * 1024 * 1024) {
         throw new Error("Asset include declarations exceed their budget.");
       }
       const value = JSON.parse(before.toString("utf8"));
-      if (!isRecord48(value) || !isUnknownArray13(value.entries)) {
+      if (!isRecord49(value) || !isUnknownArray13(value.entries)) {
         throw new Error("Invalid asset include declarations.");
       }
       for (const update of updates) {
-        const entries3 = value.entries.filter(isRecord48).filter((entry) => entry.start === update.emission.outputOffset);
+        const entries3 = value.entries.filter(isRecord49).filter((entry) => entry.start === update.emission.outputOffset);
         if (entries3.length > 1) {
           throw new Error("Ambiguous regeneration declaration ownership.");
         }
@@ -87326,7 +89537,7 @@ var somAssetSourceHost = {
 
 // packages/game-secret-of-mana/src/sprite-adapter.ts
 import { createHash as createHash24 } from "node:crypto";
-import path64 from "node:path";
+import path65 from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 import { gunzipSync } from "node:zlib";
 
@@ -87607,19 +89818,19 @@ function equal4(a, b) {
   return Buffer.from(a).equals(b);
 }
 function relative4(context, absolute) {
-  const result = path64.relative(context.build.root, absolute).split(path64.sep).join("/");
+  const result = path65.relative(context.build.root, absolute).split(path65.sep).join("/");
   assertSourcePath(result);
   return result;
 }
 function graphics(context, selection) {
   const result = context.build.mapping.assets.filter(
-    (entry) => context.build.mapping.fileList[entry.assetFileIdx]?.name === path64.join(context.build.root, selection.image)
+    (entry) => context.build.mapping.fileList[entry.assetFileIdx]?.name === path65.join(context.build.root, selection.image)
   );
   if (!result.length) {
     throw new Error(`No current emitting include for ${selection.image}.`);
   }
   for (const emission of result) {
-    if (emission.format !== "som.sprite.frames" && emission.format !== "som.boss.graphics" || !emission.conversion || emission.conversion.transforms.length || emission.transforms.length || emission.outputOffset === void 0 || emission.conversion.resources[String(emission.conversion.options.layout)] !== path64.join(context.build.root, selection.layout) || emission.conversion.resources[String(emission.conversion.options.palettes)] !== path64.join(context.build.root, selection.catalog)) {
+    if (emission.format !== "som.sprite.frames" && emission.format !== "som.boss.graphics" || !emission.conversion || emission.conversion.transforms.length || emission.transforms.length || emission.outputOffset === void 0 || emission.conversion.resources[String(emission.conversion.options.layout)] !== path65.join(context.build.root, selection.layout) || emission.conversion.resources[String(emission.conversion.options.palettes)] !== path65.join(context.build.root, selection.catalog)) {
       throw new Error(`Unsupported or incomplete current graphics include: ${selection.image}.`);
     }
     if (emission.format === "som.boss.graphics" && (emission.conversion.options.sizePolicy ?? "fixed") !== "fixed") {
@@ -87717,7 +89928,7 @@ function inspect2(context, selection) {
       user,
       catalog,
       user.id === selection.atlasId ? emitted : context.build.mapping.assets.filter(
-        (entry) => entry.format === "som.boss.graphics" && context.build.mapping.fileList[entry.assetFileIdx]?.name === path64.join(context.build.root, user.image)
+        (entry) => entry.format === "som.boss.graphics" && context.build.mapping.fileList[entry.assetFileIdx]?.name === path65.join(context.build.root, user.image)
       )
     )
   );
@@ -87761,7 +89972,7 @@ function inspect2(context, selection) {
   }
   for (const emission of context.build.mapping.assets) {
     if (all.some(
-      (user) => context.build.mapping.fileList[emission.assetFileIdx]?.name === path64.join(
+      (user) => context.build.mapping.fileList[emission.assetFileIdx]?.name === path65.join(
         context.build.root,
         selection.atlases.find((item) => item.id === user.id).image
       )
@@ -87933,7 +90144,7 @@ var somSpriteSourceAdapter = {
         }
       }
       for (const emission of context.build.mapping.assets.filter(
-        (entry) => entry.format === "som.palette.bgr555" && context.build.mapping.fileList[entry.assetFileIdx]?.name === path64.join(context.build.root, selection.catalog)
+        (entry) => entry.format === "som.palette.bgr555" && context.build.mapping.fileList[entry.assetFileIdx]?.name === path65.join(context.build.root, selection.catalog)
       )) {
         const conversion = emission.conversion;
         if (!conversion || conversion.transforms.length || emission.outputOffset === void 0 || typeof conversion.options.palette !== "string") {
@@ -88154,23 +90365,23 @@ ${assetUsage}`
 }
 
 // packages/cli/src/build.ts
-import path66 from "node:path";
+import path67 from "node:path";
 
 // packages/workflows/src/build.ts
-import { randomUUID as randomUUID14 } from "node:crypto";
-import fs47 from "node:fs";
-import path65 from "node:path";
+import { randomUUID as randomUUID15 } from "node:crypto";
+import fs48 from "node:fs";
+import path66 from "node:path";
 import { crc32 as crc325 } from "node:zlib";
 
 // packages/plugin-loader-node/src/build-configuration.ts
 function isModuleRecipeSelection(value) {
-  return isRecord49(value) && value.from === "modules" && isText2(value.target) && Object.keys(value).every((key3) => key3 === "from" || key3 === "target");
+  return isRecord50(value) && value.from === "modules" && isText2(value.target) && Object.keys(value).every((key3) => key3 === "from" || key3 === "target");
 }
-var isRecord49 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord50 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText2 = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText2);
 function assertBuildManifest(value) {
-  if (!isRecord49(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord50(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -88210,7 +90421,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord49(entry) || !isText2(entry.id) || !isText2(entry.source) || Object.keys(entry).some((key3) => !["id", "source", "sourceAdapter"].includes(key3)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord50(entry) || !isText2(entry.id) || !isText2(entry.source) || Object.keys(entry).some((key3) => !["id", "source", "sourceAdapter"].includes(key3)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -88221,7 +90432,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText2(value.recipe) && !isRecord49(value.recipe)) {
+  if (!isText2(value.recipe) && !isRecord50(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -88240,12 +90451,12 @@ function readAssemblyBuildManifest(value) {
 }
 
 // packages/workflows/src/build-contracts.ts
-var isRecord50 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord51 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText3 = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isHash = (value) => typeof value === "string" && /^[\da-f]{64}$/.test(value);
 var isPaths2 = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText3);
 function assertBuildOperation(value) {
-  if (!isRecord50(value) || !isText3(value.directory)) {
+  if (!isRecord51(value) || !isText3(value.directory)) {
     throw new Error("Assembly operation requires a working directory.");
   }
   let allowed;
@@ -88270,7 +90481,7 @@ function assertBuildOperation(value) {
     if (!isText3(value.manifest)) {
       throw new Error("Link/build requires a build manifest path.");
     }
-    if (value.selection !== void 0 && (!isRecord50(value.selection) || !isText3(value.selection.file) || !isHash(value.selection.sha256) || Object.keys(value.selection).some((key3) => key3 !== "file" && key3 !== "sha256"))) {
+    if (value.selection !== void 0 && (!isRecord51(value.selection) || !isText3(value.selection.file) || !isHash(value.selection.sha256) || Object.keys(value.selection).some((key3) => key3 !== "file" && key3 !== "sha256"))) {
       throw new Error("Invalid build selection snapshot.");
     }
   } else {
@@ -88412,7 +90623,7 @@ function assembleObject(source2, id2, loaded, files, signal, sourceAdapter, reci
     module: { id: id2, ...sourceAdapter ? { sourceAdapter } : {} }
   });
   try {
-    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path65.dirname(source2), ...loaded.includePaths])]);
+    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path66.dirname(source2), ...loaded.includePaths])]);
     assembler.assembleSource(files.readTextFile(source2), source2);
     signal?.throwIfAborted();
     const object7 = encodeObject(assembler.getAssemblyModule());
@@ -88431,10 +90642,10 @@ function assertOutputIsNotInput(file, files) {
   if (files.snapshots.has(file)) {
     throw new Error(`Build output would overwrite an input: ${file}`);
   }
-  if (fs47.existsSync(file)) {
-    const destination = fs47.statSync(file);
+  if (fs48.existsSync(file)) {
+    const destination = fs48.statSync(file);
     for (const input2 of files.snapshots.keys()) {
-      const source2 = fs47.statSync(input2);
+      const source2 = fs48.statSync(input2);
       if (source2.dev === destination.dev && source2.ino === destination.ino) {
         throw new Error(`Build output aliases an input: ${file}`);
       }
@@ -88443,13 +90654,13 @@ function assertOutputIsNotInput(file, files) {
 }
 function publishArtifact(file, bytes3, files) {
   assertOutputIsNotInput(file, files);
-  fs47.mkdirSync(path65.dirname(file), { recursive: true });
-  const temporary = path65.join(path65.dirname(file), `.${path65.basename(file)}.${randomUUID14()}.tmp`);
+  fs48.mkdirSync(path66.dirname(file), { recursive: true });
+  const temporary = path66.join(path66.dirname(file), `.${path66.basename(file)}.${randomUUID15()}.tmp`);
   try {
-    fs47.writeFileSync(temporary, bytes3, { flag: "wx" });
-    fs47.renameSync(temporary, file);
+    fs48.writeFileSync(temporary, bytes3, { flag: "wx" });
+    fs48.renameSync(temporary, file);
   } finally {
-    fs47.rmSync(temporary, { force: true });
+    fs48.rmSync(temporary, { force: true });
   }
 }
 async function readyToPublish(files, controls) {
@@ -88462,18 +90673,18 @@ async function readyToPublish(files, controls) {
 async function executeAssemblyBuildOperation(value, controls = {}, host2 = defaultBuildHost) {
   const operation2 = readAssemblyBuildOperation(value);
   controls.signal?.throwIfAborted();
-  const root = path65.resolve(operation2.directory);
+  const root = path66.resolve(operation2.directory);
   const files = new NodeAssemblySnapshotProvider();
   if (operation2.action === "library") {
     controls.onProgress?.("Indexing serialized library members.");
     const bytes3 = encodeLibrary(
       operation2.objects.map((name4) => ({
-        name: path65.basename(name4),
-        object: files.readFile(path65.resolve(root, name4))
+        name: path66.basename(name4),
+        object: files.readFile(path66.resolve(root, name4))
       }))
     );
     await readyToPublish(files, controls);
-    const outputFile = path65.resolve(root, operation2.output);
+    const outputFile = path66.resolve(root, operation2.output);
     publishArtifact(outputFile, bytes3, files);
     return { kind: "library", outputFile, sha256: artifactHash(bytes3), bytes: bytes3.length };
   }
@@ -88484,7 +90695,7 @@ async function executeAssemblyBuildOperation(value, controls = {}, host2 = defau
     try {
       controls.onProgress?.(`Assembling module ${operation2.module}.`);
       bytes3 = assembleObject(
-        path65.resolve(root, operation2.source),
+        path66.resolve(root, operation2.source),
         operation2.module,
         loaded,
         files,
@@ -88496,7 +90707,7 @@ async function executeAssemblyBuildOperation(value, controls = {}, host2 = defau
       await loaded.dispose();
     }
     await readyToPublish(files, controls);
-    const outputFile = path65.resolve(root, operation2.output);
+    const outputFile = path66.resolve(root, operation2.output);
     publishArtifact(outputFile, bytes3, files);
     return {
       kind: "object",
@@ -88510,20 +90721,20 @@ async function executeAssemblyBuildOperation(value, controls = {}, host2 = defau
 }
 async function buildLinked(operation2, directory, files, controls, host2) {
   if (operation2.selection) {
-    const bytes3 = files.readFile(path65.resolve(directory, operation2.selection.file));
+    const bytes3 = files.readFile(path66.resolve(directory, operation2.selection.file));
     if (artifactHash(bytes3) !== operation2.selection.sha256) {
       throw new Error("Build selection configuration changed. Rebuild with the current manifest.");
     }
   }
-  const manifestFile = path65.resolve(directory, operation2.manifest);
-  const root = path65.dirname(manifestFile);
+  const manifestFile = path66.resolve(directory, operation2.manifest);
+  const root = path66.dirname(manifestFile);
   const manifest = readAssemblyBuildManifest(readJson5(files, manifestFile));
   if (operation2.action === "link" && manifest.modules?.length) {
     throw new Error(
       "Link accepts serialized objects/libraries only. Use build for source modules."
     );
   }
-  const recipeValue = typeof manifest.recipe === "string" ? readJson5(files, path65.resolve(root, manifest.recipe)) : manifest.recipe;
+  const recipeValue = typeof manifest.recipe === "string" ? readJson5(files, path66.resolve(root, manifest.recipe)) : manifest.recipe;
   const fromModules = isModuleRecipeSelection(recipeValue);
   let recipe;
   if (!isModuleRecipeSelection(recipeValue)) {
@@ -88532,13 +90743,13 @@ async function buildLinked(operation2, directory, files, controls, host2) {
   }
   const recipeTarget = recipeValue.target;
   const serialized = (manifest.objects ?? []).map(
-    (name4) => files.readFile(path65.resolve(root, name4))
+    (name4) => files.readFile(path66.resolve(root, name4))
   );
   const objects = [];
   const libraries = (manifest.libraries ?? []).map(
-    (name4) => files.readFile(path65.resolve(root, name4))
+    (name4) => files.readFile(path66.resolve(root, name4))
   );
-  const original = manifest.original ? files.readFile(path65.resolve(root, manifest.original)) : void 0;
+  const original = manifest.original ? files.readFile(path66.resolve(root, manifest.original)) : void 0;
   const loaded = await loadEnvironment(root, manifest.config, recipeTarget, files, host2);
   let result;
   let outputName;
@@ -88558,7 +90769,7 @@ async function buildLinked(operation2, directory, files, controls, host2) {
       controls.onProgress?.(`Assembling module ${module.id}.`);
       objects.push(
         assembleObject(
-          path65.resolve(root, module.source),
+          path66.resolve(root, module.source),
           module.id,
           loaded,
           files,
@@ -88602,7 +90813,7 @@ async function buildLinked(operation2, directory, files, controls, host2) {
   }
   const inputs = [...files.snapshots].map(([file, bytes3]) => ({ path: file, sha256: artifactHash(bytes3) })).toSorted((a, b) => a.path < b.path ? -1 : Number(a.path > b.path));
   const sources = [...result.debugMap.sources];
-  const knownSources = new Set(sources.map((source2) => path65.resolve(source2.path)));
+  const knownSources = new Set(sources.map((source2) => path66.resolve(source2.path)));
   for (const [file, bytes3] of files.snapshots) {
     if (!knownSources.has(file)) {
       sources.push({
@@ -88630,22 +90841,22 @@ async function buildLinked(operation2, directory, files, controls, host2) {
       ...inputs.map((input2) => ({ module: "<build>", ...input2 }))
     ]
   };
-  const outputDirectory = path65.resolve(root, manifest.outputDirectory ?? ".uttori-build");
+  const outputDirectory = path66.resolve(root, manifest.outputDirectory ?? ".uttori-build");
   for (const name4 of ["current.json", "link-publication.lock"]) {
-    assertOutputIsNotInput(path65.join(outputDirectory, name4), files);
+    assertOutputIsNotInput(path66.join(outputDirectory, name4), files);
   }
   let previous;
   try {
-    const pointer = path65.join(outputDirectory, "current.json");
-    if (fs47.statSync(pointer).size <= 1024 * 1024) {
-      previous = JSON.parse(fs47.readFileSync(pointer, "utf8"));
+    const pointer = path66.join(outputDirectory, "current.json");
+    if (fs48.statSync(pointer).size <= 1024 * 1024) {
+      previous = JSON.parse(fs48.readFileSync(pointer, "utf8"));
     }
   } catch {
   }
   await readyToPublish(files, controls);
   const receipt = publishLinkedBuild(result, outputDirectory, outputName, controls.signal, recipe);
   const priorHashes = typeof previous === "object" && previous !== null && "hashes" in previous ? previous.hashes : void 0;
-  const hashes = isRecord51(priorHashes) ? priorHashes : {};
+  const hashes = isRecord52(priorHashes) ? priorHashes : {};
   return {
     kind: "linked",
     ...receipt,
@@ -88659,7 +90870,7 @@ async function buildLinked(operation2, directory, files, controls, host2) {
     debugMapChanged: hashes[`${outputName}.debug.json`] !== receipt.hashes[`${outputName}.debug.json`]
   };
 }
-function isRecord51(value) {
+function isRecord52(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -88707,7 +90918,7 @@ function parseAssemblyBuildArguments(argv, directory) {
   }
   if (action === "assemble-object" && positionals.length >= 1 && positionals.length <= 2 && flags.has("--module")) {
     const source2 = positionals[0];
-    const parsed = path66.parse(source2);
+    const parsed = path67.parse(source2);
     const sourceAdapter = flags.get("--source-adapter");
     if (sourceAdapter !== void 0 && sourceAdapter !== "asar" && sourceAdapter !== "ca65") {
       throw new Error("--source-adapter must be asar or ca65.");
@@ -88716,7 +90927,7 @@ function parseAssemblyBuildArguments(argv, directory) {
       action,
       directory,
       source: source2,
-      output: positionals[1] ?? path66.join(parsed.dir, `${parsed.name}.uobj`),
+      output: positionals[1] ?? path67.join(parsed.dir, `${parsed.name}.uobj`),
       module: flags.get("--module"),
       ...sourceAdapter ? { sourceAdapter } : {},
       ...flags.has("--config") ? { config: flags.get("--config") } : {}
@@ -88750,30 +90961,30 @@ async function runAssemblyBuildCli(argv) {
 }
 
 // packages/cli/src/output-files.ts
-import { randomUUID as randomUUID15 } from "node:crypto";
-import * as fs48 from "node:fs";
-import path67 from "node:path";
+import { randomUUID as randomUUID16 } from "node:crypto";
+import * as fs49 from "node:fs";
+import path68 from "node:path";
 var sameFile = (left, right) => {
   if (left === right) {
     return true;
   }
-  if (!fs48.existsSync(left) || !fs48.existsSync(right)) {
+  if (!fs49.existsSync(left) || !fs49.existsSync(right)) {
     return false;
   }
-  const a = fs48.statSync(left);
-  const b = fs48.statSync(right);
+  const a = fs49.statSync(left);
+  const b = fs49.statSync(right);
   return a.ino !== 0 && a.dev === b.dev && a.ino === b.ino;
 };
 var publishOutputFiles = (outputs, protectedFiles) => {
-  const protectedPaths = protectedFiles.filter((file) => fs48.existsSync(file)).map((file) => fs48.realpathSync(file));
+  const protectedPaths = protectedFiles.filter((file) => fs49.existsSync(file)).map((file) => fs49.realpathSync(file));
   const destinations = [];
   const staged = [];
   try {
     for (const output of outputs) {
-      fs48.mkdirSync(path67.dirname(output.file), { recursive: true });
-      let file = path67.join(fs48.realpathSync(path67.dirname(output.file)), path67.basename(output.file));
-      if (fs48.existsSync(file)) {
-        file = fs48.realpathSync(file);
+      fs49.mkdirSync(path68.dirname(output.file), { recursive: true });
+      let file = path68.join(fs49.realpathSync(path68.dirname(output.file)), path68.basename(output.file));
+      if (fs49.existsSync(file)) {
+        file = fs49.realpathSync(file);
       }
       if (protectedPaths.some((input2) => sameFile(input2, file))) {
         throw new Error(`Output '${output.file}' would overwrite an input file.`);
@@ -88781,33 +90992,33 @@ var publishOutputFiles = (outputs, protectedFiles) => {
       if (destinations.some((destination) => sameFile(destination, file))) {
         throw new Error(`Output destinations must be distinct: '${output.file}'.`);
       }
-      if (fs48.existsSync(file) && !fs48.statSync(file).isFile()) {
+      if (fs49.existsSync(file) && !fs49.statSync(file).isFile()) {
         throw new Error(`Output '${output.file}' is not a regular file.`);
       }
       destinations.push(file);
     }
     for (const [index, output] of outputs.entries()) {
       const file = destinations[index];
-      const temporary = path67.join(
-        path67.dirname(file),
-        `.${path67.basename(file)}.uttori-${randomUUID15()}.tmp`
+      const temporary = path68.join(
+        path68.dirname(file),
+        `.${path68.basename(file)}.uttori-${randomUUID16()}.tmp`
       );
-      const mode3 = fs48.existsSync(file) ? fs48.statSync(file).mode & 511 : void 0;
-      const descriptor3 = fs48.openSync(temporary, "wx", mode3);
+      const mode3 = fs49.existsSync(file) ? fs49.statSync(file).mode & 511 : void 0;
+      const descriptor3 = fs49.openSync(temporary, "wx", mode3);
       staged.push({ file, temporary });
       try {
-        fs48.writeFileSync(descriptor3, output.contents);
+        fs49.writeFileSync(descriptor3, output.contents);
       } finally {
-        fs48.closeSync(descriptor3);
+        fs49.closeSync(descriptor3);
       }
     }
     for (const { file, temporary } of staged) {
-      fs48.renameSync(temporary, file);
+      fs49.renameSync(temporary, file);
     }
   } finally {
     for (const { temporary } of staged) {
       try {
-        fs48.rmSync(temporary, { force: true });
+        fs49.rmSync(temporary, { force: true });
       } catch {
       }
     }
@@ -88815,15 +91026,15 @@ var publishOutputFiles = (outputs, protectedFiles) => {
 };
 
 // packages/cli/src/source.ts
-import fs49 from "node:fs";
-import path68 from "node:path";
+import fs50 from "node:fs";
+import path69 from "node:path";
 function readJson6(file) {
-  if (fs49.statSync(file).size > 8 * 1024 * 1024) {
+  if (fs50.statSync(file).size > 8 * 1024 * 1024) {
     throw new Error(`Project contract is too large: ${file}`);
   }
-  return JSON.parse(fs49.readFileSync(file, "utf8"));
+  return JSON.parse(fs50.readFileSync(file, "utf8"));
 }
-function isRecord52(value) {
+function isRecord53(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isSnesMapper3(value) {
@@ -88866,7 +91077,7 @@ function readAnalysisChange(file) {
   return value;
 }
 function isResearchAnalysisChange(value) {
-  if (!isRecord52(value) || typeof value.expectedDocumentSha256 !== "string") {
+  if (!isRecord53(value) || typeof value.expectedDocumentSha256 !== "string") {
     return false;
   }
   if (value.kind !== "put" && value.kind !== "remove") {
@@ -88878,10 +91089,10 @@ function isResearchAnalysisChange(value) {
   if (value.kind === "remove") {
     return typeof value.id === "string";
   }
-  return typeof value.path === "string" && typeof value.reason === "string" && isRecord52(value.value) && typeof value.value.id === "string";
+  return typeof value.path === "string" && typeof value.reason === "string" && isRecord53(value.value) && typeof value.value.id === "string";
 }
 var sourceUsage = `uttori-asm source <status|prepare|build|index|analyze|catalog|finish|abort|clean> <project>
-uttori-asm source init <new-folder> <original-rom> [--mapper <mapper>] [--dizraw <research.dizraw>]
+uttori-asm source init <folder> <original-rom> [--mapper <mapper>] [--dizraw <research.dizraw>]
 uttori-asm source prepare <project> --linked
 uttori-asm source <preview|apply|discard> <project> <generation-commit>
 uttori-asm source expand <project> <capacity-bytes>
@@ -88891,7 +91102,9 @@ uttori-asm source research <project> [<symbol-id> <aliases|suppress|restore|entr
 uttori-asm source research <project> --analysis [<change.json>]
 uttori-asm source graphics <project> [<capture-sha256> [<cpu-pc> [<prg-offset>]]]
 
-Prepare and preview preserve source, staging and Git history. Commit your edits before apply.
+Build saved source at any time. Analyze changed evidence, then prepare and preview.
+Apply includes the saved capture catalog and validates and commits a clean merge.
+Commit a checkpoint for other local edits before applying.
 Resolve conflicts with Git, stage the result, then finish to validate and commit the merge.`;
 function sourceNumericArgument(value) {
   return value === void 0 ? void 0 : Number(value.replace(/^\$/, "0x"));
@@ -88924,7 +91137,7 @@ async function runSourceCli(argv) {
       if (candidate === "--analysis" && argv.length <= 4) {
         research = {
           kind: "analysis",
-          change: argv[3] ? readAnalysisChange(path68.resolve(argv[3])) : void 0
+          change: argv[3] ? readAnalysisChange(path69.resolve(argv[3])) : void 0
         };
       } else if (argv.length > 2) {
         const change = argv[3];
@@ -89003,6 +91216,7 @@ async function runSourceCli(argv) {
       readSourceOperation({
         action,
         directory,
+        finishClean: action === "apply" ? true : void 0,
         assembly: action === "prepare" && argv.includes("--linked") ? "linked" : void 0,
         candidate: ["preview", "apply", "discard", "status"].includes(action) ? candidate : void 0,
         capture: action === "import" && importFiles.length === 1 ? importFiles[0] : void 0,
@@ -89351,8 +91565,8 @@ var parseCliArguments = (argv) => {
   };
 };
 var defaultOutputPath = (inputFile, extension) => {
-  const parsed = path69.parse(inputFile);
-  return path69.join(parsed.dir, `${parsed.name}${extension}`);
+  const parsed = path70.parse(inputFile);
+  return path70.join(parsed.dir, `${parsed.name}${extension}`);
 };
 function stringifyCaught2(value) {
   return JSON.stringify(value);
@@ -89369,13 +91583,13 @@ var formatFailure = (error) => {
   return error instanceof Error ? error.message : stringifyCaught2(error) ?? "Unknown error";
 };
 var createAnalysisProject = (parsed, cwd) => {
-  const inputFile = path69.resolve(cwd, parsed.input);
-  if (!fs50.existsSync(inputFile)) {
+  const inputFile = path70.resolve(cwd, parsed.input);
+  if (!fs51.existsSync(inputFile)) {
     console.error(`Error: ROM file '${inputFile}' not found.`);
     return 1;
   }
-  const outputDirectory = parsed.output ? path69.resolve(cwd, parsed.output) : defaultOutputPath(inputFile, ".analysis");
-  if (fs50.existsSync(path69.join(outputDirectory, ANALYSIS_PROJECT_MANIFEST))) {
+  const outputDirectory = parsed.output ? path70.resolve(cwd, parsed.output) : defaultOutputPath(inputFile, ".analysis");
+  if (fs51.existsSync(path70.join(outputDirectory, ANALYSIS_PROJECT_MANIFEST))) {
     console.error(
       `Project creation failed: '${outputDirectory}' already contains an analysis project.`
     );
@@ -89387,7 +91601,7 @@ var createAnalysisProject = (parsed, cwd) => {
       projectDirectory: outputDirectory,
       ...parsed.mapper === void 0 ? {} : { mapper: parsed.mapper },
       ...parsed.headerSize === void 0 ? {} : { headerSize: parsed.headerSize },
-      ...parsed.dizraw === void 0 ? {} : { dizRawFile: path69.resolve(cwd, parsed.dizraw) }
+      ...parsed.dizraw === void 0 ? {} : { dizRawFile: path70.resolve(cwd, parsed.dizraw) }
     });
     console.log(`Success: Analysis project written to '${outputDirectory}'.`);
     if (result.importReport) {
@@ -89402,13 +91616,13 @@ var createAnalysisProject = (parsed, cwd) => {
   }
 };
 var validateProject = (parsed, cwd) => {
-  const directory = path69.resolve(cwd, parsed.input);
+  const directory = path70.resolve(cwd, parsed.input);
   try {
     const loaded = loadAnalysisProjectView(directory, () => ({
       push: () => void 0,
       finish: () => []
     }));
-    const rom = parsed.rom ? RomImage.load(path69.resolve(cwd, parsed.rom), { headerSize: loaded.manifest.rom.headerSize }) : void 0;
+    const rom = parsed.rom ? RomImage.load(path70.resolve(cwd, parsed.rom), { headerSize: loaded.manifest.rom.headerSize }) : void 0;
     if (rom) {
       validateProjectRom(loaded.manifest, rom);
     }
@@ -89422,7 +91636,7 @@ var validateProject = (parsed, cwd) => {
   }
 };
 var importProjectEvidence = async (parsed, cwd) => {
-  const directory = path69.resolve(cwd, parsed.input);
+  const directory = path70.resolve(cwd, parsed.input);
   if (!parsed.rom) {
     console.error("Evidence import failed: --rom is required so project identity can be verified.");
     return 1;
@@ -89440,20 +91654,20 @@ var importProjectEvidence = async (parsed, cwd) => {
         store.close();
       }
     })();
-    const rom = RomImage.load(path69.resolve(cwd, parsed.rom), {
+    const rom = RomImage.load(path70.resolve(cwd, parsed.rom), {
       headerSize: manifest.rom.headerSize
     });
     validateProjectRom(manifest, rom);
     if (!isSnesMapper4(manifest.mapping.mapper)) {
       throw new Error(`Unsupported SNES mapper '${manifest.mapping.mapper}'.`);
     }
-    const filename = path69.resolve(cwd, parsed.instructionTrace);
+    const filename = path70.resolve(cwd, parsed.instructionTrace);
     const result = await importRuntimeTraceIntoProject(
       filename,
       directory,
       {
         projectRomContentSha256: manifest.rom.contentSha256,
-        sourceName: path69.basename(filename),
+        sourceName: path70.basename(filename),
         indexMode: parsed.traceIndex ?? "analysis"
       },
       {
@@ -89480,7 +91694,7 @@ var importProjectEvidence = async (parsed, cwd) => {
   }
 };
 var reportProjectEvidence = (parsed, cwd) => {
-  const directory = path69.resolve(cwd, parsed.input);
+  const directory = path70.resolve(cwd, parsed.input);
   try {
     const store = openAnalysisProjectStore(directory);
     const inspection = (() => {
@@ -89492,9 +91706,9 @@ var reportProjectEvidence = (parsed, cwd) => {
     })();
     const text4 = canonicalJson(inspection);
     if (parsed.output) {
-      const output = path69.resolve(cwd, parsed.output);
-      fs50.mkdirSync(path69.dirname(output), { recursive: true });
-      fs50.writeFileSync(output, text4);
+      const output = path70.resolve(cwd, parsed.output);
+      fs51.mkdirSync(path70.dirname(output), { recursive: true });
+      fs51.writeFileSync(output, text4);
       console.log(`Success: Evidence report written to '${output}'.`);
     } else {
       console.log(text4.trimEnd());
@@ -89506,7 +91720,7 @@ var reportProjectEvidence = (parsed, cwd) => {
   }
 };
 var analyzeProject = (parsed, cwd) => {
-  const directory = path69.resolve(cwd, parsed.input);
+  const directory = path70.resolve(cwd, parsed.input);
   if (!parsed.rom) {
     console.error("Analysis failed: --rom is required so project identity can be verified.");
     return 1;
@@ -89514,7 +91728,7 @@ var analyzeProject = (parsed, cwd) => {
   try {
     const result = analyzeSnesProject({
       projectDirectory: directory,
-      romFile: path69.resolve(cwd, parsed.rom),
+      romFile: path70.resolve(cwd, parsed.rom),
       entryPoints: parsed.entryPoints.map((address3) => ({
         id: `cli-${address3.toString(16).padStart(6, "0")}`,
         address: address3
@@ -89540,13 +91754,13 @@ var analyzeProject = (parsed, cwd) => {
   }
 };
 var assemble = async (parsed, cwd) => {
-  const inputFile = path69.resolve(cwd, parsed.input);
-  if (!fs50.existsSync(inputFile)) {
+  const inputFile = path70.resolve(cwd, parsed.input);
+  if (!fs51.existsSync(inputFile)) {
     console.error(`Error: Input file '${inputFile}' not found.`);
     return 1;
   }
-  const explicitConfig = parsed.configFile ? path69.resolve(cwd, parsed.configFile) : path69.resolve(cwd, PROJECT_CONFIG_FILENAME);
-  const hasProjectConfiguration = fs50.existsSync(explicitConfig);
+  const explicitConfig = parsed.configFile ? path70.resolve(cwd, parsed.configFile) : path70.resolve(cwd, PROJECT_CONFIG_FILENAME);
+  const hasProjectConfiguration = fs51.existsSync(explicitConfig);
   const pluginModules = parsed.plugins.map((module) => ({ module }));
   const overrides = {
     ...parsed.target === void 0 ? {} : { target: parsed.target },
@@ -89577,7 +91791,7 @@ var assemble = async (parsed, cwd) => {
       } : {}
     });
     const fileProvider = new NodeAssemblyFileProvider();
-    const baseImage = parsed.baseImage ? fileProvider.readFile(path69.resolve(cwd, parsed.baseImage)) : void 0;
+    const baseImage = parsed.baseImage ? fileProvider.readFile(path70.resolve(cwd, parsed.baseImage)) : void 0;
     assembler = new Assembler({
       environment: loaded.environment,
       target: loaded.target,
@@ -89590,7 +91804,7 @@ var assemble = async (parsed, cwd) => {
     if (baseImage) {
       assembler.outputBytes = Array.from(baseImage);
     }
-    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path69.dirname(inputFile), ...loaded.includePaths])]);
+    assembler.setIncludePaths([.../* @__PURE__ */ new Set([path70.dirname(inputFile), ...loaded.includePaths])]);
     assembler.setCurrentFile(inputFile);
     if (parsed.verbose) {
       console.log(
@@ -89602,7 +91816,7 @@ var assemble = async (parsed, cwd) => {
     const source2 = fileProvider.readTextFile(inputFile);
     assembler.assembleProgram(assembler.buildProgramModel(source2, inputFile, 0));
     const extension = loaded.environment.getTarget(loaded.target).defaultOutputExtension;
-    const outputFile = parsed.output ? path69.resolve(cwd, parsed.output) : defaultOutputPath(inputFile, extension);
+    const outputFile = parsed.output ? path70.resolve(cwd, parsed.output) : defaultOutputPath(inputFile, extension);
     const output = assembler.getBinaryOutput();
     const outputs = [
       { file: outputFile, contents: output }
@@ -89620,13 +91834,13 @@ var assemble = async (parsed, cwd) => {
           assembler.addressToLineMapping.getFileIndex(dependency);
         }
       }
-      debugMapFile = parsed.debugMap ? path69.resolve(cwd, parsed.debugMap) : `${outputFile}.debug.json`;
+      debugMapFile = parsed.debugMap ? path70.resolve(cwd, parsed.debugMap) : `${outputFile}.debug.json`;
       const debugMap = createDebugMap({
         target: loaded.target,
         output,
         mapping: assembler.addressToLineMapping,
         dependencyKinds: assembler.assetAssembly.dependencies,
-        sourceRoot: path69.dirname(inputFile)
+        sourceRoot: path70.dirname(inputFile)
       });
       outputs.push({ file: debugMapFile, contents: canonicalJson(debugMap) });
     }
@@ -89706,7 +91920,7 @@ var runCommand = async (parsed, cwd) => {
   if (parsed.command === "project-storage") {
     let store;
     try {
-      store = openAnalysisProjectStore(path69.resolve(cwd, parsed.input));
+      store = openAnalysisProjectStore(path70.resolve(cwd, parsed.input));
       const active = store;
       store.transaction(() => {
         if (parsed.storagePolicy) {
@@ -89736,7 +91950,7 @@ var runCommand = async (parsed, cwd) => {
   }
   if (parsed.command === "project-compact") {
     try {
-      const result = compactAnalysisProject(path69.resolve(cwd, parsed.input), {
+      const result = compactAnalysisProject(path70.resolve(cwd, parsed.input), {
         analysisOnly: parsed.analysisOnly,
         onProgress: (message) => console.error(message)
       });

@@ -40,6 +40,10 @@ export interface SourceProjectLocalInputs {
     readonly version: 1;
     /** Original ROM path; resolved against the repository root when read. */
     readonly rom: string;
+    /** Verified full-file identity from import, including any copier or cartridge header. */
+    readonly romFileSha256?: string;
+    /** Hash of the initial verified map, independent of rebuilt map publications. */
+    readonly originalDebugMapSha256?: string;
     /** Analysis evidence project directory; resolved against the repository root when read. */
     readonly evidence: string;
 }
@@ -56,6 +60,11 @@ export interface SourceProject {
 }
 /** Validate portable paths and identity before running any project-specific tool. */
 export declare function parseSourceProject(value: unknown): SourceProjectConfiguration;
+/** Find the owning manifest when the workspace opens at the root or an include directory. */
+export declare function discoverSourceProject(directory: string): {
+    root: string;
+    file: string;
+} | undefined;
 /** Discover only the selected repository's project; nested repositories cannot inherit a parent's identity. */
 export declare function openSourceProject(directory: string): Promise<SourceProject>;
 /** Resolve private input locations without accepting them as tracked source configuration. */

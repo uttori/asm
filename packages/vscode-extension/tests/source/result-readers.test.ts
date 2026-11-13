@@ -22,7 +22,10 @@ test("status preserves unknown catalog readiness when local evidence is absent",
     analysisReady: false,
     analysisReason: "Local evidence is unavailable.",
   };
-  t.deepEqual(readSourceStatus(status), status);
+  t.deepEqual(readSourceStatus(status), { ...status, checkpointRequired: status.dirty });
+  t.false(
+    readSourceStatus({ ...status, dirty: true, checkpointRequired: false }).checkpointRequired,
+  );
   t.throws(() => readSourceStatus({ ...status, head: 123 }), { message: /Invalid source status/ });
   t.throws(() => readSourceStatus({ ...status, catalogReady: "yes" }), {
     message: /Invalid source status/,

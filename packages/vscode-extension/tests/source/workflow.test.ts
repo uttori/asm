@@ -15,7 +15,7 @@ test("stale generation selections return to Prepare while active merges retain r
       candidate: !shouldClearSourceCandidate(stale),
       analysisReady: true,
     });
-    t.is(steps.find((step) => step.current)?.command, "asm.source.prepare");
+    t.is(steps.find((step) => step.current)?.command, "asm.source.regenerate");
     t.false(shouldClearSourceCandidate({ ...stale, candidateStale: false }));
   }
   for (const phase of ["merging", "committed", "diverged"] as const) {
@@ -33,8 +33,8 @@ test("stale generation selections return to Prepare while active merges retain r
 test("regeneration offers only the next valid transition across evidence, checkpoint, merge and recovery", (t) => {
   const cases: [SourceWorkflowState, string | undefined][] = [
     [{ catalogReady: false, analysisReady: true }, "asm.source.catalog"],
-    [{ analysisReady: false }, "asm.source.analyze"],
-    [{ analysisReady: true }, "asm.source.prepare"],
+    [{ analysisReady: false }, "asm.source.regenerate"],
+    [{ analysisReady: true }, "asm.source.regenerate"],
     [{ candidate: true }, "asm.source.preview"],
     [{ candidate: true, previewed: true, dirty: true }, "workbench.view.scm"],
     [{ candidate: true, previewed: true, dirty: false }, "asm.source.apply"],
@@ -62,7 +62,7 @@ test("regeneration offers only the next valid transition across evidence, checkp
     }
     // Restart restores a candidate without a preview; it must never skip review or propose Prepare.
     if (state.candidate) {
-      t.false(steps.some((step) => step.command === "asm.source.prepare"));
+      t.false(steps.some((step) => step.command === "asm.source.regenerate"));
     }
     t.false(steps.some((step) => step.command === "asm.source.build"));
     if (state.phase === "merging" && command !== "asm.source.finish") {
@@ -73,8 +73,9 @@ test("regeneration offers only the next valid transition across evidence, checkp
 
 test("source health exposes Next and the legal abort/discard escapes", (t) => {
   const prepare = sourceHealth(sourceWorkflow({ analysisReady: true }));
-  t.is(prepare.kind, "needs-prepare");
-  t.is(prepare.next?.command, "asm.source.prepare");
+  t.is(prepare.kind, "idle");
+  t.is(prepare.label, "Ready to Build");
+  t.is(prepare.next?.command, "asm.source.regenerate");
   t.deepEqual(prepare.escapes, []);
   const preview = sourceHealth(sourceWorkflow({ candidate: true }));
   t.is(preview.kind, "needs-preview");
@@ -88,10 +89,9 @@ test("source health exposes Next and the legal abort/discard escapes", (t) => {
   t.is(merging.next?.command, "workbench.view.scm");
   t.true(merging.escapes.some((escape) => escape.command === "asm.source.abort"));
   t.false(merging.escapes.some((escape) => escape.command === "asm.source.discard"));
-  const finish = sourceHealth(
-    sourceWorkflow({ phase: "merging", conflicts: 0, unstaged: false }),
-    { phase: "merging" },
-  );
+  const finish = sourceHealth(sourceWorkflow({ phase: "merging", conflicts: 0, unstaged: false }), {
+    phase: "merging",
+  });
   t.is(finish.kind, "finish");
   t.is(finish.next?.command, "asm.source.finish");
   const busy = sourceHealth(sourceWorkflow({ busy: "build", candidate: true }), { busy: "build" });

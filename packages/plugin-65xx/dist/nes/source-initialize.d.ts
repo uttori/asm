@@ -2,6 +2,7 @@ import { type InitializeSourceOptions } from "@uttori/asm-disassembler/source-pr
 /** Verify a complete cartridge in staging before adding an editable Git project beside original inputs. */
 export declare function initializeNesSourceProject(options: InitializeSourceOptions): Promise<{
     directory: string;
+    entrySource: string;
     generation: string;
     verification: import("@uttori/asm-disassembler/source-project").SourceBuildVerification;
     analysis: {

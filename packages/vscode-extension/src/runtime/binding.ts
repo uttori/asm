@@ -1,6 +1,14 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 import type { EmulatorRuntimeBinding } from "../debug/session.js";
+
+/** Report missing local runtime paths before launching a sidecar that cannot start. */
+export function missingRuntimePath(binding: EmulatorRuntimeBinding): string | undefined {
+  return [binding.runtimeManifest, binding.emulator, binding.runtimeDirectory].find(
+    (file) => !fs.existsSync(file),
+  );
+}
 
 /** Narrow launch configuration JSON to plain objects before reading fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {

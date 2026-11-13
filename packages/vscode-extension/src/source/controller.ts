@@ -2,7 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { type ResearchAnalysisChange } from "@uttori/asm-disassembler";
-import { sourceGit, parseSourceProject } from "@uttori/asm-disassembler/source-project";
+import {
+  sourceGit,
+  sourceRepository,
+  parseSourceProject,
+} from "@uttori/asm-disassembler/source-project";
 import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import { SNES_MAPPERS } from "@uttori/asm-plugin-snes/disassembler";
 import type { AssetOperation } from "@uttori/asm-workflows/asset-interchange";
@@ -41,7 +45,7 @@ import { SourceBuildCoordinator } from "./build-coordinator.js";
 import { changedBuildInputs } from "./build-inputs.js";
 import { registerSourceCodeActions } from "./code-actions.js";
 import { type SourceGenerationReview } from "./generation-review.js";
-import { isGitCacheNoise, isGitIndexEcho } from "./git-watch.js";
+import { isGitCacheNoise, isGitIndexEcho, isSourceGitChange } from "./git-watch.js";
 import { SourceProcessClient } from "./process-client.js";
 import { findSourceRoot } from "./project-path.js";
 import { editSourceResearch } from "./research-editor.js";
@@ -89,8 +93,12 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       context.asAbsolutePath("out/source-process.mjs"),
       (message) => output.info(message),
     );
+    this.session.assetContextWorker = new SourceProcessClient(this.session.worker.file, (message) =>
+      output.info(message),
+    );
     this.#disposables.push(
       this.session.worker,
+      this.session.assetContextWorker,
       this.session.files,
       this.session.changed,
       this.session.built,
@@ -117,12 +125,19 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       // F5 must select and build atomically: a rejected selection cannot launch another project.
       commands.registerCommand("asm.source.buildProject", (folder: Uri) =>
         this.guard(async () => {
-          await this.select(folder.fsPath);
+          const root = await findSourceRoot(folder.fsPath);
+          if (!root) {
+            throw new Error("The requested folder has no Git source project.");
+          }
+          if (this.session.root !== root) {
+            await this.select(root);
+          }
           return this.perform("build");
         }),
       ),
       commands.registerCommand("asm.source.init", () => this.guard(() => this.create())),
       commands.registerCommand("asm.source.initDiz", () => this.guard(() => this.create(true))),
+      commands.registerCommand("asm.source.regenerate", () => this.guard(() => this.regenerate())),
       commands.registerCommand("asm.source.migrate", () =>
         this.guard(() => this.builds.perform("prepare", undefined, undefined, undefined, "linked")),
       ),
@@ -432,7 +447,8 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       previewed:
         this.session.preview?.candidate === this.session.candidate &&
         Boolean(this.session.candidate),
-      dirty: (this.session.status?.dirty ?? false) || unsaved,
+      dirty:
+        (this.session.status?.checkpointRequired ?? this.session.status?.dirty ?? false) || unsaved,
       unsaved,
     };
   }
@@ -459,7 +475,7 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
     );
     source.description = "checking status";
     if (this.session.status) {
-      source.description = this.session.status.dirty ? "uncommitted changes" : "clean";
+      source.description = this.session.status.dirty ? "uncommitted changes" : "Ready to Build";
     }
     source.iconPath = new ThemeIcon("git-branch");
     const workflow = sourceWorkflow(this.workflowState());
@@ -581,13 +597,41 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
         return;
       }
     }
-    const destination = await window.showSaveDialog({
-      title: "New Git source project folder",
-      saveLabel: "Create Project",
-      defaultUri: Uri.file(
-        path.join(path.dirname(rom.fsPath), `${path.parse(rom.fsPath).name}-source`),
-      ),
-    });
+    const folders = (workspace.workspaceFolders ?? []).filter(({ uri }) => uri.scheme === "file");
+    const mode = await window.showQuickPick(
+      [...(folders.length ? ["Current Folder"] : []), "Choose Folder", "New Folder"],
+      { title: "Source project destination" },
+    );
+    let destination: Uri | undefined;
+    if (mode === "Current Folder") {
+      destination = folders[0]?.uri;
+      if (folders.length > 1) {
+        destination = (
+          await window.showQuickPick(
+            folders.map(({ name, uri }) => ({ label: name, description: uri.fsPath, uri })),
+            { title: "Choose the current workspace folder" },
+          )
+        )?.uri;
+      }
+    } else if (mode === "Choose Folder") {
+      destination = (
+        await window.showOpenDialog({
+          title: "Choose a source project folder",
+          canSelectFiles: false,
+          canSelectFolders: true,
+          canSelectMany: false,
+          defaultUri: Uri.file(path.dirname(rom.fsPath)),
+        })
+      )?.[0];
+    } else if (mode === "New Folder") {
+      destination = await window.showSaveDialog({
+        title: "New Git source project folder",
+        saveLabel: "Create Project",
+        defaultUri: Uri.file(
+          path.join(path.dirname(rom.fsPath), `${path.parse(rom.fsPath).name}-source`),
+        ),
+      });
+    }
     if (!destination) {
       return;
     }
@@ -602,8 +646,9 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
     }
     this.session.busy = "init";
     this.session.changed.fire(undefined);
+    let entrySource: string | undefined;
     try {
-      await window.withProgress(
+      entrySource = await window.withProgress(
         {
           location: ProgressLocation.Notification,
           title: "Create Git Source Project",
@@ -613,7 +658,7 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
           const abort = new AbortController();
           const listener = token.onCancellationRequested(() => abort.abort());
           try {
-            await this.session.worker.run(
+            return await this.session.worker.run(
               {
                 action: "init",
                 directory: destination.fsPath,
@@ -624,6 +669,17 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
               {
                 signal: abort.signal,
                 onProgress: (message) => reporter.report({ message }),
+                readResult: (result: unknown) => {
+                  if (
+                    result &&
+                    typeof result === "object" &&
+                    "entrySource" in result &&
+                    typeof result.entrySource === "string"
+                  ) {
+                    return result.entrySource;
+                  }
+                  return undefined;
+                },
                 maxMemoryMiB: workspace
                   .getConfiguration("asm")
                   .get<number>("analysis.maxMemoryMiB", 4096),
@@ -639,9 +695,57 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       this.session.changed.fire(undefined);
     }
     await this.select(destination.fsPath);
-    await commands.executeCommand(
-      "revealInExplorer",
-      Uri.file(path.join(destination.fsPath, "source/main.asm")),
+    if (entrySource) {
+      await window.showTextDocument(Uri.joinPath(destination, entrySource));
+    }
+  }
+
+  /** Keep the saved project and cancellation signal pinned across the three regeneration phases. */
+  private async regenerate(): Promise<void> {
+    if (!this.session.root) {
+      await this.select();
+    }
+    const root = this.session.root;
+    if (!root) {
+      return;
+    }
+    await window.withProgress(
+      { location: ProgressLocation.Notification, title: "Regenerate Source", cancellable: true },
+      async (reporter, token) => {
+        const abort = new AbortController();
+        const listener = token.onCancellationRequested(() => abort.abort());
+        try {
+          const run = (action: SourceAction) => {
+            abort.signal.throwIfAborted();
+            if (this.session.root !== root) {
+              throw new Error("The selected source project changed during regeneration.");
+            }
+            return this.perform(action, abort.signal, (message) => reporter.report({ message }));
+          };
+          await this.refresh();
+          if (this.session.status?.catalogReady === false) {
+            throw new Error(
+              this.session.status.catalogReason ?? "Refresh Capture Catalog before regenerating.",
+            );
+          }
+          if (this.session.status?.analysisReady !== true) {
+            await run("analyze");
+          }
+          const prepared = await run("prepare");
+          if (
+            prepared &&
+            !(
+              typeof prepared === "object" &&
+              "unchanged" in prepared &&
+              prepared.unchanged === true
+            )
+          ) {
+            await run("preview");
+          }
+        } finally {
+          listener.dispose();
+        }
+      },
     );
   }
 
@@ -699,13 +803,20 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
     if (selectionRevision !== this.session.selectionRevision) {
       return;
     }
+    const repository = await sourceRepository(resolved);
+    if (selectionRevision !== this.session.selectionRevision) {
+      return;
+    }
     if (this.session.root !== resolved) {
       this.session.assetContextAbort?.abort();
-      this.session.selected.fire();
     }
+    const changedProject = this.session.root !== resolved;
     this.session.root = resolved;
     this.session.files.roots.add(resolved);
     this.session.configuration = configuration;
+    if (changedProject) {
+      this.session.selected.fire();
+    }
     this.session.candidate = this.context.workspaceState.get<string>(
       `source.candidate:${resolved}`,
     );
@@ -721,13 +832,19 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       if (uri.scheme !== "file") {
         return;
       }
-      const relative = path.relative(resolved, uri.fsPath).split(path.sep).join("/");
+      let relative = path.relative(resolved, uri.fsPath).split(path.sep).join("/");
+      const gitPath = path.relative(repository.gitDirectory, uri.fsPath).split(path.sep).join("/");
+      if (gitPath && gitPath !== ".." && !gitPath.startsWith("../") && !path.isAbsolute(gitPath)) {
+        relative = `.git/${gitPath}`;
+      }
       const gitEvent = relative.startsWith(".git/");
       const indexEcho = isGitIndexEcho(relative);
       const authoring = this.authoringFile(uri.fsPath);
       // fsmonitor cookies, Git client caches, and the `.git` directory node itself change
       // whenever status runs. Refs and HEAD still arrive as their own paths.
-      if (isGitCacheNoise(relative) || (!authoring && !gitEvent)) {
+      const branch = this.session.branch;
+      const branchRef = branch && branch !== "detached HEAD" ? `refs/heads/${branch}` : undefined;
+      if (isGitCacheNoise(relative) || (!authoring && !isSourceGitChange(relative, branchRef))) {
         return;
       }
       // `git status` / `git diff` refresh the index stat cache. Those writes are not SCM changes.
@@ -816,6 +933,18 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       watcher.onDidCreate(changed),
       watcher.onDidDelete(changed),
     ];
+    if (repository.gitDirectory !== path.join(resolved, ".git")) {
+      // Linked worktrees store their index and merge state in the primary repository.
+      const worktree = workspace.createFileSystemWatcher(
+        new RelativePattern(repository.gitDirectory, "*"),
+      );
+      subscriptions.push(
+        worktree,
+        worktree.onDidChange(changed),
+        worktree.onDidCreate(changed),
+        worktree.onDidDelete(changed),
+      );
+    }
     this.session.watcher = {
       dispose: () => {
         for (const item of subscriptions) {

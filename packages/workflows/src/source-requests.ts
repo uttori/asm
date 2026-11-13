@@ -26,7 +26,7 @@ export interface SourceRequestMap {
   /** Preview a generation commit without applying it. */
   preview: { readonly candidate: string };
   /** Apply a previewed generation commit to the working tree. */
-  apply: { readonly candidate: string };
+  apply: { readonly candidate: string; readonly finishClean?: boolean };
   /** Complete a multi-step operation with an optional status message. */
   finish: { readonly message?: string };
   /** Abort the current long-running source operation. */
@@ -84,7 +84,7 @@ const fields: { readonly [Action in SourceAction]: readonly string[] } = {
   status: ["candidate"],
   prepare: ["assembly"],
   preview: ["candidate"],
-  apply: ["candidate"],
+  apply: ["candidate", "finishClean"],
   finish: ["message"],
   abort: [],
   discard: ["candidate"],
@@ -139,6 +139,9 @@ function assertRequest(value: unknown): asserts value is SourceOperation {
     if (field !== undefined && !allowed.has(key)) {
       throw new Error(`Source ${value.action} does not accept ${key}.`);
     }
+  }
+  if (value.finishClean !== undefined && typeof value.finishClean !== "boolean") {
+    throw new Error("Invalid source finishClean option.");
   }
   for (const key of [
     "rom",

@@ -109,7 +109,11 @@ function isAnnotationState(value) {
 function isPoints(value) {
     return (value === undefined ||
         (Array.isArray(value) &&
-            value.every((point) => point === "in" || point === "out" || point === "end" || point === "read")));
+            value.every((point) => point === "in" ||
+                point === "out" ||
+                point === "end" ||
+                point === "read" ||
+                point === "observed")));
 }
 /** True when required codec identity fields are present and options are JSON-safe. */
 function isCodecFields(value) {

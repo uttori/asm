@@ -37,7 +37,7 @@ test("empty LSP still names a source project from disk identity", (t) => {
   t.is(snapshot.name, "secret-of-mana");
   t.is(snapshot.targetLabel, "SNES");
   t.false(snapshot.indexReady);
-  t.is(snapshot.next?.command, "asm.source.prepare");
+  t.is(snapshot.next?.command, "asm.source.regenerate");
   t.deepEqual(
     snapshot.capture?.actions.map((action) => action.command),
     ["asm.source.importCapture"],

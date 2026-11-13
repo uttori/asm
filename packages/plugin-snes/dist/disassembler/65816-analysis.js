@@ -517,7 +517,9 @@ export const analyzeSnes65816 = (rom, mapper, options = {}) => {
         });
     }
     for (const annotation of annotations) {
-        if (!annotation.points?.includes("in")) {
+        const isEntry = annotation.points?.includes("in");
+        const isObserved = annotation.classification === "opcode" && annotation.points?.includes("observed");
+        if (!isEntry && !isObserved) {
             continue;
         }
         const address = projectAddress(annotation.addressSpace, annotation.start);
@@ -528,7 +530,8 @@ export const analyzeSnes65816 = (rom, mapper, options = {}) => {
         seeds.push({
             id: `point:${annotation.id}`,
             address,
-            kind: "manual",
+            // Recovered instruction bytes establish reachability independently of function ownership.
+            kind: isEntry ? "manual" : "observation",
             state: seeded.state,
             evidence: [...new Set([...annotation.evidence, ...seeded.evidence])].toSorted(),
         });

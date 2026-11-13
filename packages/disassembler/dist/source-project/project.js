@@ -86,6 +86,21 @@ export function parseSourceProject(value) {
     assertSourceProjectConfiguration(value);
     return value;
 }
+/** Find the owning manifest when the workspace opens at the root or an include directory. */
+export function discoverSourceProject(directory) {
+    let root = path.resolve(directory);
+    while (true) {
+        const file = path.join(root, ".uttori/project.json");
+        if (fs.existsSync(file)) {
+            return { root, file };
+        }
+        const parent = path.dirname(root);
+        if (root === parent || fs.existsSync(path.join(root, ".git"))) {
+            return undefined;
+        }
+        root = parent;
+    }
+}
 /** Discover only the selected repository's project; nested repositories cannot inherit a parent's identity. */
 export async function openSourceProject(directory) {
     const repository = await sourceRepository(directory);
@@ -115,7 +130,8 @@ function assertSourceProjectLocalInputs(value) {
         typeof value.rom !== "string" ||
         value.rom === "" ||
         typeof value.evidence !== "string" ||
-        value.evidence === "") {
+        value.evidence === "" ||
+        [value.romFileSha256, value.originalDebugMapSha256].some((hash) => hash !== undefined && (typeof hash !== "string" || !/^[\da-f]{64}$/.test(hash)))) {
         throw new Error("Configure the local ROM and evidence paths before running this source project.");
     }
 }

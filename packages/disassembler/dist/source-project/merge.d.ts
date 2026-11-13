@@ -1,4 +1,4 @@
-import { type SourceGeneration } from "./generation.js";
+import { type SourceGeneration, type SourceGenerationFile } from "./generation.js";
 import { type SourceRepository } from "./git.js";
 /** Preview describes saved working files, including unstaged edits, without changing Git's real index. */
 export interface SourceMergePreview {
@@ -8,7 +8,7 @@ export interface SourceMergePreview {
     readonly sourceTree: string;
     /** Pure generation commit proposed for merging. */
     readonly candidate: string;
-    /** Accepted generation commit in HEAD's ancestry; the candidate's sole generation parent. */
+    /** Accepted generation commit in HEAD's ancestry and first parent of a new candidate. */
     readonly base: string;
     /** Merged tree; equals `sourceTree` when the candidate is already the accepted generation. */
     readonly resultTree: string;
@@ -46,6 +46,11 @@ export interface SourceMergeJournal {
     readonly candidateRef: string;
     /** Full `refs/heads/` name of the branch the merge started on. */
     readonly branch: string;
+    /** Catalog saved by native autostash and staged from the exact reviewed working tree. */
+    readonly catalog?: {
+        readonly path: string;
+        readonly tree: string;
+    };
     /** Staged tree that passed build verification; absent until validation succeeds. */
     readonly validatedTree?: string;
     /** Build verification recorded for `validatedTree`. */
@@ -75,7 +80,9 @@ export interface SourceMergeStatus {
  */
 export declare function prepareSourceGeneration<T extends {
     readonly generation: SourceGeneration;
-}>(repository: SourceRepository, render: () => Promise<T>, signal?: AbortSignal): Promise<T>;
+}>(repository: SourceRepository, render: () => Promise<T>, signal?: AbortSignal, overlays?: readonly SourceGenerationFile[]): Promise<T & {
+    readonly previewRetained: boolean;
+}>;
 /** Compare source trees using a private index, preserving partial staging in the real index. */
 export declare function snapshotSourceTree(repository: SourceRepository, overlays?: readonly {
     readonly path: string;
@@ -93,8 +100,8 @@ export declare function sourceMergeStatus(repository: SourceRepository): Promise
  * the pending merge still needs normal validation and a user-visible commit.
  */
 export declare function adoptSourceGeneration(repository: SourceRepository, generation: SourceGeneration): Promise<SourceMergeStatus>;
-/** Apply the previewed merge to a clean checkout using its existing HEAD; leave the result uncommitted. */
-export declare function applySourceGeneration(repository: SourceRepository, generation: SourceGeneration, preview: SourceMergePreview): Promise<SourceMergeStatus>;
+/** Start a native merge at HEAD, retaining any reviewed catalog edit for the same merge commit. */
+export declare function applySourceGeneration(repository: SourceRepository, generation: SourceGeneration, preview: SourceMergePreview, captureCatalog?: string): Promise<SourceMergeStatus>;
 /**
  * Validate the exact staged/worktree result, then create the ordinary merge commit when needed.
  * Existing terminal commits are verified in place. Git hooks are honored; a hook changing the tree
@@ -103,6 +110,8 @@ export declare function applySourceGeneration(repository: SourceRepository, gene
 export declare function finishSourceGeneration(repository: SourceRepository, options: {
     readonly message: string;
     readonly validate: (tree: string) => Promise<SourceBuildVerification>;
+    /** Automatic Apply may finish only the exact result presented during review. */
+    readonly expectedTree?: string;
     /** Human-readable phase boundaries, including native work performed between builds. */
     readonly onProgress?: (message: string) => void;
 }): Promise<SourceMergeStatus>;

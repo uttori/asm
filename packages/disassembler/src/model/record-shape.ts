@@ -154,7 +154,12 @@ function isPoints(value: unknown): boolean {
     value === undefined ||
     (Array.isArray(value) &&
       value.every(
-        (point) => point === "in" || point === "out" || point === "end" || point === "read",
+        (point) =>
+          point === "in" ||
+          point === "out" ||
+          point === "end" ||
+          point === "read" ||
+          point === "observed",
       ))
   );
 }

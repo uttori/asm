@@ -13,7 +13,6 @@ import {
   retainSourceGeneration,
   sourceContentHash,
   verifySourceGeneration,
-  createSourceInputSnapshot,
   createSourceScratch,
   type SourceGenerationFile,
   type SourceGenerationOptions as PrepareNesGenerationOptions,
@@ -357,7 +356,8 @@ export async function prepareNesGeneration(
       });
     }
     const generation = await retainSourceGeneration(options.repository, {
-      files: [...generated.values(), createSourceInputSnapshot(options.inputFiles)],
+      files: [...generated.values()],
+      inputFiles: options.inputFiles,
       inputs: options.inputs,
       parent: options.parent,
       signal: options.signal,

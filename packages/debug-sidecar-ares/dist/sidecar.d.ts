@@ -8,6 +8,8 @@ export interface AresSidecarArguments {
     readonly rom: string;
     /** Explicit verified build identity; omitted retains the runtime manifest's original ROM pin. */
     readonly romSha256?: string;
+    /** SHA-256 of the headerless SNES payload when the original includes a copier header. */
+    readonly romContentSha256?: string;
     /** Portable root containing bin, resources, settings, and default saves. */
     readonly runtimeDirectory: string;
     /** Optional persistent SRAM/state root, resolved independently of the runtime. */

@@ -104,11 +104,8 @@ export async function runSourceLifecycleSmoke(folder: vscode.WorkspaceFolder): P
       assert.ok(await vscode.commands.executeCommand("asm.source.catalog"));
       checks.push("Outdated capture catalog offers and executes a native editor recovery action");
     }
-    if (!(await treeCommands()).includes("asm.source.prepare")) {
-      assert.ok((await treeCommands()).includes("asm.source.analyze"));
-      assert.ok(await vscode.commands.executeCommand("asm.source.analyze"));
-      checks.push("Changed evidence requires Analyze before Prepare becomes available");
-    }
+    assert.ok((await treeCommands()).includes("asm.source.regenerate"));
+    assert.ok(await vscode.commands.executeCommand("asm.source.analyze"));
     console.log("Source lifecycle: prepare full Secret of Mana generation");
     const prepared = await vscode.commands.executeCommand<PreparedSnesGeneration | undefined>(
       "asm.source.prepare",
@@ -147,34 +144,14 @@ export async function runSourceLifecycleSmoke(folder: vscode.WorkspaceFolder): P
     fs.unlinkSync(previewFile);
     assert.equal(await vscode.commands.executeCommand("asm.source.apply"), undefined);
     assert.ok(await vscode.commands.executeCommand("asm.source.preview"));
-    console.log("Source lifecycle: Apply after Git Checkpoint and Finish");
+    console.log("Source lifecycle: Apply validates and commits the reviewed merge");
     const applied = await vscode.commands.executeCommand<{ phase: string } | undefined>(
       "asm.source.apply",
     );
-    assert.equal(applied?.phase, "merging", "Apply did not start the reviewed Git merge.");
+    assert.equal(applied?.phase, "verified", "Apply did not validate and commit the merge.");
     assert.ok(!(await treeCommands()).includes("asm.source.apply"));
-    const aborted = await vscode.commands.executeCommand<{ phase: string } | undefined>(
-      "asm.source.abort",
-    );
-    assert.equal(aborted?.phase, "checkpoint");
-    assert.ok((await treeCommands()).includes("asm.source.preview"));
-    assert.ok(!(await treeCommands()).includes("asm.source.finish"));
-    assert.ok(await vscode.commands.executeCommand("asm.source.preview"));
-    const resumed = await vscode.commands.executeCommand<{ phase: string } | undefined>(
-      "asm.source.apply",
-    );
-    assert.equal(resumed?.phase, "merging");
-    checks.push(
-      "Abort returns to Preview; reviewed regeneration can be applied again from the checkpoint",
-    );
-    const finished = await vscode.commands.executeCommand<{ phase: string } | undefined>(
-      "asm.source.finish",
-    );
-    assert.equal(finished?.phase, "verified", "Finish did not validate and commit the merge.");
     assert.equal(fs.existsSync(previewFile), false);
-    checks.push(
-      "Deleted preview is recoverable; reviewed Apply and Finish both return successful states",
-    );
+    checks.push("A restored preview applies, validates, and commits a clean merge.");
     const after = (await sourceGit(root, ["rev-parse", "HEAD"])).stdout.toString();
     const integratedSource = fs.readFileSync(file);
     // New evidence legitimately changes generated instructions. Preserve the authored comment,

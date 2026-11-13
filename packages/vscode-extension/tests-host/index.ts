@@ -23,6 +23,7 @@ import { runPausedRuntimeSmoke } from "./paused-runtime.js";
 import { runPngEditorSmoke } from "./png-editor.js";
 import { runReleaseAcceptance } from "./release-acceptance.js";
 import { runSourceGitUiSmoke } from "./source-git-ui.js";
+import { runSourceImportSmoke } from "./source-import.js";
 import { runSourceLaunchSmoke } from "./source-launch.js";
 import { runSourceLifecycleSmoke } from "./source-lifecycle.js";
 import { runSourceWorkflowSmoke } from "./source-workflow.js";
@@ -537,6 +538,9 @@ export async function run(): Promise<void> {
   }
   await extension.activate();
   assert.equal(extension.isActive, true, "Extension did not activate.");
+  if (process.env.UTTORI_VSCODE_SOURCE_IMPORT === "1") {
+    return runSourceImportSmoke(folder, extension.extensionPath);
+  }
   if (
     process.env.UTTORI_VSCODE_PAUSED_RUNTIME &&
     process.env.UTTORI_VSCODE_RELEASE_PHASE === "installed"

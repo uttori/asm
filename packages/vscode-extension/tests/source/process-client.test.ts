@@ -3,6 +3,13 @@ import os from "node:os";
 import path from "node:path";
 
 import {
+  acceptedSourceGeneration,
+  readSourceGenerationInputs,
+  sourceGit,
+  sourceRepository,
+  verifySourceGeneration,
+} from "@uttori/asm-disassembler/source-project";
+import {
   readAssetExportManifest,
   readAssetImportReview,
 } from "@uttori/asm-workflows/asset-interchange/public-records";
@@ -53,7 +60,29 @@ test("bundled source worker prepares and previews a verified generation", async 
     },
   );
   t.deepEqual(preview.conflicts, []);
-  t.truthy(preview.resultTree);
+  t.is(
+    preview.resultTree,
+    (await sourceGit(directory, ["rev-parse", "HEAD^{tree}"])).stdout.toString().trim(),
+  );
+  const repository = await sourceRepository(directory);
+  const { parent, archive } = await verifySourceGeneration(repository, prepared.generation.commit);
+  const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString("utf8").trim();
+  t.is(prepared.generation.commit, await acceptedSourceGeneration(repository, head));
+  t.is(parent, undefined);
+  t.truthy(archive);
+  await client.run({ action: "analyze", directory }, { maxMemoryMiB: 512 });
+  const repeated = await client.run(
+    { action: "prepare", directory },
+    { maxMemoryMiB: 512, readResult: readGenerationCommit },
+  );
+  t.is(repeated.generation.commit, prepared.generation.commit);
+  const previewFile = path.join(repository.stateDirectory, "preview.json");
+  t.true(fs.existsSync(previewFile));
+  const inputs = await readSourceGenerationInputs(repository, prepared.generation.commit);
+  t.deepEqual(
+    inputs.find((file) => file.path === "source/ram-map.json")?.bytes,
+    fs.readFileSync(path.join(directory, "source/ram-map.json")),
+  );
 });
 
 test("installed asset worker fingerprints its executable without development dependencies", async (t) => {

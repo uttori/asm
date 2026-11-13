@@ -374,6 +374,78 @@ const inferredEntry = (address: number): AnalysisFunctionRecord => ({
   evidence: ["legacy"],
 });
 
+test("inferred function names do not split typed ROM rows", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-struct-entry-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const call = [0x22, 0x21, 0x80, 0x80];
+  const { rom, project } = fixture(call, [capture("call-into-data", 0x808000, call)]);
+  fs.writeFileSync(
+    path.join(directory, "struct-map.json"),
+    JSON.stringify({
+      format: "uttori-asm-snes-struct-map",
+      schemaVersion: 1,
+      structures: [
+        {
+          id: "ActorMarker",
+          size: 4,
+          fields: [
+            { name: "id", offset: 0, size: 2 },
+            { name: "flags", offset: 2, size: 2 },
+          ],
+        },
+      ],
+      bindings: [
+        {
+          name: "RoomActors",
+          structure: "ActorMarker",
+          address: 0x808020,
+          fileOffset: 0x20,
+          count: 2,
+          firstIndex: 7,
+          entryComments: { 7: "Ruins resident" },
+        },
+      ],
+    }),
+  );
+  renderSourceFixture(
+    {
+      ...project,
+      shards: {
+        ...project.shards,
+        analysis: [
+          ...project.shards.analysis,
+          ...[0x21, 0x22, 0x28].map((offset) => inferredEntry(0x808000 + offset)),
+        ],
+        labels: [
+          {
+            id: "reviewed-data-byte",
+            addressSpace: "snes.cpu",
+            address: 0x808025,
+            name: "ReviewedDataByte",
+            sourceName: "ReviewedDataByte",
+            evidence: ["legacy"],
+          },
+        ],
+      },
+    },
+    rom,
+    directory,
+    options,
+  );
+  const bank = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
+  t.regex(bank, /; Ruins resident\ndataStruct RoomActors\[7\], \{/);
+  t.regex(bank, /JSL\.l \(RoomActors\[7\]\.id \+ \$1\)/);
+  t.notRegex(bank, /Fn_80802[12]|dataStruct RoomActors\[8\],/);
+  t.regex(bank, /ReviewedDataByte:/);
+  t.regex(bank, /Fn_808028:/);
+  const romFile = path.join(directory, "original.sfc");
+  fs.writeFileSync(romFile, rom.bytes());
+  t.true(
+    (await verifyRenderedFixture({ sourceDirectory: directory, romFile, emitDebugMap: false }))
+      .comparison.equal,
+  );
+});
+
 test("emitted fallback and imported labels resolve direct transfers without changing encoded aliases", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-flow-labels-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));

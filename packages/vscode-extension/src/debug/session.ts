@@ -22,7 +22,11 @@ import {
 } from "@uttori/asm-debug-adapter";
 import { ARES_RSP_BACKEND_ID, ARES_RSP_CAPABILITIES } from "@uttori/asm-debug-sidecar-ares/profile";
 import { parseAresRuntimeManifest } from "@uttori/asm-debug-sidecar-ares/runtime-manifest";
-import { DEFAULT_RUNTIME_TRACE_MAX_BYTES } from "@uttori/asm-disassembler";
+import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, RomImage } from "@uttori/asm-disassembler";
+import {
+  parseSourceProject,
+  readSourceProjectLocalInputs,
+} from "@uttori/asm-disassembler/source-project";
 import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import {
   DebugAdapterInlineImplementation,
@@ -49,7 +53,7 @@ import {
 } from "vscode";
 
 import { isAcceptedDebugMap, isStoredDebugMap } from "../analysis/debug-maps.js";
-import { runtimeBindingFromLaunch } from "../runtime/binding.js";
+import { missingRuntimePath, runtimeBindingFromLaunch } from "../runtime/binding.js";
 import {
   onDidChangeRuntimeCapture,
   runtimeCapturePhase,
@@ -64,6 +68,7 @@ import {
   type EditorTraceMetadata,
 } from "../runtime/trace-recorder.js";
 import { chooseLiveBusProject } from "../source/evidence-selection.js";
+import { findSourceRoot } from "../source/project-path.js";
 import { createDebugInstructionAnnotation } from "./analysis-annotations.js";
 import { saveNesPPUSnapshot } from "./nes-ppu.js";
 import { createSnesDebugAddressResolvers } from "./rom-addresses.js";
@@ -329,6 +334,8 @@ export const liveDebugConfiguration = (
  * backends require external runtime paths.
  */
 interface UttoriDebugConfiguration extends DebugConfiguration {
+  /** True when the private original may contain a header outside the debug map's payload. */
+  readonly sourceOriginal?: boolean;
   readonly program: string;
   readonly debugMap: string;
   readonly sourceRoot?: string;
@@ -1117,7 +1124,8 @@ const debugSessionTerminated = (session: DebugSession): void => {
  * @param folder Workspace used to resolve relative runtime paths.
  * @param extensionRoot Installed extension root containing bundled sidecars.
  * @param program Absolute ROM filename to load.
- * @param romSha256 Verified headerless build identity, also used for native capture matching.
+ * @param romSha256 Verified full-file SHA-256 passed to the runtime.
+ * @param snesPayloadSha256 Separate content identity when a copier header precedes the mapped bytes.
  * @param log Destination for sidecar stderr messages.
  * @returns Lazy live backend owned by the inline adapter.
  * @see https://code.visualstudio.com/api/references/vscode-api#workspace.isTrusted
@@ -1128,6 +1136,7 @@ const createLiveBackend = (
   extensionRoot: string,
   program: string,
   romSha256: string,
+  snesPayloadSha256: string | undefined,
   target: string,
   log: (message: string) => void,
 ): DebugBackend => {
@@ -1166,6 +1175,9 @@ const createLiveBackend = (
         "--runtime-dir",
         runtimeDirectory,
       ];
+      if (snesPayloadSha256) {
+        args.push("--rom-content-sha256", snesPayloadSha256);
+      }
       if (configuration.saveDirectory !== undefined) {
         args.push(
           "--save-dir",
@@ -1218,11 +1230,17 @@ const loadConfiguration = (
   const folder = session.workspaceFolder;
   const program = resolvedPath(configuration.program, folder);
   const mapFile = resolvedPath(configuration.debugMap, folder);
-  const output = new Uint8Array(fs.readFileSync(program));
+  const file = fs.readFileSync(program);
   const parsedMap: unknown = JSON.parse(fs.readFileSync(mapFile, "utf8"));
   if (!isStoredDebugMap(parsedMap)) {
     throw new Error("Invalid debug map.");
   }
+  // A SNES original may have a copier header. The debugger maps its payload while ares opens
+  // and authenticates the complete original file. NES debug maps already cover the container.
+  const output =
+    configuration.sourceOriginal === true && parsedMap.target === "snes.sfc"
+      ? new RomImage(file).bytes()
+      : file;
   const issues = [...validateDebugMap(parsedMap, output)];
   // Reject even a mutually valid ROM/map pair when it is not the successful build selected for launch.
   if (configuration.outputSha256 && configuration.outputSha256 !== parsedMap.output.sha256) {
@@ -1246,7 +1264,8 @@ const loadConfiguration = (
         folder,
         extensionRoot,
         program,
-        map.output.sha256,
+        createHash("sha256").update(file).digest("hex"),
+        map.target === "snes.sfc" && output.length !== file.length ? map.output.sha256 : undefined,
         map.target,
         log,
       );
@@ -1349,6 +1368,8 @@ class InlineDebugAdapter implements DebugAdapter {
  * @see https://code.visualstudio.com/api/references/vscode-api#DebugConfigurationProvider
  */
 class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
+  constructor(private readonly context?: ExtensionContext) {}
+
   /**
    * Supplies a usable map-backed replay launch when `launch.json` is initially empty.
    * @param folder Selected workspace folder.
@@ -1360,27 +1381,103 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
     configuration: DebugConfiguration,
   ): Promise<DebugConfiguration | undefined> {
     // Resolve F5 from one successful build receipt, never from a legacy fixed output filename.
-    if (configuration.sourceProject === true) {
+    if (configuration.sourceProject === true || configuration.sourceOriginal === true) {
       if (!folder || !workspace.isTrusted) {
         throw new Error("Select and trust a Git source workspace before debugging it.");
       }
-      const built = await commands.executeCommand<SnesSourceBuild | undefined>(
-        "asm.source.buildProject",
-        folder.uri,
-      );
-      if (!built) {
-        return undefined;
+      const sourceRoot = await findSourceRoot(folder.uri.fsPath);
+      const root = sourceRoot ?? folder.uri.fsPath;
+      let artifacts: BuiltDebugArtifacts;
+      if (configuration.sourceOriginal === true) {
+        if (!sourceRoot) {
+          throw new Error("Open the Git source project folder before launching its original ROM.");
+        }
+        const project = parseSourceProject(
+          JSON.parse(fs.readFileSync(path.join(root, ".uttori/project.json"), "utf8")),
+        );
+        const { rom, romFileSha256, originalDebugMapSha256 } = readSourceProjectLocalInputs(root);
+        const debugMapPath = path.join(root, ".uttori-local/original.debug.json");
+        if (!fs.existsSync(debugMapPath)) {
+          throw new Error(
+            `The original ROM debug map is missing at ${debugMapPath}. Restore it from the initial import.`,
+          );
+        }
+        const file = fs.readFileSync(rom);
+        const fullHash = createHash("sha256").update(file).digest("hex");
+        if (romFileSha256 && fullHash !== romFileSha256) {
+          throw new Error(`The original ROM file changed after import: ${rom}`);
+        }
+        if (
+          originalDebugMapSha256 &&
+          createHash("sha256").update(fs.readFileSync(debugMapPath)).digest("hex") !==
+            originalDebugMapSha256
+        ) {
+          throw new Error(`The original debug map changed after import: ${debugMapPath}`);
+        }
+        const content =
+          project.target === "snes.sfc" ? new RomImage(file).bytes() : file.subarray(16);
+        if (createHash("sha256").update(content).digest("hex") !== project.romSha256) {
+          throw new Error(`The original ROM binding does not match this project: ${rom}`);
+        }
+        artifacts = {
+          outputPath: rom,
+          debugMapPath,
+          outputSha256: project.target === "snes.sfc" ? project.romSha256 : fullHash,
+        };
+      } else {
+        const built = await commands.executeCommand<SnesSourceBuild | undefined>(
+          "asm.source.buildProject",
+          folder.uri,
+        );
+        if (!built) {
+          return undefined;
+        }
+        artifacts = {
+          outputPath: built.outputFile,
+          debugMapPath: built.debugMapFile,
+          outputSha256: built.verification.outputSha256,
+          debugMapFingerprint: built.debugMapFingerprint,
+        };
+      }
+      // Legacy explicit live profiles already carry their runtime; generated profiles use the binding.
+      let live: DebugConfiguration | undefined;
+      if (this.context && configuration.backend === "ares" && !configuration.runtimeManifest) {
+        const resource = Uri.file(root);
+        let binding = configuredEmulatorRuntime(this.context, resource);
+        const missing = binding && missingRuntimePath(binding);
+        if (missing) {
+          const choice = await window.showErrorMessage(
+            `The configured ares runtime path is missing: ${missing}`,
+            "Configure Emulator Runtime",
+          );
+          if (!choice) {
+            return undefined;
+          }
+          binding = undefined;
+        }
+        binding ??= await configureEmulatorRuntime(this.context, resource);
+        if (!binding) {
+          return undefined;
+        }
+        live = liveDebugConfiguration(
+          {
+            ...binding,
+            saveDirectory: binding.saveDirectory ?? path.join(root, ".uttori-local/saves"),
+          },
+          artifacts,
+          folder,
+        );
       }
       return {
+        ...live,
         ...configuration,
         type: UTTORI_ASM_DEBUG_TYPE,
         request: "launch",
-        name: configuration.name,
-        program: built.outputFile,
-        debugMap: built.debugMapFile,
-        outputSha256: built.verification.outputSha256,
-        debugMapFingerprint: built.debugMapFingerprint,
-        sourceRoot: folder.uri.fsPath,
+        program: artifacts.outputPath,
+        debugMap: artifacts.debugMapPath,
+        outputSha256: artifacts.outputSha256,
+        debugMapFingerprint: artifacts.debugMapFingerprint,
+        sourceRoot: root,
       };
     }
     const root = folder?.uri.fsPath ?? "${workspaceFolder}";
@@ -1491,12 +1588,16 @@ const updateCaptureContext = () =>
 /**
  * Registers the Uttori ASM debug configuration and inline adapter factories.
  * @param extensionRoot Absolute installed extension root containing bundled sidecars.
+ * @param context Storage for the machine-local emulator binding.
  * @returns Extension subscriptions.
  * @see https://code.visualstudio.com/api/references/vscode-api#debug.registerDebugConfigurationProvider
  * @see https://code.visualstudio.com/api/references/vscode-api#debug.registerDebugAdapterDescriptorFactory
  * @see https://code.visualstudio.com/api/extension-guides/debugger-extension
  */
-export const registerDebugging = (extensionRoot: string): readonly Disposable[] => {
+export const registerDebugging = (
+  extensionRoot: string,
+  context?: ExtensionContext,
+): readonly Disposable[] => {
   debuggingExtensionRoot = extensionRoot;
   // The same state drives tree rows and contributed toolbar/command enablement.
   void updateCaptureContext();
@@ -1513,7 +1614,7 @@ export const registerDebugging = (extensionRoot: string): readonly Disposable[] 
     output,
     debug.registerDebugConfigurationProvider(
       UTTORI_ASM_DEBUG_TYPE,
-      new UttoriDebugConfigurationProvider(),
+      new UttoriDebugConfigurationProvider(context),
     ),
     debug.registerDebugAdapterDescriptorFactory(
       UTTORI_ASM_DEBUG_TYPE,

@@ -4,7 +4,7 @@ const fields = {
     status: ["candidate"],
     prepare: ["assembly"],
     preview: ["candidate"],
-    apply: ["candidate"],
+    apply: ["candidate", "finishClean"],
     finish: ["message"],
     abort: [],
     discard: ["candidate"],
@@ -54,6 +54,9 @@ function assertRequest(value) {
         if (field !== undefined && !allowed.has(key)) {
             throw new Error(`Source ${value.action} does not accept ${key}.`);
         }
+    }
+    if (value.finishClean !== undefined && typeof value.finishClean !== "boolean") {
+        throw new Error("Invalid source finishClean option.");
     }
     for (const key of [
         "rom",

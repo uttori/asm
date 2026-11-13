@@ -78,7 +78,7 @@ function isResearchAnalysisChange(value) {
 }
 /** Usage text for `uttori-asm source`, covering Git source, research, graphics and capture import. */
 export const sourceUsage = `uttori-asm source <status|prepare|build|index|analyze|catalog|finish|abort|clean> <project>
-uttori-asm source init <new-folder> <original-rom> [--mapper <mapper>] [--dizraw <research.dizraw>]
+uttori-asm source init <folder> <original-rom> [--mapper <mapper>] [--dizraw <research.dizraw>]
 uttori-asm source prepare <project> --linked
 uttori-asm source <preview|apply|discard> <project> <generation-commit>
 uttori-asm source expand <project> <capacity-bytes>
@@ -88,7 +88,9 @@ uttori-asm source research <project> [<symbol-id> <aliases|suppress|restore|entr
 uttori-asm source research <project> --analysis [<change.json>]
 uttori-asm source graphics <project> [<capture-sha256> [<cpu-pc> [<prg-offset>]]]
 
-Prepare and preview preserve source, staging and Git history. Commit your edits before apply.
+Build saved source at any time. Analyze changed evidence, then prepare and preview.
+Apply includes the saved capture catalog and validates and commits a clean merge.
+Commit a checkpoint for other local edits before applying.
 Resolve conflicts with Git, stage the result, then finish to validate and commit the merge.`;
 /** Assembly hex is accepted without guessing the radix of bare decimal addresses. */
 function sourceNumericArgument(value) {
@@ -203,6 +205,7 @@ export async function runSourceCli(argv) {
         const result = await executeSourceOperation(readSourceOperation({
             action,
             directory,
+            finishClean: action === "apply" ? true : undefined,
             assembly: action === "prepare" && argv.includes("--linked") ? "linked" : undefined,
             candidate: ["preview", "apply", "discard", "status"].includes(action)
                 ? candidate

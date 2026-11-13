@@ -40,6 +40,16 @@ async function trackedRun(
   options: SourceProcessOptions & { readResult?: (value: unknown) => unknown },
 ): Promise<unknown> {
   const execute = run.bind(this);
+  if (process.env.UTTORI_VSCODE_SOURCE_IMPORT === "1") {
+    const report = options.onProgress;
+    options = {
+      ...options,
+      onProgress: (message) => {
+        report?.(message);
+        console.log(`Source ${operation.action}: ${message}`);
+      },
+    };
+  }
   if (operation.action === "asset-apply" && assetPublicationEvent) {
     const event = assetPublicationEvent;
     assetPublicationEvent = undefined;
@@ -122,6 +132,25 @@ export function activate(context: ExtensionContext): void {
       context.workspaceState.update(`source.candidate:${root}`, candidate),
     ),
     commands.registerCommand("uttori.tests.builds", () => [...builds]),
+    commands.registerCommand("uttori.tests.sourceInit", (directory: string, rom: string) => {
+      const worker = new SourceProcessClient(
+        path.join(context.extensionPath, "out/source-process.mjs"),
+      );
+      return worker
+        .run({ action: "init", directory, rom }, { maxMemoryMiB: 512 })
+        .finally(() => worker.dispose());
+    }),
+    commands.registerCommand(
+      "uttori.tests.sourcePreview",
+      (directory: string, candidate: string) => {
+        const worker = new SourceProcessClient(
+          path.join(context.extensionPath, "out/source-process.mjs"),
+        );
+        return worker
+          .run({ action: "preview", directory, candidate }, { maxMemoryMiB: 512 })
+          .finally(() => worker.dispose());
+      },
+    ),
     commands.registerCommand("uttori.tests.assetPublicationEvent", (event: () => Promise<void>) => {
       assetPublicationEvent = event;
     }),

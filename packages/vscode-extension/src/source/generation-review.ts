@@ -1,6 +1,6 @@
 import {
   sourceGit,
-  sourceStatusPaths,
+  sourceCheckpointPaths,
   type SourceMergePreview,
 } from "@uttori/asm-disassembler/source-project";
 
@@ -19,6 +19,8 @@ export interface SourceGenerationReview {
     readonly status: string;
     /** Git reported this path as unmerged in the preview. */
     readonly conflict: boolean;
+    /** Catalog edits enter this commit from HEAD, while generated changes compare with saved source. */
+    readonly before?: string;
   }[];
   /** Existing staged/working edits and captured unsaved buffers that need preservation before Apply. */
   readonly localChanges: readonly string[];
@@ -29,6 +31,7 @@ export async function readSourceGenerationReview(
   root: string,
   candidate: string,
   preview?: SourceMergePreview,
+  captureCatalog?: string,
 ): Promise<SourceGenerationReview> {
   const previewed = preview?.candidate === candidate;
   let before: string;
@@ -44,10 +47,14 @@ export async function readSourceGenerationReview(
     ]);
     // The snapshot contains editor drafts; porcelain also catches staged edits reverted in the
     // working file. Either kind would prevent a native merge from using clean HEAD as its abort point.
+    const blockers = sourceCheckpointPaths(status.stdout, captureCatalog);
     localChanges = [
       ...new Set([
-        ...changes.stdout.toString("utf8").split("\0").filter(Boolean),
-        ...sourceStatusPaths(status.stdout),
+        ...changes.stdout
+          .toString("utf8")
+          .split("\0")
+          .filter((file) => file && (file !== captureCatalog || blockers.includes(file))),
+        ...blockers,
       ]),
     ];
   } else {
@@ -68,6 +75,27 @@ export async function readSourceGenerationReview(
   for (let index = 0; index + 1 < parts.length; index += 2) {
     const file = parts[index + 1];
     files.push({ path: file, status: parts[index], conflict: conflicts.has(file) });
+  }
+  if (
+    previewed &&
+    captureCatalog &&
+    !localChanges.includes(captureCatalog) &&
+    !files.some((file) => file.path === captureCatalog)
+  ) {
+    const change = await sourceGit(root, [
+      "--literal-pathspecs",
+      "diff",
+      "--name-status",
+      "-z",
+      preview.head,
+      after,
+      "--",
+      captureCatalog,
+    ]);
+    const [status, file] = change.stdout.toString("utf8").split("\0");
+    if (status === "M" && file === captureCatalog) {
+      files.push({ path: file, status, conflict: false, before: preview.head });
+    }
   }
   return { before, after, previewed, files, localChanges };
 }

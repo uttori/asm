@@ -72,6 +72,29 @@ test("65816 analysis follows reset, calls, state effects, and hardware addresses
   t.deepEqual(publication.edges, []);
 });
 
+test("reviewed opcode observations decode isolated code without declaring a function", (t) => {
+  const rom = loRom([0xdb, 0xdb, 0xa9, 0x34, 0x12, 0x60, 0x60]);
+  const observed = {
+    id: "manual:recovered",
+    addressSpace: "rom.file",
+    architecture: "snes.65816",
+    classification: "opcode",
+    start: 2,
+    end: 3,
+    state: { e: false, m: false },
+    points: ["observed"],
+    evidence: [],
+  } as const;
+  const result = analyzeSnes65816(rom, "lorom", {
+    annotations: [observed, { ...observed, id: "manual:entry", start: 6, end: 7, points: ["in"] }],
+  });
+
+  t.true(result.nodes.some((node) => node.fileOffset === 2 && node.size === 3));
+  t.true(result.nodes.some((node) => node.fileOffset === 5 && node.mnemonic === "RTS"));
+  t.false(result.functions.some((fn) => (fn.address & 0xffff) === 0x8002));
+  t.true(result.functions.some((fn) => (fn.address & 0xffff) === 0x8006));
+});
+
 test("65816 analysis stops at data and width conflicts without guessing", (t) => {
   const rom = loRom([0xa9, 0x34, 0x12, 0xdb], 0);
   const ambiguous = analyzeSnes65816(rom, "lorom", {

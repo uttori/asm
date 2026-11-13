@@ -21,6 +21,7 @@ test("preview diffs show the proposed merge against current source before applyi
   };
   write("already-combined.asm", "db $01\n");
   write("conflict.asm", "; Original comment\ndb $02\n");
+  write("captures.json", "[]\n");
   const base = await commit("Generation baseline");
   await sourceGit(root, ["switch", "-c", "generated"]);
   write("already-combined.asm", "db $03\n");
@@ -72,6 +73,36 @@ test("preview diffs show the proposed merge against current source before applyi
   t.deepEqual(fs.readFileSync(path.join(root, ".git/index")), indexBefore);
   t.is(fs.readFileSync(path.join(root, "conflict.asm"), "utf8"), "; Authored comment\ndb $02\n");
   t.false(fs.existsSync(path.join(root, "new asset.bin")));
+
+  write("captures.json", '["new capture"]\n');
+  const catalogTree = await commit("Capture catalog");
+  await sourceGit(root, ["reset", "--mixed", head]);
+  const catalogMerge = await sourceGit(
+    root,
+    ["merge-tree", "--write-tree", "--name-only", "-z", catalogTree, candidate],
+    { acceptedCodes: [1] },
+  );
+  const catalogReview = await readSourceGenerationReview(
+    root,
+    candidate,
+    {
+      ...preview,
+      sourceTree: catalogTree,
+      resultTree: catalogMerge.stdout.toString().split("\0")[0],
+    },
+    "captures.json",
+  );
+  t.deepEqual(catalogReview.localChanges, []);
+  t.deepEqual(
+    catalogReview.files.find((file) => file.path === "captures.json"),
+    {
+      path: "captures.json",
+      status: "M",
+      conflict: false,
+      before: head,
+    },
+  );
+  write("captures.json", "[]\n");
 
   // Staging and then restoring a working file can hide local edits from the captured tree.
   write("already-combined.asm", "db $04\n");

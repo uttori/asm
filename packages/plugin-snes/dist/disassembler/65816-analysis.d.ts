@@ -1,7 +1,7 @@
 import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type RomImage, type StaticAnalysisLimits, type StaticAnalysisResult } from "@uttori/asm-disassembler";
 import { type Cpu65816AbstractState, type Cpu65816StateOverride } from "./65816-state.js";
 import { type SnesMapper } from "./rom-header.js";
-/** Extra analysis seed beyond hardware vectors, labels, and `points: ["in"]` annotations. */
+/** Extra analysis seed beyond hardware vectors, labels, and annotation points. */
 export interface Snes65816EntryPoint {
     /** Stable project id. Used as `entry:<id>` in the worklist and evidence. */
     readonly id: string;
@@ -16,8 +16,8 @@ export interface Snes65816EntryPoint {
 }
 /**
  * Project shards and worklist limits for `analyzeSnes65816`.
- * Data-classified intervals block decode. Opcode/operand intervals are ignored
- * as input (the run rewrites `static:65816:*` annotations on the way out).
+ * Data-classified intervals block decode. Opcode classifications can supply state and an
+ * explicit observation or entry point. The run rewrites its own `static:65816:*` annotations.
  */
 export interface Snes65816AnalysisOptions extends StaticAnalysisLimits {
     /** Default true. False consumes detailed worklist arrays during publication; records and coverage remain complete. */

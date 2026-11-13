@@ -1,13 +1,74 @@
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 
-import { sourceContentHash, type SourceGenerationFile } from "./generation.js";
-import { assertSourcePath } from "./git.js";
+import { sourceContentHash } from "../internal/source-inputs.js";
+import type { SourceGenerationFile } from "./generation.js";
+import { assertSourceObjectId, assertSourcePath } from "./git.js";
 
-/** Immutable input copies travel with a pure generation; editable research files remain authoritative. */
+/** Historical inline input archive used by generations predating Git-backed input storage. */
 export const SOURCE_INPUT_SNAPSHOT_FILE = ".uttori/generation-snapshot.json";
+/** Manifest in the generated tree that identifies the input-only parent's Git tree. */
+export const SOURCE_INPUT_ARCHIVE_FILE = ".uttori/generation-input-archive.json";
 const MAX_INPUT_BYTES = 40 * 1024 * 1024;
+const MAX_ARCHIVED_FILE_BYTES = 64 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
+const MAX_INPUT_FILES = 1024;
 
-/** Serialize exact compact inputs, including original whitespace, without copying evidence or private ROMs. */
+/** Bound exact input reads and writes without the legacy aggregate Base64 budget. */
+export function validateSourceInputArchiveFiles(
+  files: readonly { path: string; size: number; executable?: boolean }[],
+): void {
+  const paths = new Set<string>();
+  let bytes = 0;
+  for (const file of files) {
+    assertSourcePath(file.path);
+    const key = file.path.normalize("NFC").toLowerCase();
+    bytes += file.size;
+    if (
+      paths.has(key) ||
+      file.executable ||
+      !Number.isSafeInteger(file.size) ||
+      file.size < 0 ||
+      file.size > MAX_ARCHIVED_FILE_BYTES ||
+      bytes > MAX_ARCHIVE_BYTES
+    ) {
+      throw new Error("Invalid or oversized generation input archive entry: " + file.path);
+    }
+    paths.add(key);
+  }
+  if (paths.size > MAX_INPUT_FILES) {
+    throw new Error("Generation input archive contains too many files.");
+  }
+}
+
+/** Bind the Git tree identity into the generation payload without embedding input bytes. */
+export function createSourceInputArchiveManifest(tree: string): SourceGenerationFile {
+  return {
+    path: SOURCE_INPUT_ARCHIVE_FILE,
+    bytes: Buffer.from(
+      canonicalJson({ format: "uttori-generation-input-archive", version: 1, tree }),
+    ),
+  };
+}
+
+/** Return the exact Git tree object ID expected at the archive parent. */
+export function readSourceInputArchiveManifest(bytes: Uint8Array): string {
+  if (bytes.length > 1024) {
+    throw new Error("Oversized generation input archive manifest.");
+  }
+  const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  if (
+    !isSnapshotRecord(value) ||
+    value.format !== "uttori-generation-input-archive" ||
+    value.version !== 1 ||
+    typeof value.tree !== "string"
+  ) {
+    throw new Error("Invalid generation input archive manifest.");
+  }
+  assertSourceObjectId(value.tree);
+  return value.tree;
+}
+
+/** Serialize the legacy inline format for historical consumers and compatibility fixtures. */
 export function createSourceInputSnapshot(
   files: readonly SourceGenerationFile[],
 ): SourceGenerationFile {
@@ -19,7 +80,12 @@ export function createSourceInputSnapshot(
       assertSourcePath(file.path);
       const identity = file.path.normalize("NFC").toLowerCase();
       size += file.bytes.length;
-      if (paths.has(identity) || paths.size >= 1024 || size > MAX_INPUT_BYTES || file.executable) {
+      if (
+        paths.has(identity) ||
+        paths.size >= MAX_INPUT_FILES ||
+        size > MAX_INPUT_BYTES ||
+        file.executable
+      ) {
         throw new Error(
           "Generation input snapshot contains duplicate paths or exceeds its compact-file budget.",
         );
@@ -59,7 +125,7 @@ export function readSourceInputSnapshot(bytes: Uint8Array): readonly SourceGener
     value.format !== "uttori-generation-input-snapshot" ||
     value.version !== 1 ||
     !Array.isArray(value.files) ||
-    value.files.length > 1024
+    value.files.length > MAX_INPUT_FILES
   ) {
     throw new Error("Invalid generation input snapshot.");
   }

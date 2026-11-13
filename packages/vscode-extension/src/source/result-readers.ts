@@ -107,6 +107,7 @@ function isStatus(value: unknown): value is SourceResultMap["status"] {
     ["dirty", "unstaged", "candidateAccepted", "candidateStale", "analysisReady"].every(
       (field) => typeof value[field] === "boolean",
     ) &&
+    (value.checkpointRequired === undefined || typeof value.checkpointRequired === "boolean") &&
     (value.catalogReady === undefined || typeof value.catalogReady === "boolean") &&
     ["analysisReason", "catalogReason"].every(
       (field) => value[field] === undefined || typeof value[field] === "string",
@@ -119,6 +120,7 @@ export function readSourceStatus(value: unknown): SourceResultMap["status"] {
     throw new Error("Invalid source status response.");
   }
   const projection = { ...value };
+  projection.checkpointRequired ??= projection.dirty;
   delete projection.journal;
   if (!isStatus(projection)) {
     throw new Error("Invalid source status response.");

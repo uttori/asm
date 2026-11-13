@@ -319,6 +319,7 @@ const main = async (): Promise<void> => {
         process.env.UTTORI_VSCODE_BINARY_PREVIEW === "1" ||
         process.env.UTTORI_VSCODE_ASSET_INTERCHANGE === "1" ||
         process.env.UTTORI_VSCODE_SOURCE_LAUNCH === "1" ||
+        process.env.UTTORI_VSCODE_SOURCE_IMPORT === "1" ||
         process.env.UTTORI_VSCODE_SOURCE_LIFECYCLE === "1"
       ) {
         // Only the disposable manifest points at the instrumented test entry.

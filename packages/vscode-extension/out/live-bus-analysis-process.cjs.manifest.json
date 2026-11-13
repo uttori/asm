@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/runtime/live-bus-analysis-process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/live-bus-analysis-process.cjs.licenses.txt",
-  "sha256": "fd26bea1f74450bfbfdae360089dc036dccf022df431f7d07bac5d02eb1af78e",
+  "sha256": "273a25a09efe7805b54de7a7812f4b9af056e966a1f041f2f85b7291e98d2c87",
   "noticesSha256": "1acbcf4aef8332a02d171faa7e11453f231988c5aa2fcd2ef5df177c8c8a3851",
   "inputs": [
     {
@@ -13,7 +13,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "4831bca873d82b9ba3bf03550a375398835c6ebc8e30e212582c2e4d502a9c92"
+      "sha256": "3b1b18944cbae05a42f1f985a8d35a9069127627cac40c90c4552de1e1fb4bfa"
     },
     {
       "file": "packages/capture/src/capture-compression.ts",
@@ -121,7 +121,7 @@
     },
     {
       "file": "packages/disassembler/src/model/metadata-validation.ts",
-      "sha256": "de255512788b3458f9b6c8e9f8ee31ce7032a8e1696a57d1b2f70026e32b2a1f"
+      "sha256": "8fd787cbd1280b47302ad11f6407f4cb1de51b0da258d121d770e13a95b4352e"
     },
     {
       "file": "packages/disassembler/src/model/project-asset-ids.ts",
@@ -133,7 +133,7 @@
     },
     {
       "file": "packages/disassembler/src/model/project-types.ts",
-      "sha256": "fafabc1be2a14d116b2a54d613d48825dd4498c155039678a9cd7aaf63b334aa"
+      "sha256": "daee60850458d76786c2edb1325ed614b0f6929c3395373bfe06d474c2b65f04"
     },
     {
       "file": "packages/disassembler/src/model/project-validation.ts",
@@ -141,7 +141,7 @@
     },
     {
       "file": "packages/disassembler/src/model/record-shape.ts",
-      "sha256": "fff23c0330156eadd00048ccfd6c75f1888f3af64a645247d7c7dffb45bc0407"
+      "sha256": "a3e518ff6897edc308378c7491d9eb3014bcdf7ad5dcf33635e28d85c35b44f0"
     },
     {
       "file": "packages/disassembler/src/model/research-mapping.ts",
@@ -329,7 +329,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-store.ts",
-      "sha256": "b4aefdefb03dddc06cd8194b4be6307683f37f2f9a52853d70e52f8583721ff8"
+      "sha256": "6f20334107971ea3fb0e944579623d5a0e3dd2acc6ab92e40bf1400c71ebf600"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-trace-stage.ts",

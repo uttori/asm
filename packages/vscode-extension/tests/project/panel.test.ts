@@ -380,7 +380,7 @@ test.serial("Home hydrates source identity without LSP or asm.target", async (t)
   t.is(message?.name, "secret-of-mana");
   t.is(message?.targetLabel, "SNES");
   t.is(message?.indexReady, false);
-  t.is(message?.next?.command, "asm.source.prepare");
+  t.is(message?.next?.command, "asm.source.regenerate");
   t.true(host.calls.includes("setContext"));
 });
 

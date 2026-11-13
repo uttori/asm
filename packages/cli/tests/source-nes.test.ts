@@ -136,8 +136,8 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
   await executeSourceOperation({ action: "analyze", directory });
   const analyzedStatus = await executeSourceOperation({ action: "status", directory });
   t.like(analyzedStatus, { catalogReady: true, analysisReady: true });
-  await sourceGit(directory, ["add", ".uttori/captures.json"]);
-  await sourceGit(directory, ["commit", "-m", "Record compact imported evidence"]);
+  t.like(analyzedStatus, { dirty: true, checkpointRequired: false });
+  const before = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
   const prepared = await executeSourceOperation({ action: "prepare", directory });
   if (
     !isRecord(prepared) ||
@@ -149,8 +149,34 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
   const candidate = prepared.generation.commit;
   const preview = await executeSourceOperation({ action: "preview", directory, candidate });
   t.like(preview, { conflicts: [] });
-  await executeSourceOperation({ action: "apply", directory, candidate });
-  await executeSourceOperation({ action: "finish", directory });
+  // A staged catalog survives an aborted merge and needs no separate checkpoint commit.
+  await sourceGit(directory, ["add", ".uttori/captures.json"]);
+  const savedStatus = (await sourceGit(directory, ["status", "--porcelain"])).stdout;
+  t.like(await executeSourceOperation({ action: "apply", directory, candidate }), {
+    phase: "merging",
+  });
+  await executeSourceOperation({ action: "abort", directory });
+  t.deepEqual((await sourceGit(directory, ["status", "--porcelain"])).stdout, savedStatus);
+  await sourceGit(directory, ["restore", "--staged", "--", ".uttori/captures.json"]);
+  fs.writeFileSync(path.join(directory, "unrelated.txt"), "Keep this outside the merge\n");
+  await t.throwsAsync(
+    executeSourceOperation({ action: "apply", directory, candidate, finishClean: true }),
+    {
+      message: /unrelated\.txt/,
+    },
+  );
+  fs.unlinkSync(path.join(directory, "unrelated.txt"));
+  t.like(
+    await executeSourceOperation({ action: "apply", directory, candidate, finishClean: true }),
+    { phase: "verified" },
+  );
+  t.is((await sourceGit(directory, ["rev-parse", "HEAD^1"])).stdout.toString().trim(), before);
+  const changed = (
+    await sourceGit(directory, ["diff", "--name-only", "HEAD^1", "HEAD"])
+  ).stdout.toString();
+  t.regex(changed, /^\.uttori\/captures\.json$/m);
+  t.regex(changed, /^source\/banks\/prg_00\.asm$/m);
+  t.is((await sourceGit(directory, ["status", "--porcelain"])).stdout.length, 0);
   const build = await executeSourceOperation({ action: "build", directory });
   t.deepEqual(fs.readFileSync(sourceOutput(build)), original);
   const bank = fs.readFileSync(path.join(directory, "source/banks/prg_00.asm"), "utf8");
@@ -174,7 +200,9 @@ test("NES source workflow initializes beside originals, rebuilds exactly, and re
   const rom = path.join(directory, "original.NES");
   fs.writeFileSync(rom, original);
   fs.writeFileSync(path.join(directory, "notes.txt"), "Existing research\n");
-  await executeSourceOperation({ action: "init", directory, rom });
+  const initialized = await executeSourceOperation({ action: "init", directory, rom });
+  const noChanges = await executeSourceOperation({ action: "prepare", directory });
+  t.is(noChanges.generation.commit, initialized.generation);
   t.is((await sourceGit(directory, ["branch", "--show-current"])).stdout.toString().trim(), "main");
   const build = await executeSourceOperation({ action: "build", directory });
   t.deepEqual(fs.readFileSync(sourceOutput(build)), original);
@@ -196,6 +224,15 @@ test("NES source workflow initializes beside originals, rebuilds exactly, and re
   const expected = Buffer.from(original);
   expected[529] = 2;
   t.deepEqual(fs.readFileSync(sourceOutput(edited)), expected);
+  // The legacy manual Apply path is exercised with a real recipe change.
+  const recipeFile = path.join(directory, "source/uttori-asm.config.json");
+  const recipe = JSON.parse(fs.readFileSync(recipeFile, "utf8"));
+  fs.writeFileSync(
+    recipeFile,
+    JSON.stringify({ ...recipe, includePaths: ["./", "./banks"] }) + "\n",
+  );
+  await sourceGit(directory, ["add", "source/uttori-asm.config.json"]);
+  await sourceGit(directory, ["commit", "-m", "Add an include search directory"]);
   const prepared = await executeSourceOperation({ action: "prepare", directory });
   if (
     !isRecord(prepared) ||

@@ -78,6 +78,10 @@ export interface SourceProjectLocalInputs {
   readonly version: 1;
   /** Original ROM path; resolved against the repository root when read. */
   readonly rom: string;
+  /** Verified full-file identity from import, including any copier or cartridge header. */
+  readonly romFileSha256?: string;
+  /** Hash of the initial verified map, independent of rebuilt map publications. */
+  readonly originalDebugMapSha256?: string;
   /** Analysis evidence project directory; resolved against the repository root when read. */
   readonly evidence: string;
 }
@@ -164,6 +168,24 @@ export function parseSourceProject(value: unknown): SourceProjectConfiguration {
   return value;
 }
 
+/** Find the owning manifest when the workspace opens at the root or an include directory. */
+export function discoverSourceProject(
+  directory: string,
+): { root: string; file: string } | undefined {
+  let root = path.resolve(directory);
+  while (true) {
+    const file = path.join(root, ".uttori/project.json");
+    if (fs.existsSync(file)) {
+      return { root, file };
+    }
+    const parent = path.dirname(root);
+    if (root === parent || fs.existsSync(path.join(root, ".git"))) {
+      return undefined;
+    }
+    root = parent;
+  }
+}
+
 /** Discover only the selected repository's project; nested repositories cannot inherit a parent's identity. */
 export async function openSourceProject(directory: string): Promise<SourceProject> {
   const repository = await sourceRepository(directory);
@@ -204,7 +226,10 @@ function assertSourceProjectLocalInputs(value: unknown): asserts value is Source
     typeof value.rom !== "string" ||
     value.rom === "" ||
     typeof value.evidence !== "string" ||
-    value.evidence === ""
+    value.evidence === "" ||
+    [value.romFileSha256, value.originalDebugMapSha256].some(
+      (hash) => hash !== undefined && (typeof hash !== "string" || !/^[\da-f]{64}$/.test(hash)),
+    )
   ) {
     throw new Error(
       "Configure the local ROM and evidence paths before running this source project.",

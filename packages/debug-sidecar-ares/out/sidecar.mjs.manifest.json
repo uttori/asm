@@ -4,7 +4,7 @@
   "source": "packages/debug-sidecar-ares/src/sidecar.ts",
   "target": "node26",
   "notices": "packages/debug-sidecar-ares/out/sidecar.mjs.licenses.txt",
-  "sha256": "4eafd7a97f0b48ef9aded7945edef5839f969ab2908a1b6860212a98f6c12738",
+  "sha256": "546f4293b10a6ed09b2fe323db4248e63895ae1ea2a06fc41d0bb0c3922345bd",
   "noticesSha256": "f325c5f66539b503ef71aec95dfe578634512c184168b1f2c6e649fabbf85a9e",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "d12cf70986ddc12dfb591ccc159ce5bddd82dade499d065290e6bbae92718c25"
+      "sha256": "3b1b18944cbae05a42f1f985a8d35a9069127627cac40c90c4552de1e1fb4bfa"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -861,7 +861,7 @@
     },
     {
       "file": "packages/debug-sidecar-ares/src/sidecar.ts",
-      "sha256": "e3f818e62c78d0ebdf612d1603f3dd853996291e9b5513062ea5fc300e766c8c"
+      "sha256": "71f586bda1b816f5a926ab8c63c81eaa190d8af6e13ad81a4cd3b958ee5b9313"
     },
     {
       "file": "packages/debug-sidecar-ares/src/trace-details.ts",

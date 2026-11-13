@@ -22,6 +22,8 @@ export interface SourceResultMap {
   /** Report workspace or generation status. */
   status: SourceMergeStatus & {
     readonly dirty: boolean;
+    /** True when saved edits outside the tracked capture catalog need a checkpoint. */
+    readonly checkpointRequired: boolean;
     readonly unstaged: boolean;
     readonly candidateAccepted: boolean;
     readonly candidateStale: boolean;

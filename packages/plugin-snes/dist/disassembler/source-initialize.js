@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, RESEARCH_COLLECTIONS, RomImage, } from "@uttori/asm-disassembler";
-import { openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, createSourceInputSnapshot, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
+import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
 import { createSnesAnalysisProject, analyzeSnesProject, exportSnes65816Source, buildSnesSource, snesGenerationOptionsHash, SNES_MAPPERS, } from "@uttori/asm-plugin-snes/disassembler";
 /**
  * Load one research table from the analysis store for Git import.
@@ -34,9 +34,7 @@ function importedResearchRecords(store, collection) {
  */
 export async function initializeSnesSourceProject(options) {
     const destination = path.resolve(options.directory);
-    if (fs.existsSync(destination)) {
-        throw new Error("Choose a new project folder. Source initialization never replaces an existing directory.");
-    }
+    const initialization = new SourceInitialization(destination);
     const id = options.id ?? path.basename(destination).replaceAll(/[^\w.-]+/g, "-");
     if (!/^[\w.-]+$/.test(id)) {
         throw new Error("Project identity uses letters, digits, dots, underscores and hyphens.");
@@ -56,7 +54,7 @@ export async function initializeSnesSourceProject(options) {
         await sourceGit(staging, ["init", "-b", "main"]);
         // Git's configured author and signing/hooks are honored. Do not fabricate a user identity.
         await sourceGit(staging, ["var", "GIT_AUTHOR_IDENT"]);
-        write(".gitignore", "/.uttori-local/\n/node_modules/\n");
+        write(".gitignore", initialization.ignoreFile(romFile));
         fs.mkdirSync(path.join(staging, ".uttori-local"));
         fs.copyFileSync(romFile, path.join(staging, ".uttori-local/original.sfc"), fs.constants.COPYFILE_EXCL);
         const localRom = path.join(staging, ".uttori-local/original.sfc");
@@ -82,12 +80,6 @@ export async function initializeSnesSourceProject(options) {
             layout: ".uttori/layout.json",
             captures: ".uttori/captures.json",
             limits: options.limits,
-        });
-        json(".uttori-local/project.json", {
-            format: "uttori-source-local",
-            version: 1,
-            rom: ".uttori-local/original.sfc",
-            evidence: ".uttori-local/evidence",
         });
         // Persist imported choices before indexing, so clone/rebuild never depends on the private XML.
         const decisions = [];
@@ -172,6 +164,14 @@ export async function initializeSnesSourceProject(options) {
             entryPoints: ["main.asm"],
             includePaths: ["./"],
         });
+        const localBinding = {
+            format: "uttori-source-local",
+            version: 1,
+            rom: ".uttori-local/original.sfc",
+            evidence: ".uttori-local/evidence",
+            romFileSha256: rom.identity.sha256,
+        };
+        json(".uttori-local/project.json", localBinding);
         const project = await openSourceProject(staging);
         synchronizeSourceResearch(project);
         const analysis = analyzeSnesProject({
@@ -188,14 +188,13 @@ export async function initializeSnesSourceProject(options) {
         let evidenceSha256;
         let evidenceManifest;
         try {
-            store.prepareAnnotationQueries();
-            evidenceSha256 = store.transaction(() => {
+            evidenceSha256 = store.sourceExportSnapshot((instructionGroups) => {
                 const view = store.sourceExportView();
                 evidenceManifest = Buffer.from(canonicalJson(view.manifest));
                 const identity = sourceContentHash(evidenceManifest);
                 exportSnes65816Source(view, rom, path.join(staging, "source"), {
                     sourceProjectSha256: identity,
-                    instructionGroups: store.instructionExportGroups(),
+                    instructionGroups,
                     emitFile: (file) => {
                         options.signal?.throwIfAborted();
                         if (file.path === "annotation-report.json") {
@@ -207,7 +206,7 @@ export async function initializeSnesSourceProject(options) {
                     },
                 });
                 return identity;
-            }, false);
+            }, options.signal);
         }
         finally {
             store.close();
@@ -226,7 +225,7 @@ export async function initializeSnesSourceProject(options) {
             pristineAssets: [],
             codeWithdrawals: [],
         });
-        const snapshot = createSourceInputSnapshot([
+        const inputFiles = [
             ...[
                 ".uttori/project.json",
                 ".uttori/generation-inputs.json",
@@ -238,14 +237,16 @@ export async function initializeSnesSourceProject(options) {
                 bytes: fs.readFileSync(path.join(staging, name)),
             })),
             { path: ".uttori/evidence-snapshot.json", bytes: evidenceManifest },
-        ]);
-        write(snapshot.path, snapshot.bytes);
-        files.push(snapshot);
+            {
+                path: ".uttori/toolchain-snapshot.json",
+                bytes: Buffer.from(canonicalJson(options.toolchainSnapshot ?? { sha256: options.toolchainSha256 })),
+            },
+        ];
         const loaded = await options.loadEnvironment(configFile);
-        let verification;
+        let baseline;
         try {
             options.onProgress?.("Verifying the complete original ROM before creating source history.");
-            verification = buildSnesSource({
+            baseline = buildSnesSource({
                 root: staging,
                 entrySource: "source/main.asm",
                 environment: loaded.environment,
@@ -257,14 +258,21 @@ export async function initializeSnesSourceProject(options) {
                 configurationSha256: sourceContentHash(fs.readFileSync(configFile)),
                 toolchainSha256: options.toolchainSha256,
                 signal: options.signal,
-            }).verification;
+            });
         }
         finally {
             await loaded.dispose();
         }
+        // Keep the original map independently of the prunable rebuilt artifact cache.
+        write(".uttori-local/original.debug.json", fs.readFileSync(baseline.debugMapFile));
+        json(".uttori-local/project.json", {
+            ...localBinding,
+            originalDebugMapSha256: baseline.verification.debugMapSha256,
+        });
         const repository = await sourceRepository(staging);
         const generation = await retainSourceGeneration(repository, {
             files,
+            inputFiles,
             inputs: {
                 project: id,
                 romSha256: rom.identity.contentSha256,
@@ -289,9 +297,14 @@ export async function initializeSnesSourceProject(options) {
         // later source commits must retain this generation in their ancestry.
         await sourceGit(staging, ["update-ref", "HEAD", generation.commit]);
         await sourceGit(staging, ["read-tree", generation.commit]);
+        write(SOURCE_INPUT_ARCHIVE_FILE, (await sourceGit(staging, ["show", `${generation.commit}:${SOURCE_INPUT_ARCHIVE_FILE}`]))
+            .stdout);
         json(SOURCE_GENERATION_FILE, generation.descriptor);
-        write("README.md", `# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nPrepare and preview regeneration while editing. Commit a checkpoint before applying; resolve native Git conflicts, then validate and finish the merge.\n`);
-        json(".vscode/tasks.json", {
+        const readme = initialization.readme(`# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nBuild or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.\n`);
+        if (readme !== undefined) {
+            write("README.md", readme);
+        }
+        write(".vscode/tasks.json", initialization.editorFile(".vscode/tasks.json", {
             version: "2.0.0",
             tasks: [
                 {
@@ -302,9 +315,33 @@ export async function initializeSnesSourceProject(options) {
                     group: { kind: "build", isDefault: true },
                 },
             ],
-        });
+        }));
+        write(".vscode/launch.json", initialization.editorFile(".vscode/launch.json", {
+            version: "0.2.0",
+            configurations: [
+                {
+                    name: "Run/Debug Original ROM",
+                    type: "uttori-asm",
+                    request: "launch",
+                    backend: "ares",
+                    sourceOriginal: true,
+                },
+                {
+                    name: "Run/Debug Rebuilt ROM",
+                    type: "uttori-asm",
+                    request: "launch",
+                    backend: "ares",
+                    sourceProject: true,
+                },
+            ],
+        }));
+        write(".vscode/settings.json", initialization.editorFile(".vscode/settings.json", {
+            "asm.editorInfo.inline.enabled": true,
+            "asm.debug.traceMode": "lossless-instructions",
+            "asm.debug.captureSink": "stream",
+        }));
         await sourceGit(staging, ["add", "--all"]);
-        await sourceGit(staging, ["commit", "-m", "Initialize editable source and Git research"]);
+        await initialization.commit(staging);
         // Hooks may intentionally edit or restage files; they cannot confer the earlier ROM proof on different inputs.
         if ((await sourceStatus(repository)).length ||
             files.some((file) => sourceContentHash(fs.readFileSync(path.join(staging, file.path))) !==
@@ -317,16 +354,12 @@ export async function initializeSnesSourceProject(options) {
             throw new Error("Initialization inputs changed before publication.");
         }
         await sourceGit(staging, ["update-ref", "-d", generation.ref, generation.commit]);
-        options.signal?.throwIfAborted();
-        // Recheck immediately before publication; an independently created destination is never merged.
-        if (fs.existsSync(destination)) {
-            throw new Error("Project destination appeared during initialization.");
-        }
-        fs.renameSync(staging, destination);
+        await initialization.publish(staging, options.signal);
         return {
             directory: destination,
+            entrySource: "source/main.asm",
             generation: generation.commit,
-            verification,
+            verification: baseline.verification,
             analysis: {
                 status: analysis.status,
                 instructions: analysis.instructions,

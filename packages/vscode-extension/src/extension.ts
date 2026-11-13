@@ -5,6 +5,7 @@
  */
 import * as path from "node:path";
 
+import { discoverSourceProject } from "@uttori/asm-disassembler/source-project";
 import {
   commands,
   ConfigurationTarget,
@@ -122,6 +123,18 @@ function languageClientFor(
 ): LanguageClient | undefined {
   const folder = uri ? workspace.getWorkspaceFolder(uri) : workspace.workspaceFolders?.[0];
   return languageClients.get(folder?.uri.toString() ?? "");
+}
+/** Project views follow the explicit source selection; document requests keep their folder owner. */
+function languageClientForSelectedProject(): LanguageClient | undefined {
+  const root = sourceController?.root;
+  if (root) {
+    for (const folder of workspace.workspaceFolders ?? []) {
+      if (discoverSourceProject(folder.uri.fsPath)?.root === root) {
+        return languageClients.get(folder.uri.toString());
+      }
+    }
+  }
+  return languageClientFor();
 }
 /** Build completion publishes artifacts to the same information controller used by editor hovers. */
 let editorInformationController: AnalysisAnnotationController | undefined;
@@ -330,7 +343,7 @@ export function activate(context: ExtensionContext): void {
 
   const panelProvider = new HomeProvider(
     context.extensionUri,
-    () => languageClientFor(),
+    () => languageClientForSelectedProject(),
     () => initConfig(),
     {
       getSource: () => sourceController,
@@ -341,7 +354,7 @@ export function activate(context: ExtensionContext): void {
   const refreshProjectViews = (): void => {
     panelProvider.scheduleRefresh();
   };
-  const outlineProvider = new ProjectOutlineProvider(() => languageClientFor());
+  const outlineProvider = new ProjectOutlineProvider(languageClientForSelectedProject);
   const coverageProvider = new AnalysisCoverageProvider((root, inputSha256) => {
     const controller = sourceController;
     if (!controller || controller.root !== root) {
@@ -384,6 +397,8 @@ export function activate(context: ExtensionContext): void {
     sourceController.onDidSelectProject(() => {
       stopWatch();
       analysisAnnotationController.configurationChanged();
+      refreshProjectViews();
+      outlineProvider.refresh();
     }),
   );
   let previousAnalysisConfiguration = analysisConfigurationIdentity();
@@ -412,7 +427,7 @@ export function activate(context: ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    ...registerDebugging(context.extensionPath),
+    ...registerDebugging(context.extensionPath, context),
     outputChannel,
     statusItem,
     projectStatusItem,
@@ -582,6 +597,15 @@ export function activate(context: ExtensionContext): void {
       owned.push(watcher);
       return watcher;
     };
+    const source = folder && discoverSourceProject(folder.uri.fsPath);
+    const manifestWatchers = [];
+    if (folder && source && source.root !== folder.uri.fsPath) {
+      const watcher = workspace.createFileSystemWatcher(
+        new RelativePattern(source.root, ".uttori/project.json"),
+      );
+      owned.push(watcher);
+      manifestWatchers.push(watcher);
+    }
     const client = new LanguageClient(
       "uttoriAsmLanguageServer" + key,
       "Uttori Assembly Language Server",
@@ -646,6 +670,8 @@ export function activate(context: ExtensionContext): void {
             watch("**/*.{asm,src,SRC,s,inc}"),
             watch("**/*.{png,wav,wave,json,bin,pal,palette}"),
             watch("**/uttori-asm.config.json"),
+            // A workspace opened at the source subfolder still needs manifest change events.
+            ...manifestWatchers,
           ],
         },
         initializationOptions: {
@@ -703,7 +729,7 @@ export function activate(context: ExtensionContext): void {
             return buffers;
           }),
           client.onNotification("asm/indexUpdated", () => {
-            if (client !== languageClientFor()) {
+            if (client !== languageClientForSelectedProject()) {
               return;
             }
             refreshProjectViews();
@@ -882,11 +908,22 @@ async function launchLiveBuild(
   if (!binding) {
     return false;
   }
+  const sourceRoot = sourceController?.root;
   if (watched && watchedDebugSession) {
     await vscodeDebug.stopDebugging(watchedDebugSession);
   }
   const configuration = {
-    ...liveDebugConfiguration(binding, artifacts, folder),
+    ...liveDebugConfiguration(
+      {
+        ...binding,
+        saveDirectory:
+          binding.saveDirectory ??
+          (sourceRoot ? path.join(sourceRoot, ".uttori-local/saves") : undefined),
+      },
+      artifacts,
+      folder,
+    ),
+    ...(sourceRoot ? { sourceRoot } : {}),
     ...(watched ? { uttoriRunAndWatch: true } : {}),
   };
   return vscodeDebug.startDebugging(folder, configuration, { noDebug });
@@ -1342,7 +1379,8 @@ function updateProjectStatus(snapshot: HomeSnapshot): void {
         ? `${snapshot.health.coverage.remainingPercent.toFixed(0)}% remaining`
         : undefined;
     const nextTitle = snapshot.next?.title.replace(/^\d+\.\s*/u, "").split(" · ")[0];
-    projectStatusItem.text = `$(home) ${[snapshot.name, remaining, nextTitle ? `Next: ${nextTitle}` : undefined].filter(Boolean).join(" · ")}`;
+    const next = snapshot.sourcePhase === "idle" ? snapshot.sourceLabel : nextTitle;
+    projectStatusItem.text = `$(home) ${[snapshot.name, remaining, next].filter(Boolean).join(" · ")}`;
   } else if (snapshot.mode === "assembly") {
     projectStatusItem.text = `$(home) ${snapshot.name} · index ${snapshot.indexReady ? "ready" : "waiting"}`;
   } else {

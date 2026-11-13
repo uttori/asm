@@ -169,4 +169,17 @@ test("selected build ROM hash is explicit, normalized and validated", (t) => {
     message: /64-digit SHA-256/,
   });
   t.is(parseAresSidecarArguments(args).romSha256, undefined);
+  t.is(
+    parseAresSidecarArguments([
+      ...args,
+      "--rom-sha256",
+      "A".repeat(64),
+      "--rom-content-sha256",
+      "B".repeat(64),
+    ]).romContentSha256,
+    "b".repeat(64),
+  );
+  t.throws(() => parseAresSidecarArguments([...args, "--rom-content-sha256", "B".repeat(64)]), {
+    message: /and --rom-sha256/,
+  });
 });

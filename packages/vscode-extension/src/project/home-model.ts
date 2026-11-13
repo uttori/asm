@@ -297,7 +297,7 @@ export type HomeSnapshot = {
   recovery?: HomeRecovery;
   /** Legal Next command for source projects. */
   next?: HomeAction;
-  /** Compact Analyze → Finish stepper. */
+  /** Compact Regenerate → Apply stepper. */
   steps?: HomeStep[];
   /** Incoming generation files after Prepare. */
   incoming?: HomeIncoming;
@@ -313,6 +313,8 @@ export type HomeSnapshot = {
   watch: boolean;
   /** `uttori.sourcePhase` context key. */
   sourcePhase: string;
+  /** Ready state remains visible while Regenerate is available as an action. */
+  sourceLabel?: string;
   /** Prepared generation commit. */
   candidate?: string;
   /** `uttori.canAbort` context key. */
@@ -388,9 +390,12 @@ export type HomeSnapshotInput = {
 };
 
 const STEPPER: { id: string; label: string; kinds: readonly SourceHealthKind[] }[] = [
-  { id: "analyze", label: "Analyze", kinds: ["needs-catalog", "needs-analysis"] },
-  { id: "prepare", label: "Prepare", kinds: ["needs-prepare"] },
-  { id: "preview", label: "Preview", kinds: ["needs-preview"] },
+  {
+    id: "prepare",
+    label: "Regenerate",
+    kinds: ["needs-catalog", "needs-analysis", "needs-prepare"],
+  },
+  { id: "preview", label: "Review", kinds: ["needs-preview"] },
   { id: "apply", label: "Apply", kinds: ["ready-to-apply"] },
   { id: "finish", label: "Finish", kinds: ["merging", "finish", "diverged"] },
 ];
@@ -466,7 +471,7 @@ function coverageFrom(input: HomeSourceInput["coverage"]): HomeCoverage | undefi
   };
 }
 
-/** Compact Analyze → Finish stepper derived from the current health kind. */
+/** Compact Regenerate → Apply stepper derived from the current health kind. */
 function stepper(kind: SourceHealthKind): HomeSnapshot["steps"] {
   if (kind === "idle" || kind === "busy") {
     return STEPPER.map((step) => ({ id: step.id, label: step.label, state: "todo" }));
@@ -622,7 +627,10 @@ export function buildHomeSnapshot(input: HomeSnapshotInput): HomeSnapshot {
       mode === "source" && health.next
         ? { command: health.next.command, title: health.next.title }
         : undefined,
-    steps: mode === "source" && source?.root ? stepper(health.kind) : undefined,
+    steps:
+      mode === "source" && source?.root && health.kind !== "idle"
+        ? stepper(health.kind)
+        : undefined,
     incoming:
       mode === "source" && source?.candidate
         ? {
@@ -660,6 +668,7 @@ export function buildHomeSnapshot(input: HomeSnapshotInput): HomeSnapshot {
         : undefined,
     watch: input.watch,
     sourcePhase: mode === "source" ? health.kind : "",
+    sourceLabel: mode === "source" ? health.label : undefined,
     candidate: source?.candidate,
     canAbort: health.escapes.some((escape) => escape.command === "asm.source.abort"),
     canDiscard: health.escapes.some((escape) => escape.command === "asm.source.discard"),

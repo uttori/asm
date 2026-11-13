@@ -109,8 +109,9 @@ export declare class SqliteAnalysisStore {
      * memory and deletes removed rows without rewriting unchanged metadata or runtime history.
      * Semantic validation belongs to the project publication API. This method must run in its transaction.
      * @param shards Validated replacements for explicitly named tables.
+     * @returns Whether a supplied table's contents changed. Runtime replacement is reported conservatively.
      */
-    replaceTables(shards: Partial<AnalysisProjectShards>): void;
+    replaceTables(shards: Partial<AnalysisProjectShards>): boolean;
     /**
      * Insert a content-addressed runtime fact once. An ID collision with different content is an
      * error, never a silent no-op. Count values are already aggregated within the source capture.

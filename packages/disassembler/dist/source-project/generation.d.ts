@@ -21,9 +21,9 @@ export interface SourceGenerationInputs {
     /** Hash of target-specific generation options affecting admission checks. */
     readonly optionsSha256: string;
 }
-/** Exact generated payload. Binary bytes are stored as ordinary Git blobs without text conversion. */
+/** Exact generated or archived bytes, stored as Git blobs without text conversion. */
 export interface SourceGenerationFile {
-    /** Repository-relative path stored as a Git blob in the pure generation commit. */
+    /** Repository-relative path in the generated or input tree. */
     readonly path: string;
     /** Exact file bytes written to the generation tree without text normalization. */
     readonly bytes: Uint8Array;
@@ -63,6 +63,8 @@ export interface SourceGenerationEntry {
     /** Content hash verified from the blob bytes. */
     readonly sha256: string;
 }
+/** A cheap status hint. Preview verifies the payload and the actual Git merge base. */
+export declare function hasSourceGenerationParent(repository: SourceRepository, commit: string, parent: string): Promise<boolean>;
 /**
  * Verify pure payload bytes from Git itself, in bounded batches. Reading a descriptor alone would
  * allow a customized source commit to be used accidentally as the next generation's parent.
@@ -70,7 +72,13 @@ export interface SourceGenerationEntry {
 export declare function verifySourceGeneration(repository: SourceRepository, commit: string): Promise<{
     descriptor: SourceGenerationDescriptor;
     files: SourceGenerationEntry[];
+    /** Previous pure generation, absent when this is the initial baseline. */
+    parent?: string;
+    /** Input-only root commit, absent from generations using the inline format. */
+    archive?: string;
 }>;
+/** Recover historical input bytes from Git without writing them over working files. */
+export declare function readSourceGenerationInputs(repository: SourceRepository, commit: string): Promise<readonly SourceGenerationFile[]>;
 /** Each worktree owns its pins even when another worktree prepares the identical immutable commit. */
 export declare function sourceCandidateRef(repository: SourceRepository, commit: string): string;
 /** Retain an immutable generation per worktree until preparation supersedes it or a merge accepts it. */
@@ -86,6 +94,8 @@ export declare function generationAt(repository: SourceRepository, commit: strin
 export declare function retainSourceGeneration(repository: SourceRepository, options: {
     readonly files: readonly SourceGenerationFile[];
     readonly inputs: SourceGenerationInputs;
+    /** Exact inputs retained outside the generated tree. Omit for payload-only callers. */
+    readonly inputFiles?: readonly SourceGenerationFile[];
     readonly parent?: string;
     readonly signal?: AbortSignal;
 }): Promise<SourceGeneration>;

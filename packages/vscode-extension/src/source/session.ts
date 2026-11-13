@@ -49,6 +49,8 @@ export class SourceProjectSession {
   /** Last worker status for the selected root plus working-tree and analysis readiness flags. */
   status?: SourceMergeStatus & {
     dirty: boolean;
+    /** Saved edits that cannot be included automatically with a reviewed catalog. */
+    checkpointRequired?: boolean;
     unstaged?: boolean;
     analysisReady?: boolean;
     analysisReason?: string;
@@ -91,6 +93,8 @@ export class SourceProjectSession {
 
   /** Cancels the in-flight asset-menu probe; aborted on reschedule and project change. */
   assetContextAbort?: AbortController;
+  /** Advisory probes have their own capacity so a cancelled probe cannot block Build or Apply. */
+  assetContextWorker!: SourceProcessClient;
 
   /** Advances on every asset-menu schedule so stale probe results are discarded. */
   assetContextVersion = 0;
