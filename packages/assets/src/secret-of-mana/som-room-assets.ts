@@ -78,6 +78,8 @@ interface RoomPreviewTileset {
 export interface RoomPreviewDisplay {
   /** Low six bits of room header byte five. */
   selector: number;
+  /** Initial MOSAIC register. The upper nibble is block size minus one. */
+  mosaic?: number;
   /** TM mask selecting BG1/BG2 for the main screen. */
   mainLayers: number;
   /** TS mask selecting BG1/BG2 for the color-math operand. */

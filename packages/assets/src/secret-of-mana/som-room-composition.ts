@@ -83,7 +83,7 @@ export interface SomRoomComposition {
 const LIMITATION =
   "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
 const DISPLAY_LIMITATION =
-  "Initial BG1/BG2 and backdrop; omits actors, BG3, camera, mosaic, mutable clones and live display effects.";
+  "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
 
 /** Preserve the room preview's floor-based 5-bit expansion; native high bits remain in paletteWords. */
 export function somRoomPaletteColor(word: number, transparent: boolean): IndexedColor {
@@ -178,6 +178,7 @@ export function composeSomRoom(
     }
     integer(display.mainLayers, "Room main-screen mask", 0, 255);
     integer(display.subLayers, "Room sub-screen mask", 0, 255);
+    integer(display.mosaic ?? 0, "Room mosaic", 0, 255);
     integer(display.colorMath, "Room color math", 0, 255);
     integer(display.backdrop, "Room backdrop word", 0, 65535);
   }
@@ -341,7 +342,7 @@ function combineRoomColors(main: number, sub: number, subtract: boolean, halve: 
   return word;
 }
 
-/** Render initial Mode-1 screen lanes at native scale, or one layer with transparent holes. */
+/** Render initial Mode-1 screen lanes at room origin, or one raw layer with transparent holes. */
 export function renderSomRoomComposition(
   composition: SomRoomComposition,
   layer?: 1 | 2,
@@ -390,6 +391,7 @@ export function renderSomRoomComposition(
     boundedProduct(area, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"),
   );
   const display = layer === undefined ? composition.display : undefined;
+  const mosaic = display?.mosaic ?? 0;
   if (layer === undefined && display === undefined) {
     // Sidecars without display evidence retain the established composite background.
     for (let pixel = 0; pixel < rgba.length; pixel += 4) {
@@ -410,24 +412,36 @@ export function renderSomRoomComposition(
     if (!onMain && !onSub) {
       continue;
     }
+    const step = 1 + ((mosaic & layerBit) === 0 ? 0 : mosaic >>> 4);
     for (const cell of pass.cells) {
       const tile = composition.tiles[cell.tile];
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
+      // Sample only block anchors. This carries the chosen texel and its priority
+      // across cell boundaries, even when the neighboring cell has a different priority.
+      const firstY = (step - (cell.y % step)) % step;
+      const firstX = (step - (cell.x % step)) % step;
+      for (let y = firstY; y < 8; y += step) {
+        for (let x = firstX; x < 8; x += step) {
           const sourceX = cell.flipX ? 7 - x : x,
             sourceY = cell.flipY ? 7 - y : y,
             slot = tile[sourceY * 8 + sourceX];
           if (slot === 0) {
             continue;
           }
-          const pixel = (cell.y + y) * composition.width + cell.x + x,
+          const pixelX = cell.x + x,
+            pixelY = cell.y + y,
+            pixel = pixelY * composition.width + pixelX,
             color = cell.palette * 16 + slot;
           if (main && sub) {
-            if (onMain) {
-              main[pixel] = color | (pass.layer === 2 ? 0x80 : 0);
-            }
-            if (onSub) {
-              sub[pixel] = color;
+            const run = Math.min(step, composition.width - pixelX);
+            const height = Math.min(step, composition.height - pixelY);
+            for (let dy = 0; dy < height; dy++) {
+              const start = pixel + dy * composition.width;
+              if (onMain) {
+                main.fill(color | (pass.layer === 2 ? 0x80 : 0), start, start + run);
+              }
+              if (onSub) {
+                sub.fill(color, start, start + run);
+              }
             }
           } else {
             rgba.set(composition.palette[color], pixel * 4);

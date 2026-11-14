@@ -77,6 +77,12 @@ function fixture(): { room: RoomAsset; preview: RoomPreview } {
   };
 }
 
+/** Read one native-scale pixel from a room-render result. */
+function rgbaAt({ rgba, width }: ReturnType<typeof renderRoomAsset>, x: number, y: number) {
+  const byte = (y * width + x) * 4;
+  return [...rgba.subarray(byte, byte + 4)];
+}
+
 test("shared room composition retains conditional overwrite, native identities, coverage, flips and priority ordering", (t) => {
   const { room, preview } = fixture(),
     composition = composeSomRoom(room, preview),
@@ -181,4 +187,28 @@ test("native room compositions render above one megapixel and at the inclusive f
     t.is(image.rgba.length, columns * rows * 1024);
     t.true(image.rgba.every((value, index) => index % 4 !== 3 || value === 255));
   }
+});
+
+test("native mosaic carries the sampled background color across tile and priority boundaries", (t) => {
+  const { room, preview } = fixture();
+  room.header[5] = 6;
+  preview.display = {
+    selector: 6,
+    mosaic: 0x12,
+    mainLayers: 3,
+    subLayers: 0,
+    colorMath: 0,
+    backdrop: 0,
+  };
+  const words = preview.tilesets["0:0:0"].layerWords[1];
+  words[0] = 0x2403; // Blue at the upper-left texel only.
+  const composite = renderRoomAsset(room, preview);
+  t.deepEqual(rgbaAt(composite, 1, 1), [0, 0, 255, 255]);
+  t.deepEqual(rgbaAt(composite, 2, 1), [0, 255, 0, 255]);
+  t.deepEqual(rgbaAt(renderRoomAsset(room, preview, { layer: 2 }), 1, 1), [0, 0, 0, 0]);
+
+  preview.display.mosaic = 0x22;
+  words[0] = 0x0402;
+  t.deepEqual(rgbaAt(renderRoomAsset(room, preview), 8, 0), [0, 255, 0, 255]);
+  t.deepEqual(rgbaAt(renderRoomAsset(room, preview), 9, 0), [255, 0, 0, 255]);
 });

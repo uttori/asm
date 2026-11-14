@@ -296,6 +296,7 @@ export function loadSomRoomNative(
       layouts,
       display: {
         selector,
+        ...(display[0] === 0 ? {} : { mosaic: display[0] }),
         mainLayers: display[1],
         subLayers: display[2],
         colorMath: display[3],
