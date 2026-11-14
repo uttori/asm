@@ -43,7 +43,7 @@ function fixture() {
 }
 
 test("native room loader preserves complete unused/blank inventory, constant planes, aliases, flips and display policy", async (t) => {
-  const { baseline, composition, state } = fixture();
+  const { baseline, composition, state, room, rom, read } = fixture();
   t.is(state.inventory.length, 39);
   t.is(baseline.ownership.owners.length, 11);
   t.deepEqual(state.inventory[32].indexes, state.inventory[34].indexes);
@@ -51,8 +51,20 @@ test("native room loader preserves complete unused/blank inventory, constant pla
   t.is(constants[0].constant, 8);
   t.is(constants[0].indexes[0], 0);
   t.is(constants[1].indexes[0], 7);
+  room.header[5] = 0x95;
+  rom.set([0, 0x17, 0x11, 0x42, 0x17, 0x10, 0x7f, 3, 0x22], 0x80100 + 9 * 0x15);
+  t.deepEqual(loadSomRoomNative(room, read).preview.display, {
+    selector: 0x15,
+    mainLayers: 0x17,
+    subLayers: 0x11,
+    colorMath: 0x42,
+    backdrop: 0x2203,
+  });
+  // Indexed interchange represents raw editable layers. Native screen math is a separate view.
+  const { display, ...geometry } = composition;
+  t.is(display?.selector, 0);
   const rendered = renderAsepriteFrame(baseline.document, baseline.document.frames.length - 1),
-    native = renderSomRoomComposition(composition);
+    native = renderSomRoomComposition(geometry);
   const rgba = new Uint8Array(rendered.indexes.length * 4);
   rendered.indexes.forEach((index, pixel) => rgba.set(baseline.document.palette[index], pixel * 4));
   for (let y = 0; y < native.height; y++) {

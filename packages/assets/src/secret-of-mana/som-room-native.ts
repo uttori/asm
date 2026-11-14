@@ -101,7 +101,7 @@ function hex(bytes: Uint8Array): string {
 /**
  * Reconstruct the researched initial Mode-1 loader using current normal-build bytes.
  * Native format 7, partial tiles and unbounded pointers fail closed. Runtime animation,
- * capture-time overrides, actors and color math are outside this initial-state contract.
+ * capture-time effects and actors are outside this initial-state contract.
  */
 export function loadSomRoomNative(
   room: RoomAsset,
@@ -254,6 +254,8 @@ export function loadSomRoomNative(
     const half = (room.header[2] >>> (6 + layer)) & 1;
     return Array.from(words.subarray(half * 768, (half + 1) * 768));
   });
+  const selector = room.header[5] & 63;
+  const display = read(0xc80100 + selector * 9, 9);
   const thresholds = [u16(0xcd0000), u16(0xcd0002), u16(0xcd0004)];
   const bankFor = (value: number): number => {
     for (let index = 0; index < thresholds.length; index++) {
@@ -292,6 +294,13 @@ export function loadSomRoomNative(
       format: "som.room.preview",
       version: 1,
       layouts,
+      display: {
+        selector,
+        mainLayers: display[1],
+        subLayers: display[2],
+        colorMath: display[3],
+        backdrop: display[7] | (display[8] << 8),
+      },
       provenance: {
         kind: "native-room-loader-initial-state",
         animated,

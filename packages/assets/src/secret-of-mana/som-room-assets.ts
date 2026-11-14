@@ -74,6 +74,20 @@ interface RoomPreviewTileset {
   layerWords: number[][];
 }
 
+/** Initial Mode-1 display inputs from the room's native nine-byte configuration record. */
+export interface RoomPreviewDisplay {
+  /** Low six bits of room header byte five. */
+  selector: number;
+  /** TM mask selecting BG1/BG2 for the main screen. */
+  mainLayers: number;
+  /** TS mask selecting BG1/BG2 for the color-math operand. */
+  subLayers: number;
+  /** CGADSUB source mask and half/subtract flags, with CGWSEL set to use the subscreen. */
+  colorMath: number;
+  /** Initial CGRAM entry zero in native BGR555. */
+  backdrop: number;
+}
+
 /** Captured tilesets and layouts used only by the room preview. */
 export interface RoomPreview {
   /** Preview sidecar discriminator. */
@@ -84,6 +98,8 @@ export interface RoomPreview {
   tilesets: Record<string, RoomPreviewTileset>;
   /** Layout metatile grids keyed by layout id. */
   layouts: Record<string, RoomPreviewLayout>;
+  /** Optional native display inputs. Older sidecars retain their original composite policy. */
+  display?: RoomPreviewDisplay;
   /** Descriptive capture/initial-loader evidence; source write authority is resolved separately. */
   provenance?: unknown;
 }
@@ -110,7 +126,8 @@ function isRoomPreview(value: unknown): value is RoomPreview {
     value.format === "som.room.preview" &&
     value.version === 1 &&
     isRecord(value.tilesets) &&
-    isRecord(value.layouts)
+    isRecord(value.layouts) &&
+    (value.display === undefined || isRecord(value.display))
   );
 }
 

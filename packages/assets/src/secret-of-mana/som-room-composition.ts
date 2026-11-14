@@ -2,7 +2,7 @@ import type { IndexedColor } from "../indexed-values.js";
 import { ASSET_LIMITS, boundedProduct, boundedSum, rasterArea } from "../limits.js";
 import { decodePlanarTiles } from "../snes.js";
 import { integer } from "../validation.js";
-import type { RoomAsset, RoomPiece, RoomPreview } from "./som-room-assets.js";
+import type { RoomAsset, RoomPiece, RoomPreview, RoomPreviewDisplay } from "./som-room-assets.js";
 
 /** An active declaration with placement in 16-pixel metatile units, retaining its source-order identity. */
 export interface SomRoomActivePiece extends RoomPiece {
@@ -62,6 +62,8 @@ export interface SomRoomComposition {
   readonly metatiles: readonly [Int16Array, Int16Array];
   /** Mode-1 draw passes ordered low-to-high priority. */
   readonly passes: readonly SomRoomPass[];
+  /** Native initial display settings for the composite, if supplied by the preview source. */
+  readonly display?: Readonly<RoomPreviewDisplay>;
   /** Borrowed planar tile bytes from the preview sidecar. */
   readonly graphics: Uint8Array;
   /** Per-byte coverage mask parallel to `graphics`. */
@@ -80,6 +82,8 @@ export interface SomRoomComposition {
 
 const LIMITATION =
   "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
+const DISPLAY_LIMITATION =
+  "Initial BG1/BG2 and backdrop; omits actors, BG3, camera, mosaic, mutable clones and live display effects.";
 
 /** Preserve the room preview's floor-based 5-bit expansion; native high bits remain in paletteWords. */
 export function somRoomPaletteColor(word: number, transparent: boolean): IndexedColor {
@@ -167,6 +171,16 @@ export function composeSomRoom(
   const assets = preview.tilesets[key],
     states = { ...room.previewStory, ...story },
     pieces: SomRoomActivePiece[] = [];
+  const display = preview.display;
+  if (display !== undefined) {
+    if (display.selector !== (room.header[5] & 63)) {
+      throw new Error("Room preview display does not match the selected native configuration.");
+    }
+    integer(display.mainLayers, "Room main-screen mask", 0, 255);
+    integer(display.subLayers, "Room sub-screen mask", 0, 255);
+    integer(display.colorMath, "Room color math", 0, 255);
+    integer(display.backdrop, "Room backdrop word", 0, 65535);
+  }
   let columns = 0,
     rows = 0,
     placementWork = 0;
@@ -304,17 +318,30 @@ export function composeSomRoom(
     activePieces: pieces,
     metatiles: maps,
     passes,
+    ...(display === undefined ? {} : { display: { ...display } }),
     graphics,
     graphicsKnown,
     tiles,
     paletteWords,
     palette,
     provenance: structuredClone(preview.provenance),
-    limitation: LIMITATION,
+    limitation: display === undefined ? LIMITATION : DISPLAY_LIMITATION,
   };
 }
 
-/** Render the shared Mode-1 value at native scale, preserving the established opaque preview backdrop. */
+/** Combine native five-bit components before expanding to RGBA. Clamp negative subtraction before halving. */
+function combineRoomColors(main: number, sub: number, subtract: boolean, halve: boolean): number {
+  let word = 0;
+  for (let shift = 0; shift < 15; shift += 5) {
+    const left = (main >>> shift) & 31,
+      right = (sub >>> shift) & 31,
+      sum = Math.max(0, left + (subtract ? -right : right));
+    word |= Math.min(31, halve ? sum >>> 1 : sum) << shift;
+  }
+  return word;
+}
+
+/** Render initial Mode-1 screen lanes at native scale, or one layer with transparent holes. */
 export function renderSomRoomComposition(
   composition: SomRoomComposition,
   layer?: 1 | 2,
@@ -362,11 +389,25 @@ export function renderSomRoomComposition(
   const rgba = new Uint8Array(
     boundedProduct(area, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"),
   );
-  for (let pixel = 0; pixel < rgba.length; pixel += 4) {
-    rgba.set([10, 14, 22, 255], pixel);
+  const display = layer === undefined ? composition.display : undefined;
+  if (layer === undefined && display === undefined) {
+    // Sidecars without display evidence retain the established composite background.
+    for (let pixel = 0; pixel < rgba.length; pixel += 4) {
+      rgba.set([10, 14, 22, 255], pixel);
+    }
   }
+  // Store each screen's winning palette slot. Slot zero remains the backdrop;
+  // the high bit of a main-screen winner identifies BG2 for CGADSUB.
+  const main = display && new Uint8Array(area),
+    sub = display && new Uint8Array(area);
   for (const pass of composition.passes) {
     if (layer !== undefined && pass.layer !== layer) {
+      continue;
+    }
+    const layerBit = 1 << (pass.layer - 1);
+    const onMain = display === undefined || (display.mainLayers & layerBit) !== 0;
+    const onSub = display !== undefined && (display.subLayers & layerBit) !== 0;
+    if (!onMain && !onSub) {
       continue;
     }
     for (const cell of pass.cells) {
@@ -379,10 +420,45 @@ export function renderSomRoomComposition(
           if (slot === 0) {
             continue;
           }
-          const at = ((cell.y + y) * composition.width + cell.x + x) * 4;
-          rgba.set(composition.palette[cell.palette * 16 + slot], at);
+          const pixel = (cell.y + y) * composition.width + cell.x + x,
+            color = cell.palette * 16 + slot;
+          if (main && sub) {
+            if (onMain) {
+              main[pixel] = color | (pass.layer === 2 ? 0x80 : 0);
+            }
+            if (onSub) {
+              sub[pixel] = color;
+            }
+          } else {
+            rgba.set(composition.palette[color], pixel * 4);
+          }
         }
       }
+    }
+  }
+  if (display && main && sub) {
+    const subtract = (display.colorMath & 0x80) !== 0;
+    const halve = (display.colorMath & 0x40) !== 0;
+    // A subscreen backdrop supplies the initial black fixed color and suppresses halving.
+    for (let pixel = 0; pixel < area; pixel++) {
+      const winner = main[pixel];
+      let source = 0x20;
+      let word = display.backdrop;
+      if (winner !== 0) {
+        source = winner & 0x80 ? 2 : 1;
+        word = composition.paletteWords[winner & 0x7f];
+      }
+      const operand = sub[pixel];
+      if (operand !== 0 && (display.colorMath & source) !== 0) {
+        word = combineRoomColors(word, composition.paletteWords[operand], subtract, halve);
+      }
+      // The captured PPU expands native channels by replicating the high bits.
+      const offset = pixel * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const component = (word >>> (channel * 5)) & 31;
+        rgba[offset + channel] = (component << 3) | (component >>> 2);
+      }
+      rgba[offset + 3] = 255;
     }
   }
   return { rgba, width: composition.width, height: composition.height };

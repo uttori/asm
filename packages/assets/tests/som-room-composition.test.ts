@@ -136,6 +136,37 @@ test("unknown physical bytes and invalid native placement reject rather than ren
   t.throws(() => composeSomRoom(valid.room, valid.preview), { message: /Static metatile/ });
 });
 
+test("Pure Land display blends BG2 with BG1 and keeps isolated zero pixels transparent", (t) => {
+  const { room, preview } = fixture();
+  room.header[5] = 0x15;
+  preview.display = {
+    selector: 0x15,
+    mainLayers: 0x17,
+    subLayers: 0x11,
+    colorMath: 0x42,
+    backdrop: 0x2203,
+  };
+  // An opaque black palette entry still owns the main-screen pixel and can blend.
+  preview.tilesets["0:0:0"].layerWords[1][3] = 0x2000 | 1;
+  const composite = renderRoomAsset(room, preview),
+    bg1 = renderRoomAsset(room, preview, { layer: 1 }),
+    bg2 = renderRoomAsset(room, preview, { layer: 2 });
+  const pixel = (image: typeof composite, x: number, y: number) => {
+    const offset = (y * image.width + x) * 4;
+    return [...image.rgba.subarray(offset, offset + 4)];
+  };
+  t.deepEqual(pixel(bg1, 8, 0), [0, 0, 0, 0]);
+  t.deepEqual(pixel(bg2, 8, 8), [0, 0, 0, 255]);
+  t.deepEqual(pixel(composite, 8, 0), [255, 0, 0, 255]); // No subscreen pixel to halve against.
+  t.deepEqual(pixel(composite, 0, 0), [0, 255, 0, 255]); // BG1 wins and skips math.
+  // A BG2 high-priority black texel wins over a BG1 low-priority green one.
+  preview.tilesets["0:0:0"].layerWords[0][3] = 0x0400 | 2;
+  t.deepEqual(pixel(renderRoomAsset(room, preview), 8, 8), [0, 123, 0, 255]);
+  preview.tilesets["0:0:0"].layerWords[1][3] = 0;
+  preview.tilesets["0:0:0"].layerWords[0][3] = 0;
+  t.deepEqual(pixel(renderRoomAsset(room, preview), 8, 8), [24, 132, 66, 255]);
+});
+
 test("native room compositions render above one megapixel and at the inclusive four-megapixel boundary", (t) => {
   for (const [columns, rows] of [
     [64, 65],
