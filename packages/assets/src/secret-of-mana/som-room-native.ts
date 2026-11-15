@@ -7,6 +7,32 @@ import type { RoomAsset, RoomPreview } from "./som-room-assets.js";
 /** Read exact current bytes at CPU addresses. The host supplies mapper/mirror policy and source attribution. */
 export type SomRoomNativeReader = (address: number, size: number) => Uint8Array;
 
+/** Native phase-zero transfers selected by the gameplay background scheduler. */
+export function readSomRoomScheduledSlots(selector: number, reader: SomRoomNativeReader) {
+  integer(selector, "Room graphics selector", 0, 255);
+  if (!(selector & 0x80)) {
+    return [];
+  }
+  // Gameplay uses the masked selector. Equal adjacent indices schedule two fallback slots.
+  const offsets = reader(0xc80400 + (selector & 63), 2);
+  if (offsets.length !== 2) {
+    throw new Error("Incomplete scheduled room graphics directory offsets.");
+  }
+  const count = (offsets[1] - offsets[0]) * 2 || 2;
+  integer(count, "Room scheduled background slot count", 2, 8);
+  const descriptor = 0xc80441 + offsets[0] * 2;
+  const frames = reader(descriptor, count);
+  if (frames.length !== count) {
+    throw new Error("Incomplete scheduled room graphics directory.");
+  }
+  return Array.from(frames, (frame, slot) => ({
+    descriptor: descriptor + slot,
+    source: 0xdc8000 + (frame & 63) * 512,
+    bytes: 128,
+    destination: 0x6c00 + slot * 128,
+  }));
+}
+
 /** One complete loader-owned tile. Low native planes are editable; descriptor-selected upper planes are fixed. */
 export interface SomRoomNativeTile {
   /** CPU address of the loader transfer source. */
@@ -23,7 +49,7 @@ export interface SomRoomNativeTile {
   readonly indexes: Uint8Array;
 }
 
-/** Loader order and full transfer inventory, including overwritten/unused sources, remain separate from visible coverage. */
+/** Room load and scheduled phase-zero transfers retain their owners, including overwritten and unused sources. */
 export interface SomRoomNativeState {
   /** Captured preview sidecar paired with native reads. */
   readonly preview: RoomPreview;
@@ -100,8 +126,8 @@ function hex(bytes: Uint8Array): string {
 
 /**
  * Reconstruct the researched initial Mode-1 loader using current normal-build bytes.
- * Native format 7, partial tiles and unbounded pointers fail closed. Runtime animation,
- * capture-time effects and actors are outside this initial-state contract.
+ * Show scheduled background slots at their native phase zero. Native format 7, partial tiles
+ * and unbounded pointers fail closed. Camera motion, animation timing and actors are outside this view.
  */
 export function loadSomRoomNative(
   room: RoomAsset,
@@ -230,6 +256,11 @@ export function loadSomRoomNative(
     });
     destination += count * 32;
   }
+  const scheduled = readSomRoomScheduledSlots(room.header[0], read);
+  // Gameplay replaces the boot slots after the packed runs. Keep phase zero as the stable view.
+  for (const slot of scheduled) {
+    transfer(slot.source, slot.bytes / 32, 4, 0, slot.destination);
+  }
   const paletteAddress = 0xcc8000 + (room.header[1] & 127) * 210;
   if (paletteAddress + 210 > 0xcce270) {
     throw new Error("Room palette crosses its native directory.");
@@ -305,6 +336,7 @@ export function loadSomRoomNative(
       provenance: {
         kind: "native-room-loader-initial-state",
         animated,
+        ...(scheduled.length ? { scheduled } : {}),
         graphicsRuns: { id, address: start, end, runs },
         paletteAddress,
         metatiles: { address, end: metatileEnd },

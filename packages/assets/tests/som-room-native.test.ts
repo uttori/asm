@@ -84,6 +84,30 @@ test("native room loader preserves complete unused/blank inventory, constant pla
   t.throws(() => inspectTilemapInterchange(baseline, changed), { message: /unmapped/ });
 });
 
+test("scheduled room graphics use the masked selector and replace the boot frame in preview and ownership", (t) => {
+  const { room, rom, read } = fixture();
+  room.header[0] = 0x80;
+  rom[0x80480] = 4;
+  rom[0x80449] = 2;
+  rom.set([1, 2], 0x80400);
+  rom.set([0xc3, 4], 0x80443);
+  rom[0x1c8400] = 0x80;
+  rom[0x1c8601] = 0x80;
+
+  const state = loadSomRoomNative(room, read);
+  t.is(state.inventory[0].address, 0xdc8400);
+  t.is(state.inventory[0].indexes[0], 1);
+  t.is(state.physical[0x360]?.address, 0xdc8600);
+  t.is(state.physical[0x360]?.indexes[0], 2);
+  t.is(state.physical[0x364]?.address, 0xdc8800);
+  t.is(composeSomRoom(room, state.preview).tiles[0x360][0], 2);
+
+  rom[0x80401] = 1;
+  t.is(loadSomRoomNative(room, read).physical[0x364]?.address, 0xdc8800);
+  rom[0x80401] = 6;
+  t.throws(() => loadSomRoomNative(room, read), { message: /scheduled background slot count/ });
+});
+
 test("native room bounds reject unsupported loader modes, truncated metatiles and incomplete reads", (t) => {
   const { room, rom, read } = fixture();
   rom[0xc1001] = 0xe0;
