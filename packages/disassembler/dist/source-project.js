@@ -1,5 +1,5 @@
 /** source-project contracts. Node host operations own filesystem resources and must honor documented disposal/publication rules. */
-export { assertSourcePath, acquireSourceOperationLease, SourceGitError, sourceGit, sourceRepository, sourceStatus, sourceStatusPaths, sourceCheckpointPaths, assertNoSourceOperation, assertSourceCheckpoint, assertSourceObjectId, } from "./source-project/git.js";
+export { assertSourcePath, acquireSourceOperationLease, SourceGitError, sourceGit, sourceRepository, sourceStatus, sourceStatusPaths, assertNoSourceOperation, assertSourceCheckpoint, assertSourceObjectId, } from "./source-project/git.js";
 export { readSourceBlobs } from "./source-project/blobs.js";
 export { readSourceFileTransaction, sourceFilePublicationEpoch, applySourceFileTransaction, recoverSourceFileTransaction, } from "./source-project/file-transaction.js";
 export { sourceContentHash, SOURCE_GENERATION_FILE, verifySourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, sourceCandidateRef, pinSourceCandidate, parseSourceGeneration, generationAt, retainSourceGeneration, acceptedSourceGeneration, } from "./source-project/generation.js";

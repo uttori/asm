@@ -442,7 +442,10 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
     return {
       ...this.session.status,
       busy: this.session.busy,
-      conflicts: this.session.status?.conflicts.length,
+      conflicts:
+        this.session.status?.phase === "merging"
+          ? this.session.status.conflicts.length
+          : this.session.preview?.conflicts.length,
       candidate: Boolean(this.session.candidate),
       previewed:
         this.session.preview?.candidate === this.session.candidate &&

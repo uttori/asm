@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "0c27f9917aceae41f2672aee2f7ee65135f560f45fc8b76b26b7d7d6b5ecac70",
+  "sha256": "e554662237177751fc0845c9af5ae862220d487812cb30b59e4dfb1c3aa98aa7",
   "noticesSha256": "225e568312d529f2d06bf5e71c3fbe5701f3c7296f1060675e437503978b395f",
   "inputs": [
     {
@@ -1481,7 +1481,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project.ts",
-      "sha256": "cd08ade4d0322708575abeeadc996c6cecba453417673c2cd0c5f0544be6a649"
+      "sha256": "4dc6635ef18de7132da5b5fe4ae875721dfdb18ef0af52b3349a750e8be7e214"
     },
     {
       "file": "packages/disassembler/src/source-project/blobs.ts",
@@ -1521,7 +1521,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/git.ts",
-      "sha256": "1384f7a4fbc599b9f6523e3e38b9ddbee9cfd40f792c20d6575bb0bb915d854b"
+      "sha256": "8fa0e3c923f7309641fdd6c14e5e1e625be29a93eaf234ab84d1cf58316e07bd"
     },
     {
       "file": "packages/disassembler/src/source-project/initialization.ts",
@@ -1537,7 +1537,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/merge.ts",
-      "sha256": "9053a3b55508b538a458374fd2f86e318e268e162c6c2811f990a9c21663b558"
+      "sha256": "cb5d754c42af651df02773c1ece04b6768ad3ac3534d685c53c16c92fd709f13"
     },
     {
       "file": "packages/disassembler/src/source-project/pins.ts",
@@ -1753,7 +1753,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-initialize.ts",
-      "sha256": "84efc8386bab0ddf5a3df7c06ec316a2c4f61101d97dfe7083169b9cb215b4f7"
+      "sha256": "3d2d2e864b9158e907b2821de126234f64610ab5d08739656345035192fe75af"
     },
     {
       "file": "packages/plugin-65xx/src/nes/source-target.ts",
@@ -1977,7 +1977,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
-      "sha256": "b4fb580e7600f642a09c4ba8612feeab6ae26ce14f2a7a79b7d616d139c96776"
+      "sha256": "410847a0fadaff3d3858d556c9770993c13afd85c9b66fb982c816408cfa8582"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-layout.ts",
@@ -2197,7 +2197,7 @@
     },
     {
       "file": "packages/vscode-extension/src/project/panel.ts",
-      "sha256": "cdec2fd986f41cd8d8375a96ba51234294b871b4038d0a8a28bac4de76d53546"
+      "sha256": "1f23801346ec1d6714d1de7e591d0561c2c3ee8e71a3f9377a2aeb060c1c249d"
     },
     {
       "file": "packages/vscode-extension/src/runtime/binding.ts",
@@ -2237,7 +2237,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/build-coordinator.ts",
-      "sha256": "7be6d3ff89d8d4aade1857623f0e7234d169ff1fc8d574fc353e1c31547d0926"
+      "sha256": "abe88e9a8fbdef057ef487e4242e109f97f21c1df02b0cc5fdbd46ce96f57fd5"
     },
     {
       "file": "packages/vscode-extension/src/source/build-inputs.ts",
@@ -2253,7 +2253,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/controller.ts",
-      "sha256": "4ad8624fee39cea9b6f90a56dc9bc2882c8af16307291becf1e57614bdf0bfc7"
+      "sha256": "56bff90d458cd0eb3d9e38ab87f88d0b4ed2064369125b4e43033f8b59bf0410"
     },
     {
       "file": "packages/vscode-extension/src/source/conversion-editor.ts",
@@ -2265,7 +2265,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/generation-review.ts",
-      "sha256": "b4184669e731b989ebc6ce0710f762fe71e88cb185879637ff3d344edb4e1bb8"
+      "sha256": "175571e3ee9c90bc46cb3c91405713eb0609276af5a9d5c3055b16d5dfc4565b"
     },
     {
       "file": "packages/vscode-extension/src/source/git-files.ts",
@@ -2289,7 +2289,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/result-readers.ts",
-      "sha256": "f7a0a7b5ff5bdee1a9d1178d0c1998031a45127201c8b451f7ec39229749297c"
+      "sha256": "dea4fbca41a02646dae01e070b1669d7d3eea9ed23945c39c95f5ac5c173110b"
     },
     {
       "file": "packages/vscode-extension/src/source/session.ts",
@@ -2301,7 +2301,7 @@
     },
     {
       "file": "packages/vscode-extension/src/source/workflow.ts",
-      "sha256": "d2ec4e639c9d8aa63f961a244465c518b567769ca330493162fabeabc8fde669"
+      "sha256": "d3a7839c1fe97f2be076b194ee66db38108a6c3c8bfa27cc8de9bc8a56bb985d"
     },
     {
       "file": "packages/vscode-extension/src/webview-template.ts",

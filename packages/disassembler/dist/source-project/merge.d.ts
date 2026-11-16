@@ -46,7 +46,13 @@ export interface SourceMergeJournal {
     readonly candidateRef: string;
     /** Full `refs/heads/` name of the branch the merge started on. */
     readonly branch: string;
-    /** Catalog saved by native autostash and staged from the exact reviewed working tree. */
+    /** Saved checkout tree and original staging for a combined, conflict-free Apply. */
+    readonly reviewed?: {
+        readonly sourceTree: string;
+        readonly indexTree: string;
+        readonly resultTree: string;
+    };
+    /** Legacy catalog saved by native autostash and staged from the exact reviewed working tree. */
     readonly catalog?: {
         readonly path: string;
         readonly tree: string;
@@ -69,6 +75,8 @@ export interface SourceMergeStatus {
     readonly head: string;
     /** Paths with unmerged index entries, including binary and delete conflicts. */
     readonly conflicts: readonly string[];
+    /** True when Apply stopped after recording the original staging and can restore it. */
+    readonly restoreStaging?: boolean;
     /** Recovery journal; omitted whenever the phase is `idle`. */
     readonly journal?: SourceMergeJournal;
 }
@@ -100,8 +108,8 @@ export declare function sourceMergeStatus(repository: SourceRepository): Promise
  * the pending merge still needs normal validation and a user-visible commit.
  */
 export declare function adoptSourceGeneration(repository: SourceRepository, generation: SourceGeneration): Promise<SourceMergeStatus>;
-/** Start a native merge at HEAD, retaining any reviewed catalog edit for the same merge commit. */
-export declare function applySourceGeneration(repository: SourceRepository, generation: SourceGeneration, preview: SourceMergePreview, captureCatalog?: string): Promise<SourceMergeStatus>;
+/** Apply the reviewed result. Combined Apply consumes every saved change in that exact preview. */
+export declare function applySourceGeneration(repository: SourceRepository, generation: SourceGeneration, preview: SourceMergePreview, includeSavedChanges?: boolean): Promise<SourceMergeStatus>;
 /**
  * Validate the exact staged/worktree result, then create the ordinary merge commit when needed.
  * Existing terminal commits are verified in place. Git hooks are honored; a hook changing the tree
@@ -117,6 +125,6 @@ export declare function finishSourceGeneration(repository: SourceRepository, opt
 }): Promise<SourceMergeStatus>;
 /** Explicitly discard an unneeded pure candidate. Git's usual object expiry controls eventual reclamation. */
 export declare function discardSourceGeneration(repository: SourceRepository, candidate: string): Promise<void>;
-/** Abort only our active merge. No stash, reset, or untracked-file cleanup is performed. */
+/** Abort the workflow merge and restore the original index for a combined Apply. */
 export declare function abortSourceGeneration(repository: SourceRepository): Promise<SourceMergeStatus>;
 //# sourceMappingURL=merge.d.ts.map

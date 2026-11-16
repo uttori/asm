@@ -17,6 +17,8 @@ export function shouldClearSourceCandidate(status: {
 export interface SourceWorkflowState {
   /** Current native Git merge phase when known. */
   readonly phase?: SourceMergeStatus["phase"];
+  /** Interrupted Apply owns the temporary staging until Abort restores the saved index. */
+  readonly restoreStaging?: boolean;
   /** Working tree differs from the last validated checkout state. */
   readonly dirty?: boolean;
   /** Analysis artifacts are ready for regeneration preview. */
@@ -244,6 +246,17 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
       },
     ];
   }
+  if (state.restoreStaging) {
+    return [
+      {
+        label: "Restore Staging",
+        description:
+          "Apply stopped before the merge started. Restore your original staging before retrying.",
+        command: "asm.source.abort",
+        current: true,
+      },
+    ];
+  }
   const steps: SourceWorkflowStep[] = [];
   // Abort or a stopped pre-merge operation leaves a checkpoint journal without MERGE_HEAD.
   // It resumes through the ordinary preview/apply sequence; it is not a diverged Git branch.
@@ -280,22 +293,23 @@ export function sourceWorkflow(state: SourceWorkflowState): SourceWorkflowStep[]
   if (!state.previewed) {
     steps.push({
       label: "Apply · review required",
-      description:
-        "Review the generated file diffs first. A clean checkout can apply using its existing commit.",
+      description: "Review the generated and saved file changes first.",
     });
-  } else if (state.dirty) {
+  } else if (state.unsaved || (state.dirty && (state.conflicts ?? 0) > 0)) {
     steps.push({
-      label: "Save and Commit Checkpoint",
+      label: state.unsaved
+        ? "Save Changes and Review Again"
+        : "Commit a Checkpoint to Resolve Conflicts",
       description:
-        "Review Generation Preview first. Preserve existing local edits by saving and committing or moving them before Apply.",
-      command: "workbench.view.scm",
+        "Save editor changes before Apply. A conflicting merge with saved edits needs a checkpoint.",
+      command: state.unsaved ? undefined : "workbench.view.scm",
       current: true,
     });
   } else {
     steps.push({
       label: "Apply Reviewed Generation",
       description:
-        "Apply builds and commits the reviewed generation when clean. Resolve and stage conflicts before choosing Finish.",
+        "Apply builds and commits saved source and regenerated files together. Resolve and stage conflicts before choosing Finish.",
       command: "asm.source.apply",
       current: true,
     });

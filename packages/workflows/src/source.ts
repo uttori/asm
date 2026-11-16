@@ -44,7 +44,6 @@ import {
   verifySourceGeneration,
   sourceGit,
   sourceStatus,
-  sourceCheckpointPaths,
   sourceMergeStatus,
   previewSourceGeneration,
   applySourceGeneration,
@@ -561,7 +560,7 @@ export async function executeSourceOperation(
     return {
       ...status,
       dirty: working.length > 0,
-      checkpointRequired: sourceCheckpointPaths(working, project.configuration.captures).length > 0,
+      checkpointRequired: working.length > 0,
       unstaged:
         (await sourceGit(repository.root, ["diff", "--name-only"])).stdout.length > 0 ||
         working
@@ -1000,12 +999,7 @@ export async function executeSourceOperation(
     ) {
       throw new Error("Generation inputs changed since preparation. Prepare and preview again.");
     }
-    const applied = await applySourceGeneration(
-      repository,
-      candidate,
-      preview,
-      project.configuration.captures,
-    );
+    const applied = await applySourceGeneration(repository, candidate, preview, true);
     if (operation.finishClean && applied.phase === "merging" && applied.conflicts.length === 0) {
       return finishSourceGeneration(repository, {
         message: "Integrate regenerated source",

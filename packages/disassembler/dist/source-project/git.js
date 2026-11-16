@@ -141,27 +141,10 @@ export function assertNoSourceOperation(repository) {
         }
     }
 }
-/** Only ordinary edits to the tracked capture catalog can join a merge through Git autostash. */
-export function sourceCheckpointPaths(status, captureCatalog) {
-    const blockers = sourceStatusPaths(status);
-    if (!captureCatalog || !blockers.includes(captureCatalog)) {
-        return blockers;
-    }
-    // Partially staged content represents two versions. Keep it with the other changes that
-    // require an explicit checkpoint so Apply never chooses between the index and working file.
-    const entries = status.toString("utf8").split("\0");
-    const matching = entries.filter((entry) => entry.slice(3) === captureCatalog);
-    if (matching.length === 1 &&
-        ["M ", " M"].includes(matching[0].slice(0, 2)) &&
-        blockers.filter((file) => file === captureCatalog).length === 1) {
-        return blockers.filter((file) => file !== captureCatalog);
-    }
-    return blockers;
-}
-/** Reuse HEAD as the abort point, allowing only a catalog saved by the merge's autostash. */
-export async function assertSourceCheckpoint(repository, captureCatalog) {
+/** Require saved edits to be included through a reviewed Apply or preserved in a checkpoint. */
+export async function assertSourceCheckpoint(repository) {
     assertNoSourceOperation(repository);
-    const files = sourceCheckpointPaths(await sourceStatus(repository), captureCatalog);
+    const files = sourceStatusPaths(await sourceStatus(repository));
     if (files.length) {
         throw new Error(`Commit or move these existing source changes and untracked files before applying regeneration: ${files.map((file) => JSON.stringify(file)).join(", ")}. Preview remains available; a clean checkout uses its existing commit.`);
     }

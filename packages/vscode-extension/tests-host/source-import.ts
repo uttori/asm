@@ -170,6 +170,9 @@ export async function runSourceImportSmoke(
   assert.ok(
     await vscode.commands.executeCommand("asm.source.importCapture", vscode.Uri.file(capture)),
   );
+  const entry = path.join(root, "source/main.asm");
+  await fs.appendFile(entry, "\n; Saved edit in the same regeneration commit.\n");
+  await fs.writeFile(path.join(root, "notes.md"), "Untracked notes in the reviewed tree.\n");
   await vscode.commands.executeCommand("asm.source.regenerate");
   const review = await vscode.commands.executeCommand<{
     commands: string[];
@@ -185,6 +188,8 @@ export async function runSourceImportSmoke(
   ).stdout.toString();
   assert.match(changes, /^\.uttori\/captures\.json$/m);
   assert.match(changes, /^\.uttori\/generation\.json$/m);
+  assert.match(changes, /^source\/main\.asm$/m);
+  assert.match(changes, /^notes\.md$/m);
   assert.equal((await sourceGit(root, ["status", "--porcelain"])).stdout.toString(), "");
   console.log(
     JSON.stringify({

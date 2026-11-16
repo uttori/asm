@@ -1,8 +1,4 @@
-import {
-  sourceGit,
-  sourceCheckpointPaths,
-  type SourceMergePreview,
-} from "@uttori/asm-disassembler/source-project";
+import { sourceGit, type SourceMergePreview } from "@uttori/asm-disassembler/source-project";
 
 /** Immutable revisions and paths for native text/image diffs; reading them never updates the checkout. */
 export interface SourceGenerationReview {
@@ -19,10 +15,10 @@ export interface SourceGenerationReview {
     readonly status: string;
     /** Git reported this path as unmerged in the preview. */
     readonly conflict: boolean;
-    /** Catalog edits enter this commit from HEAD, while generated changes compare with saved source. */
+    /** Saved edits enter this commit from HEAD, while generated changes compare with saved source. */
     readonly before?: string;
   }[];
-  /** Existing staged/working edits and captured unsaved buffers that need preservation before Apply. */
+  /** Paths changed by the saved source or captured editor buffers before generation. */
   readonly localChanges: readonly string[];
 }
 
@@ -31,7 +27,6 @@ export async function readSourceGenerationReview(
   root: string,
   candidate: string,
   preview?: SourceMergePreview,
-  captureCatalog?: string,
 ): Promise<SourceGenerationReview> {
   const previewed = preview?.candidate === candidate;
   let before: string;
@@ -41,22 +36,15 @@ export async function readSourceGenerationReview(
     // Comparing with the captured source avoids presenting already-authored changes as new output.
     before = preview.sourceTree;
     after = preview.resultTree;
-    const [changes, status] = await Promise.all([
-      sourceGit(root, ["diff", "--name-only", "-z", preview.head, preview.sourceTree]),
-      sourceGit(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
+    // Include saved changes in the review because Apply will commit the combined tree.
+    const changes = await sourceGit(root, [
+      "diff",
+      "--name-only",
+      "-z",
+      preview.head,
+      preview.sourceTree,
     ]);
-    // The snapshot contains editor drafts; porcelain also catches staged edits reverted in the
-    // working file. Either kind would prevent a native merge from using clean HEAD as its abort point.
-    const blockers = sourceCheckpointPaths(status.stdout, captureCatalog);
-    localChanges = [
-      ...new Set([
-        ...changes.stdout
-          .toString("utf8")
-          .split("\0")
-          .filter((file) => file && (file !== captureCatalog || blockers.includes(file))),
-        ...blockers,
-      ]),
-    ];
+    localChanges = changes.stdout.toString("utf8").split("\0").filter(Boolean);
   } else {
     before = (await sourceGit(root, ["rev-parse", `${candidate}^`])).stdout.toString().trim();
   }
@@ -76,25 +64,27 @@ export async function readSourceGenerationReview(
     const file = parts[index + 1];
     files.push({ path: file, status: parts[index], conflict: conflicts.has(file) });
   }
-  if (
-    previewed &&
-    captureCatalog &&
-    !localChanges.includes(captureCatalog) &&
-    !files.some((file) => file.path === captureCatalog)
-  ) {
-    const change = await sourceGit(root, [
-      "--literal-pathspecs",
+  if (previewed && localChanges.length && !preview.conflicts.length) {
+    const local = await sourceGit(root, [
       "diff",
+      "--no-renames",
       "--name-status",
       "-z",
       preview.head,
       after,
-      "--",
-      captureCatalog,
     ]);
-    const [status, file] = change.stdout.toString("utf8").split("\0");
-    if (status === "M" && file === captureCatalog) {
-      files.push({ path: file, status, conflict: false, before: preview.head });
+    const entries = local.stdout.toString("utf8").split("\0");
+    for (let index = 0; index + 1 < entries.length; index += 2) {
+      const file = entries[index + 1];
+      if (localChanges.includes(file)) {
+        const current = files.findIndex((item) => item.path === file);
+        const row = { path: file, status: entries[index], conflict: false, before: preview.head };
+        if (current < 0) {
+          files.push(row);
+        } else {
+          files[current] = row;
+        }
+      }
     }
   }
   return { before, after, previewed, files, localChanges };

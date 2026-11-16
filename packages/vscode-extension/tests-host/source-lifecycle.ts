@@ -124,21 +124,14 @@ export async function runSourceLifecycleSmoke(folder: vscode.WorkspaceFolder): P
     assert.ok(preparedHome.candidate);
     checks.push("Apply is hidden until a preview exists; pure generation matches the original ROM");
     const checkpoint = (await sourceGit(root, ["rev-parse", "HEAD"])).stdout.toString();
-    console.log("Source lifecycle: preview and rejected Apply without a checkpoint");
+    console.log("Source lifecycle: review the saved edit and regenerated source together");
     const preview = await vscode.commands.executeCommand<{ conflicts: unknown[] }>(
       "asm.source.preview",
     );
     assert.ok(preview);
     assert.deepEqual(preview.conflicts, []);
-    assert.ok(!(await treeCommands()).includes("asm.source.apply"));
-    assert.ok((await treeCommands()).includes("workbench.view.scm"));
-    // Native commands catch failures and display them. Assert both their missing result and the
-    // unchanged Git state, then require a concrete success result from the repaired path.
-    assert.equal(await vscode.commands.executeCommand("asm.source.apply"), undefined);
+    assert.ok((await treeCommands()).includes("asm.source.apply"));
     assert.equal((await sourceGit(root, ["rev-parse", "HEAD"])).stdout.toString(), checkpoint);
-    checks.push("Apply rejects uncommitted source without changing Git history");
-    await sourceGit(root, ["add", relative, ".uttori/captures.json"]);
-    await sourceGit(root, ["commit", "-m", "Checkpoint lifecycle research"]);
     const repository = await sourceRepository(root);
     const previewFile = path.join(repository.stateDirectory, "preview.json");
     fs.unlinkSync(previewFile);
@@ -153,6 +146,7 @@ export async function runSourceLifecycleSmoke(folder: vscode.WorkspaceFolder): P
     assert.equal(fs.existsSync(previewFile), false);
     checks.push("A restored preview applies, validates, and commits a clean merge.");
     const after = (await sourceGit(root, ["rev-parse", "HEAD"])).stdout.toString();
+    assert.equal((await sourceGit(root, ["rev-parse", "HEAD^1"])).stdout.toString(), checkpoint);
     const integratedSource = fs.readFileSync(file);
     // New evidence legitimately changes generated instructions. Preserve the authored comment,
     // then pin the integrated bytes when checking repeated/stale commands for unintended edits.

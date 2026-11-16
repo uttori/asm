@@ -300,7 +300,7 @@ export async function initializeSnesSourceProject(options) {
         write(SOURCE_INPUT_ARCHIVE_FILE, (await sourceGit(staging, ["show", `${generation.commit}:${SOURCE_INPUT_ARCHIVE_FILE}`]))
             .stdout);
         json(SOURCE_GENERATION_FILE, generation.descriptor);
-        const readme = initialization.readme(`# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nBuild or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.\n`);
+        const readme = initialization.readme(`# ${id}\n\nEdit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.\n\nBuild or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved changes in a conflict-free review. Save a Git checkpoint when the review has conflicts with saved edits. Resolve and stage any conflicts before choosing Finish.\n`);
         if (readme !== undefined) {
             write("README.md", readme);
         }

@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node26",
   "notices": "packages/language-server/out/server.mjs.licenses.txt",
-  "sha256": "e8e5339b5f0221b22d5521cd27b22889779a5fe78b9163b5872fb3e0326be102",
+  "sha256": "9b88762358ee15184c663f619f3b978805b72419fe0cd74b5a2dc28a4649121f",
   "noticesSha256": "f7ddfc140011241d834940a655ec207f2fd01482313fb6b1eda1f24795804463",
   "inputs": [
     {
@@ -713,11 +713,11 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-assets.ts",
-      "sha256": "bf52cd7be144779cfcf620976ac08e486885521b67974f8a1c27b4a73289c7fa"
+      "sha256": "efa380ff3c7b94c941c313f0a09c4e39f456f9ceb77fdda62a6d6dd8f8e8ab32"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-composition.ts",
-      "sha256": "a0c26136b4b75e9b3ac48644108fa286aff31f6d128e42509c91f572ac1c7d37"
+      "sha256": "73ecbc03381d7b9a96bb44afa8b2532cf9904b6b656e170d903fa940d64ce192"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-source.ts",
@@ -1445,7 +1445,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project.ts",
-      "sha256": "cd08ade4d0322708575abeeadc996c6cecba453417673c2cd0c5f0544be6a649"
+      "sha256": "4dc6635ef18de7132da5b5fe4ae875721dfdb18ef0af52b3349a750e8be7e214"
     },
     {
       "file": "packages/disassembler/src/source-project/blobs.ts",
@@ -1485,7 +1485,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/git.ts",
-      "sha256": "1384f7a4fbc599b9f6523e3e38b9ddbee9cfd40f792c20d6575bb0bb915d854b"
+      "sha256": "8fa0e3c923f7309641fdd6c14e5e1e625be29a93eaf234ab84d1cf58316e07bd"
     },
     {
       "file": "packages/disassembler/src/source-project/initialization.ts",
@@ -1501,7 +1501,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/merge.ts",
-      "sha256": "9053a3b55508b538a458374fd2f86e318e268e162c6c2811f990a9c21663b558"
+      "sha256": "cb5d754c42af651df02773c1ece04b6768ad3ac3534d685c53c16c92fd709f13"
     },
     {
       "file": "packages/disassembler/src/source-project/pins.ts",
@@ -2021,7 +2021,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
-      "sha256": "b4fb580e7600f642a09c4ba8612feeab6ae26ce14f2a7a79b7d616d139c96776"
+      "sha256": "410847a0fadaff3d3858d556c9770993c13afd85c9b66fb982c816408cfa8582"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-layout.ts",

@@ -351,7 +351,10 @@ export class HomeProvider implements WebviewViewProvider {
     const workflow = sourceWorkflow({
       ...source.session.status,
       busy: source.session.busy,
-      conflicts: source.session.status?.conflicts.length,
+      conflicts:
+        source.session.status?.phase === "merging"
+          ? source.session.status.conflicts.length
+          : source.session.preview?.conflicts.length,
       candidate: Boolean(source.session.candidate),
       previewed,
       dirty:

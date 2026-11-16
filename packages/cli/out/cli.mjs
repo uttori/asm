@@ -47635,6 +47635,7 @@ function convertSomDialogueScript(source2, options, resources2) {
 
 // packages/assets/src/secret-of-mana/som-room-composition.ts
 var LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
+var DISPLAY_LIMITATION = "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
 function somRoomPaletteColor(word2, transparent) {
   integer2(word2, "Room palette word", 0, 65535);
   if (transparent) {
@@ -47690,6 +47691,17 @@ function composeSomRoom(room, preview, story) {
     throw new Error(`Preview resources do not contain tileset ${key3}.`);
   }
   const assets = preview.tilesets[key3], states = { ...room.previewStory, ...story }, pieces = [];
+  const display = preview.display;
+  if (display !== void 0) {
+    if (display.selector !== (room.header[5] & 63)) {
+      throw new Error("Room preview display does not match the selected native configuration.");
+    }
+    integer2(display.mainLayers, "Room main-screen mask", 0, 255);
+    integer2(display.subLayers, "Room sub-screen mask", 0, 255);
+    integer2(display.mosaic ?? 0, "Room mosaic", 0, 255);
+    integer2(display.colorMath, "Room color math", 0, 255);
+    integer2(display.backdrop, "Room backdrop word", 0, 65535);
+  }
   let columns2 = 0, rows2 = 0, placementWork = 0;
   for (const [sourceIndex, piece] of room.pieces.entries()) {
     integer2(piece.variable, "Story variable", 0, 255);
@@ -47811,13 +47823,14 @@ function composeSomRoom(room, preview, story) {
     activePieces: pieces,
     metatiles: maps,
     passes,
+    ...display === void 0 ? {} : { display: { ...display } },
     graphics: graphics2,
     graphicsKnown,
     tiles,
     paletteWords,
     palette,
     provenance: structuredClone(preview.provenance),
-    limitation: LIMITATION
+    limitation: display === void 0 ? LIMITATION : DISPLAY_LIMITATION
   };
 }
 
@@ -47832,7 +47845,7 @@ function isRoomPiece(value) {
   return isRecord22(value);
 }
 function isRoomPreview(value) {
-  return isRecord22(value) && value.format === "som.room.preview" && value.version === 1 && isRecord22(value.tilesets) && isRecord22(value.layouts);
+  return isRecord22(value) && value.format === "som.room.preview" && value.version === 1 && isRecord22(value.tilesets) && isRecord22(value.layouts) && (value.display === void 0 || isRecord22(value.display));
 }
 function isRoomAsset(value) {
   return isRecord22(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
@@ -67491,21 +67504,9 @@ function assertNoSourceOperation(repository) {
     }
   }
 }
-function sourceCheckpointPaths(status, captureCatalog) {
-  const blockers = sourceStatusPaths(status);
-  if (!captureCatalog || !blockers.includes(captureCatalog)) {
-    return blockers;
-  }
-  const entries3 = status.toString("utf8").split("\0");
-  const matching = entries3.filter((entry) => entry.slice(3) === captureCatalog);
-  if (matching.length === 1 && ["M ", " M"].includes(matching[0].slice(0, 2)) && blockers.filter((file) => file === captureCatalog).length === 1) {
-    return blockers.filter((file) => file !== captureCatalog);
-  }
-  return blockers;
-}
-async function assertSourceCheckpoint(repository, captureCatalog) {
+async function assertSourceCheckpoint(repository) {
   assertNoSourceOperation(repository);
-  const files = sourceCheckpointPaths(await sourceStatus(repository), captureCatalog);
+  const files = sourceStatusPaths(await sourceStatus(repository));
   if (files.length) {
     throw new Error(
       `Commit or move these existing source changes and untracked files before applying regeneration: ${files.map((file) => JSON.stringify(file)).join(", ")}. Preview remains available; a clean checkout uses its existing commit.`
@@ -68443,7 +68444,7 @@ async function prepareSourceGeneration(repository, render, signal, overlays = []
   try {
     assertNoSourceOperation(repository);
     const status = await sourceMergeStatus(repository);
-    if (["merging", "diverged"].includes(status.phase)) {
+    if (["merging", "diverged"].includes(status.phase) || status.restoreStaging) {
       throw new Error(
         "Finish or resolve the pending regeneration before preparing its replacement."
       );
@@ -68539,6 +68540,11 @@ function readJournal(repository) {
     assertSourcePath(value.catalog.path);
     assertSourceObjectId(value.catalog.tree);
   }
+  if (value.reviewed) {
+    assertSourceObjectId(value.reviewed.sourceTree);
+    assertSourceObjectId(value.reviewed.indexTree);
+    assertSourceObjectId(value.reviewed.resultTree);
+  }
   return value;
 }
 function isJournalRecord(value) {
@@ -68553,7 +68559,7 @@ function isMergeJournal(value) {
   }
   const branch = value.branch;
   const candidateRef = value.candidateRef;
-  return value.format === "uttori-source-merge" && isMergeKind(value.kind) && typeof branch === "string" && branch.startsWith("refs/heads/") && typeof candidateRef === "string" && /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef) && (value.catalog === void 0 || isJournalRecord(value.catalog) && typeof value.catalog.path === "string" && typeof value.catalog.tree === "string");
+  return value.format === "uttori-source-merge" && isMergeKind(value.kind) && typeof branch === "string" && branch.startsWith("refs/heads/") && typeof candidateRef === "string" && /^refs\/uttori\/candidates\/[\w-]+$/.test(candidateRef) && (value.reviewed === void 0 || isJournalRecord(value.reviewed) && typeof value.reviewed.sourceTree === "string" && typeof value.reviewed.indexTree === "string" && typeof value.reviewed.resultTree === "string") && (value.catalog === void 0 || isJournalRecord(value.catalog) && typeof value.catalog.path === "string" && typeof value.catalog.tree === "string");
 }
 function gitObjectId(value) {
   if (typeof value !== "string") {
@@ -68685,7 +68691,13 @@ async function sourceMergeStatus(repository) {
     return { phase: phase2, head, conflicts, journal };
   }
   if (head === journal.before) {
-    return { phase: "checkpoint", head, conflicts, journal };
+    return {
+      phase: "checkpoint",
+      head,
+      conflicts,
+      journal,
+      restoreStaging: Boolean(journal.reviewed)
+    };
   }
   const ancestor = await sourceGit(
     repository.root,
@@ -68699,7 +68711,7 @@ async function sourceMergeStatus(repository) {
   const phase = tree === journal.validatedTree && journal.verification ? "verified" : "committed";
   return { phase, head, conflicts, journal };
 }
-async function beginJournal(repository, generation, kind, catalog) {
+async function beginJournal(repository, generation, kind, reviewed) {
   assertSourceObjectId(generation.commit);
   if (!/^refs\/uttori\/candidates\/[\w-]+$/.test(generation.ref)) {
     throw new Error("Invalid generation candidate ref.");
@@ -68709,10 +68721,10 @@ async function beginJournal(repository, generation, kind, catalog) {
     throw new SourceOperationError("stale", "Candidate descriptor changed since preparation.");
   }
   const status = await sourceMergeStatus(repository);
-  if (["merging", "diverged"].includes(status.phase)) {
+  if (["merging", "diverged"].includes(status.phase) || status.restoreStaging) {
     throw new Error("Resolve the previous regeneration operation first.");
   }
-  const before = await assertSourceCheckpoint(repository, catalog?.path);
+  const before = reviewed ? status.head : await assertSourceCheckpoint(repository);
   const branch = (await sourceGit(repository.root, ["symbolic-ref", "-q", "HEAD"])).stdout.toString("utf8").trim();
   const pinned = (await sourceGit(repository.root, ["rev-parse", generation.ref])).stdout.toString("utf8").trim();
   if (pinned !== generation.commit) {
@@ -68726,138 +68738,113 @@ async function beginJournal(repository, generation, kind, catalog) {
     candidateRef: generation.ref,
     branch,
     kind,
-    catalog
+    reviewed
   };
   durableReplace(journalFile2(repository), canonicalJson(journal));
   return journal;
 }
-async function applySourceGeneration(repository, generation, preview, captureCatalog) {
+async function applySourceGeneration(repository, generation, preview, includeSavedChanges = false) {
   const lease = acquireFileLease(path27.join(repository.stateDirectory, "operation.lock"));
   try {
-    if (captureCatalog) {
-      assertSourcePath(captureCatalog);
-    }
-    const head = await assertSourceCheckpoint(repository, captureCatalog);
-    const tree = (await sourceGit(repository.root, ["rev-parse", `${head}^{tree}`])).stdout.toString("utf8").trim();
-    const catalogChanged = captureCatalog && sourceStatusPaths(await sourceStatus(repository)).includes(captureCatalog);
-    const sourceTree = catalogChanged ? await snapshotSourceTree(repository) : tree;
-    if (generation.commit !== preview.candidate || sourceTree !== preview.sourceTree || await acceptedSourceGeneration(repository, head) !== preview.base) {
+    assertNoSourceOperation(repository);
+    const root = repository.root;
+    const working = await sourceStatus(repository);
+    const combine2 = includeSavedChanges && working.length > 0;
+    const head = combine2 ? (await sourceMergeStatus(repository)).head : await assertSourceCheckpoint(repository);
+    if (generation.commit !== preview.candidate || await acceptedSourceGeneration(repository, head) !== preview.base) {
       throw new SourceOperationError(
         "stale",
-        "Regeneration preview is stale. Preview the current checkpoint again."
+        "Regeneration preview is stale. Review the current source again."
+      );
+    }
+    const fresh = await previewSourceGeneration(repository, generation.commit);
+    if (fresh.head !== head || fresh.sourceTree !== preview.sourceTree || !fresh.conflicts.length && fresh.resultTree !== preview.resultTree) {
+      throw new SourceOperationError(
+        "stale",
+        "Regeneration preview is stale. Review the current source again."
       );
     }
     if (generation.commit === preview.base) {
       return await sourceMergeStatus(repository);
     }
-    const fresh = await previewSourceGeneration(repository, generation.commit);
-    let catalog;
-    if (catalogChanged && captureCatalog) {
-      const changed = await sourceGit(repository.root, [
-        "diff",
-        "--name-only",
-        "-z",
-        head,
-        fresh.sourceTree
-      ]);
-      if (fresh.sourceTree !== preview.sourceTree || !changed.stdout.equals(Buffer.from(captureCatalog + "\0")) || fresh.conflicts.includes(captureCatalog) || (await sourceGit(
-        repository.root,
-        [
-          "--literal-pathspecs",
-          "diff",
-          "--quiet",
-          fresh.sourceTree,
-          fresh.resultTree,
-          "--",
-          captureCatalog
-        ],
-        { acceptedCodes: [0, 1] }
-      )).code !== 0) {
-        throw new SourceOperationError(
-          "stale",
-          "The capture catalog differs from the reviewed merge. Preview it again or commit the catalog first."
+    let reviewed;
+    if (combine2) {
+      if (working.toString("utf8").split("\0").some((entry) => /^[ACDMRT]{2} /.test(entry))) {
+        throw new Error(
+          "Some files are partially staged. Stage their saved contents or unstage them, then Apply again."
         );
       }
-      catalog = { path: captureCatalog, tree: fresh.sourceTree };
+      if (fresh.conflicts.length) {
+        throw new SourceOperationError(
+          "conflict",
+          "The reviewed merge has conflicts with saved edits. Commit those edits as a checkpoint, then Apply to resolve the conflicts."
+        );
+      }
+      const indexTree = (await sourceGit(root, ["write-tree"])).stdout.toString().trim();
+      reviewed = { sourceTree: fresh.sourceTree, indexTree, resultTree: fresh.resultTree };
     }
-    const journal = await beginJournal(repository, generation, "regenerate", catalog);
+    const journal = await beginJournal(repository, generation, "regenerate", reviewed);
     if (journal.before !== head) {
       throw new SourceOperationError(
         "stale",
         "HEAD changed before the merge started. Preview it again."
       );
     }
-    await sourceGit(
-      repository.root,
-      [
-        "merge",
-        "--no-ff",
-        "--no-commit",
-        catalog ? "--autostash" : "--no-autostash",
-        generation.commit
-      ],
-      {
-        acceptedCodes: [0, 1]
-      }
-    );
-    const applied = await sourceMergeStatus(repository);
-    if (catalog && applied.phase === "merging") {
-      await stageMergeCatalog(repository, catalog);
+    if (!reviewed) {
+      await sourceGit(
+        root,
+        ["merge", "--no-ff", "--no-commit", "--no-autostash", generation.commit],
+        {
+          acceptedCodes: [0, 1]
+        }
+      );
+      return await sourceMergeStatus(repository);
     }
-    return applied;
+    if (!working.equals(await sourceStatus(repository)) || await snapshotSourceTree(repository) !== reviewed.sourceTree) {
+      throw new SourceOperationError(
+        "stale",
+        "Saved files changed before Apply. Preview them again."
+      );
+    }
+    await sourceGit(root, ["add", "--all"]);
+    const staged = (await sourceGit(root, ["write-tree"])).stdout.toString().trim();
+    if (staged !== reviewed.sourceTree) {
+      throw new SourceOperationError(
+        "stale",
+        "Staged files differ from the review. Abort to restore the previous staging."
+      );
+    }
+    const headTree = (await sourceGit(root, ["rev-parse", `${head}^{tree}`])).stdout.toString().trim();
+    const autostash = staged === headTree ? "--no-autostash" : "--autostash";
+    await sourceGit(root, [
+      "merge",
+      "--no-ff",
+      "--no-commit",
+      autostash,
+      "-s",
+      "ours",
+      generation.commit
+    ]);
+    if (autostash === "--autostash") {
+      const saved = (await sourceGit(root, ["rev-parse", "--verify", "MERGE_AUTOSTASH^{tree}"])).stdout.toString().trim();
+      if (saved !== reviewed.sourceTree) {
+        throw new SourceOperationError(
+          "stale",
+          "Saved files changed during Apply. Abort to restore them."
+        );
+      }
+    }
+    if (await sourceStatus(repository).then((status) => status.length > 0)) {
+      throw new SourceOperationError(
+        "stale",
+        "Working files changed during Apply. Inspect the merge and abort before retrying."
+      );
+    }
+    await sourceGit(root, ["read-tree", "-m", "-u", head, fresh.resultTree]);
+    return await sourceMergeStatus(repository);
   } finally {
     lease.release();
   }
-}
-async function stageMergeCatalog(repository, catalog) {
-  const stash = await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"]);
-  const saved = stash.stdout.toString().trim();
-  const changed = await sourceGit(repository.root, [
-    "diff",
-    "--name-only",
-    "-z",
-    `${saved}^1`,
-    saved
-  ]);
-  const staged = await sourceGit(repository.root, [
-    "diff",
-    "--name-only",
-    "-z",
-    `${saved}^1`,
-    `${saved}^2`
-  ]);
-  const expected = Buffer.from(catalog.path + "\0");
-  const bytes3 = await sourceGit(
-    repository.root,
-    ["--literal-pathspecs", "diff", "--quiet", saved, catalog.tree, "--", catalog.path],
-    { acceptedCodes: [0, 1] }
-  );
-  if (!changed.stdout.equals(expected) || staged.stdout.length && !staged.stdout.equals(expected) || bytes3.code !== 0) {
-    throw new SourceOperationError(
-      "stale",
-      "Source changed before the merge started. Abort to recover the saved edits."
-    );
-  }
-  const diff = await sourceGit(
-    repository.root,
-    ["--literal-pathspecs", "diff", "--quiet", "--", catalog.path],
-    { acceptedCodes: [0, 1] }
-  );
-  if (diff.code !== 0) {
-    throw new SourceOperationError(
-      "stale",
-      "The capture catalog changed during the merge. Review it in Source Control."
-    );
-  }
-  await sourceGit(repository.root, [
-    "--literal-pathspecs",
-    "restore",
-    `--source=${catalog.tree}`,
-    "--staged",
-    "--worktree",
-    "--",
-    catalog.path
-  ]);
 }
 async function finishSourceGeneration(repository, options) {
   const lease = acquireFileLease(path27.join(repository.stateDirectory, "operation.lock"));
@@ -68892,7 +68879,8 @@ async function finishSourceGeneration(repository, options) {
       }
     }
     const staged = (await sourceGit(repository.root, ["write-tree"])).stdout.toString("utf8").trim();
-    if (options.expectedTree && options.expectedTree !== staged) {
+    const expectedTree = options.expectedTree ?? status.journal.reviewed?.resultTree;
+    if (expectedTree && expectedTree !== staged) {
       throw new SourceOperationError(
         "stale",
         "The staged merge differs from the reviewed tree. Review it in Source Control before choosing Finish."
@@ -69007,6 +68995,31 @@ async function abortSourceGeneration(repository) {
   const lease = acquireFileLease(path27.join(repository.stateDirectory, "operation.lock"));
   try {
     const status = await sourceMergeStatus(repository);
+    const reviewed = status.journal?.reviewed;
+    if (status.phase === "checkpoint" && reviewed) {
+      const tree = (await sourceGit(repository.root, ["write-tree"])).stdout.toString().trim();
+      if (tree !== reviewed.sourceTree && tree !== reviewed.indexTree) {
+        throw new Error(
+          "Staging changed after the interrupted Apply. Inspect the index before recovering."
+        );
+      }
+      const saved = await sourceGit(repository.root, ["rev-parse", "--verify", "MERGE_AUTOSTASH"], {
+        acceptedCodes: [0, 128]
+      });
+      if (saved.code === 0) {
+        const stash2 = saved.stdout.toString().trim();
+        if (await snapshotSourceTree(repository) !== reviewed.sourceTree) {
+          await sourceGit(repository.root, ["stash", "apply", stash2]);
+        }
+        await sourceGit(repository.root, ["update-ref", "-d", "MERGE_AUTOSTASH", stash2]);
+      }
+      await sourceGit(repository.root, ["read-tree", reviewed.indexTree]);
+      durableReplace(
+        journalFile2(repository),
+        canonicalJson({ ...status.journal, reviewed: void 0 })
+      );
+      return await sourceMergeStatus(repository);
+    }
     if (status.phase !== "merging") {
       throw new Error("There is no matching regeneration merge to abort.");
     }
@@ -69015,7 +69028,18 @@ async function abortSourceGeneration(repository) {
       acceptedCodes: [0, 128]
     });
     await sourceGit(repository.root, ["merge", "--abort"]);
-    if (catalog && stash?.code === 0) {
+    if (reviewed) {
+      if (await snapshotSourceTree(repository) !== reviewed.sourceTree) {
+        throw new Error(
+          "Git did not restore the complete reviewed worktree. Inspect the saved files and autostash before restoring staging."
+        );
+      }
+      await sourceGit(repository.root, ["read-tree", reviewed.indexTree]);
+      durableReplace(
+        journalFile2(repository),
+        canonicalJson({ ...status.journal, reviewed: void 0 })
+      );
+    } else if (catalog && stash?.code === 0) {
       const saved = stash.stdout.toString().trim();
       await sourceGit(repository.root, [
         "--literal-pathspecs",
@@ -76308,7 +76332,7 @@ async function initializeSnesSourceProject(options) {
 
 Edit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.
 
-Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.
+Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved changes in a conflict-free review. Save a Git checkpoint when the review has conflicts with saved edits. Resolve and stage any conflicts before choosing Finish.
 `
     );
     if (readme !== void 0) {
@@ -82630,7 +82654,7 @@ async function initializeNesSourceProject(options) {
 
 Edit and commit source and research with Git. Private ROM, evidence and builds live in .uttori-local.
 
-Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved capture catalog. Save a Git checkpoint for other local edits. Resolve and stage any conflicts before choosing Finish.
+Build or run saved source from the editor. After changing evidence or research, Regenerate, review the changes, and Apply. Apply includes the saved changes in a conflict-free review. Save a Git checkpoint when the review has conflicts with saved edits. Resolve and stage any conflicts before choosing Finish.
 `
     );
     if (readme !== void 0) {
@@ -86169,7 +86193,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     return {
       ...status,
       dirty: working.length > 0,
-      checkpointRequired: sourceCheckpointPaths(working, project.configuration.captures).length > 0,
+      checkpointRequired: working.length > 0,
       unstaged: (await sourceGit(repository.root, ["diff", "--name-only"])).stdout.length > 0 || working.toString().split("\0").some((entry) => entry.startsWith("?? ")),
       candidateAccepted,
       candidateStale,
@@ -86548,12 +86572,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     ))) {
       throw new Error("Generation inputs changed since preparation. Prepare and preview again.");
     }
-    const applied = await applySourceGeneration(
-      repository,
-      candidate,
-      preview,
-      project.configuration.captures
-    );
+    const applied = await applySourceGeneration(repository, candidate, preview, true);
     if (operation2.finishClean && applied.phase === "merging" && applied.conflicts.length === 0) {
       return finishSourceGeneration(repository, {
         message: "Integrate regenerated source",
@@ -88612,6 +88631,29 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
 }
 
 // packages/assets/src/secret-of-mana/som-room-native.ts
+function readSomRoomScheduledSlots(selector, reader) {
+  integer2(selector, "Room graphics selector", 0, 255);
+  if (!(selector & 128)) {
+    return [];
+  }
+  const offsets = reader(13108224 + (selector & 63), 2);
+  if (offsets.length !== 2) {
+    throw new Error("Incomplete scheduled room graphics directory offsets.");
+  }
+  const count2 = (offsets[1] - offsets[0]) * 2 || 2;
+  integer2(count2, "Room scheduled background slot count", 2, 8);
+  const descriptor3 = 13108289 + offsets[0] * 2;
+  const frames = reader(descriptor3, count2);
+  if (frames.length !== count2) {
+    throw new Error("Incomplete scheduled room graphics directory.");
+  }
+  return Array.from(frames, (frame, slot) => ({
+    descriptor: descriptor3 + slot,
+    source: 14450688 + (frame & 63) * 512,
+    bytes: 128,
+    destination: 27648 + slot * 128
+  }));
+}
 function decodeSomRoomMetatiles(bytes3) {
   if (!bytes3.length || bytes3.length > 3840) {
     throw new Error("Invalid metatile stream extent.");
@@ -88768,6 +88810,10 @@ function loadSomRoomNative(room, reader) {
     });
     destination += count2 * 32;
   }
+  const scheduled = readSomRoomScheduledSlots(room.header[0], read);
+  for (const slot of scheduled) {
+    transfer(slot.source, slot.bytes / 32, 4, 0, slot.destination);
+  }
   const paletteAddress = 13402112 + (room.header[1] & 127) * 210;
   if (paletteAddress + 210 > 13427312) {
     throw new Error("Room palette crosses its native directory.");
@@ -88790,6 +88836,8 @@ function loadSomRoomNative(room, reader) {
     const half = room.header[2] >>> 6 + layer & 1;
     return Array.from(words.subarray(half * 768, (half + 1) * 768));
   });
+  const selector = room.header[5] & 63;
+  const display = read(13107456 + selector * 9, 9);
   const thresholds = [u16(13434880), u16(13434882), u16(13434884)];
   const bankFor = (value) => {
     for (let index = 0; index < thresholds.length; index++) {
@@ -88826,9 +88874,18 @@ function loadSomRoomNative(room, reader) {
       format: "som.room.preview",
       version: 1,
       layouts,
+      display: {
+        selector,
+        ...display[0] === 0 ? {} : { mosaic: display[0] },
+        mainLayers: display[1],
+        subLayers: display[2],
+        colorMath: display[3],
+        backdrop: display[7] | display[8] << 8
+      },
       provenance: {
         kind: "native-room-loader-initial-state",
         animated,
+        ...scheduled.length ? { scheduled } : {},
         graphicsRuns: { id: id2, address: start, end, runs },
         paletteAddress,
         metatiles: { address: address3, end: metatileEnd }
@@ -91103,8 +91160,8 @@ uttori-asm source research <project> --analysis [<change.json>]
 uttori-asm source graphics <project> [<capture-sha256> [<cpu-pc> [<prg-offset>]]]
 
 Build saved source at any time. Analyze changed evidence, then prepare and preview.
-Apply includes the saved capture catalog and validates and commits a clean merge.
-Commit a checkpoint for other local edits before applying.
+Apply validates and commits the reviewed generation together with saved local changes.
+When the review has conflicts with saved edits, commit a checkpoint before applying.
 Resolve conflicts with Git, stage the result, then finish to validate and commit the merge.`;
 function sourceNumericArgument(value) {
   return value === void 0 ? void 0 : Number(value.replace(/^\$/, "0x"));

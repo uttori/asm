@@ -142,6 +142,26 @@ test("unknown physical bytes and invalid native placement reject rather than ren
   t.throws(() => composeSomRoom(valid.room, valid.preview), { message: /Static metatile/ });
 });
 
+test("the native clear layout retains map cells while transparent padding stays outside the image", (t) => {
+  const { room, preview } = fixture();
+  room.pieces.splice(1, 0, { ...room.pieces[1], layout: 0xe9 });
+  preview.layouts[0xe9] = { width: 4, height: 3, tiles: Array(12).fill(2) };
+  const composition = composeSomRoom(room, preview);
+  t.is(composition.width, 64);
+  t.is(composition.height, 48);
+  t.is(composition.metatiles[1].at(-1), 2);
+  const fit = renderRoomAsset(room, preview);
+  t.is(fit.width, 32);
+  t.is(fit.height, 16);
+
+  // An edit to a clear cell can make it visible, including an opaque palette-zero-colored texel.
+  preview.tilesets["0:0:0"].layerWords[1][8] = 1;
+  const edited = renderRoomAsset(room, preview);
+  t.is(edited.width, 56);
+  t.is(edited.height, 40);
+  t.deepEqual(rgbaAt(edited, 48, 32), [0, 0, 0, 255]);
+});
+
 test("Pure Land display blends BG2 with BG1 and keeps isolated zero pixels transparent", (t) => {
   const { room, preview } = fixture();
   room.header[5] = 0x15;

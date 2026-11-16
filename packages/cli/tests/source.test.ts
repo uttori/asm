@@ -475,13 +475,8 @@ test("headless source commands preserve an edited raw byte through verified rege
     message: /Preview this generation with current edits/,
   });
   await executeSourceOperation({ directory, action: "preview", candidate });
-  await t.throwsAsync(executeSourceOperation({ directory, action: "apply", candidate }), {
-    message: /Commit or move/,
-  });
-  await sourceGit(directory, ["add", "--all"]);
-  await sourceGit(directory, ["commit", "-m", "Edit raw byte"]);
-  // A checkpoint or ignored-file cleanup can remove the disposable hint after preview. Apply
-  // must validate the same database inputs and preserve the edited byte through the merge.
+  // Ignored-file cleanup can remove the disposable hint after preview. Apply still validates
+  // the same inputs and keeps the edited raw byte in the regeneration commit.
   fs.unlinkSync(path.join(directory, ".uttori-local/evidence/analysis.json"));
   await executeSourceOperation({ directory, action: "apply", candidate });
   t.true(fs.existsSync(path.join(directory, ".uttori-local/evidence/analysis.json")));

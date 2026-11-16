@@ -107,6 +107,7 @@ function isStatus(value: unknown): value is SourceResultMap["status"] {
     ["dirty", "unstaged", "candidateAccepted", "candidateStale", "analysisReady"].every(
       (field) => typeof value[field] === "boolean",
     ) &&
+    (value.restoreStaging === undefined || typeof value.restoreStaging === "boolean") &&
     (value.checkpointRequired === undefined || typeof value.checkpointRequired === "boolean") &&
     (value.catalogReady === undefined || typeof value.catalogReady === "boolean") &&
     ["analysisReason", "catalogReason"].every(

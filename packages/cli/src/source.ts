@@ -108,8 +108,8 @@ uttori-asm source research <project> --analysis [<change.json>]
 uttori-asm source graphics <project> [<capture-sha256> [<cpu-pc> [<prg-offset>]]]
 
 Build saved source at any time. Analyze changed evidence, then prepare and preview.
-Apply includes the saved capture catalog and validates and commits a clean merge.
-Commit a checkpoint for other local edits before applying.
+Apply validates and commits the reviewed generation together with saved local changes.
+When the review has conflicts with saved edits, commit a checkpoint before applying.
 Resolve conflicts with Git, stage the result, then finish to validate and commit the merge.`;
 
 /** Assembly hex is accepted without guessing the radix of bare decimal addresses. */

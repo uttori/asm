@@ -136,7 +136,7 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
   await executeSourceOperation({ action: "analyze", directory });
   const analyzedStatus = await executeSourceOperation({ action: "status", directory });
   t.like(analyzedStatus, { catalogReady: true, analysisReady: true });
-  t.like(analyzedStatus, { dirty: true, checkpointRequired: false });
+  t.like(analyzedStatus, { dirty: true });
   const before = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
   const prepared = await executeSourceOperation({ action: "prepare", directory });
   if (
@@ -147,6 +147,8 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
     throw new Error("Missing prepared NES generation.");
   }
   const candidate = prepared.generation.commit;
+  const newFile = path.join(directory, "notes.txt");
+  fs.writeFileSync(newFile, "Saved notes for the same commit\n");
   const preview = await executeSourceOperation({ action: "preview", directory, candidate });
   t.like(preview, { conflicts: [] });
   // A staged catalog survives an aborted merge and needs no separate checkpoint commit.
@@ -158,14 +160,14 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
   await executeSourceOperation({ action: "abort", directory });
   t.deepEqual((await sourceGit(directory, ["status", "--porcelain"])).stdout, savedStatus);
   await sourceGit(directory, ["restore", "--staged", "--", ".uttori/captures.json"]);
-  fs.writeFileSync(path.join(directory, "unrelated.txt"), "Keep this outside the merge\n");
+  fs.appendFileSync(newFile, "Save after review\n");
   await t.throwsAsync(
     executeSourceOperation({ action: "apply", directory, candidate, finishClean: true }),
     {
-      message: /unrelated\.txt/,
+      message: /stale/,
     },
   );
-  fs.unlinkSync(path.join(directory, "unrelated.txt"));
+  fs.writeFileSync(newFile, "Saved notes for the same commit\n");
   t.like(
     await executeSourceOperation({ action: "apply", directory, candidate, finishClean: true }),
     { phase: "verified" },
@@ -176,6 +178,7 @@ test("NES companion budget failures retry without duplicating CPU evidence and s
   ).stdout.toString();
   t.regex(changed, /^\.uttori\/captures\.json$/m);
   t.regex(changed, /^source\/banks\/prg_00\.asm$/m);
+  t.regex(changed, /^notes\.txt$/m);
   t.is((await sourceGit(directory, ["status", "--porcelain"])).stdout.length, 0);
   const build = await executeSourceOperation({ action: "build", directory });
   t.deepEqual(fs.readFileSync(sourceOutput(build)), original);

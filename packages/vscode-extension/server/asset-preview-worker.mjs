@@ -12213,6 +12213,7 @@ function readFrameLayout(options, resources) {
 
 // packages/assets/src/secret-of-mana/som-room-composition.ts
 var LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
+var DISPLAY_LIMITATION = "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
 function somRoomPaletteColor(word, transparent) {
   integer(word, "Room palette word", 0, 65535);
   if (transparent) {
@@ -12253,6 +12254,17 @@ function composeSomRoom(room, preview, story) {
     throw new Error(`Preview resources do not contain tileset ${key}.`);
   }
   const assets = preview.tilesets[key], states = { ...room.previewStory, ...story }, pieces = [];
+  const display = preview.display;
+  if (display !== void 0) {
+    if (display.selector !== (room.header[5] & 63)) {
+      throw new Error("Room preview display does not match the selected native configuration.");
+    }
+    integer(display.mainLayers, "Room main-screen mask", 0, 255);
+    integer(display.subLayers, "Room sub-screen mask", 0, 255);
+    integer(display.mosaic ?? 0, "Room mosaic", 0, 255);
+    integer(display.colorMath, "Room color math", 0, 255);
+    integer(display.backdrop, "Room backdrop word", 0, 65535);
+  }
   let columns = 0, rows2 = 0, placementWork = 0;
   for (const [sourceIndex, piece] of room.pieces.entries()) {
     integer(piece.variable, "Story variable", 0, 255);
@@ -12374,20 +12386,29 @@ function composeSomRoom(room, preview, story) {
     activePieces: pieces,
     metatiles: maps,
     passes,
+    ...display === void 0 ? {} : { display: { ...display } },
     graphics,
     graphicsKnown,
     tiles,
     paletteWords,
     palette,
     provenance: structuredClone(preview.provenance),
-    limitation: LIMITATION
+    limitation: display === void 0 ? LIMITATION : DISPLAY_LIMITATION
   };
+}
+function combineRoomColors(main, sub, subtract, halve) {
+  let word = 0;
+  for (let shift = 0; shift < 15; shift += 5) {
+    const left = main >>> shift & 31, right = sub >>> shift & 31, sum = Math.max(0, left + (subtract ? -right : right));
+    word |= Math.min(31, halve ? sum >>> 1 : sum) << shift;
+  }
+  return word;
 }
 function renderSomRoomComposition(composition, layer) {
   if (layer !== void 0) {
     integer(layer, "Room render layer", 1, 2);
   }
-  const area = rasterArea(
+  rasterArea(
     composition.width,
     composition.height,
     "Room render",
@@ -12423,31 +12444,105 @@ function renderSomRoomComposition(composition, layer) {
       integer(cell.palette, "Room cell palette", 0, 7);
     }
   }
-  const rgba = new Uint8Array(
-    boundedProduct(area, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes")
-  );
-  for (let pixel = 0; pixel < rgba.length; pixel += 4) {
-    rgba.set([10, 14, 22, 255], pixel);
-  }
-  for (const pass of composition.passes) {
-    if (layer !== void 0 && pass.layer !== layer) {
-      continue;
+  let { width, height } = composition;
+  const roomClearLayout = 233;
+  const scenePieces = composition.activePieces.filter((piece) => piece.layout !== roomClearLayout);
+  if (scenePieces.length && scenePieces.length < composition.activePieces.length) {
+    width = 0;
+    height = 0;
+    for (const piece of scenePieces) {
+      width = Math.max(width, (piece.x + piece.width) * 16);
+      height = Math.max(height, (piece.y + piece.height) * 16);
     }
-    for (const cell of pass.cells) {
-      const tile = composition.tiles[cell.tile];
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-          const sourceX = cell.flipX ? 7 - x : x, sourceY = cell.flipY ? 7 - y : y, slot = tile[sourceY * 8 + sourceX];
-          if (slot === 0) {
-            continue;
-          }
-          const at = ((cell.y + y) * composition.width + cell.x + x) * 4;
-          rgba.set(composition.palette[cell.palette * 16 + slot], at);
+    const visible = composition.tiles.map((tile) => tile.some((slot) => slot !== 0));
+    for (const pass of composition.passes) {
+      for (const cell of pass.cells) {
+        if (visible[cell.tile]) {
+          width = Math.max(width, cell.x + 8);
+          height = Math.max(height, cell.y + 8);
         }
       }
     }
   }
-  return { rgba, width: composition.width, height: composition.height };
+  const rgba = new Uint8Array(
+    boundedProduct(width * height, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes")
+  );
+  const display = layer === void 0 ? composition.display : void 0;
+  const mosaic = display?.mosaic ?? 0;
+  if (layer === void 0 && display === void 0) {
+    for (let pixel = 0; pixel < rgba.length; pixel += 4) {
+      rgba.set([10, 14, 22, 255], pixel);
+    }
+  }
+  const main = display && new Uint8Array(width * height), sub = display && new Uint8Array(width * height);
+  for (const pass of composition.passes) {
+    if (layer !== void 0 && pass.layer !== layer) {
+      continue;
+    }
+    const layerBit = 1 << pass.layer - 1;
+    const onMain = display === void 0 || (display.mainLayers & layerBit) !== 0;
+    const onSub = display !== void 0 && (display.subLayers & layerBit) !== 0;
+    if (!onMain && !onSub) {
+      continue;
+    }
+    const step = 1 + ((mosaic & layerBit) === 0 ? 0 : mosaic >>> 4);
+    for (const cell of pass.cells) {
+      if (cell.x >= width || cell.y >= height) {
+        continue;
+      }
+      const tile = composition.tiles[cell.tile];
+      const firstY = (step - cell.y % step) % step;
+      const firstX = (step - cell.x % step) % step;
+      for (let y = firstY; y < 8; y += step) {
+        for (let x = firstX; x < 8; x += step) {
+          const sourceX = cell.flipX ? 7 - x : x, sourceY = cell.flipY ? 7 - y : y, slot = tile[sourceY * 8 + sourceX];
+          if (slot === 0) {
+            continue;
+          }
+          const pixelX = cell.x + x, pixelY = cell.y + y, pixel = pixelY * width + pixelX, color = cell.palette * 16 + slot;
+          if (main && sub) {
+            const run = Math.min(step, width - pixelX);
+            const rows2 = Math.min(step, height - pixelY);
+            for (let dy = 0; dy < rows2; dy++) {
+              const start = pixel + dy * width;
+              if (onMain) {
+                main.fill(color | (pass.layer === 2 ? 128 : 0), start, start + run);
+              }
+              if (onSub) {
+                sub.fill(color, start, start + run);
+              }
+            }
+          } else {
+            rgba.set(composition.palette[color], pixel * 4);
+          }
+        }
+      }
+    }
+  }
+  if (display && main && sub) {
+    const subtract = (display.colorMath & 128) !== 0;
+    const halve = (display.colorMath & 64) !== 0;
+    for (let pixel = 0; pixel < width * height; pixel++) {
+      const winner = main[pixel];
+      let source = 32;
+      let word = display.backdrop;
+      if (winner !== 0) {
+        source = winner & 128 ? 2 : 1;
+        word = composition.paletteWords[winner & 127];
+      }
+      const operand = sub[pixel];
+      if (operand !== 0 && (display.colorMath & source) !== 0) {
+        word = combineRoomColors(word, composition.paletteWords[operand], subtract, halve);
+      }
+      const offset = pixel * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const component = word >>> channel * 5 & 31;
+        rgba[offset + channel] = component << 3 | component >>> 2;
+      }
+      rgba[offset + 3] = 255;
+    }
+  }
+  return { rgba, width, height };
 }
 
 // packages/assets/src/secret-of-mana/som-room-assets.ts
@@ -12461,7 +12556,7 @@ function isRoomPiece(value) {
   return isRecord5(value);
 }
 function isRoomPreview(value) {
-  return isRecord5(value) && value.format === "som.room.preview" && value.version === 1 && isRecord5(value.tilesets) && isRecord5(value.layouts);
+  return isRecord5(value) && value.format === "som.room.preview" && value.version === 1 && isRecord5(value.tilesets) && isRecord5(value.layouts) && (value.display === void 0 || isRecord5(value.display));
 }
 function isRoomAsset(value) {
   return isRecord5(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");

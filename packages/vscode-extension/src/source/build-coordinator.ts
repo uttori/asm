@@ -316,12 +316,10 @@ export class SourceBuildCoordinator {
         if (conflicts.length) {
           summary = `Preview: ${conflicts.length} ${fileLabel} with predicted merge conflicts: ${conflicts.join(", ")}.`;
         }
-        let next =
-          "Apply Reviewed Generation uses your existing commit as the starting point and includes the saved capture catalog.";
-        if (review.localChanges.length) {
-          // Only existing local edits need a checkpoint; generated changes are committed after review.
-          next = `Before Apply, save and commit or move these existing local changes: ${review.localChanges.join(", ")}.`;
-        }
+        const next =
+          conflicts.length && review.localChanges.length
+            ? "Commit your saved edits as a checkpoint before applying this conflicting merge."
+            : "Apply Reviewed Generation includes the saved changes shown in this review.";
         const message = `${summary} Review ${review.files.length} changed files in Generation Preview. ${next} Apply builds and commits a clean merge. If conflicts remain, resolve and stage them, then choose Finish.`;
         // Persist every conflicting path and the next steps after the notification disappears.
         this.host.output.info(message);
@@ -529,12 +527,7 @@ export class SourceBuildCoordinator {
     const root = this.session.root,
       candidate = this.session.candidate;
     const preview = this.session.preview;
-    const review = await readSourceGenerationReview(
-      root,
-      candidate,
-      preview,
-      this.session.configuration?.captures,
-    );
+    const review = await readSourceGenerationReview(root, candidate, preview);
     // A selection or newer preview can arrive while Git is reading immutable trees.
     if (
       root !== this.session.root ||

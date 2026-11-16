@@ -9,7 +9,6 @@ export {
   sourceRepository,
   sourceStatus,
   sourceStatusPaths,
-  sourceCheckpointPaths,
   assertNoSourceOperation,
   assertSourceCheckpoint,
   assertSourceObjectId,

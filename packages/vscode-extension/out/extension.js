@@ -36800,30 +36800,6 @@ async function sourceRepository(directory) {
   }
   return { root, gitDirectory, stateDirectory: import_node_path3.default.join(gitDirectory, "uttori-source") };
 }
-function sourceStatusPaths(status) {
-  const entries = status.toString("utf8").split("\0");
-  const files = [];
-  for (let index = 0; index < entries.length && entries[index]; index += 1) {
-    const entry = entries[index];
-    files.push(entry.slice(3));
-    if (/[CR]/.test(entry.slice(0, 2))) {
-      files.push(entries[++index]);
-    }
-  }
-  return files;
-}
-function sourceCheckpointPaths(status, captureCatalog) {
-  const blockers = sourceStatusPaths(status);
-  if (!captureCatalog || !blockers.includes(captureCatalog)) {
-    return blockers;
-  }
-  const entries = status.toString("utf8").split("\0");
-  const matching = entries.filter((entry) => entry.slice(3) === captureCatalog);
-  if (matching.length === 1 && ["M ", " M"].includes(matching[0].slice(0, 2)) && blockers.filter((file) => file === captureCatalog).length === 1) {
-    return blockers.filter((file) => file !== captureCatalog);
-  }
-  return blockers;
-}
 function assertSourceObjectId(value) {
   if (!/^(?:[\da-f]{40}|[\da-f]{64})$/.test(value)) {
     throw new Error("Expected a complete Git object ID.");
@@ -66660,6 +66636,16 @@ function sourceWorkflow(state) {
       }
     ];
   }
+  if (state.restoreStaging) {
+    return [
+      {
+        label: "Restore Staging",
+        description: "Apply stopped before the merge started. Restore your original staging before retrying.",
+        command: "asm.source.abort",
+        current: true
+      }
+    ];
+  }
   const steps = [];
   if (!state.candidate) {
     if (state.catalogReady === false) {
@@ -66689,19 +66675,19 @@ function sourceWorkflow(state) {
   if (!state.previewed) {
     steps.push({
       label: "Apply \xB7 review required",
-      description: "Review the generated file diffs first. A clean checkout can apply using its existing commit."
+      description: "Review the generated and saved file changes first."
     });
-  } else if (state.dirty) {
+  } else if (state.unsaved || state.dirty && (state.conflicts ?? 0) > 0) {
     steps.push({
-      label: "Save and Commit Checkpoint",
-      description: "Review Generation Preview first. Preserve existing local edits by saving and committing or moving them before Apply.",
-      command: "workbench.view.scm",
+      label: state.unsaved ? "Save Changes and Review Again" : "Commit a Checkpoint to Resolve Conflicts",
+      description: "Save editor changes before Apply. A conflicting merge with saved edits needs a checkpoint.",
+      command: state.unsaved ? void 0 : "workbench.view.scm",
       current: true
     });
   } else {
     steps.push({
       label: "Apply Reviewed Generation",
-      description: "Apply builds and commits the reviewed generation when clean. Resolve and stage conflicts before choosing Finish.",
+      description: "Apply builds and commits saved source and regenerated files together. Resolve and stage conflicts before choosing Finish.",
       command: "asm.source.apply",
       current: true
     });
@@ -67240,7 +67226,7 @@ var HomeProvider = class {
     const workflow = sourceWorkflow({
       ...source.session.status,
       busy: source.session.busy,
-      conflicts: source.session.status?.conflicts.length,
+      conflicts: source.session.status?.phase === "merging" ? source.session.status.conflicts.length : source.session.preview?.conflicts.length,
       candidate: Boolean(source.session.candidate),
       previewed,
       dirty: (source.session.status?.checkpointRequired ?? source.session.status?.dirty ?? false) || unsaved,
@@ -67508,7 +67494,7 @@ function isStatus(value) {
     String(value.phase)
   ) && typeof value.head === "string" && strings(value.conflicts) && ["dirty", "unstaged", "candidateAccepted", "candidateStale", "analysisReady"].every(
     (field) => typeof value[field] === "boolean"
-  ) && (value.checkpointRequired === void 0 || typeof value.checkpointRequired === "boolean") && (value.catalogReady === void 0 || typeof value.catalogReady === "boolean") && ["analysisReason", "catalogReason"].every(
+  ) && (value.restoreStaging === void 0 || typeof value.restoreStaging === "boolean") && (value.checkpointRequired === void 0 || typeof value.checkpointRequired === "boolean") && (value.catalogReady === void 0 || typeof value.catalogReady === "boolean") && ["analysisReason", "catalogReason"].every(
     (field) => value[field] === void 0 || typeof value[field] === "string"
   );
 }
@@ -69284,7 +69270,7 @@ var SourceCaptureCoordinator = class {
 };
 
 // packages/vscode-extension/src/source/generation-review.ts
-async function readSourceGenerationReview(root, candidate, preview, captureCatalog) {
+async function readSourceGenerationReview(root, candidate, preview) {
   const previewed = preview?.candidate === candidate;
   let before;
   let after = candidate;
@@ -69292,17 +69278,14 @@ async function readSourceGenerationReview(root, candidate, preview, captureCatal
   if (previewed) {
     before = preview.sourceTree;
     after = preview.resultTree;
-    const [changes, status] = await Promise.all([
-      sourceGit(root, ["diff", "--name-only", "-z", preview.head, preview.sourceTree]),
-      sourceGit(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+    const changes = await sourceGit(root, [
+      "diff",
+      "--name-only",
+      "-z",
+      preview.head,
+      preview.sourceTree
     ]);
-    const blockers = sourceCheckpointPaths(status.stdout, captureCatalog);
-    localChanges = [
-      .../* @__PURE__ */ new Set([
-        ...changes.stdout.toString("utf8").split("\0").filter((file) => file && (file !== captureCatalog || blockers.includes(file))),
-        ...blockers
-      ])
-    ];
+    localChanges = changes.stdout.toString("utf8").split("\0").filter(Boolean);
   } else {
     before = (await sourceGit(root, ["rev-parse", `${candidate}^`])).stdout.toString().trim();
   }
@@ -69321,20 +69304,27 @@ async function readSourceGenerationReview(root, candidate, preview, captureCatal
     const file = parts2[index + 1];
     files.push({ path: file, status: parts2[index], conflict: conflicts.has(file) });
   }
-  if (previewed && captureCatalog && !localChanges.includes(captureCatalog) && !files.some((file) => file.path === captureCatalog)) {
-    const change = await sourceGit(root, [
-      "--literal-pathspecs",
+  if (previewed && localChanges.length && !preview.conflicts.length) {
+    const local = await sourceGit(root, [
       "diff",
+      "--no-renames",
       "--name-status",
       "-z",
       preview.head,
-      after,
-      "--",
-      captureCatalog
+      after
     ]);
-    const [status, file] = change.stdout.toString("utf8").split("\0");
-    if (status === "M" && file === captureCatalog) {
-      files.push({ path: file, status, conflict: false, before: preview.head });
+    const entries = local.stdout.toString("utf8").split("\0");
+    for (let index = 0; index + 1 < entries.length; index += 2) {
+      const file = entries[index + 1];
+      if (localChanges.includes(file)) {
+        const current = files.findIndex((item) => item.path === file);
+        const row = { path: file, status: entries[index], conflict: false, before: preview.head };
+        if (current < 0) {
+          files.push(row);
+        } else {
+          files[current] = row;
+        }
+      }
     }
   }
   return { before, after, previewed, files, localChanges };
@@ -69592,10 +69582,7 @@ var SourceBuildCoordinator = class {
         if (conflicts.length) {
           summary = `Preview: ${conflicts.length} ${fileLabel} with predicted merge conflicts: ${conflicts.join(", ")}.`;
         }
-        let next = "Apply Reviewed Generation uses your existing commit as the starting point and includes the saved capture catalog.";
-        if (review.localChanges.length) {
-          next = `Before Apply, save and commit or move these existing local changes: ${review.localChanges.join(", ")}.`;
-        }
+        const next = conflicts.length && review.localChanges.length ? "Commit your saved edits as a checkpoint before applying this conflicting merge." : "Apply Reviewed Generation includes the saved changes shown in this review.";
         const message = `${summary} Review ${review.files.length} changed files in Generation Preview. ${next} Apply builds and commits a clean merge. If conflicts remain, resolve and stage them, then choose Finish.`;
         this.host.output.info(message);
         if (this.session.incoming.length > 0) {
@@ -69773,12 +69760,7 @@ var SourceBuildCoordinator = class {
     }
     const root = this.session.root, candidate = this.session.candidate;
     const preview = this.session.preview;
-    const review = await readSourceGenerationReview(
-      root,
-      candidate,
-      preview,
-      this.session.configuration?.captures
-    );
+    const review = await readSourceGenerationReview(root, candidate, preview);
     if (root !== this.session.root || candidate !== this.session.candidate || preview !== this.session.preview) {
       return void 0;
     }
@@ -70431,7 +70413,7 @@ var SourceController = class {
     return {
       ...this.session.status,
       busy: this.session.busy,
-      conflicts: this.session.status?.conflicts.length,
+      conflicts: this.session.status?.phase === "merging" ? this.session.status.conflicts.length : this.session.preview?.conflicts.length,
       candidate: Boolean(this.session.candidate),
       previewed: this.session.preview?.candidate === this.session.candidate && Boolean(this.session.candidate),
       dirty: (this.session.status?.checkpointRequired ?? this.session.status?.dirty ?? false) || unsaved,

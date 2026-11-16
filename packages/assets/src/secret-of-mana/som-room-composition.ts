@@ -350,7 +350,7 @@ export function renderSomRoomComposition(
   if (layer !== undefined) {
     integer(layer, "Room render layer", 1, 2);
   }
-  const area = rasterArea(
+  rasterArea(
     composition.width,
     composition.height,
     "Room render",
@@ -386,9 +386,30 @@ export function renderSomRoomComposition(
       integer(cell.palette, "Room cell palette", 0, 7);
     }
   }
+  let { width, height } = composition;
+  const roomClearLayout = 0x00e9;
+  const scenePieces = composition.activePieces.filter((piece) => piece.layout !== roomClearLayout);
+  if (scenePieces.length && scenePieces.length < composition.activePieces.length) {
+    // The clear layout initializes map memory. Keep the other pieces' framing and any visible texels from an edited clear layout.
+    width = 0;
+    height = 0;
+    for (const piece of scenePieces) {
+      width = Math.max(width, (piece.x + piece.width) * 16);
+      height = Math.max(height, (piece.y + piece.height) * 16);
+    }
+    const visible = composition.tiles.map((tile) => tile.some((slot) => slot !== 0));
+    for (const pass of composition.passes) {
+      for (const cell of pass.cells) {
+        if (visible[cell.tile]) {
+          width = Math.max(width, cell.x + 8);
+          height = Math.max(height, cell.y + 8);
+        }
+      }
+    }
+  }
   // Validate aggregate work and referenced bounds before allocating a full-resolution output.
   const rgba = new Uint8Array(
-    boundedProduct(area, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"),
+    boundedProduct(width * height, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"),
   );
   const display = layer === undefined ? composition.display : undefined;
   const mosaic = display?.mosaic ?? 0;
@@ -400,8 +421,8 @@ export function renderSomRoomComposition(
   }
   // Store each screen's winning palette slot. Slot zero remains the backdrop;
   // the high bit of a main-screen winner identifies BG2 for CGADSUB.
-  const main = display && new Uint8Array(area),
-    sub = display && new Uint8Array(area);
+  const main = display && new Uint8Array(width * height),
+    sub = display && new Uint8Array(width * height);
   for (const pass of composition.passes) {
     if (layer !== undefined && pass.layer !== layer) {
       continue;
@@ -414,6 +435,9 @@ export function renderSomRoomComposition(
     }
     const step = 1 + ((mosaic & layerBit) === 0 ? 0 : mosaic >>> 4);
     for (const cell of pass.cells) {
+      if (cell.x >= width || cell.y >= height) {
+        continue;
+      }
       const tile = composition.tiles[cell.tile];
       // Sample only block anchors. This carries the chosen texel and its priority
       // across cell boundaries, even when the neighboring cell has a different priority.
@@ -429,13 +453,13 @@ export function renderSomRoomComposition(
           }
           const pixelX = cell.x + x,
             pixelY = cell.y + y,
-            pixel = pixelY * composition.width + pixelX,
+            pixel = pixelY * width + pixelX,
             color = cell.palette * 16 + slot;
           if (main && sub) {
-            const run = Math.min(step, composition.width - pixelX);
-            const height = Math.min(step, composition.height - pixelY);
-            for (let dy = 0; dy < height; dy++) {
-              const start = pixel + dy * composition.width;
+            const run = Math.min(step, width - pixelX);
+            const rows = Math.min(step, height - pixelY);
+            for (let dy = 0; dy < rows; dy++) {
+              const start = pixel + dy * width;
               if (onMain) {
                 main.fill(color | (pass.layer === 2 ? 0x80 : 0), start, start + run);
               }
@@ -454,7 +478,7 @@ export function renderSomRoomComposition(
     const subtract = (display.colorMath & 0x80) !== 0;
     const halve = (display.colorMath & 0x40) !== 0;
     // A subscreen backdrop supplies the initial black fixed color and suppresses halving.
-    for (let pixel = 0; pixel < area; pixel++) {
+    for (let pixel = 0; pixel < width * height; pixel++) {
       const winner = main[pixel];
       let source = 0x20;
       let word = display.backdrop;
@@ -475,5 +499,5 @@ export function renderSomRoomComposition(
       rgba[offset + 3] = 255;
     }
   }
-  return { rgba, width: composition.width, height: composition.height };
+  return { rgba, width, height };
 }

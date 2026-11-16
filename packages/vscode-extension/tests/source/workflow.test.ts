@@ -36,7 +36,9 @@ test("regeneration offers only the next valid transition across evidence, checkp
     [{ analysisReady: false }, "asm.source.regenerate"],
     [{ analysisReady: true }, "asm.source.regenerate"],
     [{ candidate: true }, "asm.source.preview"],
-    [{ candidate: true, previewed: true, dirty: true }, "workbench.view.scm"],
+    [{ candidate: true, previewed: true, dirty: true }, "asm.source.apply"],
+    [{ candidate: true, previewed: true, dirty: true, conflicts: 1 }, "workbench.view.scm"],
+    [{ candidate: true, previewed: true, dirty: true, unsaved: true }, undefined],
     [{ candidate: true, previewed: true, dirty: false }, "asm.source.apply"],
     [{ phase: "merging", conflicts: 1, unstaged: false }, "workbench.view.scm"],
     [{ phase: "merging", conflicts: 0, unstaged: true }, "workbench.view.scm"],
@@ -54,7 +56,8 @@ test("regeneration offers only the next valid transition across evidence, checkp
     t.is(steps.find((step) => step.current)?.command, command);
     if (
       !state.previewed ||
-      state.dirty ||
+      state.unsaved ||
+      (state.dirty && (state.conflicts ?? 0) > 0) ||
       state.phase === "merging" ||
       state.phase === "committed"
     ) {

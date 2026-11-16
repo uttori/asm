@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, readResearchInputs, openRuntimeCaptureSource, importRuntimeTraceSourceIntoProject, importRuntimeBusTraceSourceIntoProject, pendingCaptureImportNotes, completeCaptureImportNotes, writeCaptureImportNotes, } from "@uttori/asm-disassembler";
-import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, verifySourceGeneration, sourceGit, sourceStatus, sourceCheckpointPaths, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
+import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, verifySourceGeneration, sourceGit, sourceStatus, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
 import { importSourceCaptures } from "./source-capture-imports.js";
 import { createSourceMergeProgress } from "./source-progress.js";
 import { prepareSourceResearch } from "./source-research.js";
@@ -389,7 +389,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
         return {
             ...status,
             dirty: working.length > 0,
-            checkpointRequired: sourceCheckpointPaths(working, project.configuration.captures).length > 0,
+            checkpointRequired: working.length > 0,
             unstaged: (await sourceGit(repository.root, ["diff", "--name-only"])).stdout.length > 0 ||
                 working
                     .toString()
@@ -739,7 +739,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                     current.inputFiles.some((file) => captured.get(file.path) !== sourceContentHash(file.bytes))))) {
             throw new Error("Generation inputs changed since preparation. Prepare and preview again.");
         }
-        const applied = await applySourceGeneration(repository, candidate, preview, project.configuration.captures);
+        const applied = await applySourceGeneration(repository, candidate, preview, true);
         if (operation.finishClean && applied.phase === "merging" && applied.conflicts.length === 0) {
             return finishSourceGeneration(repository, {
                 message: "Integrate regenerated source",

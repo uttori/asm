@@ -82,26 +82,12 @@ test("preview diffs show the proposed merge against current source before applyi
     ["merge-tree", "--write-tree", "--name-only", "-z", catalogTree, candidate],
     { acceptedCodes: [1] },
   );
-  const catalogReview = await readSourceGenerationReview(
-    root,
-    candidate,
-    {
-      ...preview,
-      sourceTree: catalogTree,
-      resultTree: catalogMerge.stdout.toString().split("\0")[0],
-    },
-    "captures.json",
-  );
-  t.deepEqual(catalogReview.localChanges, []);
-  t.deepEqual(
-    catalogReview.files.find((file) => file.path === "captures.json"),
-    {
-      path: "captures.json",
-      status: "M",
-      conflict: false,
-      before: head,
-    },
-  );
+  const catalogReview = await readSourceGenerationReview(root, candidate, {
+    ...preview,
+    sourceTree: catalogTree,
+    resultTree: catalogMerge.stdout.toString().split("\0")[0],
+  });
+  t.deepEqual(catalogReview.localChanges, ["captures.json"]);
   write("captures.json", "[]\n");
 
   // Staging and then restoring a working file can hide local edits from the captured tree.
@@ -110,6 +96,6 @@ test("preview diffs show the proposed merge against current source before applyi
   write("already-combined.asm", "db $03\n");
   const stagedIndex = fs.readFileSync(path.join(root, ".git/index"));
   const staged = await readSourceGenerationReview(root, candidate, preview);
-  t.deepEqual(staged.localChanges, ["already-combined.asm"]);
+  t.deepEqual(staged.localChanges, []);
   t.deepEqual(fs.readFileSync(path.join(root, ".git/index")), stagedIndex);
 });
