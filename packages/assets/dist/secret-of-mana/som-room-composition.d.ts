@@ -1,5 +1,5 @@
 import type { IndexedColor } from "../indexed-values.js";
-import type { RoomAsset, RoomPiece, RoomPreview } from "./som-room-assets.js";
+import type { RoomAsset, RoomPiece, RoomPreview, RoomPreviewDisplay } from "./som-room-assets.js";
 /** An active declaration with placement in 16-pixel metatile units, retaining its source-order identity. */
 export interface SomRoomActivePiece extends RoomPiece {
     /** Index in the room piece list preserving declaration order. */
@@ -55,6 +55,8 @@ export interface SomRoomComposition {
     readonly metatiles: readonly [Int16Array, Int16Array];
     /** Mode-1 draw passes ordered low-to-high priority. */
     readonly passes: readonly SomRoomPass[];
+    /** Native initial display settings for the composite, if supplied by the preview source. */
+    readonly display?: Readonly<RoomPreviewDisplay>;
     /** Borrowed planar tile bytes from the preview sidecar. */
     readonly graphics: Uint8Array;
     /** Per-byte coverage mask parallel to `graphics`. */
@@ -76,7 +78,7 @@ export declare function somRoomPaletteColor(word: number, transparent: boolean):
 export declare function somRoomPaletteWord(before: number, color: IndexedColor): number;
 /** Resolve inclusive story predicates and native piece overwrite order before expanding metatile quadrants. */
 export declare function composeSomRoom(room: RoomAsset, preview: RoomPreview, story?: Readonly<Record<string, number>>): SomRoomComposition;
-/** Render the shared Mode-1 value at native scale, preserving the established opaque preview backdrop. */
+/** Render initial Mode-1 screen lanes at room origin, or one raw layer with transparent holes. */
 export declare function renderSomRoomComposition(composition: SomRoomComposition, layer?: 1 | 2): {
     readonly rgba: Uint8Array;
     readonly width: number;

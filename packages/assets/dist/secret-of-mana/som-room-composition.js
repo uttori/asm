@@ -2,6 +2,7 @@ import { ASSET_LIMITS, boundedProduct, boundedSum, rasterArea } from "../limits.
 import { decodePlanarTiles } from "../snes.js";
 import { integer } from "../validation.js";
 const LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
+const DISPLAY_LIMITATION = "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
 /** Preserve the room preview's floor-based 5-bit expansion; native high bits remain in paletteWords. */
 export function somRoomPaletteColor(word, transparent) {
     integer(word, "Room palette word", 0, 65535);
@@ -70,6 +71,17 @@ export function composeSomRoom(room, preview, story) {
         throw new Error(`Preview resources do not contain tileset ${key}.`);
     }
     const assets = preview.tilesets[key], states = { ...room.previewStory, ...story }, pieces = [];
+    const display = preview.display;
+    if (display !== undefined) {
+        if (display.selector !== (room.header[5] & 63)) {
+            throw new Error("Room preview display does not match the selected native configuration.");
+        }
+        integer(display.mainLayers, "Room main-screen mask", 0, 255);
+        integer(display.subLayers, "Room sub-screen mask", 0, 255);
+        integer(display.mosaic ?? 0, "Room mosaic", 0, 255);
+        integer(display.colorMath, "Room color math", 0, 255);
+        integer(display.backdrop, "Room backdrop word", 0, 65535);
+    }
     let columns = 0, rows = 0, placementWork = 0;
     for (const [sourceIndex, piece] of room.pieces.entries()) {
         integer(piece.variable, "Story variable", 0, 255);
@@ -181,21 +193,31 @@ export function composeSomRoom(room, preview, story) {
         activePieces: pieces,
         metatiles: maps,
         passes,
+        ...(display === undefined ? {} : { display: { ...display } }),
         graphics,
         graphicsKnown,
         tiles,
         paletteWords,
         palette,
         provenance: structuredClone(preview.provenance),
-        limitation: LIMITATION,
+        limitation: display === undefined ? LIMITATION : DISPLAY_LIMITATION,
     };
 }
-/** Render the shared Mode-1 value at native scale, preserving the established opaque preview backdrop. */
+/** Combine native five-bit components before expanding to RGBA. Clamp negative subtraction before halving. */
+function combineRoomColors(main, sub, subtract, halve) {
+    let word = 0;
+    for (let shift = 0; shift < 15; shift += 5) {
+        const left = (main >>> shift) & 31, right = (sub >>> shift) & 31, sum = Math.max(0, left + (subtract ? -right : right));
+        word |= Math.min(31, halve ? sum >>> 1 : sum) << shift;
+    }
+    return word;
+}
+/** Render initial Mode-1 screen lanes at room origin, or one raw layer with transparent holes. */
 export function renderSomRoomComposition(composition, layer) {
     if (layer !== undefined) {
         integer(layer, "Room render layer", 1, 2);
     }
-    const area = rasterArea(composition.width, composition.height, "Room render", ASSET_LIMITS.interchangeSide);
+    rasterArea(composition.width, composition.height, "Room render", ASSET_LIMITS.interchangeSide);
     let work = 0;
     integer(composition.passes.length, "Room passes", 1, 4);
     integer(composition.tiles.length, "Room tiles", 1, 1024);
@@ -221,29 +243,112 @@ export function renderSomRoomComposition(composition, layer) {
             integer(cell.palette, "Room cell palette", 0, 7);
         }
     }
-    // Validate aggregate work and referenced bounds before allocating a full-resolution output.
-    const rgba = new Uint8Array(boundedProduct(area, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"));
-    for (let pixel = 0; pixel < rgba.length; pixel += 4) {
-        rgba.set([10, 14, 22, 255], pixel);
-    }
-    for (const pass of composition.passes) {
-        if (layer !== undefined && pass.layer !== layer) {
-            continue;
+    let { width, height } = composition;
+    const roomClearLayout = 0x00e9;
+    const scenePieces = composition.activePieces.filter((piece) => piece.layout !== roomClearLayout);
+    if (scenePieces.length && scenePieces.length < composition.activePieces.length) {
+        // The clear layout initializes map memory. Keep the other pieces' framing and any visible texels from an edited clear layout.
+        width = 0;
+        height = 0;
+        for (const piece of scenePieces) {
+            width = Math.max(width, (piece.x + piece.width) * 16);
+            height = Math.max(height, (piece.y + piece.height) * 16);
         }
-        for (const cell of pass.cells) {
-            const tile = composition.tiles[cell.tile];
-            for (let y = 0; y < 8; y++) {
-                for (let x = 0; x < 8; x++) {
-                    const sourceX = cell.flipX ? 7 - x : x, sourceY = cell.flipY ? 7 - y : y, slot = tile[sourceY * 8 + sourceX];
-                    if (slot === 0) {
-                        continue;
-                    }
-                    const at = ((cell.y + y) * composition.width + cell.x + x) * 4;
-                    rgba.set(composition.palette[cell.palette * 16 + slot], at);
+        const visible = composition.tiles.map((tile) => tile.some((slot) => slot !== 0));
+        for (const pass of composition.passes) {
+            for (const cell of pass.cells) {
+                if (visible[cell.tile]) {
+                    width = Math.max(width, cell.x + 8);
+                    height = Math.max(height, cell.y + 8);
                 }
             }
         }
     }
-    return { rgba, width: composition.width, height: composition.height };
+    // Validate aggregate work and referenced bounds before allocating a full-resolution output.
+    const rgba = new Uint8Array(boundedProduct(width * height, 4, ASSET_LIMITS.decodedBytes, "Room RGBA bytes"));
+    const display = layer === undefined ? composition.display : undefined;
+    const mosaic = display?.mosaic ?? 0;
+    if (layer === undefined && display === undefined) {
+        // Sidecars without display evidence retain the established composite background.
+        for (let pixel = 0; pixel < rgba.length; pixel += 4) {
+            rgba.set([10, 14, 22, 255], pixel);
+        }
+    }
+    // Store each screen's winning palette slot. Slot zero remains the backdrop;
+    // the high bit of a main-screen winner identifies BG2 for CGADSUB.
+    const main = display && new Uint8Array(width * height), sub = display && new Uint8Array(width * height);
+    for (const pass of composition.passes) {
+        if (layer !== undefined && pass.layer !== layer) {
+            continue;
+        }
+        const layerBit = 1 << (pass.layer - 1);
+        const onMain = display === undefined || (display.mainLayers & layerBit) !== 0;
+        const onSub = display !== undefined && (display.subLayers & layerBit) !== 0;
+        if (!onMain && !onSub) {
+            continue;
+        }
+        const step = 1 + ((mosaic & layerBit) === 0 ? 0 : mosaic >>> 4);
+        for (const cell of pass.cells) {
+            if (cell.x >= width || cell.y >= height) {
+                continue;
+            }
+            const tile = composition.tiles[cell.tile];
+            // Sample only block anchors. This carries the chosen texel and its priority
+            // across cell boundaries, even when the neighboring cell has a different priority.
+            const firstY = (step - (cell.y % step)) % step;
+            const firstX = (step - (cell.x % step)) % step;
+            for (let y = firstY; y < 8; y += step) {
+                for (let x = firstX; x < 8; x += step) {
+                    const sourceX = cell.flipX ? 7 - x : x, sourceY = cell.flipY ? 7 - y : y, slot = tile[sourceY * 8 + sourceX];
+                    if (slot === 0) {
+                        continue;
+                    }
+                    const pixelX = cell.x + x, pixelY = cell.y + y, pixel = pixelY * width + pixelX, color = cell.palette * 16 + slot;
+                    if (main && sub) {
+                        const run = Math.min(step, width - pixelX);
+                        const rows = Math.min(step, height - pixelY);
+                        for (let dy = 0; dy < rows; dy++) {
+                            const start = pixel + dy * width;
+                            if (onMain) {
+                                main.fill(color | (pass.layer === 2 ? 0x80 : 0), start, start + run);
+                            }
+                            if (onSub) {
+                                sub.fill(color, start, start + run);
+                            }
+                        }
+                    }
+                    else {
+                        rgba.set(composition.palette[color], pixel * 4);
+                    }
+                }
+            }
+        }
+    }
+    if (display && main && sub) {
+        const subtract = (display.colorMath & 0x80) !== 0;
+        const halve = (display.colorMath & 0x40) !== 0;
+        // A subscreen backdrop supplies the initial black fixed color and suppresses halving.
+        for (let pixel = 0; pixel < width * height; pixel++) {
+            const winner = main[pixel];
+            let source = 0x20;
+            let word = display.backdrop;
+            if (winner !== 0) {
+                source = winner & 0x80 ? 2 : 1;
+                word = composition.paletteWords[winner & 0x7f];
+            }
+            const operand = sub[pixel];
+            if (operand !== 0 && (display.colorMath & source) !== 0) {
+                word = combineRoomColors(word, composition.paletteWords[operand], subtract, halve);
+            }
+            // The captured PPU expands native channels by replicating the high bits.
+            const offset = pixel * 4;
+            for (let channel = 0; channel < 3; channel++) {
+                const component = (word >>> (channel * 5)) & 31;
+                rgba[offset + channel] = (component << 3) | (component >>> 2);
+            }
+            rgba[offset + 3] = 255;
+        }
+    }
+    return { rgba, width, height };
 }
 //# sourceMappingURL=som-room-composition.js.map

@@ -59,12 +59,12 @@ export function encodeBossBackgroundFrame(frame) {
     }
     return bytes;
 }
-/** Decode a caller-bounded tilemap byte count. Zero tag is raw; any nonzero tag selects masks. */
+/**
+ * Decode 1..65535 caller-bounded bytes. Ordinary maps use two-byte words;
+ * Mode 7 maps use one-byte cells and may stop on an odd count. Zero tag is raw.
+ */
 export function decodeBossTilemap(source, size) {
-    integer(size, 2, 65534);
-    if (size % 2) {
-        throw new Error("Boss tilemaps require complete two-byte tile words.");
-    }
+    integer(size, 1, 65535);
     if (!source.length) {
         throw new Error("Missing boss tilemap storage tag.");
     }
@@ -78,12 +78,9 @@ export function decodeBossTilemap(source, size) {
     const result = expandBossMask(source.subarray(1), size);
     return { ...result, consumed: result.consumed + 1, tag };
 }
-/** Retain the selected storage tag; callers own fixed-span sizing and original stream preservation. */
+/** Encode byte cells or word cells; callers retain the storage tag, extent and original token choices. */
 export function encodeBossTilemap(data, tag = 1) {
-    integer(data.length, 2, 65534);
-    if (data.length % 2) {
-        throw new Error("Boss tilemaps require complete two-byte tile words.");
-    }
+    integer(data.length, 1, 65535);
     integer(tag, 0, 255);
     const body = tag ? encodeBossMask(data) : data;
     const result = new Uint8Array(body.length + 1);

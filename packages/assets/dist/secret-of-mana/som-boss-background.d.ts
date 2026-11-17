@@ -27,12 +27,15 @@ export declare function decodeBossBackgroundFrame(source: Uint8Array): {
 };
 /** Encode an FF pose prefix without allocating or changing its bank-C1 stream pointers. */
 export declare function encodeBossBackgroundFrame(frame: BossBackgroundFrame): Uint8Array<ArrayBuffer>;
-/** Decode a caller-bounded tilemap byte count. Zero tag is raw; any nonzero tag selects masks. */
+/**
+ * Decode 1..65535 caller-bounded bytes. Ordinary maps use two-byte words;
+ * Mode 7 maps use one-byte cells and may stop on an odd count. Zero tag is raw.
+ */
 export declare function decodeBossTilemap(source: Uint8Array, size: number): {
     data: Uint8Array<ArrayBuffer>;
     consumed: number;
     tag: number;
 };
-/** Retain the selected storage tag; callers own fixed-span sizing and original stream preservation. */
+/** Encode byte cells or word cells; callers retain the storage tag, extent and original token choices. */
 export declare function encodeBossTilemap(data: Uint8Array, tag?: number): Uint8Array<ArrayBuffer>;
 //# sourceMappingURL=som-boss-background.d.ts.map

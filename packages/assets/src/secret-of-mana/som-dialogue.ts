@@ -370,6 +370,8 @@ export interface SomDialogueScriptLayout {
   readonly segments: readonly ({
     readonly kind: "raw" | "text";
     readonly nativeHex: string;
+    /** Omitted uses ordinary dialogue/DTE; credits use uppercase ASCII and 7F row breaks. */
+    readonly encoding?: "dialogue" | "credits";
     /** Preserve directly indexed glyph cells instead of compressing their visible text. */
     readonly literal?: boolean;
     /** Only independently reviewed raw boundaries admit named, optionally editable commands. */
@@ -410,6 +412,9 @@ function hasDialogueLayoutShape(value: unknown): value is SomDialogueScriptLayou
         isRecord(segment) &&
         (segment.kind === "raw" || segment.kind === "text") &&
         typeof segment.nativeHex === "string" &&
+        (segment.encoding === undefined ||
+          segment.encoding === "dialogue" ||
+          segment.encoding === "credits") &&
         (segment.literal === undefined || typeof segment.literal === "boolean") &&
         (segment.lineColumns === undefined || typeof segment.lineColumns === "number") &&
         (segment.initialColumn === undefined || typeof segment.initialColumn === "number") &&
@@ -446,14 +451,24 @@ export function readSomDialogueScriptLayout(value: unknown): SomDialogueScriptLa
     if (segment.literal !== undefined && segment.kind !== "text") {
       throw new Error("Literal dialogue policy requires a text segment and boolean value.");
     }
+    if (segment.encoding !== undefined && segment.kind !== "text") {
+      throw new Error("Dialogue text encoding requires a text segment.");
+    }
     if (segment.literal === true && bytes.some((byte) => byte < 0x7f || byte > 0xd2)) {
       throw new Error("Literal dialogue requires uncompressed native glyphs.");
     }
     // Compressed native spans can expand to twice their byte length. Reject layouts
     // whose exported glyph count exceeds the same limit used by the authoring packer.
     if (segment.kind === "text") {
-      parseGlyphs(decodeSomDialogue(bytes, dictionary));
       validateLineGeometry(segment);
+      if (segment.encoding === "credits") {
+        if (segment.literal !== undefined) {
+          throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
+        }
+        encodeCreditsText(decodeCreditsText(bytes), segment);
+      } else {
+        parseGlyphs(decodeSomDialogue(bytes, dictionary));
+      }
     } else if (segment.lineColumns !== undefined || segment.initialColumn !== undefined) {
       throw new Error("Raw dialogue commands cannot carry text geometry.");
     }
@@ -482,6 +497,43 @@ export function readSomDialogueScriptLayout(value: unknown): SomDialogueScriptLa
     throw new Error("Dialogue script exceeds one ROM bank.");
   }
   return value;
+}
+
+/** The alternate renderer has a separate font; 7C..7E controls stay in raw segments. */
+function decodeCreditsText(bytes: Uint8Array): string {
+  if (
+    bytes.some(
+      (byte) => byte !== 0x20 && byte !== 0x2e && byte !== 0x7f && (byte < 0x41 || byte > 0x5a),
+    )
+  ) {
+    throw new Error("Unsupported credits glyph or embedded credits control.");
+  }
+  return [...bytes].map((byte) => (byte === 0x7f ? "\n" : String.fromCharCode(byte))).join("");
+}
+
+/** Credits are uncompressed fixed cells; reject overflow because the native writer does not wrap. */
+function encodeCreditsText(
+  text: string,
+  geometry: SomDialogueLineGeometry,
+  byteLength?: number,
+): Uint8Array {
+  if (/[^A-Z .\n]/.test(text) || text.length > MAX_GLYPHS) {
+    throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (const character of text) {
+    if (character === "\n") {
+      column = 0;
+    } else if (++column > (geometry.lineColumns ?? 32)) {
+      throw new Error("Credits text exceeds its tile row.");
+    }
+  }
+  if (byteLength !== undefined && text.length !== byteLength) {
+    throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
+  }
+  return Uint8Array.from([...text], (character) =>
+    character === "\n" ? 0x7f : character.charCodeAt(0),
+  );
 }
 
 /** Split explicitly admitted commands from opaque bytes; their original raw owner stays intact. */
@@ -517,13 +569,17 @@ export function exportSomDialogueScript(layout: SomDialogueScriptLayout): string
   const dictionary = readSomDialogueDictionary(hexBytes(layout.dictionaryHex));
   let raw = 0;
   let text = layout.segments
-    .map((segment) =>
-      segment.kind === "raw"
-        ? rawParts(segment, raw++)
-            .map((part) => part.marker)
-            .join("")
-        : decodeSomDialogue(hexBytes(segment.nativeHex), dictionary),
-    )
+    .map((segment) => {
+      if (segment.kind === "raw") {
+        return rawParts(segment, raw++)
+          .map((part) => part.marker)
+          .join("");
+      }
+      if (segment.encoding === "credits") {
+        return decodeCreditsText(hexBytes(segment.nativeHex));
+      }
+      return decodeSomDialogue(hexBytes(segment.nativeHex), dictionary);
+    })
     .join("");
   if (layout.segments.at(-1)?.kind === "raw") {
     text += "\n";
@@ -632,13 +688,18 @@ export function packSomDialogueScript(
       if (sizing === "fixed" || segment.literal === true) {
         byteLength = original.length;
       }
-      const encoded = encodeSomDialogue(text.slice(cursor, end), dictionary, {
-        original,
-        byteLength,
-        lineColumns: segment.lineColumns,
-        initialColumn: segment.initialColumn,
-        literal: segment.literal,
-      });
+      let encoded: Uint8Array;
+      if (segment.encoding === "credits") {
+        encoded = encodeCreditsText(text.slice(cursor, end), segment, byteLength);
+      } else {
+        encoded = encodeSomDialogue(text.slice(cursor, end), dictionary, {
+          original,
+          byteLength,
+          lineColumns: segment.lineColumns,
+          initialColumn: segment.initialColumn,
+          literal: segment.literal,
+        });
+      }
       nativePreserved &&=
         encoded.length === original.length &&
         encoded.every((byte, index) => byte === original[index]);

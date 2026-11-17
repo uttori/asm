@@ -51623,10 +51623,7 @@ function integer4(value, minimum, maximum) {
   return value;
 }
 function decodeBossTilemap(source, size) {
-  integer4(size, 2, 65534);
-  if (size % 2) {
-    throw new Error("Boss tilemaps require complete two-byte tile words.");
-  }
+  integer4(size, 1, 65535);
   if (!source.length) {
     throw new Error("Missing boss tilemap storage tag.");
   }
@@ -51641,10 +51638,7 @@ function decodeBossTilemap(source, size) {
   return { ...result, consumed: result.consumed + 1, tag };
 }
 function encodeBossTilemap(data, tag = 1) {
-  integer4(data.length, 2, 65534);
-  if (data.length % 2) {
-    throw new Error("Boss tilemaps require complete two-byte tile words.");
-  }
+  integer4(data.length, 1, 65535);
   integer4(tag, 0, 255);
   const body = tag ? encodeBossMask(data) : data;
   const result = new Uint8Array(body.length + 1);
@@ -51920,7 +51914,7 @@ function isRecord16(value) {
 }
 function hasDialogueLayoutShape(value) {
   return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
       (slot) => isRecord16(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
   );
@@ -51942,12 +51936,22 @@ function readSomDialogueScriptLayout(value) {
     if (segment.literal !== void 0 && segment.kind !== "text") {
       throw new Error("Literal dialogue policy requires a text segment and boolean value.");
     }
+    if (segment.encoding !== void 0 && segment.kind !== "text") {
+      throw new Error("Dialogue text encoding requires a text segment.");
+    }
     if (segment.literal === true && bytes.some((byte) => byte < 127 || byte > 210)) {
       throw new Error("Literal dialogue requires uncompressed native glyphs.");
     }
     if (segment.kind === "text") {
-      parseGlyphs(decodeSomDialogue(bytes, dictionary));
       validateLineGeometry(segment);
+      if (segment.encoding === "credits") {
+        if (segment.literal !== void 0) {
+          throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
+        }
+        encodeCreditsText(decodeCreditsText(bytes), segment);
+      } else {
+        parseGlyphs(decodeSomDialogue(bytes, dictionary));
+      }
     } else if (segment.lineColumns !== void 0 || segment.initialColumn !== void 0) {
       throw new Error("Raw dialogue commands cannot carry text geometry.");
     }
@@ -51973,6 +51977,34 @@ function readSomDialogueScriptLayout(value) {
     throw new Error("Dialogue script exceeds one ROM bank.");
   }
   return value;
+}
+function decodeCreditsText(bytes) {
+  if (bytes.some(
+    (byte) => byte !== 32 && byte !== 46 && byte !== 127 && (byte < 65 || byte > 90)
+  )) {
+    throw new Error("Unsupported credits glyph or embedded credits control.");
+  }
+  return [...bytes].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
+}
+function encodeCreditsText(text2, geometry, byteLength) {
+  if (/[^A-Z .\n]/.test(text2) || text2.length > MAX_GLYPHS) {
+    throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (const character of text2) {
+    if (character === "\n") {
+      column = 0;
+    } else if (++column > (geometry.lineColumns ?? 32)) {
+      throw new Error("Credits text exceeds its tile row.");
+    }
+  }
+  if (byteLength !== void 0 && text2.length !== byteLength) {
+    throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
+  }
+  return Uint8Array.from(
+    [...text2],
+    (character) => character === "\n" ? 127 : character.charCodeAt(0)
+  );
 }
 function rawParts(segment, index2) {
   const native = hexBytes(segment.nativeHex), parts2 = [];
@@ -52059,13 +52091,18 @@ function packSomDialogueScript(source, layout2, sizing = "fixed") {
       if (sizing === "fixed" || segment.literal === true) {
         byteLength = original.length;
       }
-      const encoded = encodeSomDialogue(text2.slice(cursor, end), dictionary, {
-        original,
-        byteLength,
-        lineColumns: segment.lineColumns,
-        initialColumn: segment.initialColumn,
-        literal: segment.literal
-      });
+      let encoded;
+      if (segment.encoding === "credits") {
+        encoded = encodeCreditsText(text2.slice(cursor, end), segment, byteLength);
+      } else {
+        encoded = encodeSomDialogue(text2.slice(cursor, end), dictionary, {
+          original,
+          byteLength,
+          lineColumns: segment.lineColumns,
+          initialColumn: segment.initialColumn,
+          literal: segment.literal
+        });
+      }
       nativePreserved &&= encoded.length === original.length && encoded.every((byte, index2) => byte === original[index2]);
       chunks.push(encoded);
       cursor = end;
@@ -52608,7 +52645,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         version: "1.0.0",
         targets: ["snes.sfc"],
         optionSchema: {
-          size: { type: "integer", minimum: 2, maximum: 65534 },
+          size: { type: "integer", minimum: 1, maximum: 65535 },
           tag: { type: "integer", minimum: 0, maximum: 255 }
         },
         encode: (bytes, options) => {

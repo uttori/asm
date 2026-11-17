@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/index-worker.mjs.licenses.txt",
-  "sha256": "725c7a1900d6ec708d346af0c493eb4fd8f700698883492aadbcf9e78846c1cd",
+  "sha256": "4e9b66f765636232f099e1d3ff4b951c75ae11543a6c74035c13311c92b3dcd7",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -365,7 +365,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-boss-background.ts",
-      "sha256": "5b0cfe86b03a315aaf64b7f2700cc562a0948a419ad863b17373cbf0c8590554"
+      "sha256": "746b1f276d87eec3768194c87b6c77cf2a6e3db0fc0dfbc94ae7495282d31ed7"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-boss-graphics.ts",
@@ -381,7 +381,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "0320743b095be73118bf963a16fe0140e70cebe0bc66b16f72de0251e69c1c31"
+      "sha256": "ff830d4573c0c358944e020bd496912ecc3179d696fbe274063f3ee658efe8cb"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
@@ -893,7 +893,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "a898273d7beff487956aed1ea4c9965db6a5f0c137b77ad8426a158ce6c278de"
+      "sha256": "9a99e65589c6e871007d6efe132c14e6b0065ba74e8970db8b5079ae81bfb38f"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",

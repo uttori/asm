@@ -18,8 +18,9 @@ original encoding exactly; callers should still retain native streams for other
 ROM revisions whose token choices may differ.
 
 `som.boss.tilemap` handles the bank-C1 streams referenced by background-backed boss
-poses. Its required `size` is the exact even expanded byte count (2–65534), normally
-`width * height * 2`. A zero storage tag is raw data; every nonzero tag selects the
+poses. Its required `size` is the exact expanded byte count (1–65535):
+`width * height * 2` for ordinary maps or `width * height` for Mode 7 byte cells.
+Mode 7 rectangles may have odd counts. A zero storage tag is raw data; every nonzero tag selects the
 MSB-first mask grammar that copies the byte two outputs earlier for clear bits.
 Both history bytes start at zero. Unlike boss tile graphics, tilemaps stop within
 the last mask group without rounding their output to eight bytes. Encoding defaults
@@ -511,6 +512,15 @@ must keep their order; commands cannot be introduced through text. CRLF is accep
 as LF. Only the LF following a final raw marker is cosmetic. Use `\xHH` for an
 unresolved native glyph; typographic quote bytes C3/C4 remain distinct escapes.
 Unsupported Unicode fails until a verified font extension is available.
+
+The ending event mixes ordinary dialogue with the alternate credits renderer.
+Mark only its reviewed text segments with `encoding: "credits"`. These segments
+store uppercase ASCII letters, spaces and periods directly, with `$7F` row breaks;
+they never use the ordinary glyph map or DTE dictionary. `$7C` column commands,
+`$7D` phase resets and `$7E` segment ends stay in raw slots. Fixed-size includes
+retain every original cell and command offset. Credits rows may contain at most
+32 glyphs unless a smaller `lineColumns` is declared; `initialColumn` accounts
+for a preceding column command. Unsupported glyphs and row overflow fail.
 
 Raw segments can optionally expose reviewed `commands` with a byte `offset` and
 an original `token`. The token must compile exactly to the native bytes at that

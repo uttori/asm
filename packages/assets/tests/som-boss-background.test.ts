@@ -54,7 +54,20 @@ test("graphics retain eight-byte rounding while tilemaps stop within a mask grou
   t.throws(() => decodeBossTilemap(new Uint8Array(), 2));
   t.throws(() => decodeBossTilemap(Uint8Array.from([0, 1]), 2));
   t.throws(() => decodeBossTilemap(source, 0));
-  t.throws(() => decodeBossTilemap(source, 3), { message: /complete two-byte/ });
-  t.throws(() => encodeBossTilemap(Uint8Array.from([1, 2, 3])), { message: /complete two-byte/ });
+  t.throws(() => decodeBossTilemap(source, 65536));
+  t.throws(() => encodeBossTilemap(new Uint8Array()));
   t.is(expandBossGraphics(new Uint8Array(8192), 65535).data.length, 65536);
+});
+
+test("Mode 7 byte-cell rectangles preserve odd output counts and stop before adjacent streams", (t) => {
+  for (const size of [1, 9, 143]) {
+    const data = Uint8Array.from({ length: size }, (_, index) => (index % 3 ? 64 : 91));
+    for (const tag of [0, 1, 255]) {
+      const encoded = encodeBossTilemap(data, tag);
+      const decoded = decodeBossTilemap(Uint8Array.from([...encoded, 0xff, 0x31]), size);
+      t.deepEqual(decoded.data, data);
+      t.is(decoded.consumed, encoded.length);
+      t.deepEqual(encodeBossTilemap(decoded.data, decoded.tag), encoded);
+    }
+  }
 });

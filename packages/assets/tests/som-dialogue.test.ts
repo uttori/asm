@@ -28,6 +28,85 @@ function textInput(text: string) {
   return { mediaType: "text/plain", bytes: new TextEncoder().encode(text) };
 }
 
+test("mixed dialogue and credits retain separate fonts, controls and fixed byte budgets", (t) => {
+  const { bytes } = fixture();
+  const layout: SomDialogueScriptLayout = {
+    format: "som-dialogue-script",
+    version: 1,
+    dictionaryHex: Buffer.from(bytes).toString("hex"),
+    segments: [
+      { kind: "raw", nativeHex: "50" },
+      { kind: "text", nativeHex: "81" },
+      { kind: "raw", nativeHex: "517d" },
+      { kind: "text", encoding: "credits", nativeHex: "4120422e7f5a" },
+      { kind: "raw", nativeHex: "7e00" },
+    ],
+  };
+  const original = Uint8Array.of(
+    0x50,
+    0x81,
+    0x51,
+    0x7d,
+    0x41,
+    0x20,
+    0x42,
+    0x2e,
+    0x7f,
+    0x5a,
+    0x7e,
+    0,
+  );
+  const source = exportSomDialogueScript(layout);
+  t.is(source, "{raw:0}a{raw:1}A B.\nZ{raw:2}\n");
+  t.deepEqual(packSomDialogueScript(textInput(source).bytes, layout).bytes, original);
+  const edited = packSomDialogueScript(textInput(source.replace("A B.", "C D.")).bytes, layout);
+  t.deepEqual(edited.bytes.slice(0, 4), original.slice(0, 4));
+  t.deepEqual(edited.bytes.slice(8), original.slice(8));
+  t.is(Buffer.from(edited.bytes.slice(4, 8)).toString("ascii"), "C D.");
+  t.throws(() => packSomDialogueScript(textInput(source.replace("A B.", "A")).bytes, layout), {
+    message: /exact/,
+  });
+  for (const invalid of ["a", "1", "{", "~", "|", "\\x41"]) {
+    t.throws(() => packSomDialogueScript(textInput(source.replace("A B.", invalid)).bytes, layout));
+  }
+  for (const nativeHex of ["7c", "7d", "7e", "80", "31", "61"]) {
+    t.throws(() =>
+      readSomDialogueScriptLayout({
+        ...layout,
+        segments: [{ kind: "text", encoding: "credits", nativeHex }],
+      }),
+    );
+  }
+  t.throws(() =>
+    readSomDialogueScriptLayout({
+      ...layout,
+      segments: [{ kind: "raw", encoding: "credits", nativeHex: "41" }],
+    }),
+  );
+  t.throws(() =>
+    readSomDialogueScriptLayout({
+      ...layout,
+      segments: [{ kind: "text", encoding: "credits", literal: true, nativeHex: "41" }],
+    }),
+  );
+  t.throws(
+    () =>
+      readSomDialogueScriptLayout({
+        ...layout,
+        segments: [
+          {
+            kind: "text",
+            encoding: "credits",
+            initialColumn: 31,
+            lineColumns: 32,
+            nativeHex: "4142",
+          },
+        ],
+      }),
+    { message: /tile row/ },
+  );
+});
+
 test("SoM DTE expands every valid code and retains overlapping original aliases", (t) => {
   const { dictionary } = fixture();
   for (let code = 0x60; code <= 0xff; code++) {

@@ -19,7 +19,8 @@ function isRoomPreview(value) {
         value.format === "som.room.preview" &&
         value.version === 1 &&
         isRecord(value.tilesets) &&
-        isRecord(value.layouts));
+        isRecord(value.layouts) &&
+        (value.display === undefined || isRecord(value.display)));
 }
 /** Structural guard for room entities, pieces and triggers arrays. */
 function isRoomAsset(value) {

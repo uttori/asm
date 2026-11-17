@@ -2,6 +2,31 @@ import { ASSET_LIMITS, boundedSum } from "../limits.js";
 import { decodePlanarTiles } from "../snes.js";
 import { integer } from "../validation.js";
 import { decodeMapPiece } from "./som-map-piece.js";
+/** Native phase-zero transfers selected by the gameplay background scheduler. */
+export function readSomRoomScheduledSlots(selector, reader) {
+    integer(selector, "Room graphics selector", 0, 255);
+    if (!(selector & 0x80)) {
+        return [];
+    }
+    // Gameplay uses the masked selector. Equal adjacent indices schedule two fallback slots.
+    const offsets = reader(0xc80400 + (selector & 63), 2);
+    if (offsets.length !== 2) {
+        throw new Error("Incomplete scheduled room graphics directory offsets.");
+    }
+    const count = (offsets[1] - offsets[0]) * 2 || 2;
+    integer(count, "Room scheduled background slot count", 2, 8);
+    const descriptor = 0xc80441 + offsets[0] * 2;
+    const frames = reader(descriptor, count);
+    if (frames.length !== count) {
+        throw new Error("Incomplete scheduled room graphics directory.");
+    }
+    return Array.from(frames, (frame, slot) => ({
+        descriptor: descriptor + slot,
+        source: 0xdc8000 + (frame & 63) * 512,
+        bytes: 128,
+        destination: 0x6c00 + slot * 128,
+    }));
+}
 /** Decode the fixed 384-metatile MSB stream. Short deltas wrap the low byte; signed deltas carry through the word. */
 export function decodeSomRoomMetatiles(bytes) {
     if (!bytes.length || bytes.length > 3840) {
@@ -69,8 +94,8 @@ function hex(bytes) {
 }
 /**
  * Reconstruct the researched initial Mode-1 loader using current normal-build bytes.
- * Native format 7, partial tiles and unbounded pointers fail closed. Runtime animation,
- * capture-time overrides, actors and color math are outside this initial-state contract.
+ * Show scheduled background slots at their native phase zero. Native format 7, partial tiles
+ * and unbounded pointers fail closed. Camera motion, animation timing and actors are outside this view.
  */
 export function loadSomRoomNative(room, reader) {
     if (!Array.isArray(room.header) || room.header.length !== 8) {
@@ -176,6 +201,11 @@ export function loadSomRoomNative(room, reader) {
         });
         destination += count * 32;
     }
+    const scheduled = readSomRoomScheduledSlots(room.header[0], read);
+    // Gameplay replaces the boot slots after the packed runs. Keep phase zero as the stable view.
+    for (const slot of scheduled) {
+        transfer(slot.source, slot.bytes / 32, 4, 0, slot.destination);
+    }
     const paletteAddress = 0xcc8000 + (room.header[1] & 127) * 210;
     if (paletteAddress + 210 > 0xcce270) {
         throw new Error("Room palette crosses its native directory.");
@@ -198,6 +228,8 @@ export function loadSomRoomNative(room, reader) {
         const half = (room.header[2] >>> (6 + layer)) & 1;
         return Array.from(words.subarray(half * 768, (half + 1) * 768));
     });
+    const selector = room.header[5] & 63;
+    const display = read(0xc80100 + selector * 9, 9);
     const thresholds = [u16(0xcd0000), u16(0xcd0002), u16(0xcd0004)];
     const bankFor = (value) => {
         for (let index = 0; index < thresholds.length; index++) {
@@ -230,9 +262,18 @@ export function loadSomRoomNative(room, reader) {
             format: "som.room.preview",
             version: 1,
             layouts,
+            display: {
+                selector,
+                ...(display[0] === 0 ? {} : { mosaic: display[0] }),
+                mainLayers: display[1],
+                subLayers: display[2],
+                colorMath: display[3],
+                backdrop: display[7] | (display[8] << 8),
+            },
             provenance: {
                 kind: "native-room-loader-initial-state",
                 animated,
+                ...(scheduled.length ? { scheduled } : {}),
                 graphicsRuns: { id, address: start, end, runs },
                 paletteAddress,
                 metatiles: { address, end: metatileEnd },
