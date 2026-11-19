@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/server.mjs.licenses.txt",
-  "sha256": "abca8c08f622867b4760a27b8d38a1858874ac066d9ce4081fe52c0a3fe9af8e",
+  "sha256": "1554a708188a8e35ac8a9dfac5a21ec71ceef301c58eeafb28a3ee4d725b6217",
   "noticesSha256": "f7ddfc140011241d834940a655ec207f2fd01482313fb6b1eda1f24795804463",
   "inputs": [
     {
@@ -689,7 +689,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "ff830d4573c0c358944e020bd496912ecc3179d696fbe274063f3ee658efe8cb"
+      "sha256": "65270f5bd4f060675a4289f7288f48be9eb22240b4e522ee5c1ab3b16cfde6b4"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",

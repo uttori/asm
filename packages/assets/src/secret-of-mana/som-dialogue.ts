@@ -370,8 +370,8 @@ export interface SomDialogueScriptLayout {
   readonly segments: readonly ({
     readonly kind: "raw" | "text";
     readonly nativeHex: string;
-    /** Omitted uses ordinary dialogue/DTE; credits use uppercase ASCII and 7F row breaks. */
-    readonly encoding?: "dialogue" | "credits";
+    /** Selects the ordinary DTE, credits, or legacy Japanese font bytes for this span. */
+    readonly encoding?: "dialogue" | "credits" | "legacy-japanese";
     /** Preserve directly indexed glyph cells instead of compressing their visible text. */
     readonly literal?: boolean;
     /** Only independently reviewed raw boundaries admit named, optionally editable commands. */
@@ -414,7 +414,8 @@ function hasDialogueLayoutShape(value: unknown): value is SomDialogueScriptLayou
         typeof segment.nativeHex === "string" &&
         (segment.encoding === undefined ||
           segment.encoding === "dialogue" ||
-          segment.encoding === "credits") &&
+          segment.encoding === "credits" ||
+          segment.encoding === "legacy-japanese") &&
         (segment.literal === undefined || typeof segment.literal === "boolean") &&
         (segment.lineColumns === undefined || typeof segment.lineColumns === "number") &&
         (segment.initialColumn === undefined || typeof segment.initialColumn === "number") &&
@@ -466,6 +467,11 @@ export function readSomDialogueScriptLayout(value: unknown): SomDialogueScriptLa
           throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
         }
         encodeCreditsText(decodeCreditsText(bytes), segment);
+      } else if (segment.encoding === "legacy-japanese") {
+        if (segment.literal !== undefined) {
+          throw new Error("Legacy Japanese text cannot use the ordinary literal-glyph policy.");
+        }
+        validateLegacyJapaneseGlyphs(bytes, segment);
       } else {
         parseGlyphs(decodeSomDialogue(bytes, dictionary));
       }
@@ -536,6 +542,51 @@ function encodeCreditsText(
   );
 }
 
+/** Check a glyph-only span. Shift prefixes consume 1–8 operands, including valid shifted zeroes. */
+function validateLegacyJapaneseGlyphs(bytes: Uint8Array, geometry: SomDialogueLineGeometry): void {
+  if (bytes.length > MAX_GLYPHS) {
+    throw new Error("Legacy Japanese text exceeds the dialogue span limit.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (let index = 0; index < bytes.length; index++) {
+    const byte = bytes[index];
+    if (byte >= 0x80) {
+      column++;
+      continue;
+    }
+    if (byte < 0x60 || byte > 0x6f) {
+      throw new Error("Legacy Japanese controls must stay outside glyph spans.");
+    }
+    const count = byte < 0x68 ? byte - 0x5f : (byte & 3) + 1;
+    index += count;
+    if (index >= bytes.length) {
+      throw new Error("Truncated legacy Japanese glyph shift.");
+    }
+    column += count;
+  }
+  if (geometry.lineColumns !== undefined && column > geometry.lineColumns) {
+    throw new Error("Legacy Japanese text exceeds its glyph columns.");
+  }
+}
+
+/** Exact native escapes preserve shift aliases and leave unshifted terminators to raw segments. */
+function encodeLegacyJapaneseText(
+  text: string,
+  geometry: SomDialogueLineGeometry,
+  byteLength?: number,
+): Uint8Array {
+  const tokens = text.match(/\\x[\da-f]{2}/gi) ?? [];
+  if (tokens.length * 4 !== text.length) {
+    throw new Error("Legacy Japanese text requires \\xHH byte escapes.");
+  }
+  const bytes = Uint8Array.from(tokens, (token) => Number.parseInt(token.slice(2), 16));
+  validateLegacyJapaneseGlyphs(bytes, geometry);
+  if (byteLength !== undefined && bytes.length !== byteLength) {
+    throw new Error(`Legacy Japanese text cannot fit its exact ${byteLength}-byte span.`);
+  }
+  return bytes;
+}
+
 /** Split explicitly admitted commands from opaque bytes; their original raw owner stays intact. */
 function rawParts(segment: SomDialogueScriptLayout["segments"][number], index: number) {
   const native = hexBytes(segment.nativeHex),
@@ -577,6 +628,11 @@ export function exportSomDialogueScript(layout: SomDialogueScriptLayout): string
       }
       if (segment.encoding === "credits") {
         return decodeCreditsText(hexBytes(segment.nativeHex));
+      }
+      if (segment.encoding === "legacy-japanese") {
+        return (segment.nativeHex.toUpperCase().match(/../g) ?? [])
+          .map((pair) => "\\x" + pair)
+          .join("");
       }
       return decodeSomDialogue(hexBytes(segment.nativeHex), dictionary);
     })
@@ -691,6 +747,8 @@ export function packSomDialogueScript(
       let encoded: Uint8Array;
       if (segment.encoding === "credits") {
         encoded = encodeCreditsText(text.slice(cursor, end), segment, byteLength);
+      } else if (segment.encoding === "legacy-japanese") {
+        encoded = encodeLegacyJapaneseText(text.slice(cursor, end), segment, byteLength);
       } else {
         encoded = encodeSomDialogue(text.slice(cursor, end), dictionary, {
           original,

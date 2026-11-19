@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/index-worker.mjs.licenses.txt",
-  "sha256": "4e9b66f765636232f099e1d3ff4b951c75ae11543a6c74035c13311c92b3dcd7",
+  "sha256": "95719bd19e2e6d35a60d1cefc074cead233d02d46f48fbc86f80bf5e340252e0",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -381,7 +381,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "ff830d4573c0c358944e020bd496912ecc3179d696fbe274063f3ee658efe8cb"
+      "sha256": "65270f5bd4f060675a4289f7288f48be9eb22240b4e522ee5c1ab3b16cfde6b4"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",

@@ -28,6 +28,39 @@ function textInput(text: string) {
   return { mediaType: "text/plain", bytes: new TextEncoder().encode(text) };
 }
 
+test("legacy Japanese spans preserve shifts, shifted zeroes and fixed field boundaries", (t) => {
+  const { bytes } = fixture();
+  const layout: SomDialogueScriptLayout = {
+    format: "som-dialogue-script",
+    version: 1,
+    dictionaryHex: Buffer.from(bytes).toString("hex"),
+    segments: [
+      { kind: "text", encoding: "legacy-japanese", nativeHex: "b86d00e482", lineColumns: 4 },
+      { kind: "raw", nativeHex: "00" },
+      { kind: "text", nativeHex: "81" },
+    ],
+  };
+  const source = String.raw`\xB8\x6D\x00\xE4\x82{raw:0}a`;
+  t.is(exportSomDialogueScript(layout), source);
+  const exact = packSomDialogueScript(textInput(source).bytes, layout);
+  t.deepEqual(exact.bytes, Uint8Array.of(0xb8, 0x6d, 0, 0xe4, 0x82, 0, 0x81));
+  t.true(exact.nativePreserved);
+  const edited = packSomDialogueScript(textInput(source.replace("B8", "B9")).bytes, layout);
+  t.is(edited.bytes[0], 0xb9);
+  t.false(edited.nativePreserved);
+  t.is(edited.segments[1].offset, 5);
+
+  for (const [edit, message] of [
+    [String.raw`\xB8\x6F\x00\xE4\x82`, /truncated/i],
+    [String.raw`\xB8\x00\x82`, /controls/i],
+    [String.raw`\xB8\x82`, /exact 5-byte/],
+    [String.raw`\xB8 \x82`, /byte escapes/],
+    [String.raw`\xB8\x82\x82\x82\x82`, /glyph columns/],
+  ] as const) {
+    t.throws(() => packSomDialogueScript(textInput(edit + "{raw:0}a").bytes, layout), { message });
+  }
+});
+
 test("mixed dialogue and credits retain separate fonts, controls and fixed byte budgets", (t) => {
   const { bytes } = fixture();
   const layout: SomDialogueScriptLayout = {

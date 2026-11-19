@@ -51914,7 +51914,7 @@ function isRecord16(value) {
 }
 function hasDialogueLayoutShape(value) {
   return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
       (slot) => isRecord16(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
   );
@@ -51949,6 +51949,11 @@ function readSomDialogueScriptLayout(value) {
           throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
         }
         encodeCreditsText(decodeCreditsText(bytes), segment);
+      } else if (segment.encoding === "legacy-japanese") {
+        if (segment.literal !== void 0) {
+          throw new Error("Legacy Japanese text cannot use the ordinary literal-glyph policy.");
+        }
+        validateLegacyJapaneseGlyphs(bytes, segment);
       } else {
         parseGlyphs(decodeSomDialogue(bytes, dictionary));
       }
@@ -52005,6 +52010,43 @@ function encodeCreditsText(text2, geometry, byteLength) {
     [...text2],
     (character) => character === "\n" ? 127 : character.charCodeAt(0)
   );
+}
+function validateLegacyJapaneseGlyphs(bytes, geometry) {
+  if (bytes.length > MAX_GLYPHS) {
+    throw new Error("Legacy Japanese text exceeds the dialogue span limit.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (let index2 = 0; index2 < bytes.length; index2++) {
+    const byte = bytes[index2];
+    if (byte >= 128) {
+      column++;
+      continue;
+    }
+    if (byte < 96 || byte > 111) {
+      throw new Error("Legacy Japanese controls must stay outside glyph spans.");
+    }
+    const count = byte < 104 ? byte - 95 : (byte & 3) + 1;
+    index2 += count;
+    if (index2 >= bytes.length) {
+      throw new Error("Truncated legacy Japanese glyph shift.");
+    }
+    column += count;
+  }
+  if (geometry.lineColumns !== void 0 && column > geometry.lineColumns) {
+    throw new Error("Legacy Japanese text exceeds its glyph columns.");
+  }
+}
+function encodeLegacyJapaneseText(text2, geometry, byteLength) {
+  const tokens = text2.match(/\\x[\da-f]{2}/gi) ?? [];
+  if (tokens.length * 4 !== text2.length) {
+    throw new Error("Legacy Japanese text requires \\xHH byte escapes.");
+  }
+  const bytes = Uint8Array.from(tokens, (token) => Number.parseInt(token.slice(2), 16));
+  validateLegacyJapaneseGlyphs(bytes, geometry);
+  if (byteLength !== void 0 && bytes.length !== byteLength) {
+    throw new Error(`Legacy Japanese text cannot fit its exact ${byteLength}-byte span.`);
+  }
+  return bytes;
 }
 function rawParts(segment, index2) {
   const native = hexBytes(segment.nativeHex), parts2 = [];
@@ -52094,6 +52136,8 @@ function packSomDialogueScript(source, layout2, sizing = "fixed") {
       let encoded;
       if (segment.encoding === "credits") {
         encoded = encodeCreditsText(text2.slice(cursor, end), segment, byteLength);
+      } else if (segment.encoding === "legacy-japanese") {
+        encoded = encodeLegacyJapaneseText(text2.slice(cursor, end), segment, byteLength);
       } else {
         encoded = encodeSomDialogue(text2.slice(cursor, end), dictionary, {
           original,

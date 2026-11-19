@@ -513,6 +513,11 @@ as LF. Only the LF following a final raw marker is cosmetic. Use `\xHH` for an
 unresolved native glyph; typographic quote bytes C3/C4 remain distinct escapes.
 Unsupported Unicode fails until a verified font extension is available.
 
+For retained Japanese records, set `encoding: "legacy-japanese"` on glyph
+segments. Their ASCII source uses one `\xHH` escape per native byte. Glyph
+shift prefixes and their operands stay together, including shifted zeroes.
+Keep unshifted controls such as the record terminator in raw segments.
+
 The ending event mixes ordinary dialogue with the alternate credits renderer.
 Mark only its reviewed text segments with `encoding: "credits"`. These segments
 store uppercase ASCII letters, spaces and periods directly, with `$7F` row breaks;

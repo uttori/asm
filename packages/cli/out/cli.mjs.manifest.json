@@ -4,7 +4,7 @@
   "source": "packages/cli/src/index.ts",
   "target": "node26",
   "notices": "packages/cli/out/cli.mjs.licenses.txt",
-  "sha256": "ee8186e37ab0b539732af6cd968bbaac41c2f4f783c34e4a5e816197be7f44be",
+  "sha256": "58f2461df2fc0f08b9f1906ad96cf336b76d20e3756d65b524554093a527b540",
   "noticesSha256": "1f833cfb69e709e17a7369cbfa7d7d38d7235cf770d3ee9e1944e76c60e0f903",
   "inputs": [
     {
@@ -421,7 +421,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "ff830d4573c0c358944e020bd496912ecc3179d696fbe274063f3ee658efe8cb"
+      "sha256": "65270f5bd4f060675a4289f7288f48be9eb22240b4e522ee5c1ab3b16cfde6b4"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",

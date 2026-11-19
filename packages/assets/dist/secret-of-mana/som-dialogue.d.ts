@@ -67,8 +67,8 @@ export interface SomDialogueScriptLayout {
     readonly segments: readonly ({
         readonly kind: "raw" | "text";
         readonly nativeHex: string;
-        /** Omitted uses ordinary dialogue/DTE; credits use uppercase ASCII and 7F row breaks. */
-        readonly encoding?: "dialogue" | "credits";
+        /** Selects the ordinary DTE, credits, or legacy Japanese font bytes for this span. */
+        readonly encoding?: "dialogue" | "credits" | "legacy-japanese";
         /** Preserve directly indexed glyph cells instead of compressing their visible text. */
         readonly literal?: boolean;
         /** Only independently reviewed raw boundaries admit named, optionally editable commands. */
