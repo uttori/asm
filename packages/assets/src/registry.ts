@@ -24,6 +24,12 @@ export interface AssetOutput {
   readonly bytes: Uint8Array;
   /** Media type of `bytes`. */
   readonly mediaType: string;
+  /** Named ranges relative to this output, available to assembly symbol mappings. */
+  readonly regions?: readonly {
+    readonly reference: string;
+    readonly offset: number;
+    readonly size: number;
+  }[];
   /** Format-specific facts about the output; absent when there are none. */
   readonly metadata?: Readonly<Record<string, unknown>>;
 }

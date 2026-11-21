@@ -20354,6 +20354,20 @@ function encodeBossTilemap(data, tag = 1) {
   return result;
 }
 
+// packages/assets/src/data-anchors.ts
+function byteAnchorRegions(anchors, length) {
+  if (anchors === void 0) return [];
+  if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
+    throw new Error("Storage anchors must be an object that maps names to byte offsets.");
+  }
+  return Object.entries(anchors).map(([reference2, offset]) => {
+    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
+      throw new Error(`Invalid storage anchor '${reference2}'.`);
+    }
+    return { reference: reference2, offset, size: 1 };
+  });
+}
+
 // packages/assets/src/secret-of-mana/som-dialogue-command.ts
 function encodeSomDialogueCommand(text) {
   const names = ["${boy}", "${girl}", "${sprite}"];
@@ -20688,11 +20702,7 @@ function readSomDialogueScriptLayout(value) {
   if (total > 65536) {
     throw new Error("Dialogue script exceeds one ROM bank.");
   }
-  for (const [name, offset] of Object.entries(value.anchors ?? {})) {
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) || !Number.isSafeInteger(offset) || offset < 0 || offset >= total) {
-      throw new Error(`Invalid dialogue storage anchor '${name}'.`);
-    }
-  }
+  byteAnchorRegions(value.anchors, total);
   return value;
 }
 function decodeCreditsText(bytes) {
@@ -20904,11 +20914,7 @@ function convertSomDialogueScript(source, options, resources) {
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources[options.layout].bytes))
   );
   const result = packSomDialogueScript(source.bytes, layout2);
-  const regions = Object.entries(layout2.anchors ?? {}).map(([reference2, offset]) => ({
-    reference: reference2,
-    offset,
-    size: 1
-  }));
+  const regions = byteAnchorRegions(layout2.anchors, result.bytes.length);
   const output = {
     bytes: result.bytes,
     mediaType: "application/octet-stream",
@@ -21705,16 +21711,23 @@ var rawEncoder = Object.freeze({
   inputKinds: ["raw"],
   primaryOutput: "data",
   encode: (document2, options) => {
-    if (Object.keys(options).length !== 0) {
-      throw new Error("Raw encoding accepts no options.");
+    if (Object.keys(options).some((key) => key !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
     }
     if (!(document2.value instanceof Uint8Array)) {
       throw new Error("Raw document requires bytes.");
     }
+    const regions = byteAnchorRegions(options.anchors, document2.value.length);
     return {
-      outputs: { data: { bytes: document2.value.slice(), mediaType: "application/octet-stream" } },
+      outputs: {
+        data: {
+          bytes: document2.value.slice(),
+          mediaType: "application/octet-stream",
+          ...regions.length ? { regions } : {}
+        }
+      },
       fidelity: { kind: "exact", verification: "byte equality" },
-      normalizedOptions: {}
+      normalizedOptions: options
     };
   }
 });

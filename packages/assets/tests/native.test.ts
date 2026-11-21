@@ -176,9 +176,20 @@ test("standalone conversion accepts supplied JSON and raw bytes with owned outpu
   const raw = convertAsset(registry, {
     source: { bytes, mediaType: "application/octet-stream" },
     format: "uttori.data.raw",
+    options: { anchors: { secondByte: 1 } },
   });
   bytes[0] = 99;
   t.deepEqual([...raw.outputs.data.bytes], [1, 2, 3]);
+  t.deepEqual(raw.outputs.data.regions, [{ reference: "secondByte", offset: 1, size: 1 }]);
+  t.throws(
+    () =>
+      convertAsset(registry, {
+        source: { bytes, mediaType: "application/octet-stream" },
+        format: "uttori.data.raw",
+        options: { anchors: { beyondEnd: 3 } },
+      }),
+    { message: /Invalid storage anchor/ },
+  );
   t.throws(() => registry.registerEncoder(rawEncoder), { message: /duplicate/ });
   registry.registerEncoder({
     id: "test.false-lossy",

@@ -1,3 +1,4 @@
+import { byteAnchorRegions } from "../data-anchors.js";
 import type { AssetInput, AssetOutput } from "../registry.js";
 import { encodeSomDialogueCommand, type SomDialogueCommandSlot } from "./som-dialogue-command.js";
 
@@ -505,16 +506,7 @@ export function readSomDialogueScriptLayout(value: unknown): SomDialogueScriptLa
   if (total > 65536) {
     throw new Error("Dialogue script exceeds one ROM bank.");
   }
-  for (const [name, offset] of Object.entries(value.anchors ?? {})) {
-    if (
-      !/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) ||
-      !Number.isSafeInteger(offset) ||
-      offset < 0 ||
-      offset >= total
-    ) {
-      throw new Error(`Invalid dialogue storage anchor '${name}'.`);
-    }
-  }
+  byteAnchorRegions(value.anchors, total);
   return value;
 }
 
@@ -827,11 +819,7 @@ export function convertSomDialogueScript(
   );
   const result = packSomDialogueScript(source.bytes, layout);
   // Fixed-size packing keeps storage offsets stable even if an edit changes the DTE encoding.
-  const regions = Object.entries(layout.anchors ?? {}).map(([reference, offset]) => ({
-    reference,
-    offset,
-    size: 1,
-  }));
+  const regions = byteAnchorRegions(layout.anchors, result.bytes.length);
   const output: AssetOutput = {
     bytes: result.bytes,
     mediaType: "application/octet-stream",

@@ -1,3 +1,4 @@
+import { byteAnchorRegions } from "./data-anchors.js";
 import type { AssetDocument, AssetEncoder, AssetImporter } from "./registry.js";
 export { type ScalarArrayOptions, decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export {
@@ -50,16 +51,23 @@ export const rawEncoder: AssetEncoder = Object.freeze({
   inputKinds: ["raw"],
   primaryOutput: "data",
   encode: (document: AssetDocument, options: Readonly<Record<string, unknown>>) => {
-    if (Object.keys(options).length !== 0) {
-      throw new Error("Raw encoding accepts no options.");
+    if (Object.keys(options).some((key) => key !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
     }
     if (!(document.value instanceof Uint8Array)) {
       throw new Error("Raw document requires bytes.");
     }
+    const regions = byteAnchorRegions(options.anchors, document.value.length);
     return {
-      outputs: { data: { bytes: document.value.slice(), mediaType: "application/octet-stream" } },
+      outputs: {
+        data: {
+          bytes: document.value.slice(),
+          mediaType: "application/octet-stream",
+          ...(regions.length ? { regions } : {}),
+        },
+      },
       fidelity: { kind: "exact" as const, verification: "byte equality" },
-      normalizedOptions: {},
+      normalizedOptions: options,
     };
   },
 });

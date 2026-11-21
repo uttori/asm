@@ -68,6 +68,14 @@ const optionSchemaFor = (id: string): AssetFormatContribution["optionSchema"] =>
   if (id === "snes.brr") {
     return audioOptions;
   }
+  if (id === rawEncoder.id) {
+    return {
+      anchors: {
+        summary: "Named byte offsets within the raw asset",
+        valueSyntax: "{ entry: $10 }",
+      },
+    };
+  }
   if (id === taggedRecordEncoder.id) {
     return {
       layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },

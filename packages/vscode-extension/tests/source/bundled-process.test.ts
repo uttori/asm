@@ -233,6 +233,7 @@ for (const assembly of [undefined, "linked"] as const) {
           project: project.id,
           romSha256: sourceExportSha256(rom),
           decisions: [
+            ["RequiredPaletteSecondWord", 0x8022],
             ["MoveRecord", 0x8024],
             ["MoveDelta", 0x8025],
             ["SharedTail", 0x8027],
@@ -257,7 +258,8 @@ for (const assembly of [undefined, "linked"] as const) {
           }),
         }),
       );
-      const paletteDirective = 'includeAsset("../assets/palette.bin", "raw")';
+      const paletteDirective =
+        'includeAsset("../assets/palette.bin", "raw", anchors: { secondWord: $02 }, symbols: { RequiredPaletteSecondWord: "secondWord" })';
       const taggedDirective =
         'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, symbols: { SequenceBytes: "$", MoveRecord: "Sequence.move", MoveDelta: "Sequence.move.fields.delta", SharedTail: "Sequence.tail", SecondTailView: "Sequence.tail" }, bind: { "Sequence.move.fields.delta": sizeof(SequenceBytes) - sizeof(MoveRecord) + (MoveDelta - MoveRecord) - 5 })';
       const assetRecipe = (directive: string) =>
@@ -308,7 +310,11 @@ for (const assembly of [undefined, "linked"] as const) {
       t.true(bank.includes(taggedDirective));
       t.true(bank.includes("Both entry names use the same End record."));
       t.is(bank.split(taggedDirective).length, 2);
-      t.false(/^(?:MoveRecord|MoveDelta|SharedTail|SecondTailView):/m.test(bank));
+      t.false(
+        /^(?:RequiredPaletteSecondWord|MoveRecord|MoveDelta|SharedTail|SecondTailView):/m.test(
+          bank,
+        ),
+      );
       t.true(bank.includes(`; Shared actor colors.\n  ${paletteDirective}`));
       t.false(bank.includes("dataStructs RequiredPalette"));
       t.true(bank.includes("dataStructs TypedPalette"));

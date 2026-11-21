@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node26",
   "notices": "packages/language-server/out/server.mjs.licenses.txt",
-  "sha256": "2e0787dc59eb951defe86a0b97da50fb9a3a57fc7995d442a478e9e43244ebf7",
+  "sha256": "9d66577c76fc4e7f9bb4b12b799bd655c77dfa5c86bcb1f58936b1191f17c484",
   "noticesSha256": "f08a346d415c93d95395001eedfa6f18f74ec8cfeb45bf05371bc0832ebc9b15",
   "inputs": [
     {
@@ -592,6 +592,10 @@
       "sha256": "e7154bc61eef62606fc947a917c64b6aac70b9839b1d3b19f46601d4b8f29271"
     },
     {
+      "file": "packages/assets/src/data-anchors.ts",
+      "sha256": "db7487c906d9fe686a572d64d6e4a7a70d3073d10d0dc9482a40a5612b4418fc"
+    },
+    {
       "file": "packages/assets/src/data-scalar.ts",
       "sha256": "8719dba37f4b559cb632a44cf48067919e495cb49d0a4e83ebbaabf2bf1f291b"
     },
@@ -609,7 +613,7 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "f5020d514475cffab033eb3c098f1cb5620d01ce81f7c0843cd73c51294c7015"
+      "sha256": "caf8cdeb5a2563de1b7e54fbff80c0f1e3ba297c716ee0c3c8f1d8405e99f158"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
@@ -665,7 +669,7 @@
     },
     {
       "file": "packages/assets/src/registry.ts",
-      "sha256": "7f292cef4924f19db12ee51622757f5befec900a43dbdbb68d10f32784e5fad8"
+      "sha256": "aa2a24af7c45a1541e9c703ef6a1f97cb184d764b55129f439b67ab59544bdb9"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-atlas-interchange.ts",
@@ -693,7 +697,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "0d3c760933a30a7ec468146484eec122b1de6a2b06ee836337cd8b090d5583ad"
+      "sha256": "91dd08b2ba090eae3a1d13cea03756d04b1e1f7761312f3006ba5fd627dd24ae"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
@@ -1893,7 +1897,7 @@
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
-      "sha256": "a00aafa51d5c536c974cd2c23e83f768318b30b56b9060d0cab5f4c9159e5d18"
+      "sha256": "a362db08f1f0369973213eab491c782223789eddac886fc07c5006f03cfe2cd2"
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",
