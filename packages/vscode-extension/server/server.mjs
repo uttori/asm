@@ -2345,10 +2345,10 @@ var require_is = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     exports.typedArray = typedArray;
     exports.thenable = thenable;
@@ -2358,7 +2358,7 @@ var require_is = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -2367,11 +2367,11 @@ var require_is = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
     function typedArray(value, check) {
       return Array.isArray(value) && value.every(check);
@@ -2389,10 +2389,10 @@ var require_is2 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     function boolean(value) {
       return value === true || value === false;
@@ -2400,7 +2400,7 @@ var require_is2 = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -2409,11 +2409,11 @@ var require_is2 = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
   }
 });
@@ -7172,10 +7172,10 @@ var require_main = __commonJS({
           return toString3.call(value) === "[object String]";
         }
         Is2.string = string;
-        function number(value) {
+        function number2(value) {
           return toString3.call(value) === "[object Number]";
         }
-        Is2.number = number;
+        Is2.number = number2;
         function numberRange(value, min, max) {
           return toString3.call(value) === "[object Number]" && min <= value && value <= max;
         }
@@ -7295,10 +7295,10 @@ var require_is3 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     exports.typedArray = typedArray;
     exports.objectLiteral = objectLiteral;
@@ -7308,7 +7308,7 @@ var require_is3 = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -7317,11 +7317,11 @@ var require_is3 = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
     function typedArray(value, check) {
       return Array.isArray(value) && value.every(check);
@@ -8970,8 +8970,8 @@ var require_uuid = __commonJS({
     var V4UUID = class _V4UUID extends ValueUUID {
       static _chars = ["0", "1", "2", "3", "4", "5", "6", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
       static _timeHighBits = ["8", "9", "a", "b"];
-      static _oneOf(array) {
-        return array[Math.floor(array.length * Math.random())];
+      static _oneOf(array2) {
+        return array2[Math.floor(array2.length * Math.random())];
       }
       static _randomHex() {
         return _V4UUID._oneOf(_V4UUID._chars);
@@ -10196,8 +10196,8 @@ var require_notebook = __commonJS({
           if (change.cells !== void 0) {
             const changedCells = change.cells;
             if (changedCells.structure !== void 0) {
-              const array = changedCells.structure.array;
-              notebookDocument.cells.splice(array.start, array.deleteCount, ...array.cells !== void 0 ? array.cells : []);
+              const array2 = changedCells.structure.array;
+              notebookDocument.cells.splice(array2.start, array2.deleteCount, ...array2.cells !== void 0 ? array2.cells : []);
               if (changedCells.structure.didOpen !== void 0) {
                 for (const open of changedCells.structure.didOpen) {
                   await cellTextDocumentConnection.openTextDocument({ textDocument: open });
@@ -20670,14 +20670,14 @@ var MathCore = class {
         return { ...node, arguments: node.arguments.map(substitute) };
       }
       if (node.type === "member" || node.type === "index") {
-        const object2 = substitute(node.object);
-        if (!isReferenceExpressionNode(object2)) {
+        const object3 = substitute(node.object);
+        if (!isReferenceExpressionNode(object3)) {
           throw new Error("A symbolic function reference root must remain a reference.");
         }
         if (node.type === "member") {
-          return { ...node, object: object2 };
+          return { ...node, object: object3 };
         }
-        return { ...node, object: object2, index: substitute(node.index) };
+        return { ...node, object: object3, index: substitute(node.index) };
       }
       return node;
     };
@@ -20858,9 +20858,9 @@ var MathCore = class {
         if (args.length !== 2) {
           throw new Error("round() expects exactly 2 numeric arguments.");
         }
-        const number = this.numArg(name, args[0]);
+        const number2 = this.numArg(name, args[0]);
         const precision = this.numArg(name, args[1]);
-        return parseFloat(number.toFixed(precision));
+        return parseFloat(number2.toFixed(precision));
       }
       // --- String Comparisons ---
       case "stringsequal": {
@@ -27067,8 +27067,8 @@ var DataStructEngine = class {
           bytes.push(...Array.from({ length: field.width }, () => 0));
           continue;
         }
-        const number = this.host.operandResolver.getnum(item.expression);
-        if (!Number.isSafeInteger(number) || number < 0 || number >= 2 ** (8 * field.width)) {
+        const number2 = this.host.operandResolver.getnum(item.expression);
+        if (!Number.isSafeInteger(number2) || number2 < 0 || number2 >= 2 ** (8 * field.width)) {
           throw new Error(
             `Value '${expression2}' for '${name}' does not fit an unsigned ${field.width * 8}-bit field.`
           );
@@ -27082,7 +27082,7 @@ var DataStructEngine = class {
           });
         }
         for (let byte = 0; byte < field.width; byte++) {
-          bytes.push(Math.floor(number / 2 ** (8 * byte)) & 255);
+          bytes.push(Math.floor(number2 / 2 ** (8 * byte)) & 255);
         }
       }
     }
@@ -29198,16 +29198,16 @@ var Assembler = class _Assembler {
    * @param object The object of a member access.
    * @returns The container name.
    */
-  structSegmentContainerName(object2) {
-    switch (object2.type) {
+  structSegmentContainerName(object3) {
+    switch (object3.type) {
       case "identifier":
-        return object2.name;
+        return object3.name;
       case "defineReference":
-        return this.structNameFromDefine(object2.name ?? object2.content) ?? object2.name;
+        return this.structNameFromDefine(object3.name ?? object3.content) ?? object3.name;
       case "member":
-        return object2.property.name;
+        return object3.property.name;
       case "index":
-        return this.structSegmentContainerName(object2.object);
+        return this.structSegmentContainerName(object3.object);
       case "relativeReference":
       default:
         return void 0;
@@ -31959,30 +31959,30 @@ var Assembler = class _Assembler {
         );
       }
       case "member": {
-        const object2 = this.resolveReferenceExpressionNode(expression2.object);
-        if (!isReferenceExpressionNode(object2)) {
+        const object3 = this.resolveReferenceExpressionNode(expression2.object);
+        if (!isReferenceExpressionNode(object3)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object2, expression2),
+            this.bindReferenceSuffix(object3, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object2
+          object: object3
         };
       }
       case "index": {
-        const object2 = this.resolveReferenceExpressionNode(expression2.object);
+        const object3 = this.resolveReferenceExpressionNode(expression2.object);
         const index2 = this.resolveExpressionNode(expression2.index);
-        if (!isReferenceExpressionNode(object2)) {
+        if (!isReferenceExpressionNode(object3)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object2, expression2),
+            this.bindReferenceSuffix(object3, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object2,
+          object: object3,
           index: index2
         };
       }
@@ -32079,18 +32079,18 @@ var Assembler = class _Assembler {
     }
   }
   /** A textual define suffix binds to its final operand; it does not introduce an implicit group. */
-  bindReferenceSuffix(object2, suffix) {
-    if (isReferenceExpressionNode(object2)) {
+  bindReferenceSuffix(object3, suffix) {
+    if (isReferenceExpressionNode(object3)) {
       if (suffix.type === "member") {
-        return { ...suffix, object: object2 };
+        return { ...suffix, object: object3 };
       }
-      return { ...suffix, object: object2, index: this.resolveExpressionNode(suffix.index) };
+      return { ...suffix, object: object3, index: this.resolveExpressionNode(suffix.index) };
     }
-    if (!object2.parenthesized && object2.type === "binary") {
-      return { ...object2, right: this.bindReferenceSuffix(object2.right, suffix) };
+    if (!object3.parenthesized && object3.type === "binary") {
+      return { ...object3, right: this.bindReferenceSuffix(object3.right, suffix) };
     }
-    if (!object2.parenthesized && object2.type === "unary") {
-      return { ...object2, argument: this.bindReferenceSuffix(object2.argument, suffix) };
+    if (!object3.parenthesized && object3.type === "unary") {
+      return { ...object3, argument: this.bindReferenceSuffix(object3.argument, suffix) };
     }
     return {
       type: "error",
@@ -52971,6 +52971,305 @@ var somPreviewAdapters = Object.freeze([
   { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview }
 ]);
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes = new Uint8Array(values.length * options.width);
+  values.forEach((value, index2) => {
+    let unsigned = integer2(value, `Scalar ${index2}`, minimum, maximum);
+    if (unsigned < 0) {
+      unsigned += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes[index2 * options.width + position] = Math.floor(unsigned / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord17(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object(value, label) {
+  invariant(isRecord17(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format, label) {
+  const bits = format.width * 8;
+  const max = format.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer2(number(value, label), label, format.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range = object(value, label);
+    const first = validatedInteger(range.first, format, `${label} range start`);
+    const last = range.last === void 0 ? first : validatedInteger(range.last, format, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format);
+          }
+          break;
+        case "fixed":
+          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count && !count.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  for (const entry of array(records, "Tagged records")) {
+    const record4 = object(entry, "Tagged record");
+    number(record4.tag, "Tag");
+    for (const [name, field] of Object.entries(object(record4.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name)) {
+          number(value, name);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint8Array()) {
+  validateLayout(layout2);
+  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const record4 of records) {
+    const tag = validatedInteger(record4.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record4.fields, field.name), `Missing field '${label}'.`);
+      const value = record4.fields[field.name];
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      active.set(field.name, value);
+    }
+    for (const key of Object.keys(record4.fields)) {
+      invariant(active.has(key), `Extra or inactive field '${variant.name}.${key}'.`);
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes.set(opaqueTail, end);
+  return bytes;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document2, options, resources) {
+    invariant(
+      Object.keys(options).every((key) => key === "layout" || key === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources, layoutPath) && resources[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object(document2.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const bytes = encodeTaggedRecords(data.records, layout2, byteLength, opaque);
+    return {
+      outputs: { data: { bytes, mediaType: "application/octet-stream" } },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
 // packages/assets/src/data.ts
 var rawImporter = Object.freeze({
   id: "uttori.import.raw",
@@ -56095,11 +56394,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord17(value) {
+function isRecord18(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord17(configured) ? configured : {};
+  const value = isRecord18(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -64077,9 +64376,9 @@ var Typed65816 = class {
           write(code);
           write(value2 ?? read(memory), width);
         } else {
-          const number = value2 ?? read(memory);
+          const number2 = value2 ?? read(memory);
           write(code);
-          write(number, width);
+          write(number2, width);
         }
       }
       return select(mode4, width + 1);
@@ -65877,11 +66176,11 @@ var TypedSuperFx = class {
       }
       if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
         const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         write((short ? 160 : 240) + l);
-        write(number & 255);
+        write(number2 & 255);
         if (!short) {
-          write(number >> 8 & 255);
+          write(number2 >> 8 & 255);
         }
         return choose(short ? "ibt" : "iwt", short ? 2 : 3);
       }
@@ -65913,26 +66212,26 @@ var TypedSuperFx = class {
       const load = l !== null;
       const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
       if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
-        if (emit && op3 === shortOp && (number % 2 !== 0 || number < 0 || number > 510)) {
-          throw frame.error(`Invalid short address ${number}. Must be even and in range 0..0x1FE`);
+        if (emit && op3 === shortOp && (number2 % 2 !== 0 || number2 < 0 || number2 > 510)) {
+          throw frame.error(`Invalid short address ${number2}. Must be even and in range 0..0x1FE`);
         }
         if (op3 !== "LEA") {
           write(load ? 61 : 62);
         }
         write((short ? 160 : 240) + reg);
         if (short) {
-          let byte = number >> 1;
+          let byte = number2 >> 1;
           if (op3 === "MOVE") {
             byte = encodeSuperFxMoveShortAddress(
-              number,
+              number2,
               this.asarMoveShortAddress() ? "asar" : "hardware"
             );
           }
           write(byte);
         } else {
-          write(number, 2);
+          write(number2, 2);
         }
         let size = short ? 3 : 4;
         if (op3 === "LEA") {
@@ -66061,7 +66360,11 @@ var TypedSuperFx = class {
 
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry4 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
-var encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+var encoders = [
+  ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+  rawEncoder,
+  taggedRecordEncoder
+];
 for (const encoder of encoders) {
   registry4.registerEncoder(encoder);
 }
@@ -66094,6 +66397,12 @@ var optionSchemaFor = (id2) => {
   if (id2 === "snes.brr") {
     return audioOptions;
   }
+  if (id2 === taggedRecordEncoder.id) {
+    return {
+      layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" }
+    };
+  }
   return {};
 };
 var snesAssetFormats = encoders.map((encoder) => ({
@@ -66104,6 +66413,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
   optionSchema: optionSchemaFor(encoder.id),
   sourceRepresentations: encoder.id.startsWith("snes.tile.") ? indexedSourceCodecs().representations() : void 0,
   resourcePaths: (options) => {
+    if (encoder.id === taggedRecordEncoder.id) {
+      return typeof options.layout === "string" ? [options.layout] : [];
+    }
     const palette = options.palette;
     if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
       return [palette];
@@ -67748,11 +68060,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord18 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord19 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord18(configured) ? configured : {};
+  const value = isRecord19(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -68193,13 +68505,13 @@ import path18 from "node:path";
 import fs8 from "node:fs";
 import path17 from "node:path";
 function isModuleRecipeSelection(value) {
-  return isRecord19(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
+  return isRecord20(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
 }
-var isRecord19 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord20 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText);
 function assertBuildManifest(value) {
-  if (!isRecord19(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord20(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -68239,7 +68551,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord19(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord20(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -68250,7 +68562,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText(value.recipe) && !isRecord19(value.recipe)) {
+  if (!isText(value.recipe) && !isRecord20(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -68586,7 +68898,7 @@ import path19 from "node:path";
 // packages/plugin-snes/src/disassembler/ram-map.ts
 var SNES_RAM_MAP_FORMAT = "uttori-asm-snes-ram-map";
 var SNES_RAM_MAP_SCHEMA_VERSION = 1;
-var isRecord20 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord21 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var hex2 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 var cleanText = (value, field) => {
   const cleaned = value.replaceAll(/\s+/g, " ").trim();
@@ -68632,7 +68944,7 @@ var parseAddress = (value, memory) => {
   return address3;
 };
 var validateSnesRamMap = (value) => {
-  if (!isRecord20(value)) {
+  if (!isRecord21(value)) {
     throw new Error("RAM map must be a JSON object.");
   }
   if (value.format !== SNES_RAM_MAP_FORMAT) {
@@ -68650,7 +68962,7 @@ var validateSnesRamMap = (value) => {
   const names = /* @__PURE__ */ new Set();
   const addresses = /* @__PURE__ */ new Set();
   const variables = value.variables.map((input2, index2) => {
-    if (!isRecord20(input2)) {
+    if (!isRecord21(input2)) {
       throw new Error(`RAM-map variable ${index2 + 1} must be an object.`);
     }
     if (typeof input2.name !== "string") {
@@ -69024,9 +69336,9 @@ function describeSnesStructAccess(binding, address3, width) {
 }
 
 // packages/plugin-snes/src/disassembler/struct-instruction-uses.ts
-var isRecord21 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord22 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record3 = (value) => {
-  if (!isRecord21(value)) {
+  if (!isRecord22(value)) {
     throw new Error("Struct instruction-use entries must be objects.");
   }
   return value;
@@ -69160,7 +69472,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants 
         observations
       };
     } catch (error) {
-      const address3 = isRecord21(input2) ? input2.address : void 0;
+      const address3 = isRecord22(input2) ? input2.address : void 0;
       const location = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex3(address3)}` : "";
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`instructionUses[${index2}]${location}: ${detail}`, { cause: error });
@@ -69171,10 +69483,10 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants 
 // packages/plugin-snes/src/disassembler/struct-map.ts
 var widths = { db: 1, dw: 2, dl: 3, dd: 4 };
 var comment = (value) => value.replaceAll(/\s+/g, " ").trim();
-var isRecord22 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord23 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isStringList2 = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-var object = (value) => {
-  if (!isRecord22(value)) {
+var object2 = (value) => {
+  if (!isRecord23(value)) {
     throw new Error("Struct-map records must be objects.");
   }
   return value;
@@ -69202,7 +69514,7 @@ var notes = (value) => {
 };
 var entryComments = (value, firstIndex, count) => {
   const result = {};
-  for (const [key, text2] of Object.entries(object(value))) {
+  for (const [key, text2] of Object.entries(object2(value))) {
     const index2 = Number(key);
     if (!/^(0|[1-9]\d*)$/.test(key) || !Number.isSafeInteger(index2) || index2 < firstIndex || index2 >= firstIndex + count) {
       throw new Error(
@@ -69217,7 +69529,7 @@ var entryComments = (value, firstIndex, count) => {
   return result;
 };
 var validateSnesStructMap = (value) => {
-  const file = object(value);
+  const file = object2(value);
   if (file.format !== "uttori-asm-snes-struct-map" || file.schemaVersion !== 1) {
     throw new Error("Unsupported SNES struct-map format or schema.");
   }
@@ -69234,7 +69546,7 @@ var validateSnesStructMap = (value) => {
     return name;
   };
   const structures = file.structures.map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     const id2 = uniqueName(entry.id);
     const size = integer6(entry.size, 1, 65536);
     if (entry.byteOrder !== void 0 && entry.byteOrder !== "little") {
@@ -69245,7 +69557,7 @@ var validateSnesStructMap = (value) => {
     }
     const fieldNames = /* @__PURE__ */ new Set();
     const fields = entry.fields.map((inputField) => {
-      const field = object(inputField);
+      const field = object2(inputField);
       const name = identifier2(field.name);
       if (fieldNames.has(name.toLowerCase())) {
         throw new Error(`Duplicate struct field '${id2}.${name}'.`);
@@ -69286,7 +69598,7 @@ var validateSnesStructMap = (value) => {
   });
   const byName = new Map(structures.map((structure) => [structure.id, structure]));
   const bindings = file.bindings.map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     const name = uniqueName(entry.name);
     const structure = byName.get(String(entry.structure));
     if (!structure) {
@@ -69341,7 +69653,7 @@ var validateSnesStructMap = (value) => {
     throw new Error("Struct-map constants must be an array.");
   }
   const constants = (file.constants ?? []).map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     if (typeof entry.description !== "string" || !entry.description.trim()) {
       throw new Error("Struct-map constants require a description.");
     }
@@ -69366,26 +69678,26 @@ var validateSnesStructMap = (value) => {
 };
 
 // packages/language-server/src/recipe-rename.ts
-function isRecord23(value) {
+function isRecord24(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isNamed(value) {
-  return isRecord23(value) && typeof value.name === "string";
+  return isRecord24(value) && typeof value.name === "string";
 }
 function isRamMap(value) {
-  return isRecord23(value) && Array.isArray(value.variables) && value.variables.every(isNamed);
+  return isRecord24(value) && Array.isArray(value.variables) && value.variables.every(isNamed);
 }
 function isStructure(value) {
-  return isRecord23(value) && typeof value.id === "string" && Array.isArray(value.fields) && value.fields.every(isNamed);
+  return isRecord24(value) && typeof value.id === "string" && Array.isArray(value.fields) && value.fields.every(isNamed);
 }
 function isBinding(value) {
-  return isRecord23(value) && typeof value.name === "string" && typeof value.structure === "string";
+  return isRecord24(value) && typeof value.name === "string" && typeof value.structure === "string";
 }
 function isObservation(value) {
-  return isRecord23(value) && typeof value.target === "string";
+  return isRecord24(value) && typeof value.target === "string";
 }
 function isInstructionUse(value) {
-  if (!isRecord23(value)) {
+  if (!isRecord24(value)) {
     return false;
   }
   if (value.operand !== void 0 && typeof value.operand !== "string") {
@@ -69397,7 +69709,7 @@ function isInstructionUse(value) {
   return value.observations === void 0 || Array.isArray(value.observations) && value.observations.every(isObservation);
 }
 function isStructMap(value) {
-  if (!isRecord23(value) || !Array.isArray(value.structures) || !Array.isArray(value.bindings)) {
+  if (!isRecord24(value) || !Array.isArray(value.structures) || !Array.isArray(value.bindings)) {
     return false;
   }
   if (!value.structures.every(isStructure) || !value.bindings.every(isBinding)) {
@@ -69871,14 +70183,14 @@ function stringValue(value) {
 function stringArray(value) {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : void 0;
 }
-function isRecord24(value) {
+function isRecord25(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isPluginSettingList(value) {
   return Array.isArray(value);
 }
 function mergeServerSettings(previous, value) {
-  if (!isRecord24(value)) {
+  if (!isRecord25(value)) {
     return previous;
   }
   const next = value;
@@ -70079,7 +70391,7 @@ connection.onInitialize(async (params) => {
     params.capabilities.workspace?.didChangeConfiguration?.dynamicRegistration
   );
   workspaceRoots = (params.workspaceFolders ?? []).map((folder) => uriToPath(folder.uri));
-  if (isRecord24(params.initializationOptions) && typeof params.initializationOptions.owningRoot === "string") {
+  if (isRecord25(params.initializationOptions) && typeof params.initializationOptions.owningRoot === "string") {
     workspaceRoots = [uriToPath(params.initializationOptions.owningRoot)];
   }
   const legacyRoot = Object.getOwnPropertyDescriptor(params, "rootUri")?.value;
@@ -70145,11 +70457,11 @@ async function refreshConfiguration() {
 }
 connection.onDidChangeConfiguration((params) => {
   const changed = params.settings;
-  if (hasConfigurationCapability && !isRecord24(changed)) {
+  if (hasConfigurationCapability && !isRecord25(changed)) {
     void refreshConfiguration();
     return;
   }
-  const asm = isRecord24(changed) ? changed.asm ?? changed : changed;
+  const asm = isRecord25(changed) ? changed.asm ?? changed : changed;
   editorSettings = mergeServerSettings(editorSettings, asm);
   enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
 });

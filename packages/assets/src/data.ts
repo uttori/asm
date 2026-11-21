@@ -14,6 +14,18 @@ export {
   encodeIndexTable,
 } from "./data-structured.js";
 export {
+  type TaggedValueRange,
+  type TaggedField,
+  type TaggedRecordLayout,
+  type TaggedRecord,
+  type TaggedByteRange,
+  type DecodedTaggedRecord,
+  type TaggedRecordDecode,
+  decodeTaggedRecords,
+  encodeTaggedRecords,
+  taggedRecordEncoder,
+} from "./data-tagged.js";
+export {
   type SingleByteTextOptions,
   type SingleByteText,
   decodeSingleByteText,

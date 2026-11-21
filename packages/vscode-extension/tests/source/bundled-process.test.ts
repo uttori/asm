@@ -49,6 +49,7 @@ for (const assembly of [undefined, "linked"] as const) {
       // A reset entry establishes native A16/X8 before the two documented operands.
       const rom = Buffer.alloc(0x8000, 0xea);
       rom.set([0x18, 0xfb, 0xc2, 0x20, 0xe2, 0x10, 0xa0, 2, 0xb7, 0xd1, 0x69, 4, 0, 0xdb]);
+      rom.set([2, 0xfe, 0xff, 0, 0], 0x24);
       rom.fill(0x20, 0x7fc0, 0x7fd5);
       rom[0x7fd5] = 0x20;
       rom[0x7fd7] = 5;
@@ -155,8 +156,51 @@ for (const assembly of [undefined, "linked"] as const) {
         sha256: sourceExportSha256(palette),
         originalBlob,
       });
+      const taggedFiles = {
+        "source/assets/commands.json": {
+          kind: "tagged-records",
+          version: 1,
+          records: [
+            { tag: 2, fields: { delta: -2 } },
+            { tag: 0, fields: {} },
+            { tag: 0, fields: {} },
+          ],
+        },
+        "source/assets/commands.layout.json": {
+          kind: "tagged-record-layout",
+          version: 1,
+          tag: { width: 1, endian: "little" },
+          variants: [
+            { name: "End", tags: [{ first: 0 }], fields: [] },
+            {
+              name: "Adjust",
+              tags: [{ first: 2 }],
+              fields: [
+                {
+                  name: "delta",
+                  kind: "scalar",
+                  scalar: { width: 2, endian: "little", signed: true },
+                },
+              ],
+            },
+          ],
+        },
+      };
+      for (const [relative, data] of Object.entries(taggedFiles)) {
+        const bytes = Buffer.from(JSON.stringify(data));
+        fs.writeFileSync(path.join(directory, relative), bytes);
+        completedRecipe.pristineAssets.push({
+          path: relative,
+          sha256: sourceExportSha256(bytes),
+          originalBlob: (await sourceGit(directory, ["hash-object", "-w", relative])).stdout
+            .toString()
+            .trim(),
+        });
+      }
       fs.writeFileSync(recipeFile, JSON.stringify(completedRecipe));
       const paletteDirective = 'includeAsset("../assets/palette.bin", "raw")';
+      const taggedDirective =
+        'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5)';
       fs.writeFileSync(
         includeFile,
         JSON.stringify({
@@ -169,6 +213,7 @@ for (const assembly of [undefined, "linked"] as const) {
               directive: paletteDirective,
               comment: "Shared actor colors.",
             },
+            { start: 0x24, end: 0x29, directive: taggedDirective },
           ],
         }),
       );
@@ -188,6 +233,7 @@ for (const assembly of [undefined, "linked"] as const) {
         await sourceGit(directory, ["show", `${preview.resultTree}:source/banks/bank-000.asm`])
       ).stdout.toString();
       t.true(bank.includes(paletteDirective));
+      t.true(bank.includes(taggedDirective));
       t.true(bank.includes(`; Shared actor colors.\n  ${paletteDirective}`));
       t.false(bank.includes("dataStructs RequiredPalette"));
       const unwrapped = bank.replaceAll(/^\s*;\s?/gm, "").replaceAll(/\s+/g, " ");

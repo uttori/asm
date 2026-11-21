@@ -1,6 +1,11 @@
 import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
 import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { rawEncoder, rawImporter, jsonImporter } from "@uttori/asm-assets/data";
+import {
+  rawEncoder,
+  rawImporter,
+  jsonImporter,
+  taggedRecordEncoder,
+} from "@uttori/asm-assets/data";
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { asepriteRasterImporter, indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
@@ -13,7 +18,11 @@ const registry = new AssetRegistry()
   .registerImporter(pngImporter)
   .registerImporter(asepriteRasterImporter)
   .registerImporter(waveImporter);
-const encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+const encoders = [
+  ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+  rawEncoder,
+  taggedRecordEncoder,
+];
 for (const encoder of encoders) {
   registry.registerEncoder(encoder);
 }
@@ -55,6 +64,12 @@ const optionSchemaFor = (id: string): AssetFormatContribution["optionSchema"] =>
   if (id === "snes.brr") {
     return audioOptions;
   }
+  if (id === taggedRecordEncoder.id) {
+    return {
+      layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" },
+    };
+  }
   return {};
 };
 
@@ -69,6 +84,9 @@ export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map
     ? indexedSourceCodecs().representations()
     : undefined,
   resourcePaths: (options) => {
+    if (encoder.id === taggedRecordEncoder.id) {
+      return typeof options.layout === "string" ? [options.layout] : [];
+    }
     const palette = options.palette;
     if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
       return [palette];

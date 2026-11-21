@@ -95,6 +95,55 @@ entry's `start` in `rom.file`, and asset symbols in native `labels` records with
 on every regeneration. Comments or labels added only to generated bank assembly
 are not generating inputs and will be lost when that source is replaced.
 
+### Tagged records
+
+Use one shared layout JSON for streams whose stored tag selects variable-width fields.
+The source label and include own one contiguous range with an exact byte budget.
+
+```asm
+EventCommands:
+  includeAsset("../assets/events/example.json", "uttori.data.tagged-records", layout: "../assets/events/commands.layout.json", byteLength: 4)
+```
+
+The layout JSON has `kind: "tagged-record-layout"`, `version: 1`, a `tag` scalar
+format, and `variants`. Each variant has a `name`, a nonempty `tags` array, and ordered
+`fields`. A tag range uses inclusive `first` and `last`. Omit `last` for one exact tag.
+Each field has a `name`, a `scalar` format, and one of these shapes.
+
+| `kind` | Additional fields |
+| --- | --- |
+| `scalar` | One integer |
+| `fixed` | `count` gives the number of elements |
+| `counted` | `countField` names an earlier unsigned scalar and `maxCount` limits the element count |
+| `terminated` | `terminator` gives the stored marker and `maxCount` limits the payload count |
+
+Scalar formats specify `width` in bytes (1–4) and `endian` as `little` or `big`.
+`signed` enables two's complement for fields. Tags are unsigned. An optional field
+`when` specifies an earlier scalar by `field` and an array of inclusive `ranges`.
+Selectors and counts are unconditional fields of the same variant.
+
+An instance JSON uses `kind: "tagged-records"`, `version: 1`, and a `records` array.
+Each record stores its exact numeric `tag` and a `fields` object with the active field
+values. Array fields omit the terminator, which the encoder writes at the end.
+For example, a layout with a three-byte SetStory and a one-byte End can assemble this instance.
+
+```json
+{
+  "kind": "tagged-records",
+  "version": 1,
+  "records": [
+    { "tag": 48, "fields": { "selector": 87, "value": 0 } },
+    { "tag": 0, "fields": {} }
+  ]
+}
+```
+
+`decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
+end. It returns record and field byte extents. An unknown tag or incomplete record
+leaves that record and the rest of the owner opaque. An instance can carry those
+bytes in `opaqueTail` so that reassembly preserves the original range. An opaque tail
+still needs separate evidence before it can be treated as understood data.
+
 ## Documentation and support
 
 [SNES manual](https://github.com/uttori/asm/blob/master/packages/plugin-snes/MANUAL.md) ·

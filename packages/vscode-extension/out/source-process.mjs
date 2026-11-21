@@ -22441,14 +22441,14 @@ var MathCore = class {
         return { ...node, arguments: node.arguments.map(substitute) };
       }
       if (node.type === "member" || node.type === "index") {
-        const object7 = substitute(node.object);
-        if (!isReferenceExpressionNode(object7)) {
+        const object8 = substitute(node.object);
+        if (!isReferenceExpressionNode(object8)) {
           throw new Error("A symbolic function reference root must remain a reference.");
         }
         if (node.type === "member") {
-          return { ...node, object: object7 };
+          return { ...node, object: object8 };
         }
-        return { ...node, object: object7, index: substitute(node.index) };
+        return { ...node, object: object8, index: substitute(node.index) };
       }
       return node;
     };
@@ -22629,9 +22629,9 @@ var MathCore = class {
         if (args.length !== 2) {
           throw new Error("round() expects exactly 2 numeric arguments.");
         }
-        const number2 = this.numArg(name4, args[0]);
+        const number3 = this.numArg(name4, args[0]);
         const precision = this.numArg(name4, args[1]);
-        return parseFloat(number2.toFixed(precision));
+        return parseFloat(number3.toFixed(precision));
       }
       // --- String Comparisons ---
       case "stringsequal": {
@@ -28838,8 +28838,8 @@ var DataStructEngine = class {
           bytes3.push(...Array.from({ length: field.width }, () => 0));
           continue;
         }
-        const number2 = this.host.operandResolver.getnum(item.expression);
-        if (!Number.isSafeInteger(number2) || number2 < 0 || number2 >= 2 ** (8 * field.width)) {
+        const number3 = this.host.operandResolver.getnum(item.expression);
+        if (!Number.isSafeInteger(number3) || number3 < 0 || number3 >= 2 ** (8 * field.width)) {
           throw new Error(
             `Value '${expression2}' for '${name4}' does not fit an unsigned ${field.width * 8}-bit field.`
           );
@@ -28853,7 +28853,7 @@ var DataStructEngine = class {
           });
         }
         for (let byte = 0; byte < field.width; byte++) {
-          bytes3.push(Math.floor(number2 / 2 ** (8 * byte)) & 255);
+          bytes3.push(Math.floor(number3 / 2 ** (8 * byte)) & 255);
         }
       }
     }
@@ -30969,16 +30969,16 @@ var Assembler = class _Assembler {
    * @param object The object of a member access.
    * @returns The container name.
    */
-  structSegmentContainerName(object7) {
-    switch (object7.type) {
+  structSegmentContainerName(object8) {
+    switch (object8.type) {
       case "identifier":
-        return object7.name;
+        return object8.name;
       case "defineReference":
-        return this.structNameFromDefine(object7.name ?? object7.content) ?? object7.name;
+        return this.structNameFromDefine(object8.name ?? object8.content) ?? object8.name;
       case "member":
-        return object7.property.name;
+        return object8.property.name;
       case "index":
-        return this.structSegmentContainerName(object7.object);
+        return this.structSegmentContainerName(object8.object);
       case "relativeReference":
       default:
         return void 0;
@@ -33730,30 +33730,30 @@ var Assembler = class _Assembler {
         );
       }
       case "member": {
-        const object7 = this.resolveReferenceExpressionNode(expression2.object);
-        if (!isReferenceExpressionNode(object7)) {
+        const object8 = this.resolveReferenceExpressionNode(expression2.object);
+        if (!isReferenceExpressionNode(object8)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object7, expression2),
+            this.bindReferenceSuffix(object8, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object7
+          object: object8
         };
       }
       case "index": {
-        const object7 = this.resolveReferenceExpressionNode(expression2.object);
+        const object8 = this.resolveReferenceExpressionNode(expression2.object);
         const index = this.resolveExpressionNode(expression2.index);
-        if (!isReferenceExpressionNode(object7)) {
+        if (!isReferenceExpressionNode(object8)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object7, expression2),
+            this.bindReferenceSuffix(object8, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object7,
+          object: object8,
           index
         };
       }
@@ -33850,18 +33850,18 @@ var Assembler = class _Assembler {
     }
   }
   /** A textual define suffix binds to its final operand; it does not introduce an implicit group. */
-  bindReferenceSuffix(object7, suffix) {
-    if (isReferenceExpressionNode(object7)) {
+  bindReferenceSuffix(object8, suffix) {
+    if (isReferenceExpressionNode(object8)) {
       if (suffix.type === "member") {
-        return { ...suffix, object: object7 };
+        return { ...suffix, object: object8 };
       }
-      return { ...suffix, object: object7, index: this.resolveExpressionNode(suffix.index) };
+      return { ...suffix, object: object8, index: this.resolveExpressionNode(suffix.index) };
     }
-    if (!object7.parenthesized && object7.type === "binary") {
-      return { ...object7, right: this.bindReferenceSuffix(object7.right, suffix) };
+    if (!object8.parenthesized && object8.type === "binary") {
+      return { ...object8, right: this.bindReferenceSuffix(object8.right, suffix) };
     }
-    if (!object7.parenthesized && object7.type === "unary") {
-      return { ...object7, argument: this.bindReferenceSuffix(object7.argument, suffix) };
+    if (!object8.parenthesized && object8.type === "unary") {
+      return { ...object8, argument: this.bindReferenceSuffix(object8.argument, suffix) };
     }
     return {
       type: "error",
@@ -42721,8 +42721,8 @@ async function readSourceBlobs(repository, objects, signal) {
   const unique2 = [...new Set(objects)];
   const sizes = /* @__PURE__ */ new Map();
   const result = /* @__PURE__ */ new Map();
-  for (const object7 of unique2) {
-    assertSourceObjectId(object7);
+  for (const object8 of unique2) {
+    assertSourceObjectId(object8);
   }
   for (let start = 0; start < unique2.length; start += 256) {
     const batch = unique2.slice(start, start + 256);
@@ -42736,24 +42736,24 @@ async function readSourceBlobs(repository, objects, signal) {
       throw new Error("Incomplete source blob inventory.");
     }
     for (const [index, line] of lines.entries()) {
-      const [object7, type, sizeText] = line.split(" ");
+      const [object8, type, sizeText] = line.split(" ");
       const size = Number(sizeText);
-      if (object7 !== batch[index] || type !== "blob" || !Number.isSafeInteger(size) || size < 0 || size > 64 * 1024 * 1024) {
+      if (object8 !== batch[index] || type !== "blob" || !Number.isSafeInteger(size) || size < 0 || size > 64 * 1024 * 1024) {
         throw new Error("Invalid or oversized source blob.");
       }
-      sizes.set(object7, size);
+      sizes.set(object8, size);
     }
   }
   for (let start = 0; start < unique2.length; ) {
     const batch = [];
     let bytes3 = 0;
     while (start < unique2.length && batch.length < 32) {
-      const object7 = unique2[start];
-      const size = sizes.get(object7);
+      const object8 = unique2[start];
+      const size = sizes.get(object8);
       if (batch.length && bytes3 + size > 16 * 1024 * 1024) {
         break;
       }
-      batch.push(object7);
+      batch.push(object8);
       bytes3 += size;
       start++;
     }
@@ -42764,14 +42764,14 @@ async function readSourceBlobs(repository, objects, signal) {
       maxOutputBytes: bytes3 + batch.length * 128
     });
     let cursor = 0;
-    for (const object7 of batch) {
+    for (const object8 of batch) {
       const end = content.stdout.indexOf(10, cursor);
       const header = content.stdout.subarray(cursor, end).toString("utf8").split(" ");
-      const size = sizes.get(object7);
-      if (end < cursor || header[0] !== object7 || header[1] !== "blob" || Number(header[2]) !== size || end + size + 1 >= content.stdout.length || content.stdout[end + size + 1] !== 10) {
+      const size = sizes.get(object8);
+      if (end < cursor || header[0] !== object8 || header[1] !== "blob" || Number(header[2]) !== size || end + size + 1 >= content.stdout.length || content.stdout[end + size + 1] !== 10) {
         throw new Error("Incomplete source blob stream.");
       }
-      result.set(object7, content.stdout.subarray(end + 1, end + size + 1));
+      result.set(object8, content.stdout.subarray(end + 1, end + size + 1));
       cursor = end + size + 2;
     }
     if (cursor !== content.stdout.length) {
@@ -43101,8 +43101,8 @@ async function generationParents(repository, commit, signal) {
     signal,
     acceptedCodes: [0, 128]
   });
-  const [object7, ...parents] = result.stdout.toString("utf8").trim().split(" ");
-  return result.code === 0 && object7 === commit ? parents : void 0;
+  const [object8, ...parents] = result.stdout.toString("utf8").trim().split(" ");
+  return result.code === 0 && object8 === commit ? parents : void 0;
 }
 async function hasSourceGenerationParent(repository, commit, parent) {
   assertSourceObjectId(commit);
@@ -52887,17 +52887,17 @@ function decodeLibrary(bytes3) {
       throw new Error("Noncanonical library member extents.");
     }
     consumed += size;
-    const object7 = payload.slice(offset, offset + size);
-    const sha2564 = artifactHash(object7);
+    const object8 = payload.slice(offset, offset + size);
+    const sha2564 = artifactHash(object8);
     if (sha2564 !== member.sha256) {
       throw new Error(`Library member '${name4}' hash mismatch.`);
     }
-    const module = decodeObject(object7);
+    const module = decodeObject(object8);
     const exports = exportsOf(module);
     if (module.id !== member.module || stableJson(exports) !== stableJson(member.exports)) {
       throw new Error(`Library member '${name4}' export index mismatch.`);
     }
-    return { name: name4, object: object7, module, sha256: sha2564, exports };
+    return { name: name4, object: object8, module, sha256: sha2564, exports };
   });
   if (consumed !== payload.length || stableJson(header.index) !== stableJson(indexOf(members))) {
     throw new Error("Library index or payload mismatch.");
@@ -54951,10 +54951,10 @@ function parse(text4, errors = [], options = ParseOptions.DEFAULT) {
   }
   const visitor = {
     onObjectBegin: () => {
-      const object7 = {};
-      onValue(object7);
+      const object8 = {};
+      onValue(object8);
       previousParents.push(currentParent);
-      currentParent = object7;
+      currentParent = object8;
       currentProperty = null;
     },
     onObjectProperty: (name4) => {
@@ -54964,10 +54964,10 @@ function parse(text4, errors = [], options = ParseOptions.DEFAULT) {
       currentParent = previousParents.pop();
     },
     onArrayBegin: () => {
-      const array = [];
-      onValue(array);
+      const array2 = [];
+      onValue(array2);
       previousParents.push(currentParent);
-      currentParent = array;
+      currentParent = array2;
       currentProperty = null;
     },
     onArrayEnd: () => {
@@ -56211,15 +56211,15 @@ function unpack(metadata, directory) {
       if (entry.kind === "array") {
         result3 = entry.values.map((item) => atom(item, depth + 1));
       } else if (entry.kind === "object") {
-        const object7 = {};
+        const object8 = {};
         for (const pair of entry.values) {
-          if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || Object.hasOwn(object7, pair[0])) {
+          if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string" || Object.hasOwn(object8, pair[0])) {
             throw new Error("Invalid asset metadata property.");
           }
           safeKey(pair[0]);
-          object7[pair[0]] = atom(pair[1], depth + 1);
+          object8[pair[0]] = atom(pair[1], depth + 1);
         }
-        result3 = object7;
+        result3 = object8;
       } else {
         throw new Error("Invalid asset metadata node kind.");
       }
@@ -59256,14 +59256,14 @@ var unsigned2 = (value) => {
   if (value.length <= 15) {
     return Number(value);
   }
-  const number2 = BigInt(value);
-  if (number2 > 0xffffffffffffffffn) {
+  const number3 = BigInt(value);
+  if (number3 > 0xffffffffffffffffn) {
     throw new Error("Bus trace integer exceeds u64.");
   }
-  if (number2 <= BigInt(Number.MAX_SAFE_INTEGER)) {
-    return Number(number2);
+  if (number3 <= BigInt(Number.MAX_SAFE_INTEGER)) {
+    return Number(number3);
   }
-  return number2;
+  return number3;
 };
 function isMetadataRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -72792,16 +72792,16 @@ function encodeSnesRelocationReference(reference2, address3, encodedLength) {
   return bytes(value, referenceWidth(reference2), signed2);
 }
 function planSnesRelocation(options) {
-  const object7 = options.objects.find((item) => item.id === options.objectId);
-  if (!object7) {
+  const object8 = options.objects.find((item) => item.id === options.objectId);
+  if (!object8) {
     throw new Error(`Unknown movable object: ${options.objectId}`);
   }
-  if (!object7.movable || !object7.referencesComplete || object7.kind === "code" && !object7.closedControlFlow) {
+  if (!object8.movable || !object8.referencesComplete || object8.kind === "code" && !object8.closedControlFlow) {
     throw new Error(
       "Relocation requires a movable object, complete reference declaration, and closed code boundaries."
     );
   }
-  if (!Number.isSafeInteger(options.encodedLength) || options.encodedLength <= 0 || !Number.isSafeInteger(object7.alignment) || object7.alignment <= 0 || ![32768, 65536].includes(object7.bankSize)) {
+  if (!Number.isSafeInteger(options.encodedLength) || options.encodedLength <= 0 || !Number.isSafeInteger(object8.alignment) || object8.alignment <= 0 || ![32768, 65536].includes(object8.bankSize)) {
     throw new Error("Invalid allocation size, alignment, or bank constraint.");
   }
   const ids = /* @__PURE__ */ new Set();
@@ -72850,7 +72850,7 @@ function planSnesRelocation(options) {
     }
     fieldExtents.push({ start: reference2.offset, end: reference2.offset + width });
   }
-  const targetReferences = options.references.filter((reference2) => reference2.target === object7.id);
+  const targetReferences = options.references.filter((reference2) => reference2.target === object8.id);
   for (const reference2 of targetReferences) {
     const addend = reference2.addend ?? 0;
     if (!Number.isSafeInteger(addend) || addend < 0 || addend >= options.encodedLength) {
@@ -72872,7 +72872,7 @@ function planSnesRelocation(options) {
       throw new PlacementConstraint("Allocation has no contiguous supported SNES bus address.");
     }
     return targetReferences.map((reference2) => {
-      if (candidate !== object7.start && reference2.offset < object7.start + object7.length && reference2.offset + referenceWidth(reference2) > object7.start) {
+      if (candidate !== object8.start && reference2.offset < object8.start + object8.length && reference2.offset + referenceWidth(reference2) > object8.start) {
         throw new Error(
           `Reference ${reference2.id} lies inside the moved object; provide symbolic reassembly before relocating it.`
         );
@@ -72895,13 +72895,13 @@ function planSnesRelocation(options) {
       options.current.length,
       "requested allocation"
     );
-    const originalSlot = candidate === object7.originalStart && options.encodedLength <= object7.originalEnd - object7.originalStart;
-    const currentSlot = candidate === object7.start && options.encodedLength <= object7.length;
+    const originalSlot = candidate === object8.originalStart && options.encodedLength <= object8.originalEnd - object8.originalStart;
+    const currentSlot = candidate === object8.start && options.encodedLength <= object8.length;
     const declaredFree = free.some(
       (space) => candidate >= space.start && candidate + options.encodedLength <= space.end
     );
-    if (!originalSlot && !currentSlot && !declaredFree || candidate % object7.alignment !== 0 || Math.floor(candidate / object7.bankSize) !== Math.floor((candidate + options.encodedLength - 1) / object7.bankSize) || occupied.some(
-      (item) => item.id !== object7.id && item.start < candidate + options.encodedLength && candidate < item.start + item.length
+    if (!originalSlot && !currentSlot && !declaredFree || candidate % object8.alignment !== 0 || Math.floor(candidate / object8.bankSize) !== Math.floor((candidate + options.encodedLength - 1) / object8.bankSize) || occupied.some(
+      (item) => item.id !== object8.id && item.start < candidate + options.encodedLength && candidate < item.start + item.length
     ) || fieldExtents.some(
       (field) => field.start < candidate + options.encodedLength && candidate < field.end
     )) {
@@ -72911,29 +72911,29 @@ function planSnesRelocation(options) {
     }
     repairsAt(candidate);
     destination = candidate;
-  } else if (options.encodedLength <= object7.length && Math.floor(object7.start / object7.bankSize) === Math.floor((object7.start + options.encodedLength - 1) / object7.bankSize)) {
-    destination = object7.start;
+  } else if (options.encodedLength <= object8.length && Math.floor(object8.start / object8.bankSize) === Math.floor((object8.start + options.encodedLength - 1) / object8.bankSize)) {
+    destination = object8.start;
   } else {
     for (const space of free) {
-      let candidate = Math.ceil(space.start / object7.alignment) * object7.alignment;
+      let candidate = Math.ceil(space.start / object8.alignment) * object8.alignment;
       while (candidate + options.encodedLength <= space.end) {
-        const bankEnd = (Math.floor(candidate / object7.bankSize) + 1) * object7.bankSize;
+        const bankEnd = (Math.floor(candidate / object8.bankSize) + 1) * object8.bankSize;
         if (candidate + options.encodedLength > bankEnd) {
-          candidate = Math.ceil(bankEnd / object7.alignment) * object7.alignment;
+          candidate = Math.ceil(bankEnd / object8.alignment) * object8.alignment;
           continue;
         }
         const conflict = occupied.find(
           (item) => item.start < candidate + options.encodedLength && candidate < item.start + item.length
         );
         if (conflict) {
-          candidate = Math.ceil((conflict.start + conflict.length) / object7.alignment) * object7.alignment;
+          candidate = Math.ceil((conflict.start + conflict.length) / object8.alignment) * object8.alignment;
           continue;
         }
         const field = fieldExtents.find(
           (item) => item.start < candidate + options.encodedLength && candidate < item.end
         );
         if (field) {
-          candidate = Math.ceil(field.end / object7.alignment) * object7.alignment;
+          candidate = Math.ceil(field.end / object8.alignment) * object8.alignment;
           continue;
         }
         try {
@@ -72945,7 +72945,7 @@ function planSnesRelocation(options) {
             throw error;
           }
           rejectedPlacement = error;
-          candidate += object7.alignment;
+          candidate += object8.alignment;
         }
       }
       if (destination !== void 0) {
@@ -72958,7 +72958,7 @@ function planSnesRelocation(options) {
       "No declared free extent satisfies this growth. Declare more space or an explicit expansion policy."
     );
   }
-  if (destination !== object7.start) {
+  if (destination !== object8.start) {
     for (let offset = destination; offset < destination + options.encodedLength; offset++) {
       if (options.current[offset] !== options.original[offset]) {
         throw new Error(
@@ -72968,7 +72968,7 @@ function planSnesRelocation(options) {
     }
   }
   const repairs = repairsAt(destination);
-  return { object: object7, destination, encodedLength: options.encodedLength, repairs };
+  return { object: object8, destination, encodedLength: options.encodedLength, repairs };
 }
 
 // packages/plugin-snes/src/disassembler/rom-layout/check.ts
@@ -72979,34 +72979,34 @@ function checkSnesPlacements(output, symbols, contract2) {
   } catch (error) {
     diagnostics.push({ code: "reference", message: String(error) });
   }
-  const objects = new Map(contract2.objects.map((object7) => [object7.id, object7]));
+  const objects = new Map(contract2.objects.map((object8) => [object8.id, object8]));
   if (objects.size !== contract2.objects.length) {
     throw new Error("Repeated source placement identity.");
   }
   const occupied = [...contract2.objects].toSorted((a, b) => a.start - b.start);
-  for (const [index, object7] of occupied.entries()) {
-    const start = symbols.get(object7.startSymbol), end = symbols.get(object7.endSymbol);
-    if (!Number.isSafeInteger(object7.start) || object7.start < 0 || !Number.isSafeInteger(object7.length) || object7.length <= 0 || object7.start + object7.length > output.length || ![32768, 65536].includes(object7.bankSize) || !Number.isSafeInteger(object7.alignment) || object7.alignment <= 0 || object7.start % object7.alignment !== 0 || Math.floor(object7.start / object7.bankSize) !== Math.floor((object7.start + object7.length - 1) / object7.bankSize) || start !== contract2.logicalAddress(object7.start) || end === void 0 || end - start !== object7.length || index > 0 && occupied[index - 1].start + occupied[index - 1].length > object7.start) {
+  for (const [index, object8] of occupied.entries()) {
+    const start = symbols.get(object8.startSymbol), end = symbols.get(object8.endSymbol);
+    if (!Number.isSafeInteger(object8.start) || object8.start < 0 || !Number.isSafeInteger(object8.length) || object8.length <= 0 || object8.start + object8.length > output.length || ![32768, 65536].includes(object8.bankSize) || !Number.isSafeInteger(object8.alignment) || object8.alignment <= 0 || object8.start % object8.alignment !== 0 || Math.floor(object8.start / object8.bankSize) !== Math.floor((object8.start + object8.length - 1) / object8.bankSize) || start !== contract2.logicalAddress(object8.start) || end === void 0 || end - start !== object8.length || index > 0 && occupied[index - 1].start + occupied[index - 1].length > object8.start) {
       diagnostics.push({
         code: "placement",
-        offset: object7.start,
-        message: `Source object ${object7.id} no longer matches its declared placement and extent. Prepare relocation or reconcile its layout.`
+        offset: object8.start,
+        message: `Source object ${object8.id} no longer matches its declared placement and extent. Prepare relocation or reconcile its layout.`
       });
     }
   }
   const ids = /* @__PURE__ */ new Set();
   const fields2 = /* @__PURE__ */ new Set();
   for (const reference2 of contract2.references) {
-    const object7 = objects.get(reference2.target);
-    if (!object7 || ids.has(reference2.id)) {
+    const object8 = objects.get(reference2.target);
+    if (!object8 || ids.has(reference2.id)) {
       throw new Error(`Unknown or repeated reference target: ${reference2.id}`);
     }
     ids.add(reference2.id);
     try {
       const expected = encodeSnesRelocationReference(
         reference2,
-        contract2.logicalAddress(object7.start),
-        object7.length
+        contract2.logicalAddress(object8.start),
+        object8.length
       );
       if (!Number.isSafeInteger(reference2.offset) || reference2.offset < 0 || reference2.offset + expected.length > output.length) {
         throw new Error("Reference field is outside the current ROM.");
@@ -73169,44 +73169,44 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       line: instruction?.line
     });
   };
-  for (const object7 of contract2.objects.filter((item) => item.kind === "code")) {
+  for (const object8 of contract2.objects.filter((item) => item.kind === "code")) {
     const before = diagnostics.length;
-    const entry = assumptions.get(object7.start);
-    if (!object7.closedControlFlow || !knownState(entry)) {
+    const entry = assumptions.get(object8.start);
+    if (!object8.closedControlFlow || !knownState(entry)) {
       fail2(
-        `${object7.id}: closed code requires explicit, coherent E/M/X entry state.`,
+        `${object8.id}: closed code requires explicit, coherent E/M/X entry state.`,
         void 0,
-        object7.start
+        object8.start
       );
       continue;
     }
-    if (object7.returnInstruction !== "RTS" && object7.returnInstruction !== "RTL") {
+    if (object8.returnInstruction !== "RTS" && object8.returnInstruction !== "RTL") {
       fail2(
-        `${object7.id}: declare RTS or RTL as the code return convention.`,
+        `${object8.id}: declare RTS or RTL as the code return convention.`,
         void 0,
-        object7.start
+        object8.start
       );
       continue;
     }
-    const exit = object7.exitState ?? entry;
+    const exit = object8.exitState ?? entry;
     if (!knownState(exit)) {
       fail2(
-        `${object7.id}: exit state requires coherent boolean E/M/X flags.`,
+        `${object8.id}: exit state requires coherent boolean E/M/X flags.`,
         void 0,
-        object7.start
+        object8.start
       );
       continue;
     }
     const instructions = mapping.instructions.filter(
-      (instruction) => instruction.outputOffset !== void 0 && instruction.outputOffset >= object7.start && instruction.outputOffset < object7.start + object7.length
+      (instruction) => instruction.outputOffset !== void 0 && instruction.outputOffset >= object8.start && instruction.outputOffset < object8.start + object8.length
     ).toSorted((a, b) => a.outputOffset - b.outputOffset);
     const byOffset = /* @__PURE__ */ new Map();
     const byAddress = /* @__PURE__ */ new Map();
-    let through = object7.start;
+    let through = object8.start;
     for (const instruction of instructions) {
       if (instruction.architecture !== "snes.65816" || instruction.outputOffset !== through || !Number.isSafeInteger(instruction.size) || instruction.size <= 0) {
         fail2(
-          `${object7.id}: code bytes must be owned by contiguous 65816 instructions. Split data and additional entry points into separate objects.`,
+          `${object8.id}: code bytes must be owned by contiguous 65816 instructions. Split data and additional entry points into separate objects.`,
           instruction
         );
         break;
@@ -73215,29 +73215,29 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       byAddress.set(instruction.address, through);
       through += instruction.size;
     }
-    if (through !== object7.start + object7.length) {
+    if (through !== object8.start + object8.length) {
       fail2(
-        `${object7.id}: the code extent contains unclassified bytes or crosses its boundary.`,
+        `${object8.id}: the code extent contains unclassified bytes or crosses its boundary.`,
         void 0,
         through
       );
     }
     for (const state of declared) {
-      if (state.offset >= object7.start && state.offset < object7.start + object7.length && !byOffset.has(state.offset)) {
+      if (state.offset >= object8.start && state.offset < object8.start + object8.length && !byOffset.has(state.offset)) {
         fail2(
-          `${object7.id}: a CPU-state assumption points inside an instruction or data.`,
+          `${object8.id}: a CPU-state assumption points inside an instruction or data.`,
           void 0,
           state.offset
         );
       }
     }
     if (contract2.references.some(
-      (reference2) => reference2.target === object7.id && (reference2.addend ?? 0) !== 0
+      (reference2) => reference2.target === object8.id && (reference2.addend ?? 0) !== 0
     )) {
       fail2(
-        `${object7.id}: interior code entries require a separate entry contract.`,
+        `${object8.id}: interior code entries require a separate entry contract.`,
         void 0,
-        object7.start
+        object8.start
       );
     }
     if (diagnostics.length !== before) {
@@ -73245,13 +73245,13 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
     }
     const reached = /* @__PURE__ */ new Map();
     const queue = [
-      { offset: object7.start, state: { e: entry.e, m: entry.m, x: entry.x, stackBytes: 0 } }
+      { offset: object8.start, state: { e: entry.e, m: entry.m, x: entry.x, stackBytes: 0 } }
     ];
     for (const { offset, state } of queue) {
       const instruction = byOffset.get(offset);
       if (!instruction) {
         fail2(
-          `${object7.id}: control flow leaves its declared block or enters the middle of an instruction at $${offset.toString(16)}.`,
+          `${object8.id}: control flow leaves its declared block or enters the middle of an instruction at $${offset.toString(16)}.`,
           void 0,
           offset
         );
@@ -73261,7 +73261,7 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       if (previous) {
         if (!sameState(previous, state) || previous.stackBytes !== state.stackBytes) {
           fail2(
-            `${object7.id}: control-flow paths disagree on E/M/X or stack depth at this instruction.`,
+            `${object8.id}: control-flow paths disagree on E/M/X or stack depth at this instruction.`,
             instruction
           );
         }
@@ -73271,7 +73271,7 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       const assumption = assumptions.get(offset);
       if (assumption && (assumption.e !== void 0 && assumption.e !== state.e || assumption.m !== void 0 && assumption.m !== state.m || assumption.x !== void 0 && assumption.x !== state.x)) {
         fail2(
-          `${object7.id}: a declared CPU state contradicts the preceding control flow.`,
+          `${object8.id}: a declared CPU state contradicts the preceding control flow.`,
           instruction
         );
       }
@@ -73279,7 +73279,7 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       const expectedSize = spec.minimumSize + (spec.widthFlag && !state[spec.widthFlag] ? 1 : 0);
       if (instruction.size !== expectedSize) {
         fail2(
-          `${object7.id}: ${spec.mnemonic} emits ${instruction.size} bytes but propagated CPU state requires ${expectedSize}.`,
+          `${object8.id}: ${spec.mnemonic} emits ${instruction.size} bytes but propagated CPU state requires ${expectedSize}.`,
           instruction
         );
         continue;
@@ -73288,7 +73288,7 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
         spec.mnemonic
       )) {
         fail2(
-          `${object7.id}: ${spec.mnemonic} requires an unsupported callee, indirect, stack or PC-relative state contract.`,
+          `${object8.id}: ${spec.mnemonic} requires an unsupported callee, indirect, stack or PC-relative state contract.`,
           instruction
         );
         continue;
@@ -73320,20 +73320,20 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
       if (stackDelta !== 0) {
         next = { ...next, stackBytes: state.stackBytes + stackDelta };
         if (next.stackBytes < 0) {
-          fail2(`${object7.id}: stack pull consumes the caller's saved frame.`, instruction);
+          fail2(`${object8.id}: stack pull consumes the caller's saved frame.`, instruction);
           continue;
         }
       }
       if (spec.flow.kind === "return") {
-        if (spec.mnemonic !== object7.returnInstruction || next.stackBytes !== 0) {
+        if (spec.mnemonic !== object8.returnInstruction || next.stackBytes !== 0) {
           fail2(
-            `${object7.id}: return violates its ${object7.returnInstruction} convention or leaves an unbalanced stack.`,
+            `${object8.id}: return violates its ${object8.returnInstruction} convention or leaves an unbalanced stack.`,
             instruction
           );
         }
         if (!sameState(next, exit)) {
           fail2(
-            `${object7.id}: ${spec.mnemonic} does not satisfy the declared E/M/X exit state.`,
+            `${object8.id}: ${spec.mnemonic} does not satisfy the declared E/M/X exit state.`,
             instruction
           );
         }
@@ -73354,7 +73354,7 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
         const target = byAddress.get(address3);
         if (target === void 0) {
           fail2(
-            `${object7.id}: ${spec.mnemonic} target $${address3.toString(16)} leaves the block or is not an instruction boundary.`,
+            `${object8.id}: ${spec.mnemonic} target $${address3.toString(16)} leaves the block or is not an instruction boundary.`,
             instruction
           );
         } else {
@@ -73367,9 +73367,9 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
     }
     if (reached.size !== instructions.length) {
       fail2(
-        `${object7.id}: not every declared instruction is reachable from its entry. Separate extra entries or embedded data.`,
+        `${object8.id}: not every declared instruction is reachable from its entry. Separate extra entries or embedded data.`,
         void 0,
-        object7.start
+        object8.start
       );
     }
     if (diagnostics.length === before) {
@@ -73439,7 +73439,7 @@ function checkSnesRomExpansion(output, original, size, policy, objects = []) {
       header + 28
     );
   }
-  const allocated = objects.filter((object7) => object7.start + object7.length > original.length).toSorted((a, b) => a.start - b.start);
+  const allocated = objects.filter((object8) => object8.start + object8.length > original.length).toSorted((a, b) => a.start - b.start);
   let index = 0;
   for (let offset = original.length; offset < size; offset++) {
     while (index < allocated.length && allocated[index].start + allocated[index].length <= offset) {
@@ -73550,9 +73550,9 @@ function inspectSnesSource(options) {
     const requestedSymbols = /* @__PURE__ */ new Set([
       ...options.resolveSymbols ?? [],
       ...(options.extents ?? []).flatMap((extent) => [extent.startSymbol, extent.endSymbol]),
-      ...(options.placements?.objects ?? []).flatMap((object7) => [
-        object7.startSymbol,
-        object7.endSymbol
+      ...(options.placements?.objects ?? []).flatMap((object8) => [
+        object8.startSymbol,
+        object8.endSymbol
       ])
     ]);
     const linked = options.link ? linkSourceAssembly(assembler, options.link, options.signal, [...requestedSymbols]) : void 0;
@@ -73608,7 +73608,7 @@ function inspectSnesSource(options) {
       expectedSize: options.expectedSize,
       states: [...provenStates.values()],
       extents: options.extents,
-      requiredCpuStateRanges: options.placements?.objects.filter((object7) => object7.kind === "code").map((object7) => ({ start: object7.start, end: object7.start + object7.length })),
+      requiredCpuStateRanges: options.placements?.objects.filter((object8) => object8.kind === "code").map((object8) => ({ start: object8.start, end: object8.start + object8.length })),
       symbols
     });
     if (options.expansion && (!options.rawBlocks || options.originalContent)) {
@@ -74146,14 +74146,14 @@ function referenceStatement(inspection, reference2) {
   }
   return { file: owner.file, statement: lines.join(source2.newline) };
 }
-function referenceExpression(reference2, object7) {
+function referenceExpression(reference2, object8) {
   if (reference2.encoding.startsWith("length")) {
-    return `(${object7.endSymbol} - ${object7.startSymbol})`;
+    return `(${object8.endSymbol} - ${object8.startSymbol})`;
   }
   if (reference2.encoding.startsWith("count")) {
-    return `((${object7.endSymbol} - ${object7.startSymbol}) / ${reference2.unitSize})`;
+    return `((${object8.endSymbol} - ${object8.startSymbol}) / ${reference2.unitSize})`;
   }
-  let expression2 = object7.startSymbol;
+  let expression2 = object8.startSymbol;
   if (reference2.addend) {
     expression2 = `(${expression2} + ${reference2.addend})`;
   }
@@ -74166,8 +74166,8 @@ function referenceExpression(reference2, object7) {
   return expression2;
 }
 function prepareSnesSourceRelocation(options) {
-  const object7 = options.objects.find((item) => item.id === options.objectId);
-  if (!object7 || !/^[\w.:-]+$/.test(object7.id)) {
+  const object8 = options.objects.find((item) => item.id === options.objectId);
+  if (!object8 || !/^[\w.:-]+$/.test(object8.id)) {
     throw new Error("Select one declared source object.");
   }
   if (options.build.originalContent) {
@@ -74178,13 +74178,13 @@ function prepareSnesSourceRelocation(options) {
     throw new Error("Relocation needs a valid stable raw-block contract.");
   }
   assertSourcePath(raw.directory);
-  if (![object7.start, object7.length, object7.originalStart, object7.originalEnd].every(
+  if (![object8.start, object8.length, object8.originalStart, object8.originalEnd].every(
     Number.isSafeInteger
-  ) || object7.start < 0 || object7.length <= 0 || object7.start + object7.length > options.build.expectedSize || object7.originalStart < 0 || object7.originalEnd <= object7.originalStart || object7.originalEnd > raw.original.length) {
+  ) || object8.start < 0 || object8.length <= 0 || object8.start + object8.length > options.build.expectedSize || object8.originalStart < 0 || object8.originalEnd <= object8.originalStart || object8.originalEnd > raw.original.length) {
     throw new Error("Source object extents must fit their original and current ROMs.");
   }
-  if (object7.kind === "code") {
-    const entry = options.build.states?.find((state) => state.offset === object7.start);
+  if (object8.kind === "code") {
+    const entry = options.build.states?.find((state) => state.offset === object8.start);
     if (!entry || [entry.e, entry.m, entry.x].some((flag) => typeof flag !== "boolean")) {
       throw new Error("Movable code requires explicit E/M/X entry assumptions.");
     }
@@ -74213,14 +74213,14 @@ function prepareSnesSourceRelocation(options) {
     file.lines = lines;
     overlays.set(name4, Buffer.from(lines.join(file.newline)));
   };
-  const objectFile = read(object7.file);
-  const start = boundary(objectFile.lines, object7.startSymbol, Boolean(object7.structure));
-  const end = boundary(objectFile.lines, object7.endSymbol);
+  const objectFile = read(object8.file);
+  const start = boundary(objectFile.lines, object8.startSymbol, Boolean(object8.structure));
+  const end = boundary(objectFile.lines, object8.endSymbol);
   if (end <= start) {
     throw new Error("Object source boundaries are reversed.");
   }
-  const beginMarker = `; @uttori-placement ${object7.id} begin`;
-  const endMarker = `; @uttori-placement ${object7.id} end`;
+  const beginMarker = `; @uttori-placement ${object8.id} begin`;
+  const endMarker = `; @uttori-placement ${object8.id} end`;
   const oldBegin = objectFile.lines.indexOf(beginMarker);
   const oldEnd = objectFile.lines.indexOf(endMarker);
   const missingBegin = oldBegin < 0;
@@ -74239,31 +74239,31 @@ function prepareSnesSourceRelocation(options) {
     const lines = [beginMarker, `org ${hex11(options.logicalAddress(destination))}`, ...body];
     if (restore) {
       lines.push(
-        `org ${hex11(options.logicalAddress(object7.originalStart))}`,
-        ...rawLines(options.build, object7.file, object7.originalStart, object7.originalEnd)
+        `org ${hex11(options.logicalAddress(object8.originalStart))}`,
+        ...rawLines(options.build, object8.file, object8.originalStart, object8.originalEnd)
       );
     }
-    if (!restore && destination === object7.originalStart && movedLength !== void 0 && movedLength < object7.originalEnd - object7.originalStart) {
+    if (!restore && destination === object8.originalStart && movedLength !== void 0 && movedLength < object8.originalEnd - object8.originalStart) {
       lines.push(
         ...rawLines(
           options.build,
-          object7.file,
-          object7.originalStart + movedLength,
-          object7.originalEnd
+          object8.file,
+          object8.originalStart + movedLength,
+          object8.originalEnd
         )
       );
     }
-    lines.push(`org ${hex11(options.logicalAddress(object7.originalEnd))}`, endMarker);
-    save2(object7.file, [...prefix, ...lines, ...suffix]);
+    lines.push(`org ${hex11(options.logicalAddress(object8.originalEnd))}`, endMarker);
+    save2(object8.file, [...prefix, ...lines, ...suffix]);
   };
   let movedLength;
   const writeStructure = (destination, count2) => {
-    if (!object7.structure) {
+    if (!object8.structure) {
       return;
     }
-    const definition = read(object7.structure.file);
+    const definition = read(object8.structure.file);
     const declarations = definition.lines.flatMap(
-      (line, index) => line.trim().startsWith(`struct ${object7.startSymbol} `) ? [index] : []
+      (line, index) => line.trim().startsWith(`struct ${object8.startSymbol} `) ? [index] : []
     );
     const declaration = declarations[0];
     const finish2 = definition.lines.findIndex(
@@ -74273,22 +74273,22 @@ function prepareSnesSourceRelocation(options) {
       throw new Error("Typed relocation requires one plain addressed array with firstindex 0.");
     }
     const lines = [...definition.lines];
-    lines[declaration] = `struct ${object7.startSymbol} ${hex11(options.logicalAddress(destination))}`;
+    lines[declaration] = `struct ${object8.startSymbol} ${hex11(options.logicalAddress(destination))}`;
     lines[finish2] = `endstruct count ${count2} firstindex 0`;
-    save2(object7.structure.file, lines);
+    save2(object8.structure.file, lines);
   };
-  if (object7.structure) {
-    if (object7.structure.file === object7.file) {
+  if (object8.structure) {
+    if (object8.structure.file === object8.file) {
       throw new Error(
         "Keep an addressed table's declaration in a separate struct include before relocating it."
       );
     }
-    if (!Number.isSafeInteger(object7.structure.recordSize) || object7.structure.recordSize <= 0 || object7.structure.recordSize > object7.bankSize) {
+    if (!Number.isSafeInteger(object8.structure.recordSize) || object8.structure.recordSize <= 0 || object8.structure.recordSize > object8.bankSize) {
       throw new Error("Typed relocation requires a bounded positive record size.");
     }
-    writeStructure(object7.start, Math.floor(object7.bankSize / object7.structure.recordSize));
+    writeStructure(object8.start, Math.floor(object8.bankSize / object8.structure.recordSize));
   }
-  writeObject(object7.start, object7.start !== object7.originalStart);
+  writeObject(object8.start, object8.start !== object8.originalStart);
   const inspected = inspectSnesSource({
     ...options.build,
     // A growing object may already cross its old bank. Measure with linear PC semantics;
@@ -74297,14 +74297,14 @@ function prepareSnesSourceRelocation(options) {
     placements: void 0,
     overlays,
     resolveSymbols: [
-      object7.startSymbol,
-      object7.endSymbol,
-      ...object7.structure ? [`${object7.startSymbol}[1]`] : []
+      object8.startSymbol,
+      object8.endSymbol,
+      ...object8.structure ? [`${object8.startSymbol}[1]`] : []
     ]
   });
-  const encodedLength = inspected.symbols.get(object7.endSymbol) - inspected.symbols.get(object7.startSymbol);
+  const encodedLength = inspected.symbols.get(object8.endSymbol) - inspected.symbols.get(object8.startSymbol);
   movedLength = encodedLength;
-  if (object7.structure && (inspected.symbols.get(`${object7.startSymbol}[1]`) - inspected.symbols.get(object7.startSymbol) !== object7.structure.recordSize || encodedLength % object7.structure.recordSize !== 0)) {
+  if (object8.structure && (inspected.symbols.get(`${object8.startSymbol}[1]`) - inspected.symbols.get(object8.startSymbol) !== object8.structure.recordSize || encodedLength % object8.structure.recordSize !== 0)) {
     throw new Error("Typed relocation requires complete records matching its declared stride.");
   }
   for (const pool of options.freeSpace) {
@@ -74315,7 +74315,7 @@ function prepareSnesSourceRelocation(options) {
     }
   }
   const measuredReferences = options.references.map((reference2) => {
-    if (reference2.target !== object7.id || reference2.expression !== referenceExpression(reference2, object7)) {
+    if (reference2.target !== object8.id || reference2.expression !== referenceExpression(reference2, object8)) {
       return reference2;
     }
     return {
@@ -74338,20 +74338,20 @@ function prepareSnesSourceRelocation(options) {
     objects: options.objects,
     freeSpace: options.freeSpace,
     references: measuredReferences,
-    objectId: object7.id,
+    objectId: object8.id,
     encodedLength,
     destination: options.destination,
     logicalAddress: options.logicalAddress
   });
-  const moved = { ...object7, start: plan2.destination, length: encodedLength };
-  if (object7.kind === "code" && Math.floor(options.logicalAddress(plan2.destination) / 65536) !== Math.floor(options.logicalAddress(object7.originalStart) / 65536)) {
+  const moved = { ...object8, start: plan2.destination, length: encodedLength };
+  if (object8.kind === "code" && Math.floor(options.logicalAddress(plan2.destination) / 65536) !== Math.floor(options.logicalAddress(object8.originalStart) / 65536)) {
     throw new Error("Source code relocation currently preserves the original program bank.");
   }
-  writeObject(plan2.destination, plan2.destination !== object7.originalStart);
-  if (object7.structure) {
-    writeStructure(plan2.destination, encodedLength / object7.structure.recordSize);
+  writeObject(plan2.destination, plan2.destination !== object8.originalStart);
+  if (object8.structure) {
+    writeStructure(plan2.destination, encodedLength / object8.structure.recordSize);
   }
-  const placements = options.objects.map((item) => item.id === object7.id ? moved : item);
+  const placements = options.objects.map((item) => item.id === object8.id ? moved : item);
   for (const pool of options.freeSpace) {
     const file = read(pool.file);
     const first = boundary(file.lines, pool.startSymbol);
@@ -74378,7 +74378,7 @@ function prepareSnesSourceRelocation(options) {
   }
   const statementRepairs = /* @__PURE__ */ new Map();
   const references = options.references.map((reference2) => {
-    if (reference2.target !== object7.id) {
+    if (reference2.target !== object8.id) {
       return reference2;
     }
     const owner = referenceStatement(inspected, reference2);
@@ -74426,11 +74426,11 @@ function prepareSnesSourceRelocation(options) {
     save2(name4, text4.split(/\r?\n/));
   }
   const extents = (options.build.extents ?? []).map(
-    (extent) => extent.id === object7.id ? Object.assign({}, extent, { size: encodedLength }) : extent
+    (extent) => extent.id === object8.id ? Object.assign({}, extent, { size: encodedLength }) : extent
   );
   const states = (options.build.states ?? []).map(
-    (state) => state.offset >= object7.start && state.offset < object7.start + object7.length ? Object.assign({}, state, {
-      offset: plan2.destination + state.offset - object7.start
+    (state) => state.offset >= object8.start && state.offset < object8.start + object8.length ? Object.assign({}, state, {
+      offset: plan2.destination + state.offset - object8.start
     }) : state
   );
   const final = inspectSnesSource({
@@ -74439,14 +74439,14 @@ function prepareSnesSourceRelocation(options) {
     overlays,
     extents,
     states,
-    resolveSymbols: [object7.startSymbol, object7.endSymbol]
+    resolveSymbols: [object8.startSymbol, object8.endSymbol]
   });
   if (final.diagnostics.length) {
     throw new Error(final.diagnostics.map((item) => `${item.code}: ${item.message}`).join("\n"));
   }
   const allowed = [
-    [object7.start, object7.start + object7.length],
-    [object7.originalStart, object7.originalEnd],
+    [object8.start, object8.start + object8.length],
+    [object8.originalStart, object8.originalEnd],
     [plan2.destination, plan2.destination + encodedLength],
     ...plan2.repairs.map((repair) => [repair.offset, repair.offset + repair.after.length])
   ];
@@ -78004,9 +78004,9 @@ var Typed65816 = class {
           write(code);
           write(value2 ?? read(memory), width);
         } else {
-          const number2 = value2 ?? read(memory);
+          const number3 = value2 ?? read(memory);
           write(code);
-          write(number2, width);
+          write(number3, width);
         }
       }
       return select(mode4, width + 1);
@@ -79491,7 +79491,7 @@ function relocateSnesProject(project, host, operation2) {
       {
         ...layout2,
         objects: objects.map(
-          (object7) => object7.id === result.object.id ? result.object : object7
+          (object8) => object8.id === result.object.id ? result.object : object8
         ),
         references: result.references,
         extents: result.extents,
@@ -83395,11 +83395,11 @@ var TypedSuperFx = class {
       }
       if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
         const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
-        const number2 = value ?? 0;
+        const number3 = value ?? 0;
         write((short ? 160 : 240) + l);
-        write(number2 & 255);
+        write(number3 & 255);
         if (!short) {
-          write(number2 >> 8 & 255);
+          write(number3 >> 8 & 255);
         }
         return choose(short ? "ibt" : "iwt", short ? 2 : 3);
       }
@@ -83431,26 +83431,26 @@ var TypedSuperFx = class {
       const load = l !== null;
       const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
       if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
-        const number2 = value ?? 0;
+        const number3 = value ?? 0;
         const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
-        if (emit && op3 === shortOp && (number2 % 2 !== 0 || number2 < 0 || number2 > 510)) {
-          throw frame.error(`Invalid short address ${number2}. Must be even and in range 0..0x1FE`);
+        if (emit && op3 === shortOp && (number3 % 2 !== 0 || number3 < 0 || number3 > 510)) {
+          throw frame.error(`Invalid short address ${number3}. Must be even and in range 0..0x1FE`);
         }
         if (op3 !== "LEA") {
           write(load ? 61 : 62);
         }
         write((short ? 160 : 240) + reg);
         if (short) {
-          let byte = number2 >> 1;
+          let byte = number3 >> 1;
           if (op3 === "MOVE") {
             byte = encodeSuperFxMoveShortAddress(
-              number2,
+              number3,
               this.asarMoveShortAddress() ? "asar" : "hardware"
             );
           }
           write(byte);
         } else {
-          write(number2, 2);
+          write(number3, 2);
         }
         let size = short ? 3 : 4;
         if (op3 === "LEA") {
@@ -83577,6 +83577,305 @@ var TypedSuperFx = class {
   }
 };
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes3 = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned3 = integer(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned3 < 0) {
+      unsigned3 += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes3;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord45(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object3(value, label) {
+  invariant(isRecord45(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object3(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format2, label) {
+  const bits = format2.width * 8;
+  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer(number(value, label), label, format2.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format2, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range2 = object3(value, label);
+    const first = validatedInteger(range2.first, format2, `${label} range start`);
+    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object3(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object3(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range2);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object3(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format2 = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object3(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format2);
+          }
+          break;
+        case "fixed":
+          integer(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count2 && !count2.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format2, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  for (const entry of array(records, "Tagged records")) {
+    const record7 = object3(entry, "Tagged record");
+    number(record7.tag, "Tag");
+    for (const [name4, field] of Object.entries(object3(record7.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name4)) {
+          number(value, name4);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint8Array()) {
+  validateLayout(layout2);
+  integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes3 = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes3.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const record7 of records) {
+    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
+      const value = record7.fields[field.name];
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      active.set(field.name, value);
+    }
+    for (const key3 of Object.keys(record7.fields)) {
+      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes3.set(opaqueTail, end);
+  return bytes3;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document, options, resources2) {
+    invariant(
+      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object3(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object3(document.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const bytes3 = encodeTaggedRecords(data.records, layout2, byteLength, opaque);
+    return {
+      outputs: { data: { bytes: bytes3, mediaType: "application/octet-stream" } },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
 // packages/assets/src/data.ts
 var rawImporter = Object.freeze({
   id: "uttori.import.raw",
@@ -83623,7 +83922,11 @@ var jsonImporter = Object.freeze({
 
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry4 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
-var encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+var encoders = [
+  ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+  rawEncoder,
+  taggedRecordEncoder
+];
 for (const encoder of encoders) {
   registry4.registerEncoder(encoder);
 }
@@ -83656,6 +83959,12 @@ var optionSchemaFor = (id2) => {
   if (id2 === "snes.brr") {
     return audioOptions;
   }
+  if (id2 === taggedRecordEncoder.id) {
+    return {
+      layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" }
+    };
+  }
   return {};
 };
 var snesAssetFormats = encoders.map((encoder) => ({
@@ -83666,6 +83975,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
   optionSchema: optionSchemaFor(encoder.id),
   sourceRepresentations: encoder.id.startsWith("snes.tile.") ? indexedSourceCodecs().representations() : void 0,
   resourcePaths: (options) => {
+    if (encoder.id === taggedRecordEncoder.id) {
+      return typeof options.layout === "string" ? [options.layout] : [];
+    }
     const palette = options.palette;
     if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
       return [palette];
@@ -84563,11 +84875,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord45 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord46 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord45(configured) ? configured : {};
+  const value = isRecord46(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -84992,20 +85304,20 @@ function createSourceMergeProgress(report2, now = () => performance.now()) {
 // packages/workflows/src/source-research.ts
 import fs41 from "node:fs";
 import path54 from "node:path";
-function isRecord46(value) {
+function isRecord47(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray5(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function isProjectLabel3(value) {
-  if (!isRecord46(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || typeof value.address !== "number" || typeof value.name !== "string" || !isStringArray5(value.evidence)) {
+  if (!isRecord47(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || typeof value.address !== "number" || typeof value.name !== "string" || !isStringArray5(value.evidence)) {
     return false;
   }
   return (value.sourceName === void 0 || typeof value.sourceName === "string") && (value.aliases === void 0 || isStringArray5(value.aliases)) && (value.suppressed === void 0 || typeof value.suppressed === "boolean") && (value.analysisEntryPoint === void 0 || typeof value.analysisEntryPoint === "boolean");
 }
 function isResearchAnalysisRecord(value) {
-  if (!isRecord46(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || !isStringArray5(value.evidence)) {
+  if (!isRecord47(value) || typeof value.id !== "string" || typeof value.addressSpace !== "string" || !isStringArray5(value.evidence)) {
     return false;
   }
   if (value.kind === "target-override" || value.kind === "target-set") {
@@ -85177,14 +85489,14 @@ function sourceActionName(action) {
 function isUnknownArray11(value) {
   return Array.isArray(value);
 }
-function isRecord47(value) {
+function isRecord48(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray6(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 function assertSourceMergePreview(value) {
-  if (!isRecord47(value) || typeof value.head !== "string" || typeof value.sourceTree !== "string" || typeof value.candidate !== "string" || typeof value.base !== "string" || typeof value.resultTree !== "string" || !isStringArray6(value.conflicts) || typeof value.messages !== "string" || value.ref !== void 0 && typeof value.ref !== "string") {
+  if (!isRecord48(value) || typeof value.head !== "string" || typeof value.sourceTree !== "string" || typeof value.candidate !== "string" || typeof value.base !== "string" || typeof value.resultTree !== "string" || !isStringArray6(value.conflicts) || typeof value.messages !== "string" || value.ref !== void 0 && typeof value.ref !== "string") {
     throw new Error("Saved generation preview is incomplete. Prepare the generation again.");
   }
 }
@@ -85266,7 +85578,7 @@ async function generationInputs(project, host, assembly) {
   }));
   const compiler = recipes.find((file) => file.path === "uttori-asm.config.json");
   const configuration = compiler ? JSON.parse(Buffer.from(compiler.bytes).toString("utf8")) : void 0;
-  const linked = assembly === "linked" || isRecord47(configuration) && typeof configuration.linkProject === "string";
+  const linked = assembly === "linked" || isRecord48(configuration) && typeof configuration.linkProject === "string";
   const inputFiles = [
     ...recipes.map((file) => ({ ...file, path: `${recipe.sourceRoot}/${file.path}` })),
     ...project.research.files.map((file) => {
@@ -85843,7 +86155,7 @@ async function executeSourceOperation(operation2, host = defaultSourceHost) {
     try {
       preview = readJson3(path55.join(repository.stateDirectory, "preview.json"));
     } catch (error) {
-      if (isRecord47(error) && error.code === "ENOENT") {
+      if (isRecord48(error) && error.code === "ENOENT") {
         throw new Error("Preview this generation with current edits before applying it.", {
           cause: error
         });
@@ -85885,7 +86197,7 @@ async function executeSourceOperation(operation2, host = defaultSourceHost) {
 function isObject3(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
-function object3(value) {
+function object4(value) {
   if (!isObject3(value)) {
     throw new Error("Invalid asset record object.");
   }
@@ -85911,7 +86223,7 @@ function locator(value) {
   }
   return result;
 }
-function number(value, maximum) {
+function number2(value, maximum) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > maximum) {
     throw new Error("Invalid asset record integer.");
   }
@@ -85930,7 +86242,7 @@ function bytes2(value) {
   return value;
 }
 function capabilities(value) {
-  const input2 = object3(value);
+  const input2 = object4(value);
   if (typeof input2.pixelEdits !== "boolean" || typeof input2.paletteEdits !== "boolean" || typeof input2.tileReferences !== "boolean" || typeof input2.previewTimeline !== "boolean") {
     throw new Error("Invalid asset capabilities.");
   }
@@ -85942,11 +86254,11 @@ function capabilities(value) {
   };
 }
 function contract(value) {
-  const input2 = object3(value);
-  return { id: text2(input2.id), version: number(input2.version, 65535) };
+  const input2 = object4(value);
+  return { id: text2(input2.id), version: number2(input2.version, 65535) };
 }
 function readAssetExportManifest(value) {
-  const input2 = object3(value);
+  const input2 = object4(value);
   if (input2.format !== "uttori-asset-export" || input2.version !== 2) {
     throw new Error("Unsupported asset manifest; re-export is required.");
   }
@@ -85962,20 +86274,20 @@ function readAssetExportManifest(value) {
   };
 }
 function readAssetImportReview(value) {
-  const input2 = object3(value);
+  const input2 = object4(value);
   if (input2.format !== "uttori-asset-review" || input2.version !== 2 || !Array.isArray(input2.files) || input2.files.length > 65536 || !Array.isArray(input2.effects) || input2.effects.length > 65536) {
     throw new Error("Unsupported asset review summary.");
   }
   const files = input2.files.map((entry) => {
-    const file = object3(entry), name4 = text2(file.path);
+    const file = object4(entry), name4 = text2(file.path);
     assertSourcePath(name4);
     return { path: name4, before: digest2(file.before), after: digest2(file.after) };
   }), effects4 = input2.effects.map((entry) => {
-    const effect = object3(entry);
+    const effect = object4(entry);
     return {
       resource: text2(effect.resource),
-      offset: number(effect.offset, Number.MAX_SAFE_INTEGER),
-      size: number(effect.size, ASSET_LIMITS.decodedBytes),
+      offset: number2(effect.offset, Number.MAX_SAFE_INTEGER),
+      size: number2(effect.size, ASSET_LIMITS.decodedBytes),
       consumers: strings(effect.consumers, 65536)
     };
   });
@@ -86048,7 +86360,7 @@ function fileHashes(value) {
   }
   const seen = /* @__PURE__ */ new Set();
   return value.map((entry) => {
-    const item = object3(entry), name4 = text2(item.path);
+    const item = object4(entry), name4 = text2(item.path);
     assertSourcePath(name4);
     if (seen.has(name4)) {
       throw new Error(`Duplicate asset dependency: ${name4}.`);
@@ -86064,7 +86376,7 @@ function replacements(value) {
   const seen = /* @__PURE__ */ new Set();
   let total = 0;
   return value.map((entry) => {
-    const item = object3(entry), name4 = text2(item.path);
+    const item = object4(entry), name4 = text2(item.path);
     assertSourcePath(name4);
     if (seen.has(name4)) {
       throw new Error("Duplicate asset source replacement.");
@@ -86086,7 +86398,7 @@ function effects3(value) {
   }
   let total = 0;
   return value.map((entry) => {
-    const item = object3(entry), before = Uint8Array.from(bytes2(item.before)), after = Uint8Array.from(bytes2(item.after));
+    const item = object4(entry), before = Uint8Array.from(bytes2(item.before)), after = Uint8Array.from(bytes2(item.after));
     if (!before.length || before.length !== after.length) {
       throw new Error("Native effects require a fixed nonempty extent.");
     }
@@ -86098,7 +86410,7 @@ function effects3(value) {
     );
     return {
       resource: text2(item.resource),
-      offset: number(item.offset, Number.MAX_SAFE_INTEGER),
+      offset: number2(item.offset, Number.MAX_SAFE_INTEGER),
       before,
       after,
       consumers: strings(item.consumers)
@@ -86226,7 +86538,7 @@ var AssetInterchangeService = class {
     }
   }
   parseBaseline(value) {
-    const input2 = object3(value), view = object3(input2.presentation);
+    const input2 = object4(value), view = object4(input2.presentation);
     if (input2.format !== "uttori-asset-baseline" || input2.version !== 2 || view.kind !== "tilemap" && view.kind !== "raster") {
       throw new Error("Unsupported asset baseline; re-export is required.");
     }
@@ -86236,7 +86548,7 @@ var AssetInterchangeService = class {
     const common = {
       documentBytes: bytes2(view.documentBytes),
       ownership: readIndexedOwnership(view.ownership),
-      editablePaletteSlots: view.editablePaletteSlots.map((slot) => number(slot, 255)),
+      editablePaletteSlots: view.editablePaletteSlots.map((slot) => number2(slot, 255)),
       capabilities: capabilities(view.capabilities)
     };
     let presentation;
@@ -86255,11 +86567,11 @@ var AssetInterchangeService = class {
         throw new Error("Invalid private raster placement inventory.");
       }
       const placements = view.placements.map((candidate) => {
-        const entry = object3(candidate);
+        const entry = object4(candidate);
         return {
           view: text2(entry.view),
-          x: number(entry.x, ASSET_LIMITS.interchangeSide),
-          y: number(entry.y, ASSET_LIMITS.interchangeSide)
+          x: number2(entry.x, ASSET_LIMITS.interchangeSide),
+          y: number2(entry.y, ASSET_LIMITS.interchangeSide)
         };
       });
       presentation = { ...common, kind: "raster", placements };
@@ -86278,7 +86590,7 @@ var AssetInterchangeService = class {
     };
   }
   parseReview(value) {
-    const input2 = object3(value), summary = object3(input2.summary);
+    const input2 = object4(value), summary = object4(input2.summary);
     if (input2.format !== "uttori-asset-reviewed-plan" || input2.version !== 2 || summary.format !== "uttori-asset-review" || summary.version !== 2) {
       throw new Error("Unsupported asset review; review again.");
     }
@@ -86613,7 +86925,7 @@ function retirementIds(value, read) {
   return result.toSorted();
 }
 function readAssetRetentionPolicy(value) {
-  const input2 = object3(value);
+  const input2 = object4(value);
   const policy = {
     exports: retirementIds(input2.exports, locator),
     reviews: retirementIds(input2.reviews, digest2)
@@ -86621,7 +86933,7 @@ function readAssetRetentionPolicy(value) {
   if (input2.staging === void 0) {
     return policy;
   }
-  const staging = object3(input2.staging);
+  const staging = object4(input2.staging);
   return {
     ...policy,
     staging: {
@@ -86638,14 +86950,14 @@ async function cleanupAssetInterchange(directory, value, applyPlan) {
     const root = path57.join(repository.root, ".uttori-local/asset-interchange");
     const exports = new AssetRecordStore(path57.join(root, "exports")), reviews = new AssetRecordStore(path57.join(root, "reviews"));
     const exported = exports.inventory((entry) => {
-      const input2 = object3(entry);
+      const input2 = object4(entry);
       if (input2.format !== "uttori-asset-baseline" || input2.version !== 2) {
         throw new Error("Unsupported asset baseline in cleanup inventory.");
       }
       return readAssetExportManifest(input2.manifest);
     });
     const reviewed = reviews.inventory((entry) => {
-      const input2 = object3(entry);
+      const input2 = object4(entry);
       if (input2.format !== "uttori-asset-reviewed-plan" || input2.version !== 2) {
         throw new Error("Unsupported asset review in cleanup inventory.");
       }
@@ -86808,7 +87120,7 @@ var indexedPngStructureCodec = Object.freeze({
 
 // packages/workflows/src/asset-interchange/operation-records.ts
 function readAssetOperation(value) {
-  const input2 = object3(value), directory = text2(input2.directory);
+  const input2 = object4(value), directory = text2(input2.directory);
   let drafts;
   if (input2.drafts !== void 0) {
     if (!Array.isArray(input2.drafts) || input2.drafts.length > 65536) {
@@ -86816,14 +87128,14 @@ function readAssetOperation(value) {
     }
     let pathBytes = 0;
     drafts = input2.drafts.map((candidate) => {
-      const draft = object3(candidate), file = text2(draft.path);
+      const draft = object4(candidate), file = text2(draft.path);
       pathBytes += new TextEncoder().encode(file).length;
       if (pathBytes > ASSET_LIMITS.metadataBytes || typeof draft.opaque !== "boolean") {
         throw new Error("Invalid asset draft metadata.");
       }
       return {
         path: file,
-        version: number(draft.version, Number.MAX_SAFE_INTEGER),
+        version: number2(draft.version, Number.MAX_SAFE_INTEGER),
         opaque: draft.opaque
       };
     });
@@ -87383,17 +87695,17 @@ var rasterSourceConversionAdapter = {
 function createAssetSourceConversionService(host = savedAssetSourceHost, adapters = []) {
   return new AssetSourceConversionService([...adapters, rasterSourceConversionAdapter], host);
 }
-function isRecord48(value) {
+function isRecord49(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 function isUnknownArray12(value) {
   return Array.isArray(value);
 }
 function isDraft(value) {
-  return isRecord48(value) && typeof value.path === "string" && typeof value.version === "number" && Number.isSafeInteger(value.version) && typeof value.opaque === "boolean";
+  return isRecord49(value) && typeof value.path === "string" && typeof value.version === "number" && Number.isSafeInteger(value.version) && typeof value.opaque === "boolean";
 }
 function readOperation(value) {
-  if (!isRecord48(value)) {
+  if (!isRecord49(value)) {
     throw new Error("Invalid source conversion request.");
   }
   const input2 = value;
@@ -88204,7 +88516,7 @@ function loadSomRoomNative(room, reader) {
 function isObject4(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
-function object4(value) {
+function object5(value) {
   if (!isObject4(value)) {
     throw new Error("Invalid room declaration.");
   }
@@ -88434,7 +88746,7 @@ var somRoomSourceAdapter = {
     previewTimeline: true
   },
   readSelection(value) {
-    const input2 = object4(value);
+    const input2 = object5(value);
     if (!Array.isArray(input2.rooms) || !input2.rooms.length || input2.rooms.length > 511) {
       throw new Error("Missing complete room consumer closure.");
     }
@@ -88445,7 +88757,7 @@ var somRoomSourceAdapter = {
     let story;
     if (input2.story !== void 0) {
       story = {};
-      for (const [key3, state] of Object.entries(object4(input2.story))) {
+      for (const [key3, state] of Object.entries(object5(input2.story))) {
         if (!/^(?:0|[1-9]\d{0,2})$/.test(key3) || Number(key3) > 255 || typeof state !== "number" || !Number.isInteger(state) || state < 0 || state > 255) {
           throw new Error("Invalid room story state.");
         }
@@ -88455,7 +88767,7 @@ var somRoomSourceAdapter = {
     return { room, rooms, story };
   },
   readBindings(value) {
-    const input2 = object4(value);
+    const input2 = object5(value);
     if (!Array.isArray(input2.owners) || input2.owners.length > 4096 || input2.owners.some((id2) => typeof id2 !== "string" || id2.length > 1024) || typeof input2.paletteAddress !== "number" || !Number.isInteger(input2.paletteAddress)) {
       throw new Error("Invalid private room native bindings.");
     }
@@ -88622,7 +88934,7 @@ var somRoomSourceAdapter = {
       for (const [file, preview] of previews) {
         const before = current.source(file), original = parseRoomPreview(before);
         preview.provenance = {
-          ...object4(preview.provenance),
+          ...object5(preview.provenance),
           romSha256: createHash23("sha256").update(expected).digest("hex")
         };
         if (canonicalJson(original) !== canonicalJson(preview)) {
@@ -88640,7 +88952,7 @@ import fs47 from "node:fs";
 import path64 from "node:path";
 var json2 = (value) => new TextEncoder().encode(JSON.stringify(value, null, 2) + "\n");
 var relative3 = (from, to) => path64.relative(path64.dirname(from), to).split(path64.sep).join("/");
-function isRecord49(value) {
+function isRecord50(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 function isUnknownArray13(value) {
@@ -88852,11 +89164,11 @@ var somSourceConversionAdapter = {
         throw new Error("Asset include declarations exceed their budget.");
       }
       const value = JSON.parse(before.toString("utf8"));
-      if (!isRecord49(value) || !isUnknownArray13(value.entries)) {
+      if (!isRecord50(value) || !isUnknownArray13(value.entries)) {
         throw new Error("Invalid asset include declarations.");
       }
       for (const update of updates) {
-        const entries3 = value.entries.filter(isRecord49).filter((entry) => entry.start === update.emission.outputOffset);
+        const entries3 = value.entries.filter(isRecord50).filter((entry) => entry.start === update.emission.outputOffset);
         if (entries3.length > 1) {
           throw new Error("Ambiguous regeneration declaration ownership.");
         }
@@ -88945,7 +89257,7 @@ function quantizeAnimationEvidence(sequences) {
 function isObject5(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
-function object5(value) {
+function object6(value) {
   if (!isObject5(value)) {
     throw new Error("Invalid SoM observation record.");
   }
@@ -88980,12 +89292,12 @@ function ticks(value) {
   return result;
 }
 function readSomObservationDeclaration(value) {
-  const input2 = object5(value), pivot = object5(input2.pivot);
+  const input2 = object6(value), pivot = object6(input2.pivot);
   if (input2.format !== "som.sprite.observations" || input2.version !== 1 || !Array.isArray(input2.ranges) || input2.ranges.length > ASSET_LIMITS.frames || !Array.isArray(input2.paletteBanks) || input2.paletteBanks.length > 8) {
     throw new Error("Unsupported SoM observation declaration.");
   }
   const paletteBanks = input2.paletteBanks.map((entry) => {
-    const bank = object5(entry);
+    const bank = object6(entry);
     if (typeof bank.bytes !== "string" || !/^[\da-f]{64}$/i.test(bank.bytes)) {
       throw new Error("Invalid observed palette bytes.");
     }
@@ -89000,7 +89312,7 @@ function readSomObservationDeclaration(value) {
   const ids = /* @__PURE__ */ new Set();
   let previous = 0n;
   const ranges = input2.ranges.map((entry) => {
-    const range2 = object5(entry), id2 = identity2(range2.id), start = ticks(range2.start), end = ticks(range2.end);
+    const range2 = object6(entry), id2 = identity2(range2.id), start = ticks(range2.start), end = ticks(range2.end);
     if (ids.has(id2) || end <= start || start < previous) {
       throw new Error("Invalid or overlapping observed sequence range.");
     }
@@ -89024,15 +89336,15 @@ function readSomObservationDeclaration(value) {
   };
 }
 function resolveSomObservationEvidence(proofValue, declaration, poses) {
-  const proof = object5(proofValue);
+  const proof = object6(proofValue);
   if (proof.format !== "som-castle-boss-display-proof" || proof.version !== 1 || proof.romSha256 !== declaration.romSha256 || !Array.isArray(proof.captures) || proof.captures.length > 1024) {
     throw new Error("Unsupported or foreign SoM display evidence.");
   }
-  const captures = proof.captures.map(object5).filter((capture2) => capture2.slug === declaration.capture);
+  const captures = proof.captures.map(object6).filter((capture2) => capture2.slug === declaration.capture);
   if (captures.length !== 1) {
     throw new Error("Missing or duplicate observation capture.");
   }
-  const capture = captures[0], clock = object5(capture.clock);
+  const capture = captures[0], clock = object6(capture.clock);
   if (clock.id !== "snes.master" || clock.numerator !== "236250000" || clock.denominator !== "11") {
     throw new Error("Unsupported observation master-clock contract.");
   }
@@ -89053,7 +89365,7 @@ function resolveSomObservationEvidence(proofValue, declaration, poses) {
   }
   let previous = -1n;
   const samples = capture.matched.map((value) => {
-    const sample = object5(value), start = ticks(sample.visibleStart), end = ticks(sample.visibleEnd), pose = identity2(sample.frame);
+    const sample = object6(value), start = ticks(sample.visibleStart), end = ticks(sample.visibleEnd), pose = identity2(sample.frame);
     if (start <= previous || end <= start || typeof sample.flipX !== "boolean" || typeof sample.flipY !== "boolean" || !Array.isArray(sample.paletteBanks) || sample.paletteBanks.length > 8) {
       throw new Error("Invalid or unordered observation sample.");
     }
@@ -89083,7 +89395,7 @@ function resolveSomObservationEvidence(proofValue, declaration, poses) {
     if (!Array.isArray(sample.paletteBanks)) {
       return false;
     }
-    const banks = sample.paletteBanks.map(object5);
+    const banks = sample.paletteBanks.map(object6);
     if (banks.length !== declaration.paletteBanks.length || new Set(banks.map((bank) => bank.bank)).size !== banks.length) {
       return false;
     }
@@ -89139,7 +89451,7 @@ function resolveSomObservationEvidence(proofValue, declaration, poses) {
 function isObject6(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
-function object6(value) {
+function object7(value) {
   if (!isObject6(value)) {
     throw new Error("Invalid SoM interchange declaration.");
   }
@@ -89339,7 +89651,7 @@ function observedRuns(context, selection, source2) {
   }
   const declaration = readSomObservationDeclaration(
     JSON.parse(new TextDecoder().decode(declarationBytes))
-  ), bytes3 = context.read(selection.observations.proof), project = object6(JSON.parse(new TextDecoder().decode(context.read(".uttori/project.json"))));
+  ), bytes3 = context.read(selection.observations.proof), project = object7(JSON.parse(new TextDecoder().decode(context.read(".uttori/project.json"))));
   if (project.romSha256 !== declaration.romSha256 || createHash24("sha256").update(bytes3).digest("hex") !== declaration.proofSha256) {
     throw new Error("Observation proof does not match its declared ROM/source identity.");
   }
@@ -89364,17 +89676,17 @@ var somSpriteSourceAdapter = {
     previewTimeline: true
   },
   readSelection(value) {
-    const input2 = object6(value);
+    const input2 = object7(value);
     if (!Array.isArray(input2.atlases) || !input2.atlases.length || input2.atlases.length > 65536) {
       throw new Error("Missing SoM consumer closure.");
     }
     const atlases = input2.atlases.map((entry) => {
-      const user = object6(entry);
+      const user = object7(entry);
       return { id: text3(user.id), image: name3(user.image), layout: name3(user.layout) };
     });
     let observations;
     if (input2.observations !== void 0) {
-      const selection = object6(input2.observations);
+      const selection = object7(input2.observations);
       observations = { declaration: name3(selection.declaration), proof: name3(selection.proof) };
     }
     const result = {
@@ -89393,12 +89705,12 @@ var somSpriteSourceAdapter = {
     return result;
   },
   readBindings(value) {
-    const input2 = object6(value);
+    const input2 = object7(value);
     if (!Array.isArray(input2.paletteSlots) || input2.paletteSlots.length > 256) {
       throw new Error("Invalid SoM palette binding.");
     }
     const paletteSlots = input2.paletteSlots.map((entry) => {
-      const slot = object6(entry);
+      const slot = object7(entry);
       if (typeof slot.index !== "number" || !Number.isInteger(slot.index) || slot.index < 0 || slot.index > 15) {
         throw new Error("Invalid SoM palette slot.");
       }
@@ -89544,13 +89856,13 @@ import { crc32 as crc325 } from "node:zlib";
 
 // packages/plugin-loader-node/src/build-configuration.ts
 function isModuleRecipeSelection(value) {
-  return isRecord50(value) && value.from === "modules" && isText2(value.target) && Object.keys(value).every((key3) => key3 === "from" || key3 === "target");
+  return isRecord51(value) && value.from === "modules" && isText2(value.target) && Object.keys(value).every((key3) => key3 === "from" || key3 === "target");
 }
-var isRecord50 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord51 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText2 = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText2);
 function assertBuildManifest(value) {
-  if (!isRecord50(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord51(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -89590,7 +89902,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord50(entry) || !isText2(entry.id) || !isText2(entry.source) || Object.keys(entry).some((key3) => !["id", "source", "sourceAdapter"].includes(key3)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord51(entry) || !isText2(entry.id) || !isText2(entry.source) || Object.keys(entry).some((key3) => !["id", "source", "sourceAdapter"].includes(key3)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -89601,7 +89913,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText2(value.recipe) && !isRecord50(value.recipe)) {
+  if (!isText2(value.recipe) && !isRecord51(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -89620,12 +89932,12 @@ function readAssemblyBuildManifest(value) {
 }
 
 // packages/workflows/src/build-contracts.ts
-var isRecord51 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord52 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText3 = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isHash = (value) => typeof value === "string" && /^[\da-f]{64}$/.test(value);
 var isPaths2 = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText3);
 function assertBuildOperation(value) {
-  if (!isRecord51(value) || !isText3(value.directory)) {
+  if (!isRecord52(value) || !isText3(value.directory)) {
     throw new Error("Assembly operation requires a working directory.");
   }
   let allowed;
@@ -89650,7 +89962,7 @@ function assertBuildOperation(value) {
     if (!isText3(value.manifest)) {
       throw new Error("Link/build requires a build manifest path.");
     }
-    if (value.selection !== void 0 && (!isRecord51(value.selection) || !isText3(value.selection.file) || !isHash(value.selection.sha256) || Object.keys(value.selection).some((key3) => key3 !== "file" && key3 !== "sha256"))) {
+    if (value.selection !== void 0 && (!isRecord52(value.selection) || !isText3(value.selection.file) || !isHash(value.selection.sha256) || Object.keys(value.selection).some((key3) => key3 !== "file" && key3 !== "sha256"))) {
       throw new Error("Invalid build selection snapshot.");
     }
   } else {
@@ -89795,14 +90107,14 @@ function assembleObject(source2, id2, loaded, files, signal, sourceAdapter, reci
     assembler.setIncludePaths([.../* @__PURE__ */ new Set([path66.dirname(source2), ...loaded.includePaths])]);
     assembler.assembleSource(files.readTextFile(source2), source2);
     signal?.throwIfAborted();
-    const object7 = encodeObject(assembler.getAssemblyModule());
+    const object8 = encodeObject(assembler.getAssemblyModule());
     if (recipes) {
       const recipe = assembler.getLinkRecipe();
       if (recipe) {
         recipes.push(recipe);
       }
     }
-    return object7;
+    return object8;
   } finally {
     assembler.dispose();
   }
@@ -90025,7 +90337,7 @@ async function buildLinked(operation2, directory, files, controls, host) {
   await readyToPublish(files, controls);
   const receipt = publishLinkedBuild(result, outputDirectory, outputName, controls.signal, recipe);
   const priorHashes = typeof previous === "object" && previous !== null && "hashes" in previous ? previous.hashes : void 0;
-  const hashes = isRecord52(priorHashes) ? priorHashes : {};
+  const hashes = isRecord53(priorHashes) ? priorHashes : {};
   return {
     kind: "linked",
     ...receipt,
@@ -90039,7 +90351,7 @@ async function buildLinked(operation2, directory, files, controls, host) {
     debugMapChanged: hashes[`${outputName}.debug.json`] !== receipt.hashes[`${outputName}.debug.json`]
   };
 }
-function isRecord52(value) {
+function isRecord53(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

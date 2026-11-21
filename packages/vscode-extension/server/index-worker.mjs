@@ -21366,14 +21366,14 @@ var MathCore = class {
         return { ...node, arguments: node.arguments.map(substitute) };
       }
       if (node.type === "member" || node.type === "index") {
-        const object = substitute(node.object);
-        if (!isReferenceExpressionNode(object)) {
+        const object2 = substitute(node.object);
+        if (!isReferenceExpressionNode(object2)) {
           throw new Error("A symbolic function reference root must remain a reference.");
         }
         if (node.type === "member") {
-          return { ...node, object };
+          return { ...node, object: object2 };
         }
-        return { ...node, object, index: substitute(node.index) };
+        return { ...node, object: object2, index: substitute(node.index) };
       }
       return node;
     };
@@ -21554,9 +21554,9 @@ var MathCore = class {
         if (args.length !== 2) {
           throw new Error("round() expects exactly 2 numeric arguments.");
         }
-        const number = this.numArg(name, args[0]);
+        const number2 = this.numArg(name, args[0]);
         const precision = this.numArg(name, args[1]);
-        return parseFloat(number.toFixed(precision));
+        return parseFloat(number2.toFixed(precision));
       }
       // --- String Comparisons ---
       case "stringsequal": {
@@ -27763,8 +27763,8 @@ var DataStructEngine = class {
           bytes.push(...Array.from({ length: field.width }, () => 0));
           continue;
         }
-        const number = this.host.operandResolver.getnum(item.expression);
-        if (!Number.isSafeInteger(number) || number < 0 || number >= 2 ** (8 * field.width)) {
+        const number2 = this.host.operandResolver.getnum(item.expression);
+        if (!Number.isSafeInteger(number2) || number2 < 0 || number2 >= 2 ** (8 * field.width)) {
           throw new Error(
             `Value '${expression2}' for '${name}' does not fit an unsigned ${field.width * 8}-bit field.`
           );
@@ -27778,7 +27778,7 @@ var DataStructEngine = class {
           });
         }
         for (let byte = 0; byte < field.width; byte++) {
-          bytes.push(Math.floor(number / 2 ** (8 * byte)) & 255);
+          bytes.push(Math.floor(number2 / 2 ** (8 * byte)) & 255);
         }
       }
     }
@@ -29894,16 +29894,16 @@ var Assembler = class _Assembler {
    * @param object The object of a member access.
    * @returns The container name.
    */
-  structSegmentContainerName(object) {
-    switch (object.type) {
+  structSegmentContainerName(object2) {
+    switch (object2.type) {
       case "identifier":
-        return object.name;
+        return object2.name;
       case "defineReference":
-        return this.structNameFromDefine(object.name ?? object.content) ?? object.name;
+        return this.structNameFromDefine(object2.name ?? object2.content) ?? object2.name;
       case "member":
-        return object.property.name;
+        return object2.property.name;
       case "index":
-        return this.structSegmentContainerName(object.object);
+        return this.structSegmentContainerName(object2.object);
       case "relativeReference":
       default:
         return void 0;
@@ -32655,30 +32655,30 @@ var Assembler = class _Assembler {
         );
       }
       case "member": {
-        const object = this.resolveReferenceExpressionNode(expression2.object);
-        if (!isReferenceExpressionNode(object)) {
+        const object2 = this.resolveReferenceExpressionNode(expression2.object);
+        if (!isReferenceExpressionNode(object2)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object, expression2),
+            this.bindReferenceSuffix(object2, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object
+          object: object2
         };
       }
       case "index": {
-        const object = this.resolveReferenceExpressionNode(expression2.object);
+        const object2 = this.resolveReferenceExpressionNode(expression2.object);
         const index = this.resolveExpressionNode(expression2.index);
-        if (!isReferenceExpressionNode(object)) {
+        if (!isReferenceExpressionNode(object2)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object, expression2),
+            this.bindReferenceSuffix(object2, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object,
+          object: object2,
           index
         };
       }
@@ -32775,18 +32775,18 @@ var Assembler = class _Assembler {
     }
   }
   /** A textual define suffix binds to its final operand; it does not introduce an implicit group. */
-  bindReferenceSuffix(object, suffix) {
-    if (isReferenceExpressionNode(object)) {
+  bindReferenceSuffix(object2, suffix) {
+    if (isReferenceExpressionNode(object2)) {
       if (suffix.type === "member") {
-        return { ...suffix, object };
+        return { ...suffix, object: object2 };
       }
-      return { ...suffix, object, index: this.resolveExpressionNode(suffix.index) };
+      return { ...suffix, object: object2, index: this.resolveExpressionNode(suffix.index) };
     }
-    if (!object.parenthesized && object.type === "binary") {
-      return { ...object, right: this.bindReferenceSuffix(object.right, suffix) };
+    if (!object2.parenthesized && object2.type === "binary") {
+      return { ...object2, right: this.bindReferenceSuffix(object2.right, suffix) };
     }
-    if (!object.parenthesized && object.type === "unary") {
-      return { ...object, argument: this.bindReferenceSuffix(object.argument, suffix) };
+    if (!object2.parenthesized && object2.type === "unary") {
+      return { ...object2, argument: this.bindReferenceSuffix(object2.argument, suffix) };
     }
     return {
       type: "error",
@@ -48410,9 +48410,9 @@ var Typed65816 = class {
           write(code);
           write(value2 ?? read(memory), width);
         } else {
-          const number = value2 ?? read(memory);
+          const number2 = value2 ?? read(memory);
           write(code);
-          write(number, width);
+          write(number2, width);
         }
       }
       return select(mode4, width + 1);
@@ -50210,11 +50210,11 @@ var TypedSuperFx = class {
       }
       if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
         const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         write((short ? 160 : 240) + l);
-        write(number & 255);
+        write(number2 & 255);
         if (!short) {
-          write(number >> 8 & 255);
+          write(number2 >> 8 & 255);
         }
         return choose(short ? "ibt" : "iwt", short ? 2 : 3);
       }
@@ -50246,26 +50246,26 @@ var TypedSuperFx = class {
       const load = l !== null;
       const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
       if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
-        if (emit && op3 === shortOp && (number % 2 !== 0 || number < 0 || number > 510)) {
-          throw frame.error(`Invalid short address ${number}. Must be even and in range 0..0x1FE`);
+        if (emit && op3 === shortOp && (number2 % 2 !== 0 || number2 < 0 || number2 > 510)) {
+          throw frame.error(`Invalid short address ${number2}. Must be even and in range 0..0x1FE`);
         }
         if (op3 !== "LEA") {
           write(load ? 61 : 62);
         }
         write((short ? 160 : 240) + reg);
         if (short) {
-          let byte = number >> 1;
+          let byte = number2 >> 1;
           if (op3 === "MOVE") {
             byte = encodeSuperFxMoveShortAddress(
-              number,
+              number2,
               this.asarMoveShortAddress() ? "asar" : "hardware"
             );
           }
           write(byte);
         } else {
-          write(number, 2);
+          write(number2, 2);
         }
         let size = short ? 3 : 4;
         if (op3 === "LEA") {
@@ -50392,6 +50392,305 @@ var TypedSuperFx = class {
   }
 };
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned = integer(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned < 0) {
+      unsigned += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes[index * options.width + position] = Math.floor(unsigned / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord10(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object(value, label) {
+  invariant(isRecord10(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format, label) {
+  const bits = format.width * 8;
+  const max = format.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer(number(value, label), label, format.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range = object(value, label);
+    const first = validatedInteger(range.first, format, `${label} range start`);
+    const last = range.last === void 0 ? first : validatedInteger(range.last, format, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format);
+          }
+          break;
+        case "fixed":
+          integer(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count && !count.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  for (const entry of array(records, "Tagged records")) {
+    const record2 = object(entry, "Tagged record");
+    number(record2.tag, "Tag");
+    for (const [name, field] of Object.entries(object(record2.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name)) {
+          number(value, name);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint8Array()) {
+  validateLayout(layout2);
+  integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const record2 of records) {
+    const tag = validatedInteger(record2.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record2.fields, field.name), `Missing field '${label}'.`);
+      const value = record2.fields[field.name];
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      active.set(field.name, value);
+    }
+    for (const key of Object.keys(record2.fields)) {
+      invariant(active.has(key), `Extra or inactive field '${variant.name}.${key}'.`);
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes.set(opaqueTail, end);
+  return bytes;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document2, options, resources) {
+    invariant(
+      Object.keys(options).every((key) => key === "layout" || key === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources, layoutPath) && resources[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object(document2.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const bytes = encodeTaggedRecords(data.records, layout2, byteLength, opaque);
+    return {
+      outputs: { data: { bytes, mediaType: "application/octet-stream" } },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
 // packages/assets/src/data.ts
 var rawImporter = Object.freeze({
   id: "uttori.import.raw",
@@ -50438,7 +50737,11 @@ var jsonImporter = Object.freeze({
 
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry3 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
-var encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+var encoders = [
+  ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+  rawEncoder,
+  taggedRecordEncoder
+];
 for (const encoder of encoders) {
   registry3.registerEncoder(encoder);
 }
@@ -50471,6 +50774,12 @@ var optionSchemaFor = (id2) => {
   if (id2 === "snes.brr") {
     return audioOptions;
   }
+  if (id2 === taggedRecordEncoder.id) {
+    return {
+      layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" }
+    };
+  }
   return {};
 };
 var snesAssetFormats = encoders.map((encoder) => ({
@@ -50481,6 +50790,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
   optionSchema: optionSchemaFor(encoder.id),
   sourceRepresentations: encoder.id.startsWith("snes.tile.") ? indexedSourceCodecs().representations() : void 0,
   resourcePaths: (options) => {
+    if (encoder.id === taggedRecordEncoder.id) {
+      return typeof options.layout === "string" ? [options.layout] : [];
+    }
     const palette = options.palette;
     if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
       return [palette];
@@ -52125,11 +52437,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord11 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord10(configured) ? configured : {};
+  const value = isRecord11(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -53549,7 +53861,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord11 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -53575,7 +53887,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord11(value)) {
+  if (!isRecord12(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown = Object.keys(value).filter((key) => !PLUGIN_KEYS.has(key));
@@ -53587,7 +53899,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord11(value.options)) {
+  if (value.options !== void 0 && !isRecord12(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -53596,7 +53908,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord11(value)) {
+  if (!isRecord12(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown = Object.keys(value).filter((key) => !TOP_LEVEL_KEYS.has(key));
@@ -53672,12 +53984,12 @@ import { realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import path6 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var toOptionsRecord = (value, entry) => {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord12(value)) {
+  if (!isRecord13(value)) {
     throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
       code: "PLUGIN_CONFIGURATION_INVALID"
     });
@@ -53685,7 +53997,7 @@ var toOptionsRecord = (value, entry) => {
   return { ...value };
 };
 var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord12(namespace) || !isRecord12(namespace.default) || !isRecord12(namespace.default.manifest)) {
+  if (!isRecord13(namespace) || !isRecord13(namespace.default) || !isRecord13(namespace.default.manifest)) {
     return void 0;
   }
   return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
@@ -53694,7 +54006,7 @@ var stableValue = (value) => {
   if (Array.isArray(value)) {
     return value.map(stableValue);
   }
-  if (isRecord12(value)) {
+  if (isRecord13(value)) {
     return Object.fromEntries(
       Object.keys(value).toSorted().map((key) => [key, stableValue(value[key])])
     );
@@ -54040,11 +54352,11 @@ import fs2 from "node:fs";
 import path7 from "node:path";
 
 // packages/core/src/linker/value.ts
-function isRecord13(value) {
+function isRecord14(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function record(value, purpose) {
-  if (!isRecord13(value)) {
+  if (!isRecord14(value)) {
     throw new Error(`${purpose} must be a record.`);
   }
   return value;
@@ -54215,13 +54527,13 @@ function assertLinkRecipe(input2) {
 
 // packages/plugin-loader-node/src/build-configuration.ts
 function isModuleRecipeSelection(value) {
-  return isRecord14(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
+  return isRecord15(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
 }
-var isRecord14 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord15 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText);
 function assertBuildManifest(value) {
-  if (!isRecord14(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord15(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -54261,7 +54573,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord14(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord15(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -54272,7 +54584,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText(value.recipe) && !isRecord14(value.recipe)) {
+  if (!isText(value.recipe) && !isRecord15(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {

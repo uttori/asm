@@ -4,7 +4,12 @@ import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
 import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
-import { MemoryAssemblyFileProvider, PluginManager, definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core";
+import {
+  MemoryAssemblyFileProvider,
+  PluginManager,
+  definePlugin,
+  PLUGIN_API_VERSION,
+} from "@uttori/asm-core";
 import { createDebugMap, validateDebugMap } from "@uttori/asm-core/debug-map";
 
 import { test } from "../../../tests/ava-helper.js";
@@ -61,6 +66,63 @@ AfterAsset:`;
     t.is(assembler.symbolScope.getLabelValue("AfterAsset", false), 0x808000 + expected.length);
   });
 }
+
+const text = (data: object) => new TextEncoder().encode(JSON.stringify(data));
+
+test("a tagged include compiles a same-size field edit and tracks its shared layout", (t) => {
+  const layout = text({
+    kind: "tagged-record-layout",
+    version: 1,
+    tag: { width: 1, endian: "little" },
+    variants: [
+      { name: "End", tags: [{ first: 0 }], fields: [] },
+      {
+        name: "Set",
+        tags: [{ first: 2 }],
+        fields: [
+          { name: "mode", kind: "scalar", scalar: { width: 1, endian: "little" } },
+          {
+            name: "mask",
+            kind: "scalar",
+            scalar: { width: 2, endian: "big" },
+            when: { field: "mode", ranges: [{ first: 1 }] },
+          },
+        ],
+      },
+    ],
+  });
+  const assemble = (mask: number) => {
+    const files = {
+      "events/one.json": text({
+        kind: "tagged-records",
+        version: 1,
+        records: [
+          { tag: 2, fields: { mode: 1, mask } },
+          { tag: 2, fields: { mode: 0 } },
+          { tag: 0, fields: {} },
+        ],
+      }),
+      "events/layout.json": layout,
+    };
+    const assembler = new Assembler(undefined, {
+      fileProvider: new MemoryAssemblyFileProvider(files),
+    });
+    assembler.assembleSource(
+      `org $808000
+  includeAsset("events/one.json", "uttori.data.tagged-records", layout: "events/layout.json", byteLength: 7)
+Next:`,
+      "main.asm",
+    );
+    t.is(assembler.symbolScope.getLabelValue("Next", false), 0x808007);
+    t.deepEqual(
+      [...assembler.assetAssembly.dependencies.keys()].toSorted(),
+      Object.keys(files).toSorted(),
+    );
+    return assembler.getBinaryOutput().subarray(0, 7);
+  };
+  t.deepEqual(assemble(0x1234), Uint8Array.of(2, 1, 0x12, 0x34, 2, 0, 0));
+  t.deepEqual(assemble(0x4332), Uint8Array.of(2, 1, 0x43, 0x32, 2, 0, 0));
+});
 
 test("an unfinished multiline asset call fails instead of silently emitting an empty source", (t) => {
   const assembler = new Assembler();
