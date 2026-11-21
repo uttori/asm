@@ -95,6 +95,13 @@ for (const assembly of [undefined, "linked"] as const) {
               fileOffset: 0x20,
               count: 2,
             },
+            {
+              name: "TypedPalette",
+              structure: "PaletteWord",
+              address: 0x80802a,
+              fileOffset: 0x2a,
+              count: 2,
+            },
           ],
           instructionUses: [
             {
@@ -121,7 +128,13 @@ for (const assembly of [undefined, "linked"] as const) {
       recipe.recipes.push("struct-map.json");
       recipe.recipes.push("asset-includes.json");
       const includeFile = path.join(directory, "source/asset-includes.json");
-      const requirements = [{ structure: "PaletteWord", format: "raw" }];
+      const requirements = [
+        {
+          structure: "PaletteWord",
+          format: "raw",
+          typedBindings: [{ binding: "TypedPalette", start: 0x2a, end: 0x2e }],
+        },
+      ];
       fs.writeFileSync(includeFile, JSON.stringify({ version: 1, entries: [], requirements }));
       fs.writeFileSync(recipeFile, JSON.stringify(recipe));
       await sourceGit(directory, ["add", "--all"]);
@@ -298,6 +311,7 @@ for (const assembly of [undefined, "linked"] as const) {
       t.false(/^(?:MoveRecord|MoveDelta|SharedTail|SecondTailView):/m.test(bank));
       t.true(bank.includes(`; Shared actor colors.\n  ${paletteDirective}`));
       t.false(bank.includes("dataStructs RequiredPalette"));
+      t.true(bank.includes("dataStructs TypedPalette"));
       const unwrapped = bank.replaceAll(/^\s*;\s?/gm, "").replaceAll(/\s+/g, " ");
       t.true(unwrapped.includes(explanation), "The explanation survives beyond 240 characters.");
       t.false(bank.includes("Exact scoped field"));

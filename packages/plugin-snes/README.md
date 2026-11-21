@@ -80,6 +80,11 @@ larger shared owners remain valid. RAM bindings are excluded. This validation ru
 in both the CLI and the editor regeneration process; successful ROM equality alone
 does not satisfy the codec requirement.
 
+List a reviewed native owner in `typedBindings` on its structure's requirement
+with `binding`, `start` and `end`. The name and half-open ROM file interval must
+match the struct map. Prepare verifies that typed source covers that entire
+interval once. The other bindings continue to use the required codec.
+
 The exporter splits raw spans at these bounds and replaces complete non-code
 spans. It rejects overlaps, code, typed-header splits and interior source labels.
 The asset source path is relative to the generated bank file. Pure generation snapshots

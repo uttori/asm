@@ -65,6 +65,33 @@ test("one missing byte or a wrong codec/section blocks generation", (t) => {
   }
 });
 
+test("reviewed native bindings require exact extents and complete typed emission", (t) => {
+  const typedBindings = [{ binding: "Palette", start: 0x20, end: 0x28 }];
+  const policy = parseSnesAssetRequirements([{ ...requirements[0], typedBindings }]);
+  const spans = [
+    { binding: "Palette", start: 0x20, end: 0x22 },
+    { binding: "Palette", start: 0x22, end: 0x28 },
+  ];
+  t.notThrows(() => verifySnesAssetRequirements(policy, [], catalog, spans));
+  t.throws(() => verifySnesAssetRequirements(policy, [], catalog, spans.slice(0, 1)), {
+    message: /Palette.*not emitted as one contiguous owner/,
+  });
+  t.throws(
+    () =>
+      verifySnesAssetRequirements(policy, [{ start: 0x20, end: 0x28, directive }], catalog, spans),
+    { message: /Palette.*overlaps an asset include/ },
+  );
+  const stale = parseSnesAssetRequirements([
+    {
+      ...requirements[0],
+      typedBindings: [{ binding: "Palette", start: 0x20, end: 0x26 }],
+    },
+  ]);
+  t.throws(() => verifySnesAssetRequirements(stale, [], catalog, spans), {
+    message: /Palette.*original struct-map extent/,
+  });
+});
+
 test("optional policy remains backward compatible, while malformed contracts fail closed", (t) => {
   t.deepEqual(parseSnesAssetRequirements(undefined), []);
   t.notThrows(() => verifySnesAssetRequirements([], [], undefined));
@@ -80,6 +107,7 @@ test("optional policy remains backward compatible, while malformed contracts fai
       { structure: "Color", format: "codec" },
       { structure: "Color", format: "other" },
     ],
-  ])
-    {t.throws(() => parseSnesAssetRequirements(value));}
+  ]) {
+    t.throws(() => parseSnesAssetRequirements(value));
+  }
 });

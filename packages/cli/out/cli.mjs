@@ -64654,6 +64654,24 @@ function verifySnesAssetSymbolPlacements(mapping, placements, contentOffset) {
     }
   }
 }
+function parseTypedBindings(value) {
+  if (!Array.isArray(value)) {
+    throw new Error("Typed bindings must be an array of named ROM intervals.");
+  }
+  const names = /* @__PURE__ */ new Set();
+  return value.map((row) => {
+    if (typeof row !== "object" || row === null || !("binding" in row) || typeof row.binding !== "string" || !/^[A-Z_a-z]\w*$/.test(row.binding) || !("start" in row) || typeof row.start !== "number" || !Number.isSafeInteger(row.start) || !("end" in row) || typeof row.end !== "number" || !Number.isSafeInteger(row.end) || row.start < 0 || row.end <= row.start) {
+      throw new Error(
+        "Typed binding requirements need a binding name and a nonempty ROM interval."
+      );
+    }
+    if (names.has(row.binding)) {
+      throw new Error(`Duplicate typed binding requirement: ${row.binding}.`);
+    }
+    names.add(row.binding);
+    return { binding: row.binding, start: row.start, end: row.end };
+  });
+}
 function parseSnesAssetRequirements(value) {
   if (value === void 0) {
     return [];
@@ -64683,10 +64701,15 @@ function parseSnesAssetRequirements(value) {
         options[key3] = option;
       }
     }
-    return { structure: row.structure, format: row.format, ...options ? { options } : {} };
+    return {
+      structure: row.structure,
+      format: row.format,
+      ...options ? { options } : {},
+      ..."typedBindings" in row ? { typedBindings: parseTypedBindings(row.typedBindings) } : {}
+    };
   });
 }
-function verifySnesAssetRequirements(requirements, entries3, catalog) {
+function verifySnesAssetRequirements(requirements, entries3, catalog, typedSpans = []) {
   if (!requirements.length) {
     return;
   }
@@ -64695,9 +64718,39 @@ function verifySnesAssetRequirements(requirements, entries3, catalog) {
   }
   const calls = entries3.map((entry) => ({ ...entry, call: parseAssetCall(entry.directive) }));
   const rules = new Map(requirements.map((rule) => [rule.structure, rule]));
+  const bindingsByName = new Map(catalog.bindings.map((binding) => [binding.name, binding]));
+  const typedNames = /* @__PURE__ */ new Set();
+  for (const rule of requirements) {
+    for (const { binding: name4, start, end } of rule.typedBindings ?? []) {
+      const binding = bindingsByName.get(name4);
+      if (binding?.fileOffset !== start || binding.structure.id !== rule.structure || start + binding.structure.size * binding.count !== end) {
+        throw new Error(
+          `Typed binding requirement '${name4}' does not match its original struct-map extent.`
+        );
+      }
+      if (entries3.some((entry) => entry.start < end && entry.end > start)) {
+        throw new Error(`Typed binding requirement '${name4}' overlaps an asset include.`);
+      }
+      let cursor = start;
+      for (const span of typedSpans.filter((row) => row.binding === name4).toSorted((a, b) => a.start - b.start)) {
+        if (span.start !== cursor || span.end <= span.start || span.end > end) {
+          throw new Error(
+            `Typed binding requirement '${name4}' is not emitted as one contiguous owner.`
+          );
+        }
+        cursor = span.end;
+      }
+      if (cursor !== end) {
+        throw new Error(
+          `Typed binding requirement '${name4}' is not emitted as one contiguous owner.`
+        );
+      }
+      typedNames.add(name4);
+    }
+  }
   for (const binding of catalog.bindings) {
     const rule = rules.get(binding.structure.id);
-    if (!rule || binding.fileOffset === void 0) {
+    if (!rule || binding.fileOffset === void 0 || typedNames.has(binding.name)) {
       continue;
     }
     const end = binding.fileOffset + binding.structure.size * binding.count;
@@ -67198,11 +67251,6 @@ var planSnes65816Source = (project, rom, directory, options) => {
   const ramMap = loadSnesRamMap(directory);
   const ramVariables = indexSnesRamMap(ramMap.variables);
   const structMap = loadSnesStructMap(directory);
-  verifySnesAssetRequirements(
-    assetIncludes?.requirements ?? [],
-    assetIncludes?.entries ?? [],
-    structMap
-  );
   const structRomFields = planSnesStructRomFields(
     structMap,
     rom.length,
@@ -67297,6 +67345,20 @@ var planSnes65816Source = (project, rom, directory, options) => {
     metadata,
     bankSize
   );
+  const requirements = assetIncludes?.requirements ?? [];
+  const typedNames = new Set(
+    requirements.flatMap((rule) => rule.typedBindings?.map((row) => row.binding) ?? [])
+  );
+  const typedSpans = [];
+  if (typedNames.size) {
+    for (const span of planned) {
+      const record7 = span.structRecord ?? span.structField?.record;
+      if (record7 && typedNames.has(record7.binding.name)) {
+        typedSpans.push({ binding: record7.binding.name, start: span.start, end: span.end });
+      }
+    }
+  }
+  verifySnesAssetRequirements(requirements, assetIncludes?.entries ?? [], structMap, typedSpans);
   const emittedLabels = /* @__PURE__ */ new Map();
   for (const span of planned) {
     if (span.structured) {

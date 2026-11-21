@@ -45,6 +45,7 @@ import {
   verifySnesAssetRequirements,
   type SnesAssetRequirement,
   type SnesAssetSymbolPlacement,
+  type SnesTypedBindingSpan,
 } from "./asset-requirements.js";
 import {
   identifySnesHardwareRegister,
@@ -1789,11 +1790,6 @@ const planSnes65816Source = (
   const ramMap = loadSnesRamMap(directory);
   const ramVariables = indexSnesRamMap(ramMap.variables);
   const structMap = loadSnesStructMap(directory);
-  verifySnesAssetRequirements(
-    assetIncludes?.requirements ?? [],
-    assetIncludes?.entries ?? [],
-    structMap,
-  );
   const structRomFields = planSnesStructRomFields(structMap, rom.length, (offset) =>
     snesRomAddressSpace.fromOutputOffset(offset, context),
   );
@@ -1894,6 +1890,21 @@ const planSnes65816Source = (
     metadata,
     bankSize,
   );
+  const requirements = assetIncludes?.requirements ?? [];
+  const typedNames = new Set(
+    requirements.flatMap((rule) => rule.typedBindings?.map((row) => row.binding) ?? []),
+  );
+  const typedSpans: SnesTypedBindingSpan[] = [];
+  if (typedNames.size) {
+    // Both grouped rows and field fragments must retain their native owner after include substitution.
+    for (const span of planned) {
+      const record = span.structRecord ?? span.structField?.record;
+      if (record && typedNames.has(record.binding.name)) {
+        typedSpans.push({ binding: record.binding.name, start: span.start, end: span.end });
+      }
+    }
+  }
+  verifySnesAssetRequirements(requirements, assetIncludes?.entries ?? [], structMap, typedSpans);
   // Instruction planning can suppress inferred operand-interior markers. Only labels emitted at
   // final span starts and verified asset aliases may enter the lookup.
   const emittedLabels = new Map<number, string>();
