@@ -176,6 +176,9 @@ untransformed output and require an active, named region. Forward references use
 usual assembler and linker rules. The debug map keeps each selected region ID and its
 offset and size relative to the containing asset.
 
+Go to Definition opens a tagged symbol's JSON asset at the named record or field.
+Find References and Rename use the symbol's declaration in the assembly source.
+
 `decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
 end. It returns record and field byte extents. An unknown tag or incomplete record
 leaves that record and the rest of the owner opaque. An instance can carry those

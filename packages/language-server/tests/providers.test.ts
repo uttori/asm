@@ -112,6 +112,74 @@ test("asset editor features track binary inputs without converting during reinde
   t.is(index.lastReindexAnalyzedRoots, 1);
 });
 
+test("tagged record symbols navigate to effective JSON members from a restored index", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tagged-asset-definition-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const main = path.join(directory, "main.asm");
+  const source = path.join(directory, "script.asm");
+  const asset = path.join(directory, "event.json");
+  const args = [
+    'layout: "layout.json"',
+    "byteLength: 4",
+    'symbols: { Commands: "$", SetStoryCall: "Event.setStory", StoryTag: "Event.setStory.tag", StoryValue: "Event.setStory.fields.value", Missing: "Event.setStory.fields.absent" }',
+  ];
+  fs.writeFileSync(
+    source,
+    `includeAsset("event.json", "uttori.data.tagged-records", ${args.join(", ")})\n`,
+  );
+  const operands = "dl Commands, SetStoryCall, StoryTag, StoryValue, Missing";
+  fs.writeFileSync(main, ["org $008000", 'incsrc "script.asm"', operands].join("\n"));
+  fs.writeFileSync(path.join(directory, "layout.json"), "{}");
+  const jsonLines = [
+    "{",
+    '  "kind": "tagged-records",',
+    '  "version": 1,',
+    '  "id": "Event",',
+    '  "records": [',
+    '    { "id": "other", "tag": 48, "fields": { "value": 7 } },',
+    '    { "id": "setStory", "tag": 48, "fields": { "value": 5, "value": 6 } }',
+    "  ]",
+    "}",
+  ];
+  fs.writeFileSync(asset, jsonLines.join("\r\n"));
+  const options = snesWorkspaceIndexOptions({ entryPoints: [main] });
+  const index = new WorkspaceIndex(options);
+  index.reindex();
+  const restored = WorkspaceIndex.fromSnapshot(options, index.snapshot(), index.overlay);
+  const position = (name: string) => ({ line: 2, character: operands.indexOf(name) + 1 });
+  const definition = (name: string) => definitionFor(restored, main, position(name));
+  for (const [name, line, token] of [
+    ["Commands", 3, '"Event"'],
+    ["SetStoryCall", 6, '"setStory"'],
+    ["StoryTag", 6, '"tag"'],
+    ["StoryValue", 6, '"value"'],
+  ] as const) {
+    const start = jsonLines[line].lastIndexOf(token);
+    t.deepEqual(definition(name), [
+      {
+        uri: pathToUri(asset),
+        range: {
+          start: { line, character: start },
+          end: { line, character: start + token.length },
+        },
+      },
+    ]);
+  }
+  t.like(definition("Missing")[0], { uri: pathToUri(source) });
+  const references = referencesFor(restored, main, position("StoryValue"), true);
+  t.deepEqual(
+    new Set(references.map(({ uri }) => uri)),
+    new Set([pathToUri(main), pathToUri(source)]),
+  );
+
+  // A saved edit can reorder records without changing the assembly selector or cached symbol.
+  const reordered = jsonLines.toSpliced(5, 2, jsonLines[6] + ",", jsonLines[5].slice(0, -1));
+  fs.writeFileSync(asset, reordered.join("\r\n"));
+  t.like(definition("StoryValue")[0], { uri: pathToUri(asset), range: { start: { line: 5 } } });
+  fs.writeFileSync(asset, "{ incomplete ");
+  t.like(definition("StoryValue")[0], { uri: pathToUri(source) });
+});
+
 test("language-server providers expose navigation, docs, completion, and tokens", (t) => {
   const index = createIndex();
 

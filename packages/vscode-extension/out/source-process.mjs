@@ -25991,11 +25991,22 @@ var AssetAssemblyService = class _AssetAssemblyService {
   discoverDependencies(call) {
     const options = this.#options(call);
     this.#bindings(call);
-    for (const name4 of this.#symbols(call).keys()) {
-      this.session.recordSymbolDefinition("label", name4);
-    }
-    const sourcePath = this.#resolve(this.#text(call.path));
+    const symbols = this.#symbols(call);
     const formatName = this.#text(call.format);
+    let sourcePath;
+    try {
+      sourcePath = this.#resolve(this.#text(call.path));
+    } catch (error) {
+      for (const name4 of symbols.keys()) {
+        this.session.recordSymbolDefinition("label", name4);
+      }
+      throw error;
+    }
+    for (const [name4, region] of symbols) {
+      this.session.recordSymbolDefinition("label", name4, {
+        assetTarget: { file: sourcePath, format: formatName, region }
+      });
+    }
     const format2 = this.session.environment.getAssetFormat(formatName, this.session.targetId);
     if (!format2) {
       throw new Error(
@@ -30994,6 +31005,7 @@ var Assembler = class _Assembler {
    * @param [options.span] Optional precise source span.
    * @param [options.value] Optional resolved symbol value.
    * @param [options.containerName] Optional owning container name.
+   * @param [options.assetTarget] Optional backing asset region for navigation.
    */
   recordSymbolDefinition(kind, name4, options = {}) {
     if (!this.collectSourceMetadata) {
@@ -31024,7 +31036,8 @@ var Assembler = class _Assembler {
       kind,
       location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
       value,
-      containerName: options.containerName
+      containerName: options.containerName,
+      ...options.assetTarget ? { assetTarget: options.assetTarget } : {}
     });
   }
   /**

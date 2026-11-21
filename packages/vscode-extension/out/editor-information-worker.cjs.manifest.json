@@ -9,7 +9,7 @@
   "inputs": [
     {
       "file": "package-lock.json",
-      "sha256": "3b1b18944cbae05a42f1f985a8d35a9069127627cac40c90c4552de1e1fb4bfa"
+      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
     },
     {
       "file": "packages/core/src/canonical-json.ts",

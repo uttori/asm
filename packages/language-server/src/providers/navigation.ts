@@ -20,6 +20,7 @@ import {
 } from "vscode-languageserver";
 
 import { locationRange, resolveDefinition, findReferences } from "../core.js";
+import { assetDefinitionLocation } from "./asset-definition.js";
 import {
   assetSpanContains,
   assetOption,
@@ -158,13 +159,13 @@ export function definitionFor(
     }
     const definitions = resolveDefinition(reference, index.getAllSymbols());
     if (definitions.length > 0) {
-      return definitions.map((definition) => definitionToLocation(index, definition));
+      return definitions.map((definition) => navigationLocation(index, definition));
     }
   }
 
   const symbol = cursorSymbol(index, file, position, word);
   if (symbol) {
-    return [definitionToLocation(index, symbol)];
+    return [navigationLocation(index, symbol)];
   }
 
   if (word) {
@@ -175,7 +176,7 @@ export function definitionFor(
       .getAllSymbols()
       .filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word));
     if (byName.length > 0) {
-      return byName.map((definition) => definitionToLocation(index, definition));
+      return byName.map((definition) => navigationLocation(index, definition));
     }
     const includePath = resolveIncludeTarget(index, file, word);
     if (includePath) {
@@ -189,6 +190,14 @@ export function definitionFor(
     }
   }
   return [];
+}
+
+/** Go to the backing region when available, keeping references and rename on the declaration. */
+function navigationLocation(index: WorkspaceIndex, definition: AssemblySymbolDefinition): Location {
+  return (
+    assetDefinitionLocation(index, definition.assetTarget) ??
+    definitionToLocation(index, definition)
+  );
 }
 
 /**

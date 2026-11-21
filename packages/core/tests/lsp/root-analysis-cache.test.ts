@@ -57,6 +57,15 @@ test("root analysis reuses unchanged timestamps and treats include path order as
   t.notThrows(() => cache.invalidate(root));
 });
 
+test("root analysis rejects cached declarations from before tagged asset destinations", (t) => {
+  const { root, cache, hash, payload } = fixture(t);
+  writeFileSync(cache.entryPath(root), JSON.stringify({ ...payload, version: 8 }));
+  t.is(
+    cache.read(root, identity, () => hash),
+    undefined,
+  );
+});
+
 test("binary dependencies are content checked even when their mtime is unchanged", (t) => {
   const { directory, root, cache } = fixture(t);
   const binary = path.join(directory, "art.bin");

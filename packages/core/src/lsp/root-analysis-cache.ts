@@ -40,9 +40,8 @@ export type RootAnalysisCacheIdentity = {
   targetOptionsIdentity: string;
 };
 
-// Older entries predate macro body locations and expansion provenance; recompute their artifacts.
-// Typed operand occurrences change references and rename ranges in persisted analysis.
-const CACHE_VERSION = 8;
+// Recompute cached symbol definitions that predate resolved asset-region destinations.
+const CACHE_VERSION = 9;
 
 /** On-disk JSON envelope wrapping versioned cache metadata and analysis. */
 type CachePayload = {

@@ -56,6 +56,15 @@ export type AssemblySymbolDefinition = {
   value?: number | string;
   /** Optional enclosing struct or namespace container name. */
   containerName?: string;
+  /** Backing asset for a declared alias. The assembler declaration remains its rename location. */
+  assetTarget?: {
+    /** Resolved source path, using the same lookup as assembly. */
+    file: string;
+    /** Format ID that determines how the source is organized. */
+    format: string;
+    /** Format-specific region selector, or '$' for the whole asset. */
+    region: string;
+  };
 };
 
 /** Classification of how a symbol name is referenced in source text. */

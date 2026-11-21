@@ -861,6 +861,7 @@ export class Assembler {
    * @param [options.span] Optional precise source span.
    * @param [options.value] Optional resolved symbol value.
    * @param [options.containerName] Optional owning container name.
+   * @param [options.assetTarget] Optional backing asset region for navigation.
    */
   recordSymbolDefinition(
     kind: AssemblySymbolKind,
@@ -871,6 +872,7 @@ export class Assembler {
       span?: SourceSpan;
       value?: number | string;
       containerName?: string;
+      assetTarget?: AssemblySymbolDefinition["assetTarget"];
     } = {},
   ): void {
     if (!this.collectSourceMetadata) {
@@ -906,6 +908,7 @@ export class Assembler {
       location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
       value,
       containerName: options.containerName,
+      ...(options.assetTarget ? { assetTarget: options.assetTarget } : {}),
     });
   }
 

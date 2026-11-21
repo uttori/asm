@@ -526,12 +526,23 @@ export class AssetAssemblyService {
   discoverDependencies(call: ParsedAssetCall): void {
     const options = this.#options(call);
     this.#bindings(call);
-    // Editor analysis can navigate to the declared alias before the exact asset is converted.
-    for (const name of this.#symbols(call).keys()) {
-      this.session.recordSymbolDefinition("label", name);
-    }
-    const sourcePath = this.#resolve(this.#text(call.path));
+    const symbols = this.#symbols(call);
     const formatName = this.#text(call.format);
+    let sourcePath: string;
+    try {
+      sourcePath = this.#resolve(this.#text(call.path));
+    } catch (error) {
+      // Retain the declaration even while a missing source prevents precise navigation.
+      for (const name of symbols.keys()) {
+        this.session.recordSymbolDefinition("label", name);
+      }
+      throw error;
+    }
+    for (const [name, region] of symbols) {
+      this.session.recordSymbolDefinition("label", name, {
+        assetTarget: { file: sourcePath, format: formatName, region },
+      });
+    }
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
     if (!format) {
       throw new Error(

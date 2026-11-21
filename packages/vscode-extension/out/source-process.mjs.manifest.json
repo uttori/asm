@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "1eb5aae0ebf890e7242b77f5b8df172f5271634b7ca9c9fd37162da22be75984",
+  "sha256": "5dd846bb360622b44972723cabdba3de86e3453dc6035c59ea10ea6a0f354183",
   "noticesSha256": "aa2a8c506cd2e5572fc8dbf8798c21e1f681031ff8fa75bbe15404f2cf112cae",
   "inputs": [
     {
@@ -257,7 +257,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "3b1b18944cbae05a42f1f985a8d35a9069127627cac40c90c4552de1e1fb4bfa"
+      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -541,7 +541,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "921adbbca75f9974757fbd7c2ff682b228882649ed2421469552afc2f95a5a1a"
+      "sha256": "ac39379ea380e72de65bae252f7c0eb61c93468bf3dbb34c654da45dcd827fe1"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -561,7 +561,7 @@
     },
     {
       "file": "packages/core/src/diagnostics.ts",
-      "sha256": "cbf6e7b7209a214654243d1a1ae9638547908bedf93be61a4694dc480e9c0495"
+      "sha256": "4a90af535c66ec6683d32a9aea88d85e4a9f599719aedaa309b157811b98cc18"
     },
     {
       "file": "packages/core/src/directive-groups.ts",
@@ -833,7 +833,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "b57beaa6b78713414556301503a52f6ec8ab27e3ff0a59b1c0d992142a6629c5"
+      "sha256": "3f3c0ed1eee92347741ad58e57f6cdbc0ff6741d9169cfd7ad2a31235f05de51"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",

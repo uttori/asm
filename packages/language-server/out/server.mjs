@@ -624,7 +624,7 @@ var require_parse = __commonJS({
   "node_modules/semver/functions/parse.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse2 = (version, options, throwErrors = false) => {
+    var parse3 = (version, options, throwErrors = false) => {
       if (version instanceof SemVer) {
         return version;
       }
@@ -637,7 +637,7 @@ var require_parse = __commonJS({
         throw er;
       }
     };
-    module.exports = parse2;
+    module.exports = parse3;
   }
 });
 
@@ -645,9 +645,9 @@ var require_parse = __commonJS({
 var require_valid = __commonJS({
   "node_modules/semver/functions/valid.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var valid = (version, options) => {
-      const v = parse2(version, options);
+      const v = parse3(version, options);
       return v ? v.version : null;
     };
     module.exports = valid;
@@ -658,9 +658,9 @@ var require_valid = __commonJS({
 var require_clean = __commonJS({
   "node_modules/semver/functions/clean.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var clean = (version, options) => {
-      const s = parse2(version.trim().replace(/^[=v]+/, ""), options);
+      const s = parse3(version.trim().replace(/^[=v]+/, ""), options);
       return s ? s.version : null;
     };
     module.exports = clean;
@@ -695,10 +695,10 @@ var require_inc = __commonJS({
 var require_diff = __commonJS({
   "node_modules/semver/functions/diff.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var diff = (version1, version2) => {
-      const v1 = parse2(version1, null, true);
-      const v2 = parse2(version2, null, true);
+      const v1 = parse3(version1, null, true);
+      const v2 = parse3(version2, null, true);
       const comparison = v1.compare(v2);
       if (comparison === 0) {
         return null;
@@ -769,9 +769,9 @@ var require_patch = __commonJS({
 var require_prerelease = __commonJS({
   "node_modules/semver/functions/prerelease.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var prerelease = (version, options) => {
-      const parsed = parse2(version, options);
+      const parsed = parse3(version, options);
       return parsed && parsed.prerelease.length ? parsed.prerelease : null;
     };
     module.exports = prerelease;
@@ -957,7 +957,7 @@ var require_coerce = __commonJS({
   "node_modules/semver/functions/coerce.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var { safeRe: re, t } = require_re();
     var coerce = (version, options) => {
       if (version instanceof SemVer) {
@@ -992,7 +992,7 @@ var require_coerce = __commonJS({
       const patch = match[4] || "0";
       const prerelease = options.includePrerelease && match[5] ? `-${match[5]}` : "";
       const build = options.includePrerelease && match[6] ? `+${match[6]}` : "";
-      return parse2(`${major}.${minor}.${patch}${prerelease}${build}`, options);
+      return parse3(`${major}.${minor}.${patch}${prerelease}${build}`, options);
     };
     module.exports = coerce;
   }
@@ -1002,7 +1002,7 @@ var require_coerce = __commonJS({
 var require_truncate = __commonJS({
   "node_modules/semver/functions/truncate.js"(exports, module) {
     "use strict";
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var constants = require_constants();
     var SemVer = require_semver();
     var truncate = (version, truncation, options) => {
@@ -1014,7 +1014,7 @@ var require_truncate = __commonJS({
     };
     var cloneInputVersion = (version, options) => {
       const versionStringToParse = version instanceof SemVer ? version.version : version;
-      return parse2(versionStringToParse, options);
+      return parse3(versionStringToParse, options);
     };
     var doTruncation = (version, truncation) => {
       if (isPrerelease(truncation)) {
@@ -1092,12 +1092,12 @@ var require_trim_comparator_whitespace = __commonJS({
     }
     var isWhitespace = (char) => char !== void 0 && whitespace[char.charCodeAt(0)] === 1;
     var isVersionPrefix = (char) => char === "v" || char === "=" || isWhitespace(char);
-    var isDigit = (char) => char !== void 0 && char >= "0" && char <= "9";
+    var isDigit2 = (char) => char !== void 0 && char >= "0" && char <= "9";
     var isLetter = (char) => char !== void 0 && (char >= "a" && char <= "z" || char >= "A" && char <= "Z");
-    var isIdentifierCharacter = (char) => isDigit(char) || isLetter(char) || char === "-";
-    var isVersionStart = (char) => isDigit(char) || char === "x" || char === "X" || char === "*";
+    var isIdentifierCharacter = (char) => isDigit2(char) || isLetter(char) || char === "-";
+    var isVersionStart = (char) => isDigit2(char) || char === "x" || char === "X" || char === "*";
     var findDigitsEndIndex = (range, start, limit, digitRuns) => {
-      if (!isDigit(range[start])) {
+      if (!isDigit2(range[start])) {
         return start;
       }
       if (start >= digitRuns.start && start < digitRuns.end) {
@@ -1107,7 +1107,7 @@ var require_trim_comparator_whitespace = __commonJS({
         return Math.min(start + limit, digitRuns.previousEnd);
       }
       let end = start + 1;
-      while (isDigit(range[end])) {
+      while (isDigit2(range[end])) {
         end++;
       }
       digitRuns.previousStart = digitRuns.start;
@@ -1199,7 +1199,7 @@ var require_trim_comparator_whitespace = __commonJS({
       return findBuildEndIndex(range, prereleaseEnd);
     };
     var findPartialVersionComponentEndIndex = (range, start, digitRuns) => {
-      if (isDigit(range[start])) {
+      if (isDigit2(range[start])) {
         return findVersionNumberEndIndex(range, start, false, digitRuns);
       }
       return isVersionStart(range[start]) ? start + 1 : start;
@@ -1273,7 +1273,7 @@ var require_range = __commonJS({
   "node_modules/semver/classes/range.js"(exports, module) {
     "use strict";
     var SPACE_CHARACTERS = /\s+/g;
-    var Range7 = class _Range {
+    var Range8 = class _Range {
       constructor(range, options) {
         options = parseOptions(options);
         if (range instanceof _Range) {
@@ -1412,7 +1412,7 @@ var require_range = __commonJS({
         return false;
       }
     };
-    module.exports = Range7;
+    module.exports = Range8;
     var LRU = require_lrucache();
     var cache = new LRU();
     var parseOptions = require_parse_options();
@@ -1724,12 +1724,12 @@ var require_comparator = __commonJS({
           if (this.value === "") {
             return true;
           }
-          return new Range7(comp.value, options).test(this.value);
+          return new Range8(comp.value, options).test(this.value);
         } else if (comp.operator === "") {
           if (comp.value === "") {
             return true;
           }
-          return new Range7(this.value, options).test(comp.semver);
+          return new Range8(this.value, options).test(comp.semver);
         }
         options = parseOptions(options);
         if (options.includePrerelease && (this.value === "<0.0.0-0" || comp.value === "<0.0.0-0")) {
@@ -1762,7 +1762,7 @@ var require_comparator = __commonJS({
     var cmp = require_cmp();
     var debug4 = require_debug();
     var SemVer = require_semver();
-    var Range7 = require_range();
+    var Range8 = require_range();
   }
 });
 
@@ -1770,10 +1770,10 @@ var require_comparator = __commonJS({
 var require_satisfies = __commonJS({
   "node_modules/semver/functions/satisfies.js"(exports, module) {
     "use strict";
-    var Range7 = require_range();
+    var Range8 = require_range();
     var satisfies = (version, range, options) => {
       try {
-        range = new Range7(range, options);
+        range = new Range8(range, options);
       } catch (er) {
         return false;
       }
@@ -1787,8 +1787,8 @@ var require_satisfies = __commonJS({
 var require_to_comparators = __commonJS({
   "node_modules/semver/ranges/to-comparators.js"(exports, module) {
     "use strict";
-    var Range7 = require_range();
-    var toComparators = (range, options) => new Range7(range, options).set.map((comp) => comp.map((c) => c.value).join(" ").trim().split(" "));
+    var Range8 = require_range();
+    var toComparators = (range, options) => new Range8(range, options).set.map((comp) => comp.map((c) => c.value).join(" ").trim().split(" "));
     module.exports = toComparators;
   }
 });
@@ -1798,13 +1798,13 @@ var require_max_satisfying = __commonJS({
   "node_modules/semver/ranges/max-satisfying.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var Range7 = require_range();
+    var Range8 = require_range();
     var maxSatisfying = (versions, range, options) => {
       let max = null;
       let maxSV = null;
       let rangeObj = null;
       try {
-        rangeObj = new Range7(range, options);
+        rangeObj = new Range8(range, options);
       } catch (er) {
         return null;
       }
@@ -1827,13 +1827,13 @@ var require_min_satisfying = __commonJS({
   "node_modules/semver/ranges/min-satisfying.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var Range7 = require_range();
+    var Range8 = require_range();
     var minSatisfying = (versions, range, options) => {
       let min = null;
       let minSV = null;
       let rangeObj = null;
       try {
-        rangeObj = new Range7(range, options);
+        rangeObj = new Range8(range, options);
       } catch (er) {
         return null;
       }
@@ -1856,10 +1856,10 @@ var require_min_version = __commonJS({
   "node_modules/semver/ranges/min-version.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var Range7 = require_range();
+    var Range8 = require_range();
     var gt = require_gt();
     var minVersion = (range, loose) => {
-      range = new Range7(range, loose);
+      range = new Range8(range, loose);
       let minver = new SemVer("0.0.0");
       if (range.test(minver)) {
         return minver;
@@ -1914,10 +1914,10 @@ var require_min_version = __commonJS({
 var require_valid2 = __commonJS({
   "node_modules/semver/ranges/valid.js"(exports, module) {
     "use strict";
-    var Range7 = require_range();
+    var Range8 = require_range();
     var validRange = (range, options) => {
       try {
-        return new Range7(range, options).range || "*";
+        return new Range8(range, options).range || "*";
       } catch (er) {
         return null;
       }
@@ -1933,7 +1933,7 @@ var require_outside = __commonJS({
     var SemVer = require_semver();
     var Comparator = require_comparator();
     var { ANY } = Comparator;
-    var Range7 = require_range();
+    var Range8 = require_range();
     var satisfies = require_satisfies();
     var gt = require_gt();
     var lt = require_lt();
@@ -1941,7 +1941,7 @@ var require_outside = __commonJS({
     var gte = require_gte();
     var outside = (version, range, hilo, options) => {
       version = new SemVer(version, options);
-      range = new Range7(range, options);
+      range = new Range8(range, options);
       let gtfn, ltefn, ltfn, comp, ecomp;
       switch (hilo) {
         case ">":
@@ -2019,10 +2019,10 @@ var require_ltr = __commonJS({
 var require_intersects = __commonJS({
   "node_modules/semver/ranges/intersects.js"(exports, module) {
     "use strict";
-    var Range7 = require_range();
+    var Range8 = require_range();
     var intersects = (r1, r2, options) => {
-      r1 = new Range7(r1, options);
-      r2 = new Range7(r2, options);
+      r1 = new Range8(r1, options);
+      r2 = new Range8(r2, options);
       return r1.intersects(r2, options);
     };
     module.exports = intersects;
@@ -2083,7 +2083,7 @@ var require_simplify = __commonJS({
 var require_subset = __commonJS({
   "node_modules/semver/ranges/subset.js"(exports, module) {
     "use strict";
-    var Range7 = require_range();
+    var Range8 = require_range();
     var Comparator = require_comparator();
     var { ANY } = Comparator;
     var satisfies = require_satisfies();
@@ -2092,8 +2092,8 @@ var require_subset = __commonJS({
       if (sub === dom) {
         return true;
       }
-      sub = new Range7(sub, options);
-      dom = new Range7(dom, options);
+      sub = new Range8(sub, options);
+      dom = new Range8(dom, options);
       let sawNonNull = false;
       OUTER: for (const simpleSub of sub.set) {
         for (const simpleDom of dom.set) {
@@ -2249,7 +2249,7 @@ var require_semver2 = __commonJS({
     var constants = require_constants();
     var SemVer = require_semver();
     var identifiers = require_identifiers();
-    var parse2 = require_parse();
+    var parse3 = require_parse();
     var valid = require_valid();
     var clean = require_clean();
     var inc = require_inc();
@@ -2274,7 +2274,7 @@ var require_semver2 = __commonJS({
     var coerce = require_coerce();
     var truncate = require_truncate();
     var Comparator = require_comparator();
-    var Range7 = require_range();
+    var Range8 = require_range();
     var satisfies = require_satisfies();
     var toComparators = require_to_comparators();
     var maxSatisfying = require_max_satisfying();
@@ -2288,7 +2288,7 @@ var require_semver2 = __commonJS({
     var simplifyRange = require_simplify();
     var subset = require_subset();
     module.exports = {
-      parse: parse2,
+      parse: parse3,
       valid,
       clean,
       inc,
@@ -2313,7 +2313,7 @@ var require_semver2 = __commonJS({
       coerce,
       truncate,
       Comparator,
-      Range: Range7,
+      Range: Range8,
       satisfies,
       toComparators,
       maxSatisfying,
@@ -2345,10 +2345,10 @@ var require_is = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     exports.typedArray = typedArray;
     exports.thenable = thenable;
@@ -2358,7 +2358,7 @@ var require_is = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -2367,11 +2367,11 @@ var require_is = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
     function typedArray(value, check) {
       return Array.isArray(value) && value.every(check);
@@ -2389,10 +2389,10 @@ var require_is2 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     function boolean(value) {
       return value === true || value === false;
@@ -2400,7 +2400,7 @@ var require_is2 = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -2409,11 +2409,11 @@ var require_is2 = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
   }
 });
@@ -5644,8 +5644,8 @@ var require_main = __commonJS({
         }
         Position5.is = is;
       })(Position4 || (exports2.Position = Position4 = {}));
-      var Range7;
-      (function(Range8) {
+      var Range8;
+      (function(Range9) {
         function create(one, two, three, four) {
           if (Is.uinteger(one) && Is.uinteger(two) && Is.uinteger(three) && Is.uinteger(four)) {
             return { start: Position4.create(one, two), end: Position4.create(three, four) };
@@ -5655,25 +5655,25 @@ var require_main = __commonJS({
             throw new Error("Range#create called with invalid arguments[".concat(one, ", ").concat(two, ", ").concat(three, ", ").concat(four, "]"));
           }
         }
-        Range8.create = create;
+        Range9.create = create;
         function is(value) {
           var candidate = value;
           return Is.objectLiteral(candidate) && Position4.is(candidate.start) && Position4.is(candidate.end);
         }
-        Range8.is = is;
-      })(Range7 || (exports2.Range = Range7 = {}));
-      var Location2;
-      (function(Location3) {
+        Range9.is = is;
+      })(Range8 || (exports2.Range = Range8 = {}));
+      var Location3;
+      (function(Location4) {
         function create(uri, range) {
           return { uri, range };
         }
-        Location3.create = create;
+        Location4.create = create;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Range7.is(candidate.range) && (Is.string(candidate.uri) || Is.undefined(candidate.uri));
+          return Is.objectLiteral(candidate) && Range8.is(candidate.range) && (Is.string(candidate.uri) || Is.undefined(candidate.uri));
         }
-        Location3.is = is;
-      })(Location2 || (exports2.Location = Location2 = {}));
+        Location4.is = is;
+      })(Location3 || (exports2.Location = Location3 = {}));
       var LocationLink2;
       (function(LocationLink3) {
         function create(targetUri, targetRange, targetSelectionRange, originSelectionRange) {
@@ -5682,7 +5682,7 @@ var require_main = __commonJS({
         LocationLink3.create = create;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Range7.is(candidate.targetRange) && Is.string(candidate.targetUri) && Range7.is(candidate.targetSelectionRange) && (Range7.is(candidate.originSelectionRange) || Is.undefined(candidate.originSelectionRange));
+          return Is.objectLiteral(candidate) && Range8.is(candidate.targetRange) && Is.string(candidate.targetUri) && Range8.is(candidate.targetSelectionRange) && (Range8.is(candidate.originSelectionRange) || Is.undefined(candidate.originSelectionRange));
         }
         LocationLink3.is = is;
       })(LocationLink2 || (exports2.LocationLink = LocationLink2 = {}));
@@ -5714,7 +5714,7 @@ var require_main = __commonJS({
         ColorInformation2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Range7.is(candidate.range) && Color.is(candidate.color);
+          return Is.objectLiteral(candidate) && Range8.is(candidate.range) && Color.is(candidate.color);
         }
         ColorInformation2.is = is;
       })(ColorInformation || (exports2.ColorInformation = ColorInformation = {}));
@@ -5779,7 +5779,7 @@ var require_main = __commonJS({
         DiagnosticRelatedInformation2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.defined(candidate) && Location2.is(candidate.location) && Is.string(candidate.message);
+          return Is.defined(candidate) && Location3.is(candidate.location) && Is.string(candidate.message);
         }
         DiagnosticRelatedInformation2.is = is;
       })(DiagnosticRelatedInformation || (exports2.DiagnosticRelatedInformation = DiagnosticRelatedInformation = {}));
@@ -5825,7 +5825,7 @@ var require_main = __commonJS({
         function is(value) {
           var _a2;
           var candidate = value;
-          return Is.defined(candidate) && Range7.is(candidate.range) && (Is.string(candidate.message) || MarkupContent.is(candidate.message)) && (Is.number(candidate.severity) || Is.undefined(candidate.severity)) && (Is.integer(candidate.code) || Is.string(candidate.code) || Is.undefined(candidate.code)) && (Is.undefined(candidate.codeDescription) || Is.string((_a2 = candidate.codeDescription) === null || _a2 === void 0 ? void 0 : _a2.href)) && (Is.string(candidate.source) || Is.undefined(candidate.source)) && (Is.undefined(candidate.relatedInformation) || Is.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation.is));
+          return Is.defined(candidate) && Range8.is(candidate.range) && (Is.string(candidate.message) || MarkupContent.is(candidate.message)) && (Is.number(candidate.severity) || Is.undefined(candidate.severity)) && (Is.integer(candidate.code) || Is.string(candidate.code) || Is.undefined(candidate.code)) && (Is.undefined(candidate.codeDescription) || Is.string((_a2 = candidate.codeDescription) === null || _a2 === void 0 ? void 0 : _a2.href)) && (Is.string(candidate.source) || Is.undefined(candidate.source)) && (Is.undefined(candidate.relatedInformation) || Is.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation.is));
         }
         Diagnostic4.is = is;
         function is3_17(value) {
@@ -5879,7 +5879,7 @@ var require_main = __commonJS({
         TextEdit4.del = del;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Is.string(candidate.newText) && Range7.is(candidate.range);
+          return Is.objectLiteral(candidate) && Is.string(candidate.newText) && Range8.is(candidate.range);
         }
         TextEdit4.is = is;
       })(TextEdit3 || (exports2.TextEdit = TextEdit3 = {}));
@@ -6105,7 +6105,7 @@ var require_main = __commonJS({
       (function(SnippetTextEdit2) {
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Range7.is(candidate.range) && StringValue.isSnippet(candidate.snippet) && (candidate.annotationId === void 0 || (ChangeAnnotation.is(candidate.annotationId) || ChangeAnnotationIdentifier.is(candidate.annotationId)));
+          return Is.objectLiteral(candidate) && Range8.is(candidate.range) && StringValue.isSnippet(candidate.snippet) && (candidate.annotationId === void 0 || (ChangeAnnotation.is(candidate.annotationId) || ChangeAnnotationIdentifier.is(candidate.annotationId)));
         }
         SnippetTextEdit2.is = is;
       })(SnippetTextEdit || (exports2.SnippetTextEdit = SnippetTextEdit = {}));
@@ -6496,7 +6496,7 @@ var require_main = __commonJS({
         InsertReplaceEdit2.create = create;
         function is(value) {
           var candidate = value;
-          return candidate && Is.string(candidate.newText) && Range7.is(candidate.insert) && Range7.is(candidate.replace);
+          return candidate && Is.string(candidate.newText) && Range8.is(candidate.insert) && Range8.is(candidate.replace);
         }
         InsertReplaceEdit2.is = is;
       })(InsertReplaceEdit || (exports2.InsertReplaceEdit = InsertReplaceEdit = {}));
@@ -6548,7 +6548,7 @@ var require_main = __commonJS({
       (function(Hover3) {
         function is(value) {
           var candidate = value;
-          return !!candidate && Is.objectLiteral(candidate) && (MarkupContent.is(candidate.contents) || MarkedString.is(candidate.contents) || Is.typedArray(candidate.contents, MarkedString.is)) && (value.range === void 0 || Range7.is(value.range));
+          return !!candidate && Is.objectLiteral(candidate) && (MarkupContent.is(candidate.contents) || MarkedString.is(candidate.contents) || Is.typedArray(candidate.contents, MarkedString.is)) && (value.range === void 0 || Range8.is(value.range));
         }
         Hover3.is = is;
       })(Hover2 || (exports2.Hover = Hover2 = {}));
@@ -6669,7 +6669,7 @@ var require_main = __commonJS({
         DocumentSymbol3.create = create;
         function is(value) {
           var candidate = value;
-          return candidate && Is.string(candidate.name) && Is.number(candidate.kind) && Range7.is(candidate.range) && Range7.is(candidate.selectionRange) && (candidate.detail === void 0 || Is.string(candidate.detail)) && (candidate.deprecated === void 0 || Is.boolean(candidate.deprecated)) && (candidate.children === void 0 || Array.isArray(candidate.children)) && (candidate.tags === void 0 || Array.isArray(candidate.tags));
+          return candidate && Is.string(candidate.name) && Is.number(candidate.kind) && Range8.is(candidate.range) && Range8.is(candidate.selectionRange) && (candidate.detail === void 0 || Is.string(candidate.detail)) && (candidate.deprecated === void 0 || Is.boolean(candidate.deprecated)) && (candidate.children === void 0 || Array.isArray(candidate.children)) && (candidate.tags === void 0 || Array.isArray(candidate.tags));
         }
         DocumentSymbol3.is = is;
       })(DocumentSymbol2 || (exports2.DocumentSymbol = DocumentSymbol2 = {}));
@@ -6756,7 +6756,7 @@ var require_main = __commonJS({
         CodeLens2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.defined(candidate) && Range7.is(candidate.range) && (Is.undefined(candidate.command) || Command.is(candidate.command));
+          return Is.defined(candidate) && Range8.is(candidate.range) && (Is.undefined(candidate.command) || Command.is(candidate.command));
         }
         CodeLens2.is = is;
       })(CodeLens || (exports2.CodeLens = CodeLens = {}));
@@ -6780,7 +6780,7 @@ var require_main = __commonJS({
         DocumentLink2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.defined(candidate) && Range7.is(candidate.range) && (Is.undefined(candidate.target) || Is.string(candidate.target));
+          return Is.defined(candidate) && Range8.is(candidate.range) && (Is.undefined(candidate.target) || Is.string(candidate.target));
         }
         DocumentLink2.is = is;
       })(DocumentLink || (exports2.DocumentLink = DocumentLink = {}));
@@ -6792,7 +6792,7 @@ var require_main = __commonJS({
         SelectionRange2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && Range7.is(candidate.range) && (candidate.parent === void 0 || SelectionRange2.is(candidate.parent));
+          return Is.objectLiteral(candidate) && Range8.is(candidate.range) && (candidate.parent === void 0 || SelectionRange2.is(candidate.parent));
         }
         SelectionRange2.is = is;
       })(SelectionRange || (exports2.SelectionRange = SelectionRange = {}));
@@ -6852,7 +6852,7 @@ var require_main = __commonJS({
         InlineValueText2.create = create;
         function is(value) {
           var candidate = value;
-          return candidate !== void 0 && candidate !== null && Range7.is(candidate.range) && Is.string(candidate.text);
+          return candidate !== void 0 && candidate !== null && Range8.is(candidate.range) && Is.string(candidate.text);
         }
         InlineValueText2.is = is;
       })(InlineValueText || (exports2.InlineValueText = InlineValueText = {}));
@@ -6864,7 +6864,7 @@ var require_main = __commonJS({
         InlineValueVariableLookup2.create = create;
         function is(value) {
           var candidate = value;
-          return candidate !== void 0 && candidate !== null && Range7.is(candidate.range) && Is.boolean(candidate.caseSensitiveLookup) && (Is.string(candidate.variableName) || candidate.variableName === void 0);
+          return candidate !== void 0 && candidate !== null && Range8.is(candidate.range) && Is.boolean(candidate.caseSensitiveLookup) && (Is.string(candidate.variableName) || candidate.variableName === void 0);
         }
         InlineValueVariableLookup2.is = is;
       })(InlineValueVariableLookup || (exports2.InlineValueVariableLookup = InlineValueVariableLookup = {}));
@@ -6876,7 +6876,7 @@ var require_main = __commonJS({
         InlineValueEvaluatableExpression2.create = create;
         function is(value) {
           var candidate = value;
-          return candidate !== void 0 && candidate !== null && Range7.is(candidate.range) && (Is.string(candidate.expression) || candidate.expression === void 0);
+          return candidate !== void 0 && candidate !== null && Range8.is(candidate.range) && (Is.string(candidate.expression) || candidate.expression === void 0);
         }
         InlineValueEvaluatableExpression2.is = is;
       })(InlineValueEvaluatableExpression || (exports2.InlineValueEvaluatableExpression = InlineValueEvaluatableExpression = {}));
@@ -6888,7 +6888,7 @@ var require_main = __commonJS({
         InlineValueContext2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.defined(candidate) && Range7.is(value.stoppedLocation);
+          return Is.defined(candidate) && Range8.is(value.stoppedLocation);
         }
         InlineValueContext2.is = is;
       })(InlineValueContext || (exports2.InlineValueContext = InlineValueContext = {}));
@@ -6909,7 +6909,7 @@ var require_main = __commonJS({
         InlayHintLabelPart2.create = create;
         function is(value) {
           var candidate = value;
-          return Is.objectLiteral(candidate) && (candidate.tooltip === void 0 || Is.string(candidate.tooltip) || MarkupContent.is(candidate.tooltip)) && (candidate.location === void 0 || Location2.is(candidate.location)) && (candidate.command === void 0 || Command.is(candidate.command));
+          return Is.objectLiteral(candidate) && (candidate.tooltip === void 0 || Is.string(candidate.tooltip) || MarkupContent.is(candidate.tooltip)) && (candidate.location === void 0 || Location3.is(candidate.location)) && (candidate.command === void 0 || Command.is(candidate.command));
         }
         InlayHintLabelPart2.is = is;
       })(InlayHintLabelPart || (exports2.InlayHintLabelPart = InlayHintLabelPart = {}));
@@ -7172,10 +7172,10 @@ var require_main = __commonJS({
           return toString3.call(value) === "[object String]";
         }
         Is2.string = string;
-        function number(value) {
+        function number2(value) {
           return toString3.call(value) === "[object Number]";
         }
-        Is2.number = number;
+        Is2.number = number2;
         function numberRange(value, min, max) {
           return toString3.call(value) === "[object Number]" && min <= value && value <= max;
         }
@@ -7295,10 +7295,10 @@ var require_is3 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.boolean = boolean;
     exports.string = string;
-    exports.number = number;
+    exports.number = number2;
     exports.error = error;
     exports.func = func;
-    exports.array = array;
+    exports.array = array2;
     exports.stringArray = stringArray2;
     exports.typedArray = typedArray;
     exports.objectLiteral = objectLiteral;
@@ -7308,7 +7308,7 @@ var require_is3 = __commonJS({
     function string(value) {
       return typeof value === "string" || value instanceof String;
     }
-    function number(value) {
+    function number2(value) {
       return typeof value === "number" || value instanceof Number;
     }
     function error(value) {
@@ -7317,11 +7317,11 @@ var require_is3 = __commonJS({
     function func(value) {
       return typeof value === "function";
     }
-    function array(value) {
+    function array2(value) {
       return Array.isArray(value);
     }
     function stringArray2(value) {
-      return array(value) && value.every((elem) => string(elem));
+      return array2(value) && value.every((elem) => string(elem));
     }
     function typedArray(value, check) {
       return Array.isArray(value) && value.every(check);
@@ -8953,7 +8953,7 @@ var require_uuid = __commonJS({
     exports.empty = void 0;
     exports.v4 = v4;
     exports.isUUID = isUUID;
-    exports.parse = parse2;
+    exports.parse = parse3;
     exports.generateUuid = generateUuid;
     var ValueUUID = class {
       _value;
@@ -8970,8 +8970,8 @@ var require_uuid = __commonJS({
     var V4UUID = class _V4UUID extends ValueUUID {
       static _chars = ["0", "1", "2", "3", "4", "5", "6", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
       static _timeHighBits = ["8", "9", "a", "b"];
-      static _oneOf(array) {
-        return array[Math.floor(array.length * Math.random())];
+      static _oneOf(array2) {
+        return array2[Math.floor(array2.length * Math.random())];
       }
       static _randomHex() {
         return _V4UUID._oneOf(_V4UUID._chars);
@@ -9025,7 +9025,7 @@ var require_uuid = __commonJS({
     function isUUID(value) {
       return _UUIDPattern.test(value);
     }
-    function parse2(value) {
+    function parse3(value) {
       if (!isUUID(value)) {
         throw new Error("invalid uuid");
       }
@@ -10196,8 +10196,8 @@ var require_notebook = __commonJS({
           if (change.cells !== void 0) {
             const changedCells = change.cells;
             if (changedCells.structure !== void 0) {
-              const array = changedCells.structure.array;
-              notebookDocument.cells.splice(array.start, array.deleteCount, ...array.cells !== void 0 ? array.cells : []);
+              const array2 = changedCells.structure.array;
+              notebookDocument.cells.splice(array2.start, array2.deleteCount, ...array2.cells !== void 0 ? array2.cells : []);
               if (changedCells.structure.didOpen !== void 0) {
                 for (const open of changedCells.structure.didOpen) {
                   await cellTextDocumentConnection.openTextDocument({ textDocument: open });
@@ -12269,7 +12269,7 @@ var require_ms = __commonJS({
       options = options || {};
       var type = typeof val;
       if (type === "string" && val.length > 0) {
-        return parse2(val);
+        return parse3(val);
       } else if (type === "number" && isFinite(val)) {
         return options.long ? fmtLong(val) : fmtShort(val);
       }
@@ -12277,7 +12277,7 @@ var require_ms = __commonJS({
         "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
       );
     };
-    function parse2(str) {
+    function parse3(str) {
       str = String(str);
       if (str.length > 100) {
         return;
@@ -12420,12 +12420,12 @@ var require_common = __commonJS({
             args.unshift("%O");
           }
           let index2 = 0;
-          args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+          args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format2) => {
             if (match === "%%") {
               return "%";
             }
             index2++;
-            const formatter = createDebug.formatters[format];
+            const formatter = createDebug.formatters[format2];
             if (typeof formatter === "function") {
               const val = args[index2];
               match = formatter.call(self, val);
@@ -13741,7 +13741,7 @@ function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ n
       );
     }
   };
-  const visit = (initial) => {
+  const visit2 = (initial) => {
     const pending = [initial];
     while (pending.length) {
       const relative2 = pending.pop();
@@ -13797,11 +13797,11 @@ function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ n
     }
   };
   for (const relative2 of roots) {
-    visit(relative2);
+    visit2(relative2);
   }
   for (const relative2 of overlays.keys()) {
     if (roots.some((name) => relative2 === name || relative2.startsWith(`${name}/`)) && !names.has(relative2.normalize("NFC").toLowerCase())) {
-      visit(relative2);
+      visit2(relative2);
     }
   }
   files.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
@@ -14954,7 +14954,7 @@ function bindSourceFragment(fragment, replacements) {
 
 // packages/core/src/ir/define-template.ts
 function parseDefineTemplate(text2, escapes = "basic") {
-  const parse2 = (start, end) => {
+  const parse3 = (start, end) => {
     const parts2 = [];
     for (let index2 = start; index2 < end; index2++) {
       const next = text2.at(index2 + 1);
@@ -14986,7 +14986,7 @@ function parseDefineTemplate(text2, escapes = "basic") {
           end: cursor,
           name: text2.slice(index2 + 2, cursor - 1),
           braced: true,
-          children: parse2(index2 + 2, cursor - 1)
+          children: parse3(index2 + 2, cursor - 1)
         });
         index2 = cursor - 1;
       } else if (next && /\w/.test(next)) {
@@ -15007,7 +15007,7 @@ function parseDefineTemplate(text2, escapes = "basic") {
     }
     return parts2;
   };
-  return { text: text2, parts: parse2(0, text2.length) };
+  return { text: text2, parts: parse3(0, text2.length) };
 }
 function bindDefineTemplate(template, fragment, resolve, errorMessage = "Error: Mismatched braces in define name.") {
   return bindSourceFragment(
@@ -16276,11 +16276,11 @@ var syntaxExpression = (value) => {
       return false;
   }
 };
-function syntaxCodec(version, parse2, guard) {
+function syntaxCodec(version, parse3, guard) {
   return {
     version,
     parse(input2) {
-      return copySyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+      return copySyntaxValue(JSON.parse(JSON.stringify(parse3(input2))));
     },
     validate: guard,
     read(payload) {
@@ -16291,11 +16291,11 @@ function syntaxCodec(version, parse2, guard) {
     }
   };
 }
-function immutableSyntaxCodec(version, parse2, guard) {
+function immutableSyntaxCodec(version, parse3, guard) {
   return {
     version,
     parse(input2) {
-      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse3(input2))));
     },
     validate: guard,
     read(payload) {
@@ -16324,6 +16324,7 @@ function parseAssetCall(command, line) {
     return void 0;
   }
   let at = callStart + prefix[0].length;
+  const lineStarts = line === void 0 ? void 0 : sourceLineStarts(command);
   const span = (start, end) => createSourceSpan(start, end, line);
   const fail2 = (message) => {
     throw new Error(`includeAsset at column ${at + 1}: ${message}`);
@@ -16455,7 +16456,11 @@ function parseAssetCall(command, line) {
     }
     return {
       kind: "number",
-      expression: parseDirectiveExpression(expression2, false),
+      expression: parseDirectiveExpression(
+        expression2,
+        false,
+        line === void 0 ? void 0 : { text: command, offset: start, line, lineStarts }
+      ),
       text: expression2,
       span: span(start, at)
     };
@@ -16886,7 +16891,7 @@ function bindNumericTemplate(template, values) {
     return void 0;
   }
   const counts = template.parameters.map(() => 0);
-  const visit = (node) => {
+  const visit2 = (node) => {
     if (node.type === "identifier") {
       const index2 = template.parameters.indexOf(node.name);
       if (index2 >= 0) {
@@ -16910,16 +16915,16 @@ function bindNumericTemplate(template, values) {
     }
     switch (node.type) {
       case "binary":
-        return { ...node, left: visit(node.left), right: visit(node.right) };
+        return { ...node, left: visit2(node.left), right: visit2(node.right) };
       case "unary":
-        return { ...node, argument: visit(node.argument) };
+        return { ...node, argument: visit2(node.argument) };
       case "call":
-        return { ...node, arguments: node.arguments.map(visit) };
+        return { ...node, arguments: node.arguments.map(visit2) };
       case "range":
-        return { ...node, start: visit(node.start), end: visit(node.end) };
+        return { ...node, start: visit2(node.start), end: visit2(node.end) };
       // Replacing reference roots/properties can change grammar; the fragment path owns those sites.
       case "index":
-        return { ...node, index: visit(node.index) };
+        return { ...node, index: visit2(node.index) };
       case "defineReference":
       case "error":
       case "literal":
@@ -16933,7 +16938,7 @@ function bindNumericTemplate(template, values) {
     }
     return node;
   };
-  const result = visit(template.syntax);
+  const result = visit2(template.syntax);
   return counts.every((count, index2) => count === template.sites[index2].length) ? result : void 0;
 }
 function bindFunctionTemplate(template, values) {
@@ -19219,9 +19224,9 @@ var DirectiveRegistry = class {
     }
   }
   /** Core and target handlers share a versioned parser and checked, serializable execution payload. */
-  registerTyped(keywords, parse2, validate3, execute3) {
+  registerTyped(keywords, parse3, validate3, execute3) {
     const names = typeof keywords === "string" ? [keywords] : keywords;
-    const codec = syntaxCodec("1", parse2, validate3);
+    const codec = syntaxCodec("1", parse3, validate3);
     this.registerSyntax(
       names,
       `core.directive.${names[0]}`,
@@ -19234,9 +19239,9 @@ var DirectiveRegistry = class {
    * Guards must be pure; execution state belongs in the session, never in the payload.
    * Plugin registration remains mutable; unknown/transported payloads are copied before validation.
    */
-  registerImmutableTyped(keywords, parse2, validate3, execute3) {
+  registerImmutableTyped(keywords, parse3, validate3, execute3) {
     const names = typeof keywords === "string" ? [keywords] : keywords;
-    const codec = immutableSyntaxCodec("1", parse2, validate3);
+    const codec = immutableSyntaxCodec("1", parse3, validate3);
     this.registerSyntax(
       names,
       `core.directive.${names[0]}`,
@@ -19737,7 +19742,7 @@ var OperandTemplateBindingError = class extends Error {
   }
   reason;
 };
-function bindInstructionOperands(syntax2, bind, parse2) {
+function bindInstructionOperands(syntax2, bind, parse3) {
   if (syntax2.operands.length !== 1 || syntax2.operands[0].kind !== "template") {
     return syntax2;
   }
@@ -19757,7 +19762,7 @@ function bindInstructionOperands(syntax2, bind, parse2) {
     if (next === text2) {
       throw new OperandTemplateBindingError("unbound", "Unbound operand template.");
     }
-    syntax2 = parse2(next);
+    syntax2 = parse3(next);
     if (syntax2.operands.length === 1 && syntax2.operands[0].kind === "template") {
       syntax2 = { ...syntax2, operands: [{ ...syntax2.operands[0], fragment }] };
     }
@@ -19895,7 +19900,7 @@ var ReferencePlanner = class {
     }
     incrementInternalCounter("referencePlanBuilds");
     const result = [];
-    const visit = (node) => {
+    const visit2 = (node) => {
       switch (node.type) {
         case "identifier":
         case "defineReference":
@@ -19906,19 +19911,19 @@ var ReferencePlanner = class {
         case "call":
           result.push(node);
           for (const argument of node.arguments) {
-            visit(argument);
+            visit2(argument);
           }
           return;
         case "unary":
-          visit(node.argument);
+          visit2(node.argument);
           return;
         case "binary":
-          visit(node.left);
-          visit(node.right);
+          visit2(node.left);
+          visit2(node.right);
           return;
         case "range":
-          visit(node.start);
-          visit(node.end);
+          visit2(node.start);
+          visit2(node.end);
           return;
         case "literal":
         case "string":
@@ -19930,7 +19935,7 @@ var ReferencePlanner = class {
           return;
       }
     };
-    visit(expression2);
+    visit2(expression2);
     const plan2 = result.length ? result : EMPTY_REFERENCES;
     this.expressions.set(expression2, plan2);
     return plan2;
@@ -20670,14 +20675,14 @@ var MathCore = class {
         return { ...node, arguments: node.arguments.map(substitute) };
       }
       if (node.type === "member" || node.type === "index") {
-        const object2 = substitute(node.object);
-        if (!isReferenceExpressionNode(object2)) {
+        const object3 = substitute(node.object);
+        if (!isReferenceExpressionNode(object3)) {
           throw new Error("A symbolic function reference root must remain a reference.");
         }
         if (node.type === "member") {
-          return { ...node, object: object2 };
+          return { ...node, object: object3 };
         }
-        return { ...node, object: object2, index: substitute(node.index) };
+        return { ...node, object: object3, index: substitute(node.index) };
       }
       return node;
     };
@@ -20858,9 +20863,9 @@ var MathCore = class {
         if (args.length !== 2) {
           throw new Error("round() expects exactly 2 numeric arguments.");
         }
-        const number = this.numArg(name, args[0]);
+        const number2 = this.numArg(name, args[0]);
         const precision = this.numArg(name, args[1]);
-        return parseFloat(number.toFixed(precision));
+        return parseFloat(number2.toFixed(precision));
       }
       // --- String Comparisons ---
       case "stringsequal": {
@@ -21526,7 +21531,7 @@ var AssemblerEnvironment = class {
   getAssetFormats(targetId) {
     const target = this.getTarget(targetId)?.id ?? targetId;
     return [...this.#assetFormats.values()].map((record4) => record4.value).filter(
-      (format) => !format.targets || format.targets.some((supported) => canonical(supported) === canonical(target))
+      (format2) => !format2.targets || format2.targets.some((supported) => canonical(supported) === canonical(target))
     );
   }
   /**
@@ -22810,7 +22815,7 @@ function bindNumericMacroTemplate(template, args, fragment) {
     replacements.set(part.payload, { type: "literal", value, numericValue });
   }
   let boundSites = 0;
-  const visit = (node) => {
+  const visit2 = (node) => {
     if (node.type === "template" && node.form === "parameter" && node.name) {
       const replacement = replacements.get(node.name);
       if (replacement) {
@@ -22819,16 +22824,16 @@ function bindNumericMacroTemplate(template, args, fragment) {
       }
     }
     if (node.type === "binary") {
-      return { ...node, left: visit(node.left), right: visit(node.right) };
+      return { ...node, left: visit2(node.left), right: visit2(node.right) };
     }
     if (node.type === "unary") {
-      return { ...node, argument: visit(node.argument) };
+      return { ...node, argument: visit2(node.argument) };
     }
     if (node.type === "call") {
-      return { ...node, arguments: node.arguments.map(visit) };
+      return { ...node, arguments: node.arguments.map(visit2) };
     }
     if (node.type === "index") {
-      return { ...node, index: visit(node.index) };
+      return { ...node, index: visit2(node.index) };
     }
     return node;
   };
@@ -22844,7 +22849,7 @@ function bindNumericMacroTemplate(template, args, fragment) {
     ...template.numericData,
     operands: template.numericData.operands.map((operand) => ({
       text: bindText(operand.text),
-      expression: visit(operand.expression)
+      expression: visit2(operand.expression)
     }))
   };
   if (boundSites !== template.placeholders.named.length) {
@@ -23709,8 +23714,8 @@ var AssemblyOutputBuffer = class {
 };
 
 // packages/core/src/services/asset-resource-snapshot.ts
-function assetSourceMediaType(path22, format) {
-  const representation = format?.sourceRepresentations?.find(
+function assetSourceMediaType(path22, format2) {
+  const representation = format2?.sourceRepresentations?.find(
     (item) => item.extensions.some((extension2) => path22.toLowerCase().endsWith(extension2))
   );
   if (representation) {
@@ -23740,18 +23745,18 @@ function isUnknownArray3(value) {
 function isDependency(value) {
   return !!value && typeof value === "object" && "key" in value && isName(value.key) && "path" in value && isName(value.path) && (!("relativeTo" in value) || value.relativeTo === void 0 || isName(value.relativeTo)) && (!("mediaType" in value) || value.mediaType === void 0 || isName(value.mediaType));
 }
-function resolveAssetResourceSnapshot(format, source, options, host) {
+function resolveAssetResourceSnapshot(format2, source, options, host) {
   const resources = {};
   const paths = {};
   Object.setPrototypeOf(resources, null);
   Object.setPrototypeOf(paths, null);
   const parents = /* @__PURE__ */ new Map();
-  const declared = format.resourcePaths?.(structuredClone(options)) ?? [];
+  const declared = format2.resourcePaths?.(structuredClone(options)) ?? [];
   if (!isUnknownArray3(declared) || !declared.every(isName)) {
-    throw new Error(`Asset format '${format.id}' returned invalid resource paths.`);
+    throw new Error(`Asset format '${format2.id}' returned invalid resource paths.`);
   }
   for (let depth = 0; depth < 32; depth++) {
-    const dynamic = format.resourceDependencies?.(
+    const dynamic = format2.resourceDependencies?.(
       { ...source, bytes: source.bytes.slice() },
       structuredClone(options),
       Object.fromEntries(
@@ -23762,10 +23767,10 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
       )
     ) ?? [];
     if (!isUnknownArray3(dynamic) || !dynamic.every(isDependency)) {
-      throw new Error(`Asset format '${format.id}' returned invalid resource dependencies.`);
+      throw new Error(`Asset format '${format2.id}' returned invalid resource dependencies.`);
     }
     if (declared.length + dynamic.length > 1024) {
-      throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
+      throw new Error(`Asset format '${format2.id}' exceeds the resource closure limit.`);
     }
     const requests = [
       ...declared.map((path22) => ({ key: path22, path: path22, relativeTo: void 0, mediaType: void 0 })),
@@ -23797,7 +23802,7 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
         continue;
       }
       if (Object.keys(paths).length >= 1024) {
-        throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
+        throw new Error(`Asset format '${format2.id}' exceeds the resource closure limit.`);
       }
       paths[request.key] = resolved;
       parents.set(request.key, request.relativeTo);
@@ -23808,7 +23813,7 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
       return { resources, paths };
     }
   }
-  throw new Error(`Asset format '${format.id}' exceeds the resource discovery depth limit.`);
+  throw new Error(`Asset format '${format2.id}' exceeds the resource discovery depth limit.`);
 }
 
 // packages/core/src/services/asset-assembly-service.ts
@@ -23935,6 +23940,161 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     return value;
   }
+  /** Link-time operands are deliberately excluded from the layout-independent converter options. */
+  #options(call) {
+    return Object.fromEntries(
+      Object.entries(call.options).filter(([key]) => key !== "bind" && key !== "symbols").map(([key, node]) => [key, this.#value(node)])
+    );
+  }
+  /** Preserve expression IR so forward references follow the same resolution as source data. */
+  #bindings(call) {
+    const bindings = /* @__PURE__ */ new Map();
+    const node = Object.hasOwn(call.options, "bind") ? call.options.bind : void 0;
+    if (node === void 0) {
+      return bindings;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset bind must map field names to numeric expressions.");
+    }
+    for (const [key, value] of Object.entries(node.entries)) {
+      if (value.kind !== "number") {
+        throw new Error(`includeAsset binding '${key}' requires a numeric expression.`);
+      }
+      bindings.set(key, value);
+    }
+    return bindings;
+  }
+  /** Parse the assembler's symbol selectors without passing them to the asset converter. */
+  #symbols(call) {
+    const symbols = /* @__PURE__ */ new Map();
+    const node = Object.hasOwn(call.options, "symbols") ? call.options.symbols : void 0;
+    if (node === void 0) {
+      return symbols;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset symbols must map label names to quoted region IDs.");
+    }
+    const identifier3 = /^[A-Z_a-z]\w*$/;
+    for (const [name, value] of Object.entries(node.entries)) {
+      if (!identifier3.test(name) || value.kind !== "string") {
+        throw new Error(`Invalid includeAsset symbol '${name}'.`);
+      }
+      const reference2 = this.#text(value);
+      if (reference2 !== "$" && !reference2.split(".").every((segment) => identifier3.test(segment))) {
+        throw new Error(`includeAsset symbol '${name}' requires a named region or '$'.`);
+      }
+      symbols.set(name, reference2);
+    }
+    return symbols;
+  }
+  /** Validate the selected layout before exposing any addresses to the symbol table. */
+  #symbolSpans(names, fields, regions, size) {
+    const spans = new Map([
+      ["$", { reference: "$", offset: 0, size }],
+      ...fields.map((field) => [field.reference, field])
+    ]);
+    for (const region of regions) {
+      const { reference: reference2, offset, size: extent } = region;
+      if (!reference2 || spans.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(extent) || offset < 0 || extent < 0 || offset + extent > size) {
+        throw new Error(`Invalid or duplicate includeAsset region '${reference2}'.`);
+      }
+      spans.set(reference2, region);
+    }
+    return [...names].map(([name, reference2]) => {
+      const span = spans.get(reference2);
+      if (!span) {
+        throw new Error(`includeAsset symbol '${name}' refers to missing region '${reference2}'.`);
+      }
+      return { name, reference: reference2, offset: span.offset, size: span.size };
+    });
+  }
+  /** Define labels in every assembly stage, before any binding can reference this output. */
+  declareSymbols() {
+    const { session } = this;
+    for (const { name, offset, size } of this.lastEmission?.symbols ?? []) {
+      const address3 = session.moduleAssembly ? session.currentAddress + offset : session.pluginAddressSpace.advance(session.currentAddress, offset);
+      session.symbolScope.setLabel(name, address3, false, false, false, false, size);
+    }
+  }
+  /** Validate ordering, extent and uniqueness before any field or byte reaches the output writer. */
+  #fields(fields, bindings, size) {
+    const seen = /* @__PURE__ */ new Set();
+    let end = 0;
+    const declared = fields.toSorted((left, right) => left.offset - right.offset).map((field) => {
+      const { reference: reference2, offset, size: width, scalar: scalar3 } = field;
+      if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width) || width <= 0 || offset < end || offset + width > size) {
+        throw new Error(`Invalid or overlapping includeAsset field '${reference2}'.`);
+      }
+      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || scalar3.endian !== "little" && scalar3.endian !== "big")) {
+        throw new Error(`Invalid scalar format for includeAsset field '${reference2}'.`);
+      }
+      const binding = bindings.get(reference2);
+      if (binding && !scalar3) {
+        throw new Error(`includeAsset field '${reference2}' does not accept a binding.`);
+      }
+      seen.add(reference2);
+      end = offset + width;
+      return { ...field, binding };
+    });
+    for (const key of bindings.keys()) {
+      if (!seen.has(key)) {
+        throw new Error(`includeAsset binding refers to missing field '${key}'.`);
+      }
+    }
+    return declared;
+  }
+  /** Emit one physical byte owner, recording its fields and applying fixed-width overrides. */
+  emit(bytes) {
+    const { session } = this;
+    const fields = this.lastEmission?.fields;
+    if (!session.canEmitBytes || !fields?.length) {
+      for (const byte of bytes) session.write1(byte);
+      return;
+    }
+    const overrides = fields.flatMap(
+      ({ reference: reference2, offset, scalar: scalar3, binding }) => {
+        if (!scalar3 || !binding) return [];
+        const signBit = 2 ** (8 * scalar3.width - 1);
+        const minimum = scalar3.signed ? -signBit : 0;
+        const maximum = scalar3.signed ? signBit - 1 : signBit * 2 - 1;
+        const encoding = {
+          width: scalar3.width,
+          endianness: scalar3.endian,
+          signed: scalar3.signed,
+          minimum,
+          maximum
+        };
+        if (session.moduleAssembly) {
+          const expression2 = session.compileLinkExpression(binding.expression);
+          if (expression2.kind === "constant") {
+            checkAssetBinding(reference2, expression2.value, minimum, maximum);
+          }
+          return [{ offset, encoding, expression: expression2 }];
+        }
+        const value = session.operandResolver.getnum(binding.expression);
+        checkAssetBinding(reference2, value, minimum, maximum);
+        return [{ offset, encoding, value }];
+      }
+    );
+    for (const { reference: reference2, binding, expression: expression2, offset, size } of fields) {
+      session.recordStructField(reference2, binding?.text ?? expression2, offset, size);
+    }
+    let cursor = 0;
+    for (const override of overrides) {
+      while (cursor < override.offset) session.write1(bytes[cursor++]);
+      if ("expression" in override) {
+        session.writeRelocation(override.expression, override.encoding);
+      } else {
+        session.outputWriter.writeValue(
+          override.value,
+          override.encoding.width,
+          override.encoding.endianness
+        );
+      }
+      cursor += override.encoding.width;
+    }
+    while (cursor < bytes.length) session.write1(bytes[cursor++]);
+  }
   /**
    * Resolve a provider path using the current source, macro and include search order.
    * @param path Source-relative path.
@@ -23976,8 +24136,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param path Provider identity.
    * @returns Portable media type.
    */
-  #mediaType(path22, format) {
-    return assetSourceMediaType(path22, format);
+  #mediaType(path22, format2) {
+    return assetSourceMediaType(path22, format2);
   }
   /**
    * Canonical serialization makes equivalent option objects share one conversion.
@@ -24041,8 +24201,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
     return resources;
   }
   /** Resolve a bounded resource closure once per build. Provider callbacks cannot mutate cached bytes. */
-  #resources(format, source, options) {
-    return resolveAssetResourceSnapshot(format, source, options, {
+  #resources(format2, source, options) {
+    return resolveAssetResourceSnapshot(format2, source, options, {
       resolve: (path22, declaringResource) => {
         if (declaringResource) {
           return this.session.fileProvider.resolvePath(path22, { currentFile: declaringResource });
@@ -24050,7 +24210,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         return this.#resolve(path22);
       },
       read: (path22) => this.#read(path22, "resource"),
-      mediaType: (path22) => this.#mediaType(path22, format)
+      mediaType: (path22) => this.#mediaType(path22, format2)
     });
   }
   /**
@@ -24058,13 +24218,26 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param call Typed source directive.
    */
   discoverDependencies(call) {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)])
-    );
-    const sourcePath = this.#resolve(this.#text(call.path));
+    const options = this.#options(call);
+    this.#bindings(call);
+    const symbols = this.#symbols(call);
     const formatName = this.#text(call.format);
-    const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
-    if (!format) {
+    let sourcePath;
+    try {
+      sourcePath = this.#resolve(this.#text(call.path));
+    } catch (error) {
+      for (const name of symbols.keys()) {
+        this.session.recordSymbolDefinition("label", name);
+      }
+      throw error;
+    }
+    for (const [name, region] of symbols) {
+      this.session.recordSymbolDefinition("label", name, {
+        assetTarget: { file: sourcePath, format: formatName, region }
+      });
+    }
+    const format2 = this.session.environment.getAssetFormat(formatName, this.session.targetId);
+    if (!format2) {
       throw new Error(
         `includeAsset format '${formatName}' is unavailable on '${this.session.targetId}'.`
       );
@@ -24076,10 +24249,10 @@ var AssetAssemblyService = class _AssetAssemblyService {
     delete options.compressOptions;
     delete options.maxSize;
     this.#resources(
-      format,
+      format2,
       {
         bytes: this.#read(sourcePath, "binary"),
-        mediaType: this.#mediaType(sourcePath, format)
+        mediaType: this.#mediaType(sourcePath, format2)
       },
       options
     );
@@ -24117,13 +24290,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @returns Snapshot-owned bytes shared across assembly passes.
    */
   materialize(call) {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)])
-    );
+    const options = this.#options(call);
+    const bindings = this.#bindings(call);
+    const symbols = this.#symbols(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
-    const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
-    if (!format) {
+    const format2 = this.session.environment.getAssetFormat(formatName, this.session.targetId);
+    if (!format2) {
       throw new Error(
         `includeAsset format '${formatName}' is unavailable on '${this.session.targetId}'.`
       );
@@ -24148,42 +24321,49 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const source = {
       bytes: this.#read(sourcePath, "binary"),
-      mediaType: this.#mediaType(sourcePath, format)
+      mediaType: this.#mediaType(sourcePath, format2)
     };
-    const { resources, paths: resourcePaths } = this.#resources(format, source, options);
+    const { resources, paths: resourcePaths } = this.#resources(format2, source, options);
     this.dependencies.delete(sourcePath);
     this.dependencies.set(sourcePath, "binary");
     const resourceIdentities = Object.entries(resourcePaths);
     const conversionKey = this.#stable([
       sourcePath,
-      format.id,
-      format.version,
+      format2.id,
+      format2.version,
       options,
       resourceIdentities
     ]);
     let converted = this.#conversions.get(conversionKey);
     if (!converted) {
       try {
-        converted = format.convert(
+        converted = format2.convert(
           { ...source, bytes: source.bytes.slice() },
           structuredClone(options),
           copyAssetResources(resources)
         );
       } catch (error) {
         throw new Error(
-          `Asset '${sourcePath}' format '${format.id}': ${error instanceof Error ? error.message : String(error)}`,
+          `Asset '${sourcePath}' format '${format2.id}': ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }
         );
       }
       if (!converted.primaryOutput || !Object.hasOwn(converted.outputs, converted.primaryOutput)) {
-        throw new Error(`Asset format '${format.id}' omitted its primary output.`);
+        throw new Error(`Asset format '${format2.id}' omitted its primary output.`);
       }
       const owned = Object.fromEntries(
         Object.entries(converted.outputs).map(([name, part2]) => {
           if (!(part2.bytes instanceof Uint8Array)) {
             throw new Error(`Asset output '${name}' is not bytes.`);
           }
-          return [name, { bytes: Uint8Array.from(part2.bytes) }];
+          return [
+            name,
+            {
+              bytes: Uint8Array.from(part2.bytes),
+              fields: structuredClone(part2.fields),
+              regions: structuredClone(part2.regions)
+            }
+          ];
         })
       );
       converted = { primaryOutput: converted.primaryOutput, outputs: owned };
@@ -24191,7 +24371,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const selected = output ?? converted.primaryOutput;
     if (!Object.hasOwn(converted.outputs, selected)) {
-      throw new Error(`Asset format '${format.id}' has no output '${selected}'.`);
+      throw new Error(`Asset format '${format2.id}' has no output '${selected}'.`);
     }
     const part = converted.outputs[selected];
     let transformSpecs = [];
@@ -24203,6 +24383,17 @@ var AssetAssemblyService = class _AssetAssemblyService {
     if (!isUnknownArray4(transformSpecs)) {
       throw new Error("includeAsset compress must be an ID or array of { id, options }.");
     }
+    if (transformSpecs.length && bindings.size) {
+      throw new Error("includeAsset bindings require an untransformed output.");
+    }
+    if (transformSpecs.length && symbols.size) {
+      throw new Error("includeAsset symbols require an untransformed output.");
+    }
+    let fields;
+    if (!transformSpecs.length && (part.fields || bindings.size)) {
+      fields = this.#fields(part.fields ?? [], bindings, part.bytes.length);
+    }
+    const symbolSpans = symbols.size ? this.#symbolSpans(symbols, fields ?? [], part.regions ?? [], part.bytes.length) : void 0;
     if (typeof compress2 !== "string" && compressOptions !== void 0) {
       throw new Error("includeAsset compressOptions requires a single compress ID.");
     }
@@ -24308,15 +24499,19 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     this.lastEmission = {
       sourcePath,
-      format: format.id,
+      format: format2.id,
       part: selected,
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
+      fields,
+      symbols: symbolSpans,
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
-        version: format.version,
+        version: format2.version,
         options: structuredClone(options),
         resources: { ...resourcePaths },
+        ...bindings.size ? { bindings: Object.fromEntries([...bindings].map(([key, node]) => [key, node.text])) } : {},
+        ...symbolSpans ? { symbols: Object.fromEntries(symbolSpans.map(({ name, ...span }) => [name, span])) } : {},
         ...boundedSize === void 0 ? {} : { maxSize: boundedSize },
         transforms: transforms.map((item) => ({
           id: item.provider.id,
@@ -24329,6 +24524,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
     return bytes;
   }
 };
+function checkAssetBinding(reference2, value, minimum, maximum) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new Error(
+      `includeAsset binding '${reference2}' value ${value} is outside ${minimum}..${maximum}.`
+    );
+  }
+}
 
 // packages/core/src/services/command-lowering-service.ts
 var CommandLoweringService = class {
@@ -24735,18 +24937,18 @@ var DefineEngine = class {
   resolveOneLevelOfDefines(content) {
     const template = this.template(content, "none");
     let selected;
-    const visit = (parts2) => {
+    const visit2 = (parts2) => {
       for (const part of parts2) {
         if (part.kind === "error") {
           throw new Error(`Mismatched braces in content: ${content}`);
         }
         if (part.kind === "define" && part.braced) {
           selected = part;
-          visit(part.children);
+          visit2(part.children);
         }
       }
     };
-    visit(template.parts);
+    visit2(template.parts);
     if (!selected) {
       return this.resolveRegularDefines(content);
     }
@@ -27067,8 +27269,8 @@ var DataStructEngine = class {
           bytes.push(...Array.from({ length: field.width }, () => 0));
           continue;
         }
-        const number = this.host.operandResolver.getnum(item.expression);
-        if (!Number.isSafeInteger(number) || number < 0 || number >= 2 ** (8 * field.width)) {
+        const number2 = this.host.operandResolver.getnum(item.expression);
+        if (!Number.isSafeInteger(number2) || number2 < 0 || number2 >= 2 ** (8 * field.width)) {
           throw new Error(
             `Value '${expression2}' for '${name}' does not fit an unsigned ${field.width * 8}-bit field.`
           );
@@ -27082,7 +27284,7 @@ var DataStructEngine = class {
           });
         }
         for (let byte = 0; byte < field.width; byte++) {
-          bytes.push(Math.floor(number / 2 ** (8 * byte)) & 255);
+          bytes.push(Math.floor(number2 / 2 ** (8 * byte)) & 255);
         }
       }
     }
@@ -27369,14 +27571,14 @@ var StructEngine = class {
       if (!tail.length) {
         return def.base + index2 * stride;
       }
-      const member = tail[0];
-      const offset = def.labels.get(member);
+      const member2 = tail[0];
+      const offset = def.labels.get(member2);
       if (offset === void 0) {
-        const child = this.host.structs.get(member);
+        const child = this.host.structs.get(member2);
         if (child?.parent === name) {
           const childAddress = this.resolveStructPath(
             {
-              root: member,
+              root: member2,
               segments: tail.slice(1).map((part) => ({ kind: "member", name: part }))
             },
             evaluate
@@ -27385,7 +27587,7 @@ var StructEngine = class {
             return def.base + index2 * stride + childAddress - child.base;
           }
         }
-        throw new Error(`Member '${member}' not defined in struct '${name}'.`);
+        throw new Error(`Member '${member2}' not defined in struct '${name}'.`);
       }
       if (def.parent) {
         const parent = this.host.structs.get(def.parent);
@@ -27960,10 +28162,12 @@ var SymbolScopeService = class {
    * @param isMacroLabel Whether the label is a macro label.
    * @param isGlobal Whether the label is global.
    * @param modifiesHierarchy Whether the label modifies the hierarchy.
+   * @param byteSize Realized byte extent, when the declaration names an asset region.
    */
-  setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true) {
+  setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true, byteSize) {
     let fullLabel = label;
     let directScopeLabel = null;
+    const extent = byteSize === void 0 ? {} : { byteSize };
     if (isMacroLabel && (label.startsWith("?") || label.startsWith("#"))) {
       const prefix = label.charAt(0);
       const labelName = label.substring(1);
@@ -27985,6 +28189,7 @@ var SymbolScopeService = class {
             const parentChildLabel = `:macro_${this.host.macroLabelInstance}_${recentMainLabel}_${subLabelWithoutDot}`;
             const subAddr = value ?? this.host.currentTargetAddress;
             this.storeLabel(parentChildLabel, {
+              ...extent,
               value: subAddr,
               isStatic,
               isMacroLabel: true,
@@ -28008,6 +28213,7 @@ var SymbolScopeService = class {
             const leafLabel = `${leafNamespace}_${label}`;
             const addr2 = value ?? this.host.currentTargetAddress;
             this.storeLabel(leafLabel, {
+              ...extent,
               value: addr2,
               isStatic,
               isMacroLabel,
@@ -28018,6 +28224,7 @@ var SymbolScopeService = class {
               const partialPath = this.host.namespaceNestingPath.slice(i);
               const partialLabel = `${partialPath.join("_")}_${label}`;
               this.storeLabel(partialLabel, {
+                ...extent,
                 value: addr2,
                 isStatic,
                 isMacroLabel,
@@ -28041,6 +28248,7 @@ var SymbolScopeService = class {
         this.host.currentParentIsGlobal = isGlobal;
       }
       this.storeLabel(fullLabel, {
+        ...extent,
         value: addr,
         isStatic,
         isMacroLabel,
@@ -28053,6 +28261,7 @@ var SymbolScopeService = class {
       });
       if (directScopeLabel) {
         this.storeLabel(directScopeLabel, {
+          ...extent,
           value: addr,
           isStatic,
           isMacroLabel,
@@ -28080,6 +28289,7 @@ var SymbolScopeService = class {
       this.host.currentParentIsGlobal = isGlobal;
     }
     this.storeLabel(fullLabel, {
+      ...extent,
       value: addr,
       isStatic,
       isMacroLabel,
@@ -28092,6 +28302,7 @@ var SymbolScopeService = class {
     });
     if (directScopeLabel) {
       this.storeLabel(directScopeLabel, {
+        ...extent,
         value: addr,
         isStatic,
         isMacroLabel,
@@ -28365,7 +28576,7 @@ var SymbolScopeService = class {
     return this.resolvedLabelValue(label, entry);
   }
   /**
-   * Gets the size of a struct or extension.
+   * Gets the size of a struct, extension, or realized asset region.
    * @param identifier The identifier of the struct or extension.
    * @param [baseOnly] If true, returns only the base size without extensions.
    * @returns The size of the struct or extension.
@@ -28382,6 +28593,10 @@ var SymbolScopeService = class {
         return directDef.size;
       }
       return !directDef.parent ? directDef.size + directDef.extensionSize : directDef.size;
+    }
+    const regionSize = this.resolveLabelBinding(workingIdentifier)?.entry.byteSize;
+    if (regionSize !== void 0) {
+      return regionSize;
     }
     if (workingIdentifier.includes(".")) {
       const parts2 = workingIdentifier.split(".").filter(Boolean);
@@ -29019,6 +29234,7 @@ var Assembler = class _Assembler {
    * @param [options.span] Optional precise source span.
    * @param [options.value] Optional resolved symbol value.
    * @param [options.containerName] Optional owning container name.
+   * @param [options.assetTarget] Optional backing asset region for navigation.
    */
   recordSymbolDefinition(kind, name, options = {}) {
     if (!this.collectSourceMetadata) {
@@ -29049,7 +29265,8 @@ var Assembler = class _Assembler {
       kind,
       location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
       value,
-      containerName: options.containerName
+      containerName: options.containerName,
+      ...options.assetTarget ? { assetTarget: options.assetTarget } : {}
     });
   }
   /**
@@ -29198,16 +29415,16 @@ var Assembler = class _Assembler {
    * @param object The object of a member access.
    * @returns The container name.
    */
-  structSegmentContainerName(object2) {
-    switch (object2.type) {
+  structSegmentContainerName(object3) {
+    switch (object3.type) {
       case "identifier":
-        return object2.name;
+        return object3.name;
       case "defineReference":
-        return this.structNameFromDefine(object2.name ?? object2.content) ?? object2.name;
+        return this.structNameFromDefine(object3.name ?? object3.content) ?? object3.name;
       case "member":
-        return object2.property.name;
+        return object3.property.name;
       case "index":
-        return this.structSegmentContainerName(object2.object);
+        return this.structSegmentContainerName(object3.object);
       case "relativeReference":
       default:
         return void 0;
@@ -29366,6 +29583,10 @@ var Assembler = class _Assembler {
           fallbackSpan
         );
       }
+      return;
+    }
+    if (parsed.includeAsset) {
+      this.collectSyntaxReferences(parsed.includeAsset.options, fallbackSpan);
       return;
     }
     this.collectExpressionReferences(parsed.assignment?.expression, fallbackSpan);
@@ -29562,9 +29783,8 @@ var Assembler = class _Assembler {
         const startAddress = active.currentAddress;
         const startOutput = active.outputWriter.toOutputOffset(active.currentTargetBaseAddress);
         active.outputWriter.validateWrite(bytes.length);
-        for (const byte of bytes) {
-          active.write1(byte);
-        }
+        active.assetAssembly.declareSymbols();
+        active.assetAssembly.emit(bytes);
         const asset = active.assetAssembly.lastEmission;
         if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {
           active.moduleAssembly.assets.push({
@@ -31959,30 +32179,30 @@ var Assembler = class _Assembler {
         );
       }
       case "member": {
-        const object2 = this.resolveReferenceExpressionNode(expression2.object);
-        if (!isReferenceExpressionNode(object2)) {
+        const object3 = this.resolveReferenceExpressionNode(expression2.object);
+        if (!isReferenceExpressionNode(object3)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object2, expression2),
+            this.bindReferenceSuffix(object3, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object2
+          object: object3
         };
       }
       case "index": {
-        const object2 = this.resolveReferenceExpressionNode(expression2.object);
+        const object3 = this.resolveReferenceExpressionNode(expression2.object);
         const index2 = this.resolveExpressionNode(expression2.index);
-        if (!isReferenceExpressionNode(object2)) {
+        if (!isReferenceExpressionNode(object3)) {
           return inheritExpressionOccurrence(
-            this.bindReferenceSuffix(object2, expression2),
+            this.bindReferenceSuffix(object3, expression2),
             expression2
           );
         }
         return {
           ...expression2,
-          object: object2,
+          object: object3,
           index: index2
         };
       }
@@ -32079,18 +32299,18 @@ var Assembler = class _Assembler {
     }
   }
   /** A textual define suffix binds to its final operand; it does not introduce an implicit group. */
-  bindReferenceSuffix(object2, suffix) {
-    if (isReferenceExpressionNode(object2)) {
+  bindReferenceSuffix(object3, suffix) {
+    if (isReferenceExpressionNode(object3)) {
       if (suffix.type === "member") {
-        return { ...suffix, object: object2 };
+        return { ...suffix, object: object3 };
       }
-      return { ...suffix, object: object2, index: this.resolveExpressionNode(suffix.index) };
+      return { ...suffix, object: object3, index: this.resolveExpressionNode(suffix.index) };
     }
-    if (!object2.parenthesized && object2.type === "binary") {
-      return { ...object2, right: this.bindReferenceSuffix(object2.right, suffix) };
+    if (!object3.parenthesized && object3.type === "binary") {
+      return { ...object3, right: this.bindReferenceSuffix(object3.right, suffix) };
     }
-    if (!object2.parenthesized && object2.type === "unary") {
-      return { ...object2, argument: this.bindReferenceSuffix(object2.argument, suffix) };
+    if (!object3.parenthesized && object3.type === "unary") {
+      return { ...object3, argument: this.bindReferenceSuffix(object3.argument, suffix) };
     }
     return {
       type: "error",
@@ -33211,7 +33431,7 @@ function sourceOccurrenceRange(location, sourceLine) {
 function sourceOriginLocations(origin) {
   const locations = [];
   const visited = /* @__PURE__ */ new Set();
-  const visit = (frame) => {
+  const visit2 = (frame) => {
     if (!frame || visited.has(frame)) {
       return;
     }
@@ -33228,11 +33448,11 @@ function sourceOriginLocations(origin) {
           location: argument.location
         });
       }
-      visit(frame.definitionContext);
+      visit2(frame.definitionContext);
     }
-    visit(frame.parent);
+    visit2(frame.parent);
   };
-  visit(origin);
+  visit2(origin);
   return locations;
 }
 
@@ -33277,6 +33497,900 @@ function runTypedEncoderEntry(context, encoder, instruction, emit) {
     frame.close();
   }
 }
+
+// node_modules/jsonc-parser/lib/esm/impl/scanner.js
+function createScanner(text2, ignoreTrivia = false) {
+  const len = text2.length;
+  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
+  function scanHexDigits(count, exact) {
+    let digits = 0;
+    let value2 = 0;
+    while (digits < count || !exact) {
+      let ch = text2.charCodeAt(pos);
+      if (ch >= 48 && ch <= 57) {
+        value2 = value2 * 16 + ch - 48;
+      } else if (ch >= 65 && ch <= 70) {
+        value2 = value2 * 16 + ch - 65 + 10;
+      } else if (ch >= 97 && ch <= 102) {
+        value2 = value2 * 16 + ch - 97 + 10;
+      } else {
+        break;
+      }
+      pos++;
+      digits++;
+    }
+    if (digits < count) {
+      value2 = -1;
+    }
+    return value2;
+  }
+  function setPosition(newPosition) {
+    pos = newPosition;
+    value = "";
+    tokenOffset = 0;
+    token = 16;
+    scanError = 0;
+  }
+  function scanNumber() {
+    let start = pos;
+    if (text2.charCodeAt(pos) === 48) {
+      pos++;
+    } else {
+      pos++;
+      while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+      }
+    }
+    if (pos < text2.length && text2.charCodeAt(pos) === 46) {
+      pos++;
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+      } else {
+        scanError = 3;
+        return text2.substring(start, pos);
+      }
+    }
+    let end = pos;
+    if (pos < text2.length && (text2.charCodeAt(pos) === 69 || text2.charCodeAt(pos) === 101)) {
+      pos++;
+      if (pos < text2.length && text2.charCodeAt(pos) === 43 || text2.charCodeAt(pos) === 45) {
+        pos++;
+      }
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+        end = pos;
+      } else {
+        scanError = 3;
+      }
+    }
+    return text2.substring(start, end);
+  }
+  function scanString() {
+    let result = "", start = pos;
+    while (true) {
+      if (pos >= len) {
+        result += text2.substring(start, pos);
+        scanError = 2;
+        break;
+      }
+      const ch = text2.charCodeAt(pos);
+      if (ch === 34) {
+        result += text2.substring(start, pos);
+        pos++;
+        break;
+      }
+      if (ch === 92) {
+        result += text2.substring(start, pos);
+        pos++;
+        if (pos >= len) {
+          scanError = 2;
+          break;
+        }
+        const ch2 = text2.charCodeAt(pos++);
+        switch (ch2) {
+          case 34:
+            result += '"';
+            break;
+          case 92:
+            result += "\\";
+            break;
+          case 47:
+            result += "/";
+            break;
+          case 98:
+            result += "\b";
+            break;
+          case 102:
+            result += "\f";
+            break;
+          case 110:
+            result += "\n";
+            break;
+          case 114:
+            result += "\r";
+            break;
+          case 116:
+            result += "	";
+            break;
+          case 117:
+            const ch3 = scanHexDigits(4, true);
+            if (ch3 >= 0) {
+              result += String.fromCharCode(ch3);
+            } else {
+              scanError = 4;
+            }
+            break;
+          default:
+            scanError = 5;
+        }
+        start = pos;
+        continue;
+      }
+      if (ch >= 0 && ch <= 31) {
+        if (isLineBreak(ch)) {
+          result += text2.substring(start, pos);
+          scanError = 2;
+          break;
+        } else {
+          scanError = 6;
+        }
+      }
+      pos++;
+    }
+    return result;
+  }
+  function scanNext() {
+    value = "";
+    scanError = 0;
+    tokenOffset = pos;
+    lineStartOffset = lineNumber;
+    prevTokenLineStartOffset = tokenLineStartOffset;
+    if (pos >= len) {
+      tokenOffset = len;
+      return token = 17;
+    }
+    let code = text2.charCodeAt(pos);
+    if (isWhiteSpace(code)) {
+      do {
+        pos++;
+        value += String.fromCharCode(code);
+        code = text2.charCodeAt(pos);
+      } while (isWhiteSpace(code));
+      return token = 15;
+    }
+    if (isLineBreak(code)) {
+      pos++;
+      value += String.fromCharCode(code);
+      if (code === 13 && text2.charCodeAt(pos) === 10) {
+        pos++;
+        value += "\n";
+      }
+      lineNumber++;
+      tokenLineStartOffset = pos;
+      return token = 14;
+    }
+    switch (code) {
+      // tokens: []{}:,
+      case 123:
+        pos++;
+        return token = 1;
+      case 125:
+        pos++;
+        return token = 2;
+      case 91:
+        pos++;
+        return token = 3;
+      case 93:
+        pos++;
+        return token = 4;
+      case 58:
+        pos++;
+        return token = 6;
+      case 44:
+        pos++;
+        return token = 5;
+      // strings
+      case 34:
+        pos++;
+        value = scanString();
+        return token = 10;
+      // comments
+      case 47:
+        const start = pos - 1;
+        if (text2.charCodeAt(pos + 1) === 47) {
+          pos += 2;
+          while (pos < len) {
+            if (isLineBreak(text2.charCodeAt(pos))) {
+              break;
+            }
+            pos++;
+          }
+          value = text2.substring(start, pos);
+          return token = 12;
+        }
+        if (text2.charCodeAt(pos + 1) === 42) {
+          pos += 2;
+          const safeLength = len - 1;
+          let commentClosed = false;
+          while (pos < safeLength) {
+            const ch = text2.charCodeAt(pos);
+            if (ch === 42 && text2.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              commentClosed = true;
+              break;
+            }
+            pos++;
+            if (isLineBreak(ch)) {
+              if (ch === 13 && text2.charCodeAt(pos) === 10) {
+                pos++;
+              }
+              lineNumber++;
+              tokenLineStartOffset = pos;
+            }
+          }
+          if (!commentClosed) {
+            pos++;
+            scanError = 1;
+          }
+          value = text2.substring(start, pos);
+          return token = 13;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+      // numbers
+      case 45:
+        value += String.fromCharCode(code);
+        pos++;
+        if (pos === len || !isDigit(text2.charCodeAt(pos))) {
+          return token = 16;
+        }
+      // found a minus, followed by a number so
+      // we fall through to proceed with scanning
+      // numbers
+      case 48:
+      case 49:
+      case 50:
+      case 51:
+      case 52:
+      case 53:
+      case 54:
+      case 55:
+      case 56:
+      case 57:
+        value += scanNumber();
+        return token = 11;
+      // literals and unknown symbols
+      default:
+        while (pos < len && isUnknownContentCharacter(code)) {
+          pos++;
+          code = text2.charCodeAt(pos);
+        }
+        if (tokenOffset !== pos) {
+          value = text2.substring(tokenOffset, pos);
+          switch (value) {
+            case "true":
+              return token = 8;
+            case "false":
+              return token = 9;
+            case "null":
+              return token = 7;
+          }
+          return token = 16;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+    }
+  }
+  function isUnknownContentCharacter(code) {
+    if (isWhiteSpace(code) || isLineBreak(code)) {
+      return false;
+    }
+    switch (code) {
+      case 125:
+      case 93:
+      case 123:
+      case 91:
+      case 34:
+      case 58:
+      case 44:
+      case 47:
+        return false;
+    }
+    return true;
+  }
+  function scanNextNonTrivia() {
+    let result;
+    do {
+      result = scanNext();
+    } while (result >= 12 && result <= 15);
+    return result;
+  }
+  return {
+    setPosition,
+    getPosition: () => pos,
+    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
+    getToken: () => token,
+    getTokenValue: () => value,
+    getTokenOffset: () => tokenOffset,
+    getTokenLength: () => pos - tokenOffset,
+    getTokenStartLine: () => lineStartOffset,
+    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
+    getTokenError: () => scanError
+  };
+}
+function isWhiteSpace(ch) {
+  return ch === 32 || ch === 9;
+}
+function isLineBreak(ch) {
+  return ch === 10 || ch === 13;
+}
+function isDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+var CharacterCodes;
+(function(CharacterCodes2) {
+  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
+  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
+  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
+  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
+  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
+  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
+  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
+  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
+  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
+  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
+  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
+  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
+  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
+  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
+  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
+  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
+  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
+  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
+  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
+  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
+  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
+  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
+  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
+  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
+  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
+  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
+  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
+  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
+  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
+  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
+  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
+  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
+  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
+  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
+  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
+  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
+  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
+  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
+  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
+  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
+  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
+  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
+  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
+  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
+  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
+  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
+  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
+  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
+  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
+  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
+  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
+  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
+  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
+  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
+  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
+  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
+  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
+  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
+  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
+  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
+  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
+  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
+  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
+  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
+  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
+  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
+  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
+  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
+  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
+  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
+  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
+  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
+  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
+  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
+  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
+  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
+  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
+  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
+  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
+  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
+})(CharacterCodes || (CharacterCodes = {}));
+
+// node_modules/jsonc-parser/lib/esm/impl/string-intern.js
+var cachedSpaces = new Array(20).fill(0).map((_, index2) => {
+  return " ".repeat(index2);
+});
+var maxCachedValues = 200;
+var cachedBreakLinesWithSpaces = {
+  " ": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\n" + " ".repeat(index2);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r" + " ".repeat(index2);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r\n" + " ".repeat(index2);
+    })
+  },
+  "	": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\n" + "	".repeat(index2);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r" + "	".repeat(index2);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r\n" + "	".repeat(index2);
+    })
+  }
+};
+
+// node_modules/jsonc-parser/lib/esm/impl/parser.js
+var ParseOptions;
+(function(ParseOptions2) {
+  ParseOptions2.DEFAULT = {
+    allowTrailingComma: false
+  };
+})(ParseOptions || (ParseOptions = {}));
+function parseTree(text2, errors = [], options = ParseOptions.DEFAULT) {
+  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
+  function ensurePropertyComplete(endOffset) {
+    if (currentParent.type === "property") {
+      currentParent.length = endOffset - currentParent.offset;
+      currentParent = currentParent.parent;
+    }
+  }
+  function onValue(valueNode) {
+    currentParent.children.push(valueNode);
+    return valueNode;
+  }
+  const visitor = {
+    onObjectBegin: (offset) => {
+      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onObjectProperty: (name, offset, length) => {
+      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
+      currentParent.children.push({ type: "string", value: name, offset, length, parent: currentParent });
+    },
+    onObjectEnd: (offset, length) => {
+      ensurePropertyComplete(offset + length);
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onArrayBegin: (offset, length) => {
+      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onArrayEnd: (offset, length) => {
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onLiteralValue: (value, offset, length) => {
+      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
+      ensurePropertyComplete(offset + length);
+    },
+    onSeparator: (sep, offset, length) => {
+      if (currentParent.type === "property") {
+        if (sep === ":") {
+          currentParent.colonOffset = offset;
+        } else if (sep === ",") {
+          ensurePropertyComplete(offset);
+        }
+      }
+    },
+    onError: (error, offset, length) => {
+      errors.push({ error, offset, length });
+    }
+  };
+  visit(text2, visitor, options);
+  const result = currentParent.children[0];
+  if (result) {
+    delete result.parent;
+  }
+  return result;
+}
+function visit(text2, visitor, options = ParseOptions.DEFAULT) {
+  const _scanner = createScanner(text2, false);
+  const _jsonPath = [];
+  let suppressedCallbacks = 0;
+  function toNoArgVisit(visitFunction) {
+    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisit(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisitWithPath(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
+  }
+  function toBeginVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks++;
+      } else {
+        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
+        if (cbReturn === false) {
+          suppressedCallbacks = 1;
+        }
+      }
+    } : () => true;
+  }
+  function toEndVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks--;
+      }
+      if (suppressedCallbacks === 0) {
+        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
+      }
+    } : () => true;
+  }
+  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
+  const disallowComments = options && options.disallowComments;
+  const allowTrailingComma = options && options.allowTrailingComma;
+  function scanNext() {
+    while (true) {
+      const token = _scanner.scan();
+      switch (_scanner.getTokenError()) {
+        case 4:
+          handleError(
+            14
+            /* ParseErrorCode.InvalidUnicode */
+          );
+          break;
+        case 5:
+          handleError(
+            15
+            /* ParseErrorCode.InvalidEscapeCharacter */
+          );
+          break;
+        case 3:
+          handleError(
+            13
+            /* ParseErrorCode.UnexpectedEndOfNumber */
+          );
+          break;
+        case 1:
+          if (!disallowComments) {
+            handleError(
+              11
+              /* ParseErrorCode.UnexpectedEndOfComment */
+            );
+          }
+          break;
+        case 2:
+          handleError(
+            12
+            /* ParseErrorCode.UnexpectedEndOfString */
+          );
+          break;
+        case 6:
+          handleError(
+            16
+            /* ParseErrorCode.InvalidCharacter */
+          );
+          break;
+      }
+      switch (token) {
+        case 12:
+        case 13:
+          if (disallowComments) {
+            handleError(
+              10
+              /* ParseErrorCode.InvalidCommentToken */
+            );
+          } else {
+            onComment();
+          }
+          break;
+        case 16:
+          handleError(
+            1
+            /* ParseErrorCode.InvalidSymbol */
+          );
+          break;
+        case 15:
+        case 14:
+          break;
+        default:
+          return token;
+      }
+    }
+  }
+  function handleError(error, skipUntilAfter = [], skipUntil = []) {
+    onError(error);
+    if (skipUntilAfter.length + skipUntil.length > 0) {
+      let token = _scanner.getToken();
+      while (token !== 17) {
+        if (skipUntilAfter.indexOf(token) !== -1) {
+          scanNext();
+          break;
+        } else if (skipUntil.indexOf(token) !== -1) {
+          break;
+        }
+        token = scanNext();
+      }
+    }
+  }
+  function parseString(isValue) {
+    const value = _scanner.getTokenValue();
+    if (isValue) {
+      onLiteralValue(value);
+    } else {
+      onObjectProperty(value);
+      _jsonPath.push(value);
+    }
+    scanNext();
+    return true;
+  }
+  function parseLiteral() {
+    switch (_scanner.getToken()) {
+      case 11:
+        const tokenValue = _scanner.getTokenValue();
+        let value = Number(tokenValue);
+        if (isNaN(value)) {
+          handleError(
+            2
+            /* ParseErrorCode.InvalidNumberFormat */
+          );
+          value = 0;
+        }
+        onLiteralValue(value);
+        break;
+      case 7:
+        onLiteralValue(null);
+        break;
+      case 8:
+        onLiteralValue(true);
+        break;
+      case 9:
+        onLiteralValue(false);
+        break;
+      default:
+        return false;
+    }
+    scanNext();
+    return true;
+  }
+  function parseProperty() {
+    if (_scanner.getToken() !== 10) {
+      handleError(3, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+      return false;
+    }
+    parseString(false);
+    if (_scanner.getToken() === 6) {
+      onSeparator(":");
+      scanNext();
+      if (!parseValue()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+    } else {
+      handleError(5, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+    }
+    _jsonPath.pop();
+    return true;
+  }
+  function parseObject() {
+    onObjectBegin();
+    scanNext();
+    let needsComma = false;
+    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 2 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (!parseProperty()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onObjectEnd();
+    if (_scanner.getToken() !== 2) {
+      handleError(7, [
+        2
+        /* SyntaxKind.CloseBraceToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseArray() {
+    onArrayBegin();
+    scanNext();
+    let isFirstElement = true;
+    let needsComma = false;
+    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 4 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (isFirstElement) {
+        _jsonPath.push(0);
+        isFirstElement = false;
+      } else {
+        _jsonPath[_jsonPath.length - 1]++;
+      }
+      if (!parseValue()) {
+        handleError(4, [], [
+          4,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onArrayEnd();
+    if (!isFirstElement) {
+      _jsonPath.pop();
+    }
+    if (_scanner.getToken() !== 4) {
+      handleError(8, [
+        4
+        /* SyntaxKind.CloseBracketToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseValue() {
+    switch (_scanner.getToken()) {
+      case 3:
+        return parseArray();
+      case 1:
+        return parseObject();
+      case 10:
+        return parseString(true);
+      default:
+        return parseLiteral();
+    }
+  }
+  scanNext();
+  if (_scanner.getToken() === 17) {
+    if (options.allowEmptyContent) {
+      return true;
+    }
+    handleError(4, [], []);
+    return false;
+  }
+  if (!parseValue()) {
+    handleError(4, [], []);
+    return false;
+  }
+  if (_scanner.getToken() !== 17) {
+    handleError(9, [], []);
+  }
+  return true;
+}
+function getNodeType(value) {
+  switch (typeof value) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+    case "object": {
+      if (!value) {
+        return "null";
+      } else if (Array.isArray(value)) {
+        return "array";
+      }
+      return "object";
+    }
+    default:
+      return "null";
+  }
+}
+
+// node_modules/jsonc-parser/lib/esm/main.js
+var ScanError;
+(function(ScanError2) {
+  ScanError2[ScanError2["None"] = 0] = "None";
+  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
+  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
+  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
+  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
+  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
+  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
+})(ScanError || (ScanError = {}));
+var SyntaxKind;
+(function(SyntaxKind2) {
+  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
+  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
+  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
+  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
+  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
+  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
+  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
+  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
+  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
+  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
+  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
+  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
+  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
+  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
+  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
+  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
+  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
+})(SyntaxKind || (SyntaxKind = {}));
+var parseTree2 = parseTree;
+var ParseErrorCode;
+(function(ParseErrorCode2) {
+  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
+  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
+  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
+  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
+  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
+  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
+  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
+  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
+  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
+  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
+  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
+})(ParseErrorCode || (ParseErrorCode = {}));
 
 // packages/plugin-loader-node/src/configuration.ts
 import { existsSync, promises as fs4 } from "node:fs";
@@ -33915,7 +35029,7 @@ var FullTextDocument = class _FullTextDocument {
     return this._content.substring(eolOffset, nextLineOffset);
   }
   ensureBeforeEOL(offset, lineOffset) {
-    while (offset > lineOffset && isEOL(this._content.charCodeAt(offset - 1))) {
+    while (offset > lineOffset && isEOL2(this._content.charCodeAt(offset - 1))) {
       offset--;
     }
     return offset;
@@ -34007,7 +35121,7 @@ function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
   const result = isAtLineStart ? [textOffset] : [];
   for (let i = 0; i < text2.length; i++) {
     const ch = text2.charCodeAt(i);
-    if (isEOL(ch)) {
+    if (isEOL2(ch)) {
       if (ch === 13 && i + 1 < text2.length && text2.charCodeAt(i + 1) === 10) {
         i++;
       }
@@ -34016,7 +35130,7 @@ function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
   }
   return result;
 }
-function isEOL(char) {
+function isEOL2(char) {
   return char === 13 || char === 10;
 }
 function getWellformedRange(range) {
@@ -39255,15 +40369,15 @@ var AudioWAV = class extends data_buffer_default {
   }
   /** Complete timing after all chunks, including metadata that follows the audio payload. */
   #updateDurations() {
-    const format = this.#format;
-    if (!format) {
+    const format2 = this.#format;
+    if (!format2) {
       if (this.#dataChunks.length) {
         this.#issue("Audio data has no decoded fmt chunk", 12);
       }
       return;
     }
-    const isPCM = format.audioFormatValue === 1 || format.audioFormatValue === 3 || format.audioFormatValue === 65534 && (format.subFormat_1 === 1 || format.subFormat_1 === 3) && format.subFormat_2 === 0 && format.subFormat_3 === 16 && format.subFormat_4 === 2852126848 && format.subFormat_5 === 1905997824;
-    const byteRate = format.byteRate || (isPCM ? format.sampleRate * format.blockAlign : 0);
+    const isPCM = format2.audioFormatValue === 1 || format2.audioFormatValue === 3 || format2.audioFormatValue === 65534 && (format2.subFormat_1 === 1 || format2.subFormat_1 === 3) && format2.subFormat_2 === 0 && format2.subFormat_3 === 16 && format2.subFormat_4 === 2852126848 && format2.subFormat_5 === 1905997824;
+    const byteRate = format2.byteRate || (isPCM ? format2.sampleRate * format2.blockAlign : 0);
     for (const entry2 of this.#dataChunks) {
       let duration = 0;
       if (entry2.size === 0) {
@@ -39276,7 +40390,7 @@ var AudioWAV = class extends data_buffer_default {
       entry2.value.duration = duration;
     }
     const entry = this.#dataChunks.length === 1 ? this.#dataChunks[0] : void 0;
-    if (entry?.complete && entry.size > 0 && format.sampleRate > 0) {
+    if (entry?.complete && entry.size > 0 && format2.sampleRate > 0) {
       let samples;
       if (this.#ds64 && (this.#ds64.sampleCountLow || this.#ds64.sampleCountHigh)) {
         try {
@@ -39288,7 +40402,7 @@ var AudioWAV = class extends data_buffer_default {
         samples = this.#fact.numberOfSamples;
       }
       if (samples !== void 0) {
-        entry.value.duration = samples / format.sampleRate;
+        entry.value.duration = samples / format2.sampleRate;
       }
     }
   }
@@ -39424,17 +40538,17 @@ var AudioWAV = class extends data_buffer_default {
       throw new Error(`Invalid or unrecorgnized file header: '${chunkID}'`);
     }
     const size = header.readUInt32(type !== "AIFF");
-    const format = header.readString(4);
-    if (type === "WAVE" && format !== "WAVE") {
-      throw new Error(`Invalid WAVE header, expected 'WAVE' and got '${format}'`);
+    const format2 = header.readString(4);
+    if (type === "WAVE" && format2 !== "WAVE") {
+      throw new Error(`Invalid WAVE header, expected 'WAVE' and got '${format2}'`);
     }
-    if (type === "AIFF" && !["AIFF", "AIFC"].includes(format)) {
-      throw new Error(`Invalid AIFF header, expected 'AIFF' or 'AIFC' and got '${format}'`);
+    if (type === "AIFF" && !["AIFF", "AIFC"].includes(format2)) {
+      throw new Error(`Invalid AIFF header, expected 'AIFF' or 'AIFC' and got '${format2}'`);
     }
     return {
       chunkID,
       size,
-      format,
+      format: format2,
       type
     };
   }
@@ -39447,9 +40561,9 @@ var AudioWAV = class extends data_buffer_default {
    * @returns The newley encoded header chunk.
    * @static
    */
-  static encodeHeader({ riff = "RIFF", size, format = "WAVE" }) {
-    debug2("encodeHeader:", { riff, size, format });
-    if (!/^[\x20-\x7e]{4}$/.test(riff) || !/^[\x20-\x7e]{4}$/.test(format)) {
+  static encodeHeader({ riff = "RIFF", size, format: format2 = "WAVE" }) {
+    debug2("encodeHeader:", { riff, size, format: format2 });
+    if (!/^[\x20-\x7e]{4}$/.test(riff) || !/^[\x20-\x7e]{4}$/.test(format2)) {
       throw new TypeError("Header IDs must contain exactly four printable ASCII characters");
     }
     const encodedSize = size === -1 && (riff === "RF64" || riff === "BW64") ? 4294967295 : size;
@@ -39463,7 +40577,7 @@ var AudioWAV = class extends data_buffer_default {
     } else {
       header.writeUInt32LE(encodedSize, 4);
     }
-    header.write(format, 8, 4, "ascii");
+    header.write(format2, 8, 4, "ascii");
     return header;
   }
   /**
@@ -39743,16 +40857,16 @@ var AudioWAV = class extends data_buffer_default {
    */
   static decodeFMT(chunk2) {
     debug2("decodeFMT");
-    const format = _a.#chunkBuffer(chunk2, 16);
-    const chunkID = format.readString(4);
-    const size = format.readUInt32(true);
-    const audioFormatValue = format.readUInt16(true);
+    const format2 = _a.#chunkBuffer(chunk2, 16);
+    const chunkID = format2.readString(4);
+    const size = format2.readUInt32(true);
+    const audioFormatValue = format2.readUInt16(true);
     const audioFormat = WAVE_FORMAT_TAGS[audioFormatValue] ?? `Unknown: ${audioFormatValue.toString(16)}`;
-    const channels = format.readUInt16(true);
-    const sampleRate = format.readUInt32(true);
-    const byteRate = format.readUInt32(true);
-    const blockAlign = format.readUInt16(true);
-    const bitsPerSample = format.readUInt16(true);
+    const channels = format2.readUInt16(true);
+    const sampleRate = format2.readUInt32(true);
+    const byteRate = format2.readUInt32(true);
+    const blockAlign = format2.readUInt16(true);
+    const bitsPerSample = format2.readUInt16(true);
     const value = {
       chunkID,
       size,
@@ -39765,19 +40879,19 @@ var AudioWAV = class extends data_buffer_default {
       bitsPerSample
     };
     if (size > 16) {
-      if (format.remainingBytes() < 2) {
+      if (format2.remainingBytes() < 2) {
         throw new RangeError("Truncated fmt extension size");
       }
-      value.extraParamSize = format.readUInt16(true);
-      if (value.extraParamSize > format.remainingBytes()) {
+      value.extraParamSize = format2.readUInt16(true);
+      if (value.extraParamSize > format2.remainingBytes()) {
         throw new RangeError("Truncated fmt extension data");
       }
       if (audioFormatValue === 65534) {
         if (value.extraParamSize < 22) {
           throw new RangeError("Extensible fmt requires at least 22 extension bytes");
         }
-        value.validBitsPerSample = format.readUInt16(true);
-        value.channelMask = format.readUInt32(true);
+        value.validBitsPerSample = format2.readUInt16(true);
+        value.channelMask = format2.readUInt32(true);
         value.channelMaskLabel = WAVE_CHANNEL_MASK_LABELS[value.channelMask];
         if (value.channelMaskLabel === void 0) {
           debug2("Unknown Channel Mask:", value.channelMask);
@@ -39788,16 +40902,16 @@ var AudioWAV = class extends data_buffer_default {
           }
           value.channelMaskLabel = labels.length ? labels.join(" | ") : "unspecified";
         }
-        value.subFormat_1 = format.readUInt32(true);
-        value.subFormat_2 = format.readUInt16(true);
-        value.subFormat_3 = format.readUInt16(true);
-        value.subFormat_4 = format.readUInt32(true);
-        value.subFormat_5 = format.readUInt32(true);
+        value.subFormat_1 = format2.readUInt32(true);
+        value.subFormat_2 = format2.readUInt16(true);
+        value.subFormat_3 = format2.readUInt16(true);
+        value.subFormat_4 = format2.readUInt32(true);
+        value.subFormat_5 = format2.readUInt32(true);
         if (value.extraParamSize > 22) {
-          value.extraParams = format.read(value.extraParamSize - 22, false);
+          value.extraParams = format2.read(value.extraParamSize - 22, false);
         }
       } else if (value.extraParamSize > 0) {
-        value.extraParams = format.read(value.extraParamSize, false);
+        value.extraParams = format2.read(value.extraParamSize, false);
       } else {
         value.extraParams = new Uint8Array();
       }
@@ -41400,21 +42514,21 @@ var waveImporter = Object.freeze({
     if (formatChunk.size !== 16 && !(formatChunk.size === 18 && u16le(formatChunk.bytes, 24) === 0)) {
       throw new Error("WAVE PCM fmt requires 16 bytes or an empty two-byte extension.");
     }
-    const format = audio_wav_default.decodeFMT(formatChunk.bytes);
-    if (format.audioFormatValue !== 1 || format.channels !== 1 || format.bitsPerSample !== 8 && format.bitsPerSample !== 16) {
+    const format2 = audio_wav_default.decodeFMT(formatChunk.bytes);
+    if (format2.audioFormatValue !== 1 || format2.channels !== 1 || format2.bitsPerSample !== 8 && format2.bitsPerSample !== 16) {
       throw new Error(
-        `Unsupported WAVE format: code ${format.audioFormatValue}, ${format.channels} channels, ${format.bitsPerSample} bits; expected mono PCM8/PCM16.`
+        `Unsupported WAVE format: code ${format2.audioFormatValue}, ${format2.channels} channels, ${format2.bitsPerSample} bits; expected mono PCM8/PCM16.`
       );
     }
-    const bytesPerSample = format.bitsPerSample / 8;
-    if (!Number.isSafeInteger(format.sampleRate) || format.sampleRate < 1 || format.sampleRate > 384e3 || format.blockAlign !== bytesPerSample || format.byteRate !== format.sampleRate * bytesPerSample || dataChunk.size % bytesPerSample !== 0 || dataChunk.size / bytesPerSample > MAX_SAMPLES) {
+    const bytesPerSample = format2.bitsPerSample / 8;
+    if (!Number.isSafeInteger(format2.sampleRate) || format2.sampleRate < 1 || format2.sampleRate > 384e3 || format2.blockAlign !== bytesPerSample || format2.byteRate !== format2.sampleRate * bytesPerSample || dataChunk.size % bytesPerSample !== 0 || dataChunk.size / bytesPerSample > MAX_SAMPLES) {
       throw new Error("WAVE sample rate, alignment, byte rate, or data length is invalid.");
     }
     const sampleCount = dataChunk.size / bytesPerSample;
     const samples = new Int16Array(sampleCount);
     const data = dataChunk.bytes.subarray(8);
     for (let index2 = 0; index2 < sampleCount; index2++) {
-      if (format.bitsPerSample === 8) {
+      if (format2.bitsPerSample === 8) {
         samples[index2] = data[index2] - 128 << 8;
       } else {
         const unsigned = u16le(data, index2 * 2);
@@ -41446,8 +42560,8 @@ var waveImporter = Object.freeze({
     }
     const value = {
       kind: "pcm-audio",
-      sampleRate: format.sampleRate,
-      sourceBitDepth: format.bitsPerSample,
+      sampleRate: format2.sampleRate,
+      sourceBitDepth: format2.bitsPerSample,
       samples,
       loop
     };
@@ -44588,13 +45702,13 @@ function imageModel(document2) {
     rgba: value.rgba
   };
 }
-function encodeImage(document2, rawOptions, resources, format) {
+function encodeImage(document2, rawOptions, resources, format2) {
   const image = imageModel(document2);
   if (image.width % 8 !== 0 || image.height % 8 !== 0) {
     throw new Error(`Image ${image.width}\xD7${image.height} requires dimensions divisible by 8.`);
   }
-  const mode7 = format === "snes.tile.mode7";
-  const depth = mode7 ? 8 : Number(format.slice("snes.tile.".length, -3));
+  const mode7 = format2 === "snes.tile.mode7";
+  const depth = mode7 ? 8 : Number(format2.slice("snes.tile.".length, -3));
   const options = readOptions(rawOptions, image.kind === "indexed-image");
   const capacity = 2 ** depth;
   const selection = selectPalette(image, options, resources, capacity);
@@ -44631,7 +45745,7 @@ function encodeImage(document2, rawOptions, resources, format) {
     tileBytes = encodePlanarTiles(tiles, depth);
     decodedTiles = decodePlanarTiles(tileBytes, depth);
   } else {
-    throw new Error(`Unsupported planar tile format '${format}'.`);
+    throw new Error(`Unsupported planar tile format '${format2}'.`);
   }
   const paletteBytes = encodeBgr555(colors);
   const decodedColors = decodeBgr555(paletteBytes);
@@ -51623,10 +52737,7 @@ function integer4(value, minimum, maximum) {
   return value;
 }
 function decodeBossTilemap(source, size) {
-  integer4(size, 2, 65534);
-  if (size % 2) {
-    throw new Error("Boss tilemaps require complete two-byte tile words.");
-  }
+  integer4(size, 1, 65535);
   if (!source.length) {
     throw new Error("Missing boss tilemap storage tag.");
   }
@@ -51641,10 +52752,7 @@ function decodeBossTilemap(source, size) {
   return { ...result, consumed: result.consumed + 1, tag };
 }
 function encodeBossTilemap(data, tag = 1) {
-  integer4(data.length, 2, 65534);
-  if (data.length % 2) {
-    throw new Error("Boss tilemaps require complete two-byte tile words.");
-  }
+  integer4(data.length, 1, 65535);
   integer4(tag, 0, 255);
   const body = tag ? encodeBossMask(data) : data;
   const result = new Uint8Array(body.length + 1);
@@ -51920,7 +53028,7 @@ function isRecord16(value) {
 }
 function hasDialogueLayoutShape(value) {
   return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+    (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
       (slot) => isRecord16(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
   );
@@ -51942,12 +53050,27 @@ function readSomDialogueScriptLayout(value) {
     if (segment.literal !== void 0 && segment.kind !== "text") {
       throw new Error("Literal dialogue policy requires a text segment and boolean value.");
     }
+    if (segment.encoding !== void 0 && segment.kind !== "text") {
+      throw new Error("Dialogue text encoding requires a text segment.");
+    }
     if (segment.literal === true && bytes.some((byte) => byte < 127 || byte > 210)) {
       throw new Error("Literal dialogue requires uncompressed native glyphs.");
     }
     if (segment.kind === "text") {
-      parseGlyphs(decodeSomDialogue(bytes, dictionary));
       validateLineGeometry(segment);
+      if (segment.encoding === "credits") {
+        if (segment.literal !== void 0) {
+          throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
+        }
+        encodeCreditsText(decodeCreditsText(bytes), segment);
+      } else if (segment.encoding === "legacy-japanese") {
+        if (segment.literal !== void 0) {
+          throw new Error("Legacy Japanese text cannot use the ordinary literal-glyph policy.");
+        }
+        validateLegacyJapaneseGlyphs(bytes, segment);
+      } else {
+        parseGlyphs(decodeSomDialogue(bytes, dictionary));
+      }
     } else if (segment.lineColumns !== void 0 || segment.initialColumn !== void 0) {
       throw new Error("Raw dialogue commands cannot carry text geometry.");
     }
@@ -51973,6 +53096,71 @@ function readSomDialogueScriptLayout(value) {
     throw new Error("Dialogue script exceeds one ROM bank.");
   }
   return value;
+}
+function decodeCreditsText(bytes) {
+  if (bytes.some(
+    (byte) => byte !== 32 && byte !== 46 && byte !== 127 && (byte < 65 || byte > 90)
+  )) {
+    throw new Error("Unsupported credits glyph or embedded credits control.");
+  }
+  return [...bytes].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
+}
+function encodeCreditsText(text2, geometry, byteLength) {
+  if (/[^A-Z .\n]/.test(text2) || text2.length > MAX_GLYPHS) {
+    throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (const character of text2) {
+    if (character === "\n") {
+      column = 0;
+    } else if (++column > (geometry.lineColumns ?? 32)) {
+      throw new Error("Credits text exceeds its tile row.");
+    }
+  }
+  if (byteLength !== void 0 && text2.length !== byteLength) {
+    throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
+  }
+  return Uint8Array.from(
+    [...text2],
+    (character) => character === "\n" ? 127 : character.charCodeAt(0)
+  );
+}
+function validateLegacyJapaneseGlyphs(bytes, geometry) {
+  if (bytes.length > MAX_GLYPHS) {
+    throw new Error("Legacy Japanese text exceeds the dialogue span limit.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (let index2 = 0; index2 < bytes.length; index2++) {
+    const byte = bytes[index2];
+    if (byte >= 128) {
+      column++;
+      continue;
+    }
+    if (byte < 96 || byte > 111) {
+      throw new Error("Legacy Japanese controls must stay outside glyph spans.");
+    }
+    const count = byte < 104 ? byte - 95 : (byte & 3) + 1;
+    index2 += count;
+    if (index2 >= bytes.length) {
+      throw new Error("Truncated legacy Japanese glyph shift.");
+    }
+    column += count;
+  }
+  if (geometry.lineColumns !== void 0 && column > geometry.lineColumns) {
+    throw new Error("Legacy Japanese text exceeds its glyph columns.");
+  }
+}
+function encodeLegacyJapaneseText(text2, geometry, byteLength) {
+  const tokens = text2.match(/\\x[\da-f]{2}/gi) ?? [];
+  if (tokens.length * 4 !== text2.length) {
+    throw new Error("Legacy Japanese text requires \\xHH byte escapes.");
+  }
+  const bytes = Uint8Array.from(tokens, (token) => Number.parseInt(token.slice(2), 16));
+  validateLegacyJapaneseGlyphs(bytes, geometry);
+  if (byteLength !== void 0 && bytes.length !== byteLength) {
+    throw new Error(`Legacy Japanese text cannot fit its exact ${byteLength}-byte span.`);
+  }
+  return bytes;
 }
 function rawParts(segment, index2) {
   const native = hexBytes(segment.nativeHex), parts2 = [];
@@ -52059,13 +53247,20 @@ function packSomDialogueScript(source, layout2, sizing = "fixed") {
       if (sizing === "fixed" || segment.literal === true) {
         byteLength = original.length;
       }
-      const encoded = encodeSomDialogue(text2.slice(cursor, end), dictionary, {
-        original,
-        byteLength,
-        lineColumns: segment.lineColumns,
-        initialColumn: segment.initialColumn,
-        literal: segment.literal
-      });
+      let encoded;
+      if (segment.encoding === "credits") {
+        encoded = encodeCreditsText(text2.slice(cursor, end), segment, byteLength);
+      } else if (segment.encoding === "legacy-japanese") {
+        encoded = encodeLegacyJapaneseText(text2.slice(cursor, end), segment, byteLength);
+      } else {
+        encoded = encodeSomDialogue(text2.slice(cursor, end), dictionary, {
+          original,
+          byteLength,
+          lineColumns: segment.lineColumns,
+          initialColumn: segment.initialColumn,
+          literal: segment.literal
+        });
+      }
       nativePreserved &&= encoded.length === original.length && encoded.every((byte, index2) => byte === original[index2]);
       chunks.push(encoded);
       cursor = end;
@@ -52608,7 +53803,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         version: "1.0.0",
         targets: ["snes.sfc"],
         optionSchema: {
-          size: { type: "integer", minimum: 2, maximum: 65534 },
+          size: { type: "integer", minimum: 1, maximum: 65535 },
           tag: { type: "integer", minimum: 0, maximum: 255 }
         },
         encode: (bytes, options) => {
@@ -52889,6 +54084,362 @@ var somPreviewAdapters = Object.freeze([
   { formats: ["som.palette.bgr555"], convert: convertSomPalettePreview },
   { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview }
 ]);
+
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes = new Uint8Array(values.length * options.width);
+  values.forEach((value, index2) => {
+    let unsigned = integer2(value, `Scalar ${index2}`, minimum, maximum);
+    if (unsigned < 0) {
+      unsigned += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes[index2 * options.width + position] = Math.floor(unsigned / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord17(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object(value, label) {
+  invariant(isRecord17(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format2, label) {
+  const bits = format2.width * 8;
+  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer2(number(value, label), label, format2.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format2, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range = object(value, label);
+    const first = validatedInteger(range.first, format2, `${label} range start`);
+    const last = range.last === void 0 ? first : validatedInteger(range.last, format2, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member2 of array(variant.fields, `${variant.name} fields`)) {
+      const field = object(member2, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format2 = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format2);
+          }
+          break;
+        case "fixed":
+          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count && !count.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format2, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const entry of array(records, "Tagged records")) {
+    const record4 = object(entry, "Tagged record");
+    if (record4.id !== void 0) {
+      invariant(
+        typeof record4.id === "string" && /^[A-Za-z_]\w*$/.test(record4.id) && !ids.has(record4.id),
+        "Duplicate or invalid tagged record ID."
+      );
+      ids.add(record4.id);
+    }
+    number(record4.tag, "Tag");
+    for (const [name, field] of Object.entries(object(record4.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name)) {
+          number(value, name);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
+  validateLayout(layout2);
+  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const [index2, record4] of records.entries()) {
+    const start = cursor;
+    const tag = validatedInteger(record4.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    const local = record4.id ?? `[${index2}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (metadata) {
+      metadata.fields.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout2.tag.width,
+        expression: String(tag)
+      });
+    }
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record4.fields, field.name), `Missing field '${label}'.`);
+      const value = record4.fields[field.name];
+      const offset = cursor;
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      if (metadata && cursor > offset) {
+        const sizesLayout = variant.fields.some(
+          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
+        );
+        metadata.fields.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
+        });
+      }
+      if (metadata && record4.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0
+        });
+      }
+      active.set(field.name, value);
+    }
+    for (const key of Object.keys(record4.fields)) {
+      invariant(active.has(key), `Extra or inactive field '${variant.name}.${key}'.`);
+    }
+    if (metadata && record4.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes.set(opaqueTail, end);
+  return bytes;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document2, options, resources) {
+    invariant(
+      Object.keys(options).every((key) => key === "layout" || key === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources, layoutPath) && resources[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object(document2.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const owner = data.id;
+    invariant(
+      owner === void 0 || typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner),
+      "Invalid tagged record owner ID."
+    );
+    const metadata = {
+      fields: [],
+      regions: []
+    };
+    const bytes = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
+    return {
+      outputs: {
+        data: {
+          bytes,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
+        }
+      },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
 
 // packages/assets/src/data.ts
 var rawImporter = Object.freeze({
@@ -56014,11 +57565,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord17(value) {
+function isRecord18(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord17(configured) ? configured : {};
+  const value = isRecord18(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -56236,7 +57787,7 @@ var schema = syntaxUnion(
   }),
   syntaxRecord({ operation: operation("error"), message: syntaxString })
 );
-function parse(id2, { words }) {
+function parse2(id2, { words }) {
   const keyword = (words[0] ?? "").replace(/^\./, "").toLowerCase();
   const family2 = id2.slice("65xx.directive.".length);
   if (family2 === "pushcpu" || family2 === "popcpu" || family2 === "pushseg" || family2 === "popseg" || family2 === "endscope") {
@@ -56497,7 +58048,7 @@ function execute(node, { session, state, targetId }, id2) {
   }
 }
 function ca65DirectiveSyntax(id2) {
-  const codec = syntaxCodec("1", (input2) => parse(id2, input2), schema);
+  const codec = syntaxCodec("1", (input2) => parse2(id2, input2), schema);
   return {
     ...codec,
     bind(context) {
@@ -57825,8 +59376,8 @@ function updatePredicates(session, architecture) {
   }
 }
 function register65xxContributions(context) {
-  for (const format of nesAssetFormats) {
-    context.registerAssetFormat(format);
+  for (const format2 of nesAssetFormats) {
+    context.registerAssetFormat(format2);
   }
   for (const [cpu, forms] of [
     [nmos6502Cpu, nmos6502Forms],
@@ -58215,7 +59766,7 @@ var OverlayFileProvider = class {
 import { createHash as createHash3 } from "node:crypto";
 import { existsSync as existsSync2, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path11 from "node:path";
-var CACHE_VERSION = 8;
+var CACHE_VERSION = 9;
 var RootAnalysisCache = class {
   /** Resolved absolute directory holding one JSON file per cached root. */
   cacheDir;
@@ -60246,7 +61797,78 @@ function unionRange(left, right) {
 }
 
 // packages/language-server/src/providers/navigation.ts
+var import_vscode_languageserver6 = __toESM(require_api3(), 1);
+
+// packages/language-server/src/providers/asset-definition.ts
 var import_vscode_languageserver5 = __toESM(require_api3(), 1);
+function member(node, name) {
+  if (node?.type !== "object") {
+    return void 0;
+  }
+  return node.children?.findLast(({ children }) => children?.[0]?.value === name)?.children?.[1];
+}
+function taggedSourceNode(root, selector) {
+  if (member(root, "kind")?.value !== "tagged-records" || member(root, "version")?.value !== 1) {
+    return void 0;
+  }
+  const owner = member(root, "id");
+  if (selector === "$") {
+    return owner ?? root;
+  }
+  const parts2 = selector.split(".");
+  if (owner) {
+    if (parts2.shift() !== owner.value) {
+      return void 0;
+    }
+  }
+  const [id2, key, field] = parts2;
+  const records = member(root, "records");
+  if (!id2 || records?.type !== "array") {
+    return void 0;
+  }
+  const matching = records.children?.filter((record5) => member(record5, "id")?.value === id2);
+  if (matching?.length !== 1) {
+    return void 0;
+  }
+  const [record4] = matching;
+  if (parts2.length === 1) {
+    return member(record4, "id");
+  }
+  if (parts2.length === 2 && key === "tag") {
+    return member(record4, "tag")?.parent?.children?.[0];
+  }
+  if (parts2.length === 3 && key === "fields") {
+    return member(member(record4, "fields"), field)?.parent?.children?.[0];
+  }
+  return void 0;
+}
+function assetDefinitionLocation(index2, target) {
+  if (target?.format !== "uttori.data.tagged-records") {
+    return void 0;
+  }
+  const text2 = index2.getFileText(target.file);
+  if (text2 === void 0) {
+    return void 0;
+  }
+  const errors = [];
+  const tree = parseTree2(text2, errors, { disallowComments: true });
+  if (!tree || errors.length > 0) {
+    return void 0;
+  }
+  const node = taggedSourceNode(tree, target.region);
+  if (!node) {
+    return void 0;
+  }
+  const uri = pathToUri(target.file);
+  const document2 = TextDocument.create(uri, "json", 0, text2);
+  const range = import_vscode_languageserver5.Range.create(
+    document2.positionAt(node.offset),
+    document2.positionAt(node.offset + node.length)
+  );
+  return import_vscode_languageserver5.Location.create(uri, range);
+}
+
+// packages/language-server/src/providers/navigation.ts
 function assetPathAt(call, character) {
   if (assetSpanContains(call.path, character)) {
     return call.path.value;
@@ -60270,7 +61892,7 @@ function includeOriginRange(index2, file, position, target) {
   if (unquoted) {
     const start = line.indexOf(unquoted);
     if (start >= 0) {
-      return import_vscode_languageserver5.Range.create(position.line, start, position.line, start + unquoted.length);
+      return import_vscode_languageserver6.Range.create(position.line, start, position.line, start + unquoted.length);
     }
   }
   const trimmed = target.replace(/^["'`](.*)["'`]$/, "$1");
@@ -60278,7 +61900,7 @@ function includeOriginRange(index2, file, position, target) {
     const quoted = `${quote}${trimmed}${quote}`;
     const quotedStart = line.indexOf(quoted);
     if (quotedStart >= 0) {
-      return import_vscode_languageserver5.Range.create(
+      return import_vscode_languageserver6.Range.create(
         position.line,
         quotedStart + 1,
         position.line,
@@ -60288,7 +61910,7 @@ function includeOriginRange(index2, file, position, target) {
   }
   const column = findTokenColumn(line, trimmed);
   if (column >= 0) {
-    return import_vscode_languageserver5.Range.create(position.line, column, position.line, column + trimmed.length);
+    return import_vscode_languageserver6.Range.create(position.line, column, position.line, column + trimmed.length);
   }
   return void 0;
 }
@@ -60301,9 +61923,9 @@ function definitionFor(index2, file, position) {
       const node = assetSpanContains(assetCall.path, position.character) ? assetCall.path : assetOption(assetCall.options, "palette");
       const start = node?.span.start ?? position.character;
       const end = node?.span.end ?? position.character;
-      const origin = import_vscode_languageserver5.Range.create(position.line, start, position.line, end);
-      const zero2 = import_vscode_languageserver5.Range.create(0, 0, 0, 0);
-      return [import_vscode_languageserver5.LocationLink.create(pathToUri(target), zero2, zero2, origin)];
+      const origin = import_vscode_languageserver6.Range.create(position.line, start, position.line, end);
+      const zero2 = import_vscode_languageserver6.Range.create(0, 0, 0, 0);
+      return [import_vscode_languageserver6.LocationLink.create(pathToUri(target), zero2, zero2, origin)];
     }
   }
   const word2 = cursorWord(index2, file, position);
@@ -60314,40 +61936,43 @@ function definitionFor(index2, file, position) {
       if (target) {
         const originRange = includeOriginRange(index2, file, position, reference2.name) ?? locationRange(reference2.location);
         const targetUri = pathToUri(target);
-        const targetRange = import_vscode_languageserver5.Range.create(0, 0, 0, 0);
+        const targetRange = import_vscode_languageserver6.Range.create(0, 0, 0, 0);
         if (originRange) {
-          return [import_vscode_languageserver5.LocationLink.create(targetUri, targetRange, targetRange, originRange)];
+          return [import_vscode_languageserver6.LocationLink.create(targetUri, targetRange, targetRange, originRange)];
         }
-        return [import_vscode_languageserver5.Location.create(targetUri, targetRange)];
+        return [import_vscode_languageserver6.Location.create(targetUri, targetRange)];
       }
     }
     const definitions = resolveDefinition(reference2, index2.getAllSymbols());
     if (definitions.length > 0) {
-      return definitions.map((definition) => definitionToLocation(index2, definition));
+      return definitions.map((definition) => navigationLocation(index2, definition));
     }
   }
   const symbol = cursorSymbol(index2, file, position, word2);
   if (symbol) {
-    return [definitionToLocation(index2, symbol)];
+    return [navigationLocation(index2, symbol)];
   }
   if (word2) {
     const lookupName = lookupNameFor(word2);
     const byName = index2.getAllSymbols().filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word2));
     if (byName.length > 0) {
-      return byName.map((definition) => definitionToLocation(index2, definition));
+      return byName.map((definition) => navigationLocation(index2, definition));
     }
     const includePath = resolveIncludeTarget2(index2, file, word2);
     if (includePath) {
       const originRange = includeOriginRange(index2, file, position, word2);
       const targetUri = pathToUri(includePath);
-      const targetRange = import_vscode_languageserver5.Range.create(0, 0, 0, 0);
+      const targetRange = import_vscode_languageserver6.Range.create(0, 0, 0, 0);
       if (originRange) {
-        return [import_vscode_languageserver5.LocationLink.create(targetUri, targetRange, targetRange, originRange)];
+        return [import_vscode_languageserver6.LocationLink.create(targetUri, targetRange, targetRange, originRange)];
       }
-      return [import_vscode_languageserver5.Location.create(targetUri, targetRange)];
+      return [import_vscode_languageserver6.Location.create(targetUri, targetRange)];
     }
   }
   return [];
+}
+function navigationLocation(index2, definition) {
+  return assetDefinitionLocation(index2, definition.assetTarget) ?? definitionToLocation(index2, definition);
 }
 function referencesFor(index2, file, position, includeDeclaration) {
   const target = identifierAt(index2, file, position);
@@ -60361,7 +61986,7 @@ function referencesFor(index2, file, position, includeDeclaration) {
   }
   for (const reference2 of matches) {
     locations.push(
-      import_vscode_languageserver5.Location.create(pathToUri(reference2.location.file), referenceRange(index2, reference2))
+      import_vscode_languageserver6.Location.create(pathToUri(reference2.location.file), referenceRange(index2, reference2))
     );
   }
   if (includeDeclaration) {
@@ -60395,7 +62020,7 @@ function renameEditsFor(index2, file, position, newName) {
   const editsByUri = /* @__PURE__ */ new Map();
   const pushEdit = (uri, range) => {
     const edits = editsByUri.get(uri) ?? [];
-    edits.push(import_vscode_languageserver5.TextEdit.replace(range, effectiveName));
+    edits.push(import_vscode_languageserver6.TextEdit.replace(range, effectiveName));
     editsByUri.set(uri, edits);
   };
   for (const symbol of index2.getAllSymbols().filter((entry) => symbolMatchesRenameTarget(entry, target))) {
@@ -60418,7 +62043,7 @@ function renameStructFieldsFor(index2, oldName, newName, containers) {
   const append = (file, range) => {
     const uri = pathToUri(file);
     const edits = changes[uri] ?? [];
-    edits.push(import_vscode_languageserver5.TextEdit.replace(range, newName));
+    edits.push(import_vscode_languageserver6.TextEdit.replace(range, newName));
     changes[uri] = edits;
   };
   for (const symbol of index2.getAllSymbols()) {
@@ -60503,7 +62128,7 @@ function bareReferenceRange(index2, reference2) {
   );
 }
 function definitionToLocation(index2, symbol) {
-  return import_vscode_languageserver5.Location.create(pathToUri(symbol.location.file), definitionRange(index2, symbol));
+  return import_vscode_languageserver6.Location.create(pathToUri(symbol.location.file), definitionRange(index2, symbol));
 }
 function identifierAt(index2, file, position) {
   const word2 = cursorWord(index2, file, position);
@@ -60522,7 +62147,7 @@ function identifierAt(index2, file, position) {
 }
 
 // packages/language-server/src/providers/language.ts
-var import_vscode_languageserver6 = __toESM(require_api3(), 1);
+var import_vscode_languageserver7 = __toESM(require_api3(), 1);
 import fs6 from "node:fs";
 import path15 from "node:path";
 function hoverFor(index2, file, position, text2) {
@@ -60631,9 +62256,9 @@ function completionsFor(index2) {
     index2.toolingCatalog.getExpressionFunctions()
   ).map((entry) => ({
     label: entry.label,
-    kind: entry.kind === "expression" ? import_vscode_languageserver6.CompletionItemKind.Function : import_vscode_languageserver6.CompletionItemKind.Keyword,
+    kind: entry.kind === "expression" ? import_vscode_languageserver7.CompletionItemKind.Function : import_vscode_languageserver7.CompletionItemKind.Keyword,
     detail: entry.detail,
-    documentation: { kind: import_vscode_languageserver6.MarkupKind.Markdown, value: entry.documentation }
+    documentation: { kind: import_vscode_languageserver7.MarkupKind.Markdown, value: entry.documentation }
   }));
   const seen = /* @__PURE__ */ new Set();
   for (const symbol of index2.getAllSymbols()) {
@@ -60660,10 +62285,10 @@ function assetCompletionsFor(index2, text2, position) {
   const inFormat = call && assetSpanContains(call.format, position.character);
   if (inFormat || /\bincludeasset\s*\(\s*["'][^"']*["']\s*,\s*["'][^"']*$/i.test(prefix)) {
     return index2.environment.getAssetFormats(index2.target).flatMap(
-      (format2) => [format2.id, ...format2.aliases ?? []].map((label) => ({
+      (format3) => [format3.id, ...format3.aliases ?? []].map((label) => ({
         label,
-        kind: import_vscode_languageserver6.CompletionItemKind.EnumMember,
-        detail: `Asset format \xB7 ${format2.id} v${format2.version}`
+        kind: import_vscode_languageserver7.CompletionItemKind.EnumMember,
+        detail: `Asset format \xB7 ${format3.id} v${format3.version}`
       }))
     );
   }
@@ -60671,24 +62296,24 @@ function assetCompletionsFor(index2, text2, position) {
     return index2.environment.getAssetTransforms(index2.target).flatMap(
       (transform) => [transform.id, ...transform.aliases ?? []].map((label) => ({
         label,
-        kind: import_vscode_languageserver6.CompletionItemKind.EnumMember,
+        kind: import_vscode_languageserver7.CompletionItemKind.EnumMember,
         detail: `Lossless transform \xB7 ${transform.id} v${transform.version}`
       }))
     );
   }
-  const format = call && index2.environment.getAssetFormat(call.format.value, index2.target);
+  const format2 = call && index2.environment.getAssetFormat(call.format.value, index2.target);
   const common = /* @__PURE__ */ new Map([
     ["output", "Selected named output"],
     ["compress", "Lossless transform ID or chain"],
     ["compressOptions", "Single-transform options"],
     ["maxSize", "Maximum emitted bytes"]
   ]);
-  for (const [name, descriptor3] of Object.entries(format?.optionSchema ?? {})) {
+  for (const [name, descriptor3] of Object.entries(format2?.optionSchema ?? {})) {
     common.set(name, descriptor3.summary);
   }
   return [...common].map(([label, detail]) => ({
     label,
-    kind: import_vscode_languageserver6.CompletionItemKind.Property,
+    kind: import_vscode_languageserver7.CompletionItemKind.Property,
     detail,
     insertText: `${label}: `
   }));
@@ -60697,7 +62322,7 @@ function signatureHelpFor(lineText, index2) {
   if (/\bincludeasset\s*\(/i.test(lineText)) {
     return {
       signatures: [
-        import_vscode_languageserver6.SignatureInformation.create(
+        import_vscode_languageserver7.SignatureInformation.create(
           "includeAsset(path, format [, optionName: value ...])",
           "Emit one selected asset output. Compression runs after output selection; maxSize limits final bytes."
         )
@@ -60714,7 +62339,7 @@ function signatureHelpFor(lineText, index2) {
   });
   if (instruction) {
     const signatures = instruction.modes.map(
-      (mode3) => import_vscode_languageserver6.SignatureInformation.create(
+      (mode3) => import_vscode_languageserver7.SignatureInformation.create(
         `${instruction.mnemonic} ${mode3.syntax}`.trim(),
         `${mode3.mode}${instruction.summary ? ` - ${instruction.summary}` : ""}`
       )
@@ -60728,7 +62353,7 @@ function signatureHelpFor(lineText, index2) {
   );
   if (directive3) {
     return {
-      signatures: [import_vscode_languageserver6.SignatureInformation.create(directive3.syntax, directive3.summary)],
+      signatures: [import_vscode_languageserver7.SignatureInformation.create(directive3.syntax, directive3.summary)],
       activeSignature: 0
     };
   }
@@ -60797,24 +62422,24 @@ function lineCommentText(line) {
   return void 0;
 }
 function markdownHover(value) {
-  return { contents: { kind: import_vscode_languageserver6.MarkupKind.Markdown, value } };
+  return { contents: { kind: import_vscode_languageserver7.MarkupKind.Markdown, value } };
 }
 function symbolCompletionKind(kind) {
   switch (kind) {
     case "define":
-      return import_vscode_languageserver6.CompletionItemKind.Constant;
+      return import_vscode_languageserver7.CompletionItemKind.Constant;
     case "macro":
     case "function":
-      return import_vscode_languageserver6.CompletionItemKind.Function;
+      return import_vscode_languageserver7.CompletionItemKind.Function;
     case "namespace":
-      return import_vscode_languageserver6.CompletionItemKind.Module;
+      return import_vscode_languageserver7.CompletionItemKind.Module;
     case "struct":
-      return import_vscode_languageserver6.CompletionItemKind.Struct;
+      return import_vscode_languageserver7.CompletionItemKind.Struct;
     case "structMember":
-      return import_vscode_languageserver6.CompletionItemKind.Field;
+      return import_vscode_languageserver7.CompletionItemKind.Field;
     case "label":
     default:
-      return import_vscode_languageserver6.CompletionItemKind.Variable;
+      return import_vscode_languageserver7.CompletionItemKind.Variable;
   }
 }
 
@@ -60925,12 +62550,12 @@ var AssetPreviewService = class {
       if (!call) {
         return { ok: false, message: "No complete includeAsset call on this line." };
       }
-      const format = index2.environment.getAssetFormat(call.format.value, index2.target);
-      if (!format) {
+      const format2 = index2.environment.getAssetFormat(call.format.value, index2.target);
+      if (!format2) {
         return { ok: false, message: `Asset format '${call.format.value}' is unavailable.` };
       }
-      if (!supportsPortableAssetPreview(format.id)) {
-        return { ok: false, message: `Preview is unavailable for '${format.id}'.` };
+      if (!supportsPortableAssetPreview(format2.id)) {
+        return { ok: false, message: `Preview is unavailable for '${format2.id}'.` };
       }
       const file = uriToPath(request.uri);
       const provider = new OverlayFileProvider(index2.overlay);
@@ -60949,8 +62574,8 @@ var AssetPreviewService = class {
       }
       const resourceSnapshots = /* @__PURE__ */ new Map([[source.path, source.bytes]]);
       let total = source.bytes.length;
-      source.mediaType = assetSourceMediaType(source.path, format);
-      const { resources } = resolveAssetResourceSnapshot(format, source, allOptions, {
+      source.mediaType = assetSourceMediaType(source.path, format2);
+      const { resources } = resolveAssetResourceSnapshot(format2, source, allOptions, {
         resolve: (name, declaringResource) => provider.resolvePath(
           name,
           declaringResource ? { currentFile: declaringResource } : { currentFile: file, includePaths: [...includePaths] }
@@ -60968,18 +62593,18 @@ var AssetPreviewService = class {
           resourceSnapshots.set(resolved, resource.bytes);
           return resource.bytes;
         },
-        mediaType: (resolved) => assetSourceMediaType(resolved, format)
+        mediaType: (resolved) => assetSourceMediaType(resolved, format2)
       });
       const input2 = {
         source: { bytes: source.bytes, mediaType: source.mediaType },
         resources,
-        format: format.id,
+        format: format2.id,
         options: allOptions,
         output
       };
       const observedInputs = [...resourceSnapshots].map(([path22, bytes]) => ({ path: path22, bytes }));
       const hash = createHash4("sha256");
-      hash.update(format.id).update(format.version).update(JSON.stringify(allOptions)).update(output ?? "");
+      hash.update(format2.id).update(format2.version).update(JSON.stringify(allOptions)).update(output ?? "");
       hash.update(source.bytes);
       for (const [name, resource] of Object.entries(resources).toSorted(
         ([a], [b]) => a.localeCompare(b)
@@ -61892,7 +63517,7 @@ function expansionPlan(input2, start) {
     ...mathematical && !relative2 ? { math: mathematicalScalar } : {}
   };
 }
-function cachedOperandGrammar(parse2) {
+function cachedOperandGrammar(parse3) {
   const cache = /* @__PURE__ */ new Map();
   return (mnemonic, text2) => {
     const key = JSON.stringify([mnemonic, text2]);
@@ -61900,7 +63525,7 @@ function cachedOperandGrammar(parse2) {
     if (existing) {
       return existing;
     }
-    const syntax2 = parse2(mnemonic, text2);
+    const syntax2 = parse3(mnemonic, text2);
     freeze(syntax2);
     if (cache.size === 256) {
       cache.delete(cache.keys().next().value);
@@ -63996,9 +65621,9 @@ var Typed65816 = class {
           write(code);
           write(value2 ?? read(memory), width);
         } else {
-          const number = value2 ?? read(memory);
+          const number2 = value2 ?? read(memory);
           write(code);
-          write(number, width);
+          write(number2, width);
         }
       }
       return select(mode4, width + 1);
@@ -65796,11 +67421,11 @@ var TypedSuperFx = class {
       }
       if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
         const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         write((short ? 160 : 240) + l);
-        write(number & 255);
+        write(number2 & 255);
         if (!short) {
-          write(number >> 8 & 255);
+          write(number2 >> 8 & 255);
         }
         return choose(short ? "ibt" : "iwt", short ? 2 : 3);
       }
@@ -65832,26 +67457,26 @@ var TypedSuperFx = class {
       const load = l !== null;
       const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
       if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
-        const number = value ?? 0;
+        const number2 = value ?? 0;
         const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
-        if (emit && op3 === shortOp && (number % 2 !== 0 || number < 0 || number > 510)) {
-          throw frame.error(`Invalid short address ${number}. Must be even and in range 0..0x1FE`);
+        if (emit && op3 === shortOp && (number2 % 2 !== 0 || number2 < 0 || number2 > 510)) {
+          throw frame.error(`Invalid short address ${number2}. Must be even and in range 0..0x1FE`);
         }
         if (op3 !== "LEA") {
           write(load ? 61 : 62);
         }
         write((short ? 160 : 240) + reg);
         if (short) {
-          let byte = number >> 1;
+          let byte = number2 >> 1;
           if (op3 === "MOVE") {
             byte = encodeSuperFxMoveShortAddress(
-              number,
+              number2,
               this.asarMoveShortAddress() ? "asar" : "hardware"
             );
           }
           write(byte);
         } else {
-          write(number, 2);
+          write(number2, 2);
         }
         let size = short ? 3 : 4;
         if (op3 === "LEA") {
@@ -65980,7 +67605,11 @@ var TypedSuperFx = class {
 
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry4 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
-var encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+var encoders = [
+  ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+  rawEncoder,
+  taggedRecordEncoder
+];
 for (const encoder of encoders) {
   registry4.registerEncoder(encoder);
 }
@@ -66013,8 +67642,21 @@ var optionSchemaFor = (id2) => {
   if (id2 === "snes.brr") {
     return audioOptions;
   }
+  if (id2 === taggedRecordEncoder.id) {
+    return {
+      layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" },
+      bind: {
+        summary: "Assembler operands for named fixed-size fields",
+        valueSyntax: '{ "owner.call.fields.target": Label }'
+      }
+    };
+  }
   return {};
 };
+function isAssetFormatRegion(value) {
+  return typeof value === "object" && value !== null && "reference" in value && typeof value.reference === "string" && "offset" in value && typeof value.offset === "number" && "size" in value && typeof value.size === "number";
+}
 var snesAssetFormats = encoders.map((encoder) => ({
   id: encoder.id,
   version: encoder.version,
@@ -66023,6 +67665,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
   optionSchema: optionSchemaFor(encoder.id),
   sourceRepresentations: encoder.id.startsWith("snes.tile.") ? indexedSourceCodecs().representations() : void 0,
   resourcePaths: (options) => {
+    if (encoder.id === taggedRecordEncoder.id) {
+      return typeof options.layout === "string" ? [options.layout] : [];
+    }
     const palette = options.palette;
     if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
       return [palette];
@@ -66036,6 +67681,18 @@ var snesAssetFormats = encoders.map((encoder) => ({
       options,
       resources
     });
+    if (encoder.id === taggedRecordEncoder.id) {
+      const { data } = result.outputs;
+      const fields = data.metadata?.taggedFields;
+      const regions = data.metadata?.taggedRegions;
+      if (regions !== void 0 && (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))) {
+        throw new Error("Tagged record encoder returned invalid asset regions.");
+      }
+      return {
+        primaryOutput: result.primaryOutput,
+        outputs: { data: { bytes: data.bytes, fields, regions } }
+      };
+    }
     return { primaryOutput: result.primaryOutput, outputs: result.outputs };
   }
 }));
@@ -67667,11 +69324,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord18 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord19 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord18(configured) ? configured : {};
+  const value = isRecord19(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -67716,8 +69373,8 @@ var plugin2 = definePlugin({
   },
   validateOptions: targetOptions,
   activate(context) {
-    for (const format of snesAssetFormats) {
-      context.registerAssetFormat(format);
+    for (const format2 of snesAssetFormats) {
+      context.registerAssetFormat(format2);
     }
     context.registerSessionState({
       id: SNES_SESSION_STATE_ID,
@@ -68112,13 +69769,13 @@ import path18 from "node:path";
 import fs8 from "node:fs";
 import path17 from "node:path";
 function isModuleRecipeSelection(value) {
-  return isRecord19(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
+  return isRecord20(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
 }
-var isRecord19 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord20 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText);
 function assertBuildManifest(value) {
-  if (!isRecord19(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord20(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -68158,7 +69815,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord19(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord20(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -68169,7 +69826,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText(value.recipe) && !isRecord19(value.recipe)) {
+  if (!isText(value.recipe) && !isRecord20(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -68496,7 +70153,7 @@ function renameResearchSymbol(snapshot, identity2, newName, newDocumentPath, res
 }
 
 // packages/language-server/src/research-rename.ts
-var import_vscode_languageserver7 = __toESM(require_api3(), 1);
+var import_vscode_languageserver8 = __toESM(require_api3(), 1);
 
 // packages/language-server/src/recipe-rename.ts
 import fs9 from "node:fs";
@@ -68505,7 +70162,7 @@ import path19 from "node:path";
 // packages/plugin-snes/src/disassembler/ram-map.ts
 var SNES_RAM_MAP_FORMAT = "uttori-asm-snes-ram-map";
 var SNES_RAM_MAP_SCHEMA_VERSION = 1;
-var isRecord20 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord21 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var hex2 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 var cleanText = (value, field) => {
   const cleaned = value.replaceAll(/\s+/g, " ").trim();
@@ -68551,7 +70208,7 @@ var parseAddress = (value, memory) => {
   return address3;
 };
 var validateSnesRamMap = (value) => {
-  if (!isRecord20(value)) {
+  if (!isRecord21(value)) {
     throw new Error("RAM map must be a JSON object.");
   }
   if (value.format !== SNES_RAM_MAP_FORMAT) {
@@ -68569,7 +70226,7 @@ var validateSnesRamMap = (value) => {
   const names = /* @__PURE__ */ new Set();
   const addresses = /* @__PURE__ */ new Set();
   const variables = value.variables.map((input2, index2) => {
-    if (!isRecord20(input2)) {
+    if (!isRecord21(input2)) {
       throw new Error(`RAM-map variable ${index2 + 1} must be an object.`);
     }
     if (typeof input2.name !== "string") {
@@ -68706,7 +70363,7 @@ var SnesStructExpressionResolver = class {
       }
       let index2;
       if (root.type === "index") {
-        index2 = visit(root.index).value;
+        index2 = visit2(root.index).value;
         root = root.object;
       }
       if (root.type !== "identifier") {
@@ -68747,7 +70404,7 @@ var SnesStructExpressionResolver = class {
       }
       return checked(value, expression2);
     };
-    const visit = (node) => {
+    const visit2 = (node) => {
       if (++nodes > 128) {
         throw new Error("Struct expression exceeds 128 nodes.");
       }
@@ -68767,7 +70424,7 @@ var SnesStructExpressionResolver = class {
             throw new Error(`Struct expression ${name}() requires one argument.`);
           }
           if (name === "bank") {
-            const resolved2 = visit(callArgument);
+            const resolved2 = visit2(callArgument);
             return checked(resolved2.value >> 16 & 255, `bank(${resolved2.expression})`);
           }
           if (callArgument.type === "sourceText" && /^[A-Z_a-z]\w*$/.test(callArgument.text)) {
@@ -68796,7 +70453,7 @@ var SnesStructExpressionResolver = class {
           return checked(value, `${name}(${callArgument.name})`);
         }
         case "unary": {
-          const arg = visit(node.argument);
+          const arg = visit2(node.argument);
           let value;
           switch (node.operator) {
             case "<:":
@@ -68824,8 +70481,8 @@ var SnesStructExpressionResolver = class {
           return checked(value, `(${node.operator}${arg.expression})`);
         }
         case "binary": {
-          const left = visit(node.left);
-          const right = visit(node.right);
+          const left = visit2(node.left);
+          const right = visit2(node.right);
           let value;
           switch (node.operator) {
             case "+":
@@ -68884,7 +70541,7 @@ var SnesStructExpressionResolver = class {
       }
       throw new Error("Unsupported struct expression syntax.");
     };
-    const resolved = visit(parseExpressionNode(input2));
+    const resolved = visit2(parseExpressionNode(input2));
     if (!references) {
       throw new Error(
         "Struct expressions must reference a layout or binding or declared constant."
@@ -68943,9 +70600,9 @@ function describeSnesStructAccess(binding, address3, width) {
 }
 
 // packages/plugin-snes/src/disassembler/struct-instruction-uses.ts
-var isRecord21 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord22 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record3 = (value) => {
-  if (!isRecord21(value)) {
+  if (!isRecord22(value)) {
     throw new Error("Struct instruction-use entries must be objects.");
   }
   return value;
@@ -69079,7 +70736,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants 
         observations
       };
     } catch (error) {
-      const address3 = isRecord21(input2) ? input2.address : void 0;
+      const address3 = isRecord22(input2) ? input2.address : void 0;
       const location = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex3(address3)}` : "";
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`instructionUses[${index2}]${location}: ${detail}`, { cause: error });
@@ -69090,10 +70747,10 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants 
 // packages/plugin-snes/src/disassembler/struct-map.ts
 var widths = { db: 1, dw: 2, dl: 3, dd: 4 };
 var comment = (value) => value.replaceAll(/\s+/g, " ").trim();
-var isRecord22 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord23 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isStringList2 = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-var object = (value) => {
-  if (!isRecord22(value)) {
+var object2 = (value) => {
+  if (!isRecord23(value)) {
     throw new Error("Struct-map records must be objects.");
   }
   return value;
@@ -69121,7 +70778,7 @@ var notes = (value) => {
 };
 var entryComments = (value, firstIndex, count) => {
   const result = {};
-  for (const [key, text2] of Object.entries(object(value))) {
+  for (const [key, text2] of Object.entries(object2(value))) {
     const index2 = Number(key);
     if (!/^(0|[1-9]\d*)$/.test(key) || !Number.isSafeInteger(index2) || index2 < firstIndex || index2 >= firstIndex + count) {
       throw new Error(
@@ -69136,7 +70793,7 @@ var entryComments = (value, firstIndex, count) => {
   return result;
 };
 var validateSnesStructMap = (value) => {
-  const file = object(value);
+  const file = object2(value);
   if (file.format !== "uttori-asm-snes-struct-map" || file.schemaVersion !== 1) {
     throw new Error("Unsupported SNES struct-map format or schema.");
   }
@@ -69153,7 +70810,7 @@ var validateSnesStructMap = (value) => {
     return name;
   };
   const structures = file.structures.map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     const id2 = uniqueName(entry.id);
     const size = integer6(entry.size, 1, 65536);
     if (entry.byteOrder !== void 0 && entry.byteOrder !== "little") {
@@ -69164,7 +70821,7 @@ var validateSnesStructMap = (value) => {
     }
     const fieldNames = /* @__PURE__ */ new Set();
     const fields = entry.fields.map((inputField) => {
-      const field = object(inputField);
+      const field = object2(inputField);
       const name = identifier2(field.name);
       if (fieldNames.has(name.toLowerCase())) {
         throw new Error(`Duplicate struct field '${id2}.${name}'.`);
@@ -69205,7 +70862,7 @@ var validateSnesStructMap = (value) => {
   });
   const byName = new Map(structures.map((structure) => [structure.id, structure]));
   const bindings = file.bindings.map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     const name = uniqueName(entry.name);
     const structure = byName.get(String(entry.structure));
     if (!structure) {
@@ -69260,7 +70917,7 @@ var validateSnesStructMap = (value) => {
     throw new Error("Struct-map constants must be an array.");
   }
   const constants = (file.constants ?? []).map((input2) => {
-    const entry = object(input2);
+    const entry = object2(input2);
     if (typeof entry.description !== "string" || !entry.description.trim()) {
       throw new Error("Struct-map constants require a description.");
     }
@@ -69285,26 +70942,26 @@ var validateSnesStructMap = (value) => {
 };
 
 // packages/language-server/src/recipe-rename.ts
-function isRecord23(value) {
+function isRecord24(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isNamed(value) {
-  return isRecord23(value) && typeof value.name === "string";
+  return isRecord24(value) && typeof value.name === "string";
 }
 function isRamMap(value) {
-  return isRecord23(value) && Array.isArray(value.variables) && value.variables.every(isNamed);
+  return isRecord24(value) && Array.isArray(value.variables) && value.variables.every(isNamed);
 }
 function isStructure(value) {
-  return isRecord23(value) && typeof value.id === "string" && Array.isArray(value.fields) && value.fields.every(isNamed);
+  return isRecord24(value) && typeof value.id === "string" && Array.isArray(value.fields) && value.fields.every(isNamed);
 }
 function isBinding(value) {
-  return isRecord23(value) && typeof value.name === "string" && typeof value.structure === "string";
+  return isRecord24(value) && typeof value.name === "string" && typeof value.structure === "string";
 }
 function isObservation(value) {
-  return isRecord23(value) && typeof value.target === "string";
+  return isRecord24(value) && typeof value.target === "string";
 }
 function isInstructionUse(value) {
-  if (!isRecord23(value)) {
+  if (!isRecord24(value)) {
     return false;
   }
   if (value.operand !== void 0 && typeof value.operand !== "string") {
@@ -69316,7 +70973,7 @@ function isInstructionUse(value) {
   return value.observations === void 0 || Array.isArray(value.observations) && value.observations.every(isObservation);
 }
 function isStructMap(value) {
-  if (!isRecord23(value) || !Array.isArray(value.structures) || !Array.isArray(value.bindings)) {
+  if (!isRecord24(value) || !Array.isArray(value.structures) || !Array.isArray(value.bindings)) {
     return false;
   }
   if (!value.structures.every(isStructure) || !value.bindings.every(isBinding)) {
@@ -69338,14 +70995,14 @@ function renameRecipeExpression(expression2, oldName, newName, containers) {
     if (tokens[index2][0] !== oldName) {
       continue;
     }
-    const member = tokens[index2 - 1]?.[0] === ".";
+    const member2 = tokens[index2 - 1]?.[0] === ".";
     if (!containers) {
-      if (!member) {
+      if (!member2) {
         edits.push(tokens[index2].index);
       }
       continue;
     }
-    if (!member) {
+    if (!member2) {
       continue;
     }
     let rootIndex = index2 - 2;
@@ -69533,7 +71190,7 @@ function researchRenameRootFor(index2, file, position) {
 }
 function wholeDocument(text2) {
   const lines = text2.split("\n");
-  return import_vscode_languageserver7.Range.create(0, 0, lines.length - 1, lines.at(-1).length);
+  return import_vscode_languageserver8.Range.create(0, 0, lines.length - 1, lines.at(-1).length);
 }
 function layoutRenameEdit(root, name, romSha256, oldName, newName, buffers, fieldContainers) {
   const file = path20.join(root, name), uri = pathToUri(file);
@@ -69588,7 +71245,7 @@ function layoutRenameEdit(root, name, romSha256, oldName, newName, buffers, fiel
   }
   return {
     textDocument: { uri, version: buffer?.version ?? null },
-    edits: [import_vscode_languageserver7.TextEdit.replace(wholeDocument(before), JSON.stringify(layout2, null, 2) + "\n")]
+    edits: [import_vscode_languageserver8.TextEdit.replace(wholeDocument(before), JSON.stringify(layout2, null, 2) + "\n")]
   };
 }
 async function researchRenameEditsFor(index2, file, position, newName, buffers) {
@@ -69649,7 +71306,7 @@ async function researchRenameEditsFor(index2, file, position, newName, buffers) 
   if (recipe) {
     changes.push({
       textDocument: { uri: pathToUri(recipe.path), version: recipe.version },
-      edits: [import_vscode_languageserver7.TextEdit.replace(wholeDocument(recipe.before), recipe.after)]
+      edits: [import_vscode_languageserver8.TextEdit.replace(wholeDocument(recipe.before), recipe.after)]
     });
   }
   if (recipe || definition.kind === "struct" || definition.kind === "structMember") {
@@ -69717,11 +71374,11 @@ async function researchRenameEditsFor(index2, file, position, newName, buffers) 
   const exists = fs10.existsSync(path20.join(root, edit.path));
   const before = existing?.text ?? (exists ? fs10.readFileSync(path20.join(root, edit.path), "utf8") : "");
   if (!exists && !existing) {
-    changes.push(import_vscode_languageserver7.CreateFile.create(uri, { overwrite: false, ignoreIfExists: false }));
+    changes.push(import_vscode_languageserver8.CreateFile.create(uri, { overwrite: false, ignoreIfExists: false }));
   }
   changes.push({
     textDocument: { uri, version: existing?.version ?? null },
-    edits: [import_vscode_languageserver7.TextEdit.replace(wholeDocument(before), `${JSON.stringify(edit.document, null, 2)}
+    edits: [import_vscode_languageserver8.TextEdit.replace(wholeDocument(before), `${JSON.stringify(edit.document, null, 2)}
 `)]
   });
   return { documentChanges: changes };
@@ -69790,14 +71447,14 @@ function stringValue(value) {
 function stringArray(value) {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : void 0;
 }
-function isRecord24(value) {
+function isRecord25(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isPluginSettingList(value) {
   return Array.isArray(value);
 }
 function mergeServerSettings(previous, value) {
-  if (!isRecord24(value)) {
+  if (!isRecord25(value)) {
     return previous;
   }
   const next = value;
@@ -69998,7 +71655,7 @@ connection.onInitialize(async (params) => {
     params.capabilities.workspace?.didChangeConfiguration?.dynamicRegistration
   );
   workspaceRoots = (params.workspaceFolders ?? []).map((folder) => uriToPath(folder.uri));
-  if (isRecord24(params.initializationOptions) && typeof params.initializationOptions.owningRoot === "string") {
+  if (isRecord25(params.initializationOptions) && typeof params.initializationOptions.owningRoot === "string") {
     workspaceRoots = [uriToPath(params.initializationOptions.owningRoot)];
   }
   const legacyRoot = Object.getOwnPropertyDescriptor(params, "rootUri")?.value;
@@ -70064,11 +71721,11 @@ async function refreshConfiguration() {
 }
 connection.onDidChangeConfiguration((params) => {
   const changed = params.settings;
-  if (hasConfigurationCapability && !isRecord24(changed)) {
+  if (hasConfigurationCapability && !isRecord25(changed)) {
     void refreshConfiguration();
     return;
   }
-  const asm = isRecord24(changed) ? changed.asm ?? changed : changed;
+  const asm = isRecord25(changed) ? changed.asm ?? changed : changed;
   editorSettings = mergeServerSettings(editorSettings, asm);
   enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
 });

@@ -24916,11 +24916,22 @@ var AssetAssemblyService = class _AssetAssemblyService {
   discoverDependencies(call) {
     const options = this.#options(call);
     this.#bindings(call);
-    for (const name of this.#symbols(call).keys()) {
-      this.session.recordSymbolDefinition("label", name);
-    }
-    const sourcePath = this.#resolve(this.#text(call.path));
+    const symbols = this.#symbols(call);
     const formatName = this.#text(call.format);
+    let sourcePath;
+    try {
+      sourcePath = this.#resolve(this.#text(call.path));
+    } catch (error) {
+      for (const name of symbols.keys()) {
+        this.session.recordSymbolDefinition("label", name);
+      }
+      throw error;
+    }
+    for (const [name, region] of symbols) {
+      this.session.recordSymbolDefinition("label", name, {
+        assetTarget: { file: sourcePath, format: formatName, region }
+      });
+    }
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
     if (!format) {
       throw new Error(
@@ -29919,6 +29930,7 @@ var Assembler = class _Assembler {
    * @param [options.span] Optional precise source span.
    * @param [options.value] Optional resolved symbol value.
    * @param [options.containerName] Optional owning container name.
+   * @param [options.assetTarget] Optional backing asset region for navigation.
    */
   recordSymbolDefinition(kind, name, options = {}) {
     if (!this.collectSourceMetadata) {
@@ -29949,7 +29961,8 @@ var Assembler = class _Assembler {
       kind,
       location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
       value,
-      containerName: options.containerName
+      containerName: options.containerName,
+      ...options.assetTarget ? { assetTarget: options.assetTarget } : {}
     });
   }
   /**
@@ -53170,7 +53183,7 @@ var OverlayFileProvider = class {
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path3 from "node:path";
-var CACHE_VERSION = 8;
+var CACHE_VERSION = 9;
 var RootAnalysisCache = class {
   /** Resolved absolute directory holding one JSON file per cached root. */
   cacheDir;
