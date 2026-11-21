@@ -25,6 +25,10 @@ import {
 } from "@uttori/asm-disassembler/source-project";
 
 import {
+  verifySnesAssetSymbolPlacements,
+  type SnesAssetSymbolPlacement,
+} from "./asset-requirements.js";
+import {
   checkSnesSourceLayout,
   checkSnesPlacements,
   type SnesPlacementContract,
@@ -66,6 +70,8 @@ export interface BuildSnesSourceOptions {
   readonly placements?: SnesPlacementContract;
   /** Exact headerless ROM bytes, supplied only when verifying a pristine generation. */
   readonly originalContent?: Uint8Array;
+  /** Original symbol offsets used to verify a pristine generation's exported asset owners. */
+  readonly assetSymbolPlacements?: readonly SnesAssetSymbolPlacement[];
   /** Original-ROM block directory and immutable bytes for checking edits no longer consumed after regeneration. */
   readonly rawBlocks?: {
     readonly directory: string;
@@ -405,6 +411,10 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
         .join("\n"),
     );
   }
+  if (options.assetSymbolPlacements?.length) {
+    const headerSize = options.link?.recipe.targetOptions?.headerSize === 512 ? 512 : 0;
+    verifySnesAssetSymbolPlacements(mapping, options.assetSymbolPlacements, headerSize);
+  }
   const sources = mapping.fileList
     .map((file) => ({
       path: path.relative(root, file.name).replaceAll(path.sep, "/"),
@@ -430,6 +440,9 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
           : null,
       },
       originalContent: options.originalContent ? sourceContentHash(options.originalContent) : null,
+      ...(options.assetSymbolPlacements?.length
+        ? { assetSymbolPlacements: options.assetSymbolPlacements }
+        : {}),
       rawBlocks: options.rawBlocks
         ? {
             directory: options.rawBlocks.directory,
@@ -458,6 +471,7 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
       ...(options.placements ? ["declared-placements-and-references"] : []),
       ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
       ...(options.originalContent ? ["pure-ROM-equality"] : []),
+      ...(options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : []),
       ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
     ],
   };

@@ -179,6 +179,12 @@ offset and size relative to the containing asset.
 Go to Definition opens a tagged symbol's JSON asset at the named record or field.
 Find References and Rename use the symbol's declaration in the assembly source.
 
+For regeneration, put the symbol option in the corresponding `asset-includes.json`
+directive and keep native labels at their reviewed ROM addresses. A matching
+asset symbol carries each label inside the asset, including aliases at the same
+offset. Prepare checks that every carried label resolves to its original byte
+offset and that the owner has the expected extent.
+
 `decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
 end. It returns record and field byte extents. An unknown tag or incomplete record
 leaves that record and the rest of the owner opaque. An instance can carry those

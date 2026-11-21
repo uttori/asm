@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import path from "node:path";
 
 import {
+  parseAssetCall,
   Uint8ArrayDecoderSource,
   type DecodedInstruction,
   type AssemblyModuleOptions,
@@ -43,6 +44,7 @@ import {
   parseSnesAssetRequirements,
   verifySnesAssetRequirements,
   type SnesAssetRequirement,
+  type SnesAssetSymbolPlacement,
 } from "./asset-requirements.js";
 import {
   identifySnesHardwareRegister,
@@ -227,6 +229,10 @@ interface PlannedSpan {
   readonly assetInclude?: string;
   /** Entry identities displaced by an asset include, in original ROM record order. */
   readonly assetEntryComments?: readonly string[];
+  /** Named boundaries carried by the asset assembler, in offsets relative to this span. */
+  readonly assetSymbols?: ReadonlyMap<string, number>;
+  /** Start metadata after removing labels emitted directly by the asset. */
+  readonly assetStartMetadata?: readonly NamedLine[];
   /** Interior annotations moved beside a combined include, retaining their original file offsets. */
   readonly assetInteriorComments?: readonly {
     readonly offset: number;
@@ -327,7 +333,7 @@ const loadAssetIncludeMap = (directory: string): AssetIncludeMap | undefined => 
 };
 
 /**
- * Replace complete non-code spans, retaining interior comments without swallowing named boundaries.
+ * Replace complete non-code spans and require explicit asset symbols for any interior labels.
  * @param planned Native spans from code, annotations and struct bindings.
  * @param map Project-owned includes with half-open ROM file offsets.
  * @param metadata Labels retain physical boundaries; displaced comments retain relative offsets.
@@ -378,25 +384,43 @@ const applyAssetIncludes = (
     let end = entry.start;
     const entryComments: string[] = entry.comment ? [entry.comment] : [];
     const interiorComments: NonNullable<PlannedSpan["assetInteriorComments"]>[number][] = [];
+    const assetSymbols = new Map<string, number>();
+    let assetStartMetadata: readonly NamedLine[] | undefined;
+    const symbolOption = parseAssetCall(entry.directive)?.options.symbols;
+    const declaredNames = symbolOption?.kind === "object" ? symbolOption.entries : {};
     while (index < spans.length && end < entry.end) {
       splitRawAt(entry.end);
       const span = spans[index];
-      const interiorMetadata = span.start !== entry.start ? metadata.get(span.start) : undefined;
+      const atStart = span.start === entry.start;
+      const spanMetadata = metadata.get(span.start) ?? [];
+      const remainingMetadata: NamedLine[] = [];
+      for (const line of spanMetadata) {
+        const { name, ...annotation } = line;
+        if (name && Object.hasOwn(declaredNames, name)) {
+          assetSymbols.set(name, span.start - entry.start);
+          if (annotation.comment || annotation.inlineComment || annotation.instructionComment) {
+            remainingMetadata.push(annotation);
+          }
+        } else {
+          remainingMetadata.push(line);
+        }
+      }
       if (
         span.start !== end ||
         span.end > entry.end ||
         span.instruction ||
         span.structured ||
-        interiorMetadata?.some((line) => line.name)
+        (!atStart && remainingMetadata.some((line) => line.name))
       ) {
         throw new Error(
           `Asset include at ROM offset ${hex(entry.start)} conflicts with exported data or metadata.`,
         );
       }
-      // Comments do not own bytes. Move them above the include with their original offset;
-      // labels still require a source boundary so references cannot silently lose their target.
-      if (interiorMetadata?.length) {
-        interiorComments.push({ offset: span.start, lines: interiorMetadata });
+      // The asset supplies the matched names. Keep their descriptions at the original byte offsets.
+      if (atStart && assetSymbols.size) {
+        assetStartMetadata = remainingMetadata;
+      } else if (!atStart && remainingMetadata.length) {
+        interiorComments.push({ offset: span.start, lines: remainingMetadata });
       }
       // An editable asset replaces the record directive, but its researched identity still
       // belongs beside the bytes. Capture it once at the record start before dropping spans.
@@ -418,6 +442,8 @@ const applyAssetIncludes = (
       end: entry.end,
       role: "raw",
       assetInclude: entry.directive,
+      ...(assetSymbols.size ? { assetSymbols } : {}),
+      ...(assetStartMetadata ? { assetStartMetadata } : {}),
       ...(entryComments.length ? { assetEntryComments: entryComments } : {}),
       ...(interiorComments.length ? { assetInteriorComments: interiorComments } : {}),
     });
@@ -1869,7 +1895,7 @@ const planSnes65816Source = (
     bankSize,
   );
   // Instruction planning can suppress inferred operand-interior markers. Only labels emitted at
-  // final span starts may enter the lookup, including fallback Fn_ and imported native names.
+  // final span starts and verified asset aliases may enter the lookup.
   const emittedLabels = new Map<number, string>();
   for (const span of planned) {
     if (span.structured) {
@@ -1878,6 +1904,12 @@ const planSnes65816Source = (
     const name = metadata.get(span.start)?.find((line) => line.name)?.name;
     if (name) {
       emittedLabels.set(span.start, name);
+    }
+    for (const [symbol, offset] of span.assetSymbols ?? []) {
+      const target = span.start + offset;
+      if (!emittedLabels.has(target)) {
+        emittedLabels.set(target, symbol);
+      }
     }
   }
   const defaultConfiguration = canonicalJson({
@@ -1923,6 +1955,12 @@ const planSnes65816Source = (
 /** Validated target decisions and owned input snapshots, completed before the output sink is called. */
 type SnesSourceRenderPlan = ReturnType<typeof planSnes65816Source>;
 
+/** Shared export inventory plus original placements that the pure SNES build must reproduce. */
+interface SnesSourceExportManifest extends SourceExportManifest {
+  /** Named addresses that an include emits in place of standalone labels. */
+  readonly assetSymbolPlacements?: readonly SnesAssetSymbolPlacement[];
+}
+
 /** Emit a completed plan without rereading authoring inputs or choosing instruction boundaries. */
 const emitSnes65816Source = (
   project: { readonly manifest: AnalysisProjectManifest; readonly shards: AnalysisProjectShards },
@@ -1930,7 +1968,7 @@ const emitSnes65816Source = (
   directory: string,
   options: SnesSourceExportOptions,
   plan: SnesSourceRenderPlan,
-): SourceExportManifest => {
+): SnesSourceExportManifest => {
   const {
     mapper,
     context,
@@ -2078,7 +2116,8 @@ const emitSnes65816Source = (
       if (address < 0) {
         throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex(span.start)}.`);
       }
-      const spanMetadata = metadata.get(span.start);
+      // The include emits matching labels, including aliases at its first byte.
+      const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
       const metadataIndent = span.structRecord ? "" : "  ";
       const named = span.structured
         ? []
@@ -2417,7 +2456,11 @@ const emitSnes65816Source = (
   if (options.module) {
     emitFile(directory, "link-recipe.json", canonicalJson(linkRecipe), "configuration", files);
   }
-  const manifest: SourceExportManifest = {
+  const assetSymbolPlacements = planned.flatMap(({ start, end, assetSymbols }) =>
+    assetSymbols ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : [],
+  );
+  const manifest: SnesSourceExportManifest = {
+    ...(assetSymbolPlacements.length ? { assetSymbolPlacements } : {}),
     ...(options.module
       ? { relocatable: { moduleId: options.module.id, entrySource: "main.asm", linkRecipe } }
       : {}),
@@ -2499,7 +2542,7 @@ export const exportSnes65816Source = (
   rom: RomImage,
   directory: string,
   options: SnesSourceExportOptions,
-): SourceExportManifest =>
+): SnesSourceExportManifest =>
   emitSnes65816Source(
     project,
     rom,

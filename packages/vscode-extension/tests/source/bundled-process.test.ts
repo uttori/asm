@@ -163,8 +163,8 @@ for (const assembly of [undefined, "linked"] as const) {
           id: "Sequence",
           records: [
             { id: "move", tag: 2, fields: { delta: 0 } },
-            { tag: 0, fields: {} },
-            { tag: 0, fields: {} },
+            { id: "tail", tag: 0, fields: {} },
+            { id: "next", tag: 0, fields: {} },
           ],
         },
         "source/assets/commands.layout.json": {
@@ -199,11 +199,55 @@ for (const assembly of [undefined, "linked"] as const) {
         });
       }
       fs.writeFileSync(recipeFile, JSON.stringify(completedRecipe));
+      const project: unknown = JSON.parse(
+        fs.readFileSync(path.join(directory, ".uttori/project.json"), "utf8"),
+      );
+      if (
+        typeof project !== "object" ||
+        project === null ||
+        !("id" in project) ||
+        typeof project.id !== "string"
+      ) {
+        throw new Error("Missing fixture project identity.");
+      }
+      const research = path.join(directory, ".uttori/research");
+      fs.mkdirSync(research, { recursive: true });
+      fs.writeFileSync(
+        path.join(research, "event-entry-labels.json"),
+        JSON.stringify({
+          format: "uttori-research",
+          version: 1,
+          project: project.id,
+          romSha256: sourceExportSha256(rom),
+          decisions: [
+            ["MoveRecord", 0x8024],
+            ["MoveDelta", 0x8025],
+            ["SharedTail", 0x8027],
+            ["SecondTailView", 0x8027],
+          ].map(([name, address]) => {
+            const id = `fixture.asset-symbol.${name}`;
+            return {
+              collection: "labels",
+              id,
+              value: {
+                id,
+                name,
+                sourceName: name,
+                addressSpace: "snes.cpu",
+                address,
+                analysisEntryPoint: false,
+                comment:
+                  name === "SharedTail" ? "Both entry names use the same End record." : undefined,
+                evidence: [],
+              },
+            };
+          }),
+        }),
+      );
       const paletteDirective = 'includeAsset("../assets/palette.bin", "raw")';
       const taggedDirective =
-        'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, symbols: { SequenceBytes: "$", MoveRecord: "Sequence.move", MoveDelta: "Sequence.move.fields.delta" }, bind: { "Sequence.move.fields.delta": sizeof(SequenceBytes) - sizeof(MoveRecord) + (MoveDelta - MoveRecord) - 5 })';
-      fs.writeFileSync(
-        includeFile,
+        'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, symbols: { SequenceBytes: "$", MoveRecord: "Sequence.move", MoveDelta: "Sequence.move.fields.delta", SharedTail: "Sequence.tail", SecondTailView: "Sequence.tail" }, bind: { "Sequence.move.fields.delta": sizeof(SequenceBytes) - sizeof(MoveRecord) + (MoveDelta - MoveRecord) - 5 })';
+      const assetRecipe = (directive: string) =>
         JSON.stringify({
           version: 1,
           requirements,
@@ -214,10 +258,24 @@ for (const assembly of [undefined, "linked"] as const) {
               directive: paletteDirective,
               comment: "Shared actor colors.",
             },
-            { start: 0x24, end: 0x29, directive: taggedDirective },
+            { start: 0x24, end: 0x29, directive },
           ],
-        }),
+        });
+      // Both End records encode $00. Equality alone would miss a moved, unreferenced label.
+      fs.writeFileSync(
+        includeFile,
+        assetRecipe(
+          taggedDirective.replace('SharedTail: "Sequence.tail"', 'SharedTail: "Sequence.next"'),
+        ),
       );
+      await sourceGit(directory, ["add", "--all"]);
+      await sourceGit(directory, ["commit", "-m", "Declare displaced tagged entry"]);
+      await t.throwsAsync(
+        client.run({ action: "prepare", directory, ...(assembly ? { assembly } : {}) }, controls),
+        { message: /Asset symbol 'SharedTail' must resolve to original ROM offset \$27/ },
+      );
+
+      fs.writeFileSync(includeFile, assetRecipe(taggedDirective));
       await sourceGit(directory, ["add", "--all"]);
       await sourceGit(directory, ["commit", "-m", "Admit required palette source"]);
 
@@ -235,6 +293,9 @@ for (const assembly of [undefined, "linked"] as const) {
       ).stdout.toString();
       t.true(bank.includes(paletteDirective));
       t.true(bank.includes(taggedDirective));
+      t.true(bank.includes("Both entry names use the same End record."));
+      t.is(bank.split(taggedDirective).length, 2);
+      t.false(/^(?:MoveRecord|MoveDelta|SharedTail|SecondTailView):/m.test(bank));
       t.true(bank.includes(`; Shared actor colors.\n  ${paletteDirective}`));
       t.false(bank.includes("dataStructs RequiredPalette"));
       const unwrapped = bank.replaceAll(/^\s*;\s?/gm, "").replaceAll(/\s+/g, " ");

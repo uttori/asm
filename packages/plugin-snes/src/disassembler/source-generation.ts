@@ -357,6 +357,7 @@ export async function prepareSnesGeneration(
         targetOptions: { ...loaded.targetOptions, checksumEnabled: false, checksumMode: "asar" },
         expectedSize: rom.length,
         originalContent: rom.read(0, rom.length)!,
+        assetSymbolPlacements: manifest.assetSymbolPlacements,
         rawBlocks: {
           directory: `${options.sourceRoot}/assets/raw`,
           original: rom.read(0, rom.length)!,

@@ -64636,6 +64636,24 @@ import * as fs16 from "node:fs";
 import path20 from "node:path";
 
 // packages/plugin-snes/src/disassembler/asset-requirements.ts
+function verifySnesAssetSymbolPlacements(mapping, placements, contentOffset) {
+  const assets = new Map(mapping.assets.map((asset) => [asset.outputOffset, asset]));
+  for (const { start, end, symbols } of placements) {
+    const asset = assets.get(contentOffset + start);
+    if (asset?.size !== end - start) {
+      throw new Error(
+        `Asset symbol owner at ROM $${start.toString(16).toUpperCase()} has a different extent.`
+      );
+    }
+    const realized = asset.conversion?.symbols ?? {};
+    for (const [name4, offset] of Object.entries(symbols)) {
+      if (!Object.hasOwn(realized, name4) || realized[name4].offset !== offset) {
+        const expected = (start + offset).toString(16).toUpperCase();
+        throw new Error(`Asset symbol '${name4}' must resolve to original ROM offset $${expected}.`);
+      }
+    }
+  }
+}
 function parseSnesAssetRequirements(value) {
   if (value === void 0) {
     return [];
@@ -66290,17 +66308,36 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     let end = entry.start;
     const entryComments2 = entry.comment ? [entry.comment] : [];
     const interiorComments = [];
+    const assetSymbols = /* @__PURE__ */ new Map();
+    let assetStartMetadata;
+    const symbolOption = parseAssetCall(entry.directive)?.options.symbols;
+    const declaredNames = symbolOption?.kind === "object" ? symbolOption.entries : {};
     while (index < spans.length && end < entry.end) {
       splitRawAt(entry.end);
       const span = spans[index];
-      const interiorMetadata = span.start !== entry.start ? metadata.get(span.start) : void 0;
-      if (span.start !== end || span.end > entry.end || span.instruction || span.structured || interiorMetadata?.some((line) => line.name)) {
+      const atStart = span.start === entry.start;
+      const spanMetadata = metadata.get(span.start) ?? [];
+      const remainingMetadata = [];
+      for (const line of spanMetadata) {
+        const { name: name4, ...annotation } = line;
+        if (name4 && Object.hasOwn(declaredNames, name4)) {
+          assetSymbols.set(name4, span.start - entry.start);
+          if (annotation.comment || annotation.inlineComment || annotation.instructionComment) {
+            remainingMetadata.push(annotation);
+          }
+        } else {
+          remainingMetadata.push(line);
+        }
+      }
+      if (span.start !== end || span.end > entry.end || span.instruction || span.structured || !atStart && remainingMetadata.some((line) => line.name)) {
         throw new Error(
           `Asset include at ROM offset ${hex9(entry.start)} conflicts with exported data or metadata.`
         );
       }
-      if (interiorMetadata?.length) {
-        interiorComments.push({ offset: span.start, lines: interiorMetadata });
+      if (atStart && assetSymbols.size) {
+        assetStartMetadata = remainingMetadata;
+      } else if (!atStart && remainingMetadata.length) {
+        interiorComments.push({ offset: span.start, lines: remainingMetadata });
       }
       const record7 = span.structRecord ?? span.structField?.record;
       const comment2 = record7?.binding.entryComments?.[record7.index];
@@ -66318,6 +66355,8 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       end: entry.end,
       role: "raw",
       assetInclude: entry.directive,
+      ...assetSymbols.size ? { assetSymbols } : {},
+      ...assetStartMetadata ? { assetStartMetadata } : {},
       ...entryComments2.length ? { assetEntryComments: entryComments2 } : {},
       ...interiorComments.length ? { assetInteriorComments: interiorComments } : {}
     });
@@ -67267,6 +67306,12 @@ var planSnes65816Source = (project, rom, directory, options) => {
     if (name4) {
       emittedLabels.set(span.start, name4);
     }
+    for (const [symbol, offset] of span.assetSymbols ?? []) {
+      const target = span.start + offset;
+      if (!emittedLabels.has(target)) {
+        emittedLabels.set(target, symbol);
+      }
+    }
   }
   const defaultConfiguration = canonicalJson({
     $schema: "./node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json",
@@ -67434,7 +67479,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
       if (address3 < 0) {
         throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex9(span.start)}.`);
       }
-      const spanMetadata = metadata.get(span.start);
+      const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
       const metadataIndent = span.structRecord ? "" : "  ";
       const named = span.structured ? [] : renderedMetadata(spanMetadata, Boolean(span.instruction), metadataIndent);
       let closedTable = false;
@@ -67722,7 +67767,11 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
   if (options.module) {
     emitFile(directory, "link-recipe.json", canonicalJson(linkRecipe), "configuration", files);
   }
+  const assetSymbolPlacements = planned.flatMap(
+    ({ start, end, assetSymbols }) => assetSymbols ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : []
+  );
   const manifest = {
+    ...assetSymbolPlacements.length ? { assetSymbolPlacements } : {},
     ...options.module ? { relocatable: { moduleId: options.module.id, entrySource: "main.asm", linkRecipe } } : {},
     format: SOURCE_EXPORT_FORMAT,
     schemaVersion: SOURCE_EXPORT_SCHEMA_VERSION,
@@ -74963,6 +75012,10 @@ function buildSnesSource(options) {
       ).join("\n")
     );
   }
+  if (options.assetSymbolPlacements?.length) {
+    const headerSize = options.link?.recipe.targetOptions?.headerSize === 512 ? 512 : 0;
+    verifySnesAssetSymbolPlacements(mapping, options.assetSymbolPlacements, headerSize);
+  }
   const sources = mapping.fileList.map((file) => ({
     path: path37.relative(root, file.name).replaceAll(path37.sep, "/"),
     sha256: file.sha256
@@ -74982,6 +75035,7 @@ function buildSnesSource(options) {
         placements: options.placements ? { objects: options.placements.objects, references: options.placements.references } : null
       },
       originalContent: options.originalContent ? sourceContentHash(options.originalContent) : null,
+      ...options.assetSymbolPlacements?.length ? { assetSymbolPlacements: options.assetSymbolPlacements } : {},
       rawBlocks: options.rawBlocks ? {
         directory: options.rawBlocks.directory,
         blockSize: options.rawBlocks.blockSize,
@@ -75008,6 +75062,7 @@ function buildSnesSource(options) {
       ...options.placements ? ["declared-placements-and-references"] : [],
       ...options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : [],
       ...options.originalContent ? ["pure-ROM-equality"] : [],
+      ...options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : [],
       ...options.rawBlocks ? ["edited-raw-byte-consumption"] : []
     ]
   };
@@ -75282,6 +75337,7 @@ async function prepareSnesGeneration(options) {
         targetOptions: { ...loaded.targetOptions, checksumEnabled: false, checksumMode: "asar" },
         expectedSize: rom.length,
         originalContent: rom.read(0, rom.length),
+        assetSymbolPlacements: manifest.assetSymbolPlacements,
         rawBlocks: {
           directory: `${options.sourceRoot}/assets/raw`,
           original: rom.read(0, rom.length),

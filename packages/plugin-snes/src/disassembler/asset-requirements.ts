@@ -1,4 +1,4 @@
-import { parseAssetCall } from "@uttori/asm-core";
+import { parseAssetCall, type AddressToLineMapping } from "@uttori/asm-core";
 
 import type { LoadedSnesStructMap } from "./struct-map.js";
 
@@ -20,6 +20,40 @@ export interface SnesAssetIncludeEntry {
   readonly end: number;
   /** Emitted asset directive source, parsed to recover its codec and options. */
   readonly directive: string;
+}
+
+/** Expected original-ROM placement for names emitted inside one generated asset. */
+export interface SnesAssetSymbolPlacement {
+  /** Inclusive, headerless ROM file offset of the owner. */
+  readonly start: number;
+  /** Exclusive, headerless ROM file offset of the owner. */
+  readonly end: number;
+  /** Each native label's original offset relative to the containing asset. */
+  readonly symbols: Readonly<Record<string, number>>;
+}
+
+/** Check realized offsets even when no instruction or data cell uses the label. */
+export function verifySnesAssetSymbolPlacements(
+  mapping: AddressToLineMapping,
+  placements: readonly SnesAssetSymbolPlacement[],
+  contentOffset: number,
+): void {
+  const assets = new Map(mapping.assets.map((asset) => [asset.outputOffset, asset]));
+  for (const { start, end, symbols } of placements) {
+    const asset = assets.get(contentOffset + start);
+    if (asset?.size !== end - start) {
+      throw new Error(
+        `Asset symbol owner at ROM $${start.toString(16).toUpperCase()} has a different extent.`,
+      );
+    }
+    const realized = asset.conversion?.symbols ?? {};
+    for (const [name, offset] of Object.entries(symbols)) {
+      if (!Object.hasOwn(realized, name) || realized[name].offset !== offset) {
+        const expected = (start + offset).toString(16).toUpperCase();
+        throw new Error(`Asset symbol '${name}' must resolve to original ROM offset $${expected}.`);
+      }
+    }
+  }
 }
 
 /** Project rules remain optional; malformed rules must never silently disable admission checks. */
