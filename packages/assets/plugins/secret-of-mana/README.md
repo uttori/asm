@@ -513,6 +513,12 @@ as LF. Only the LF following a final raw marker is cosmetic. Use `\xHH` for an
 unresolved native glyph; typographic quote bytes C3/C4 remain distinct escapes.
 Unsupported Unicode fails until a verified font extension is available.
 
+Use the sidecar's optional `anchors` object to name reviewed byte offsets within
+the packed script. For example, `"anchors": {"legacyByte": 3}` lets
+`symbols: { MenuLegacyByte: "legacyByte" }` in the asset call expose byte 3
+as an assembly symbol. Anchors count bytes from the start of the whole asset.
+An edit can change the glyph or compressed token stored at that byte.
+
 For retained Japanese records, set `encoding: "legacy-japanese"` on glyph
 segments. Their ASCII source uses one `\xHH` escape per native byte. Glyph
 shift prefixes and their operands stay together, including shifted zeroes.

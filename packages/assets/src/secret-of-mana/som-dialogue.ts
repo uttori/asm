@@ -366,6 +366,8 @@ export interface SomDialogueScriptLayout {
   readonly version: 1;
   /** ROM dictionary bytes pin the language/version used to pack this script. */
   readonly dictionaryHex: string;
+  /** Reviewed one-byte storage anchors, named by byte offset from the fixed-size script start. */
+  readonly anchors?: Readonly<Record<string, number>>;
   /** Raw commands and text spans alternate; native bytes define immutable field sizes. */
   readonly segments: readonly ({
     readonly kind: "raw" | "text";
@@ -404,6 +406,7 @@ function hasDialogueLayoutShape(value: unknown): value is SomDialogueScriptLayou
     value.format === "som-dialogue-script" &&
     value.version === 1 &&
     typeof value.dictionaryHex === "string" &&
+    (value.anchors === undefined || isRecord(value.anchors)) &&
     Array.isArray(value.segments) &&
     value.segments.length > 0 &&
     value.segments.length <= MAX_GLYPHS &&
@@ -501,6 +504,16 @@ export function readSomDialogueScriptLayout(value: unknown): SomDialogueScriptLa
   }
   if (total > 65536) {
     throw new Error("Dialogue script exceeds one ROM bank.");
+  }
+  for (const [name, offset] of Object.entries(value.anchors ?? {})) {
+    if (
+      !/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0 ||
+      offset >= total
+    ) {
+      throw new Error(`Invalid dialogue storage anchor '${name}'.`);
+    }
   }
   return value;
 }
@@ -813,9 +826,16 @@ export function convertSomDialogueScript(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources[options.layout].bytes)),
   );
   const result = packSomDialogueScript(source.bytes, layout);
+  // Fixed-size packing keeps storage offsets stable even if an edit changes the DTE encoding.
+  const regions = Object.entries(layout.anchors ?? {}).map(([reference, offset]) => ({
+    reference,
+    offset,
+    size: 1,
+  }));
   const output: AssetOutput = {
     bytes: result.bytes,
     mediaType: "application/octet-stream",
+    ...(regions.length ? { regions } : {}),
     metadata: {
       nativePreserved: result.nativePreserved,
       fixedFieldOffsets: result.fixedFieldOffsets,

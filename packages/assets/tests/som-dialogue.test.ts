@@ -656,6 +656,47 @@ test("reviewed name and wait slots are editable while opaque commands and field 
   }
 });
 
+test("fixed text exposes reviewed storage anchors through original and edited packing", (t) => {
+  const { bytes } = fixture();
+  const layout: SomDialogueScriptLayout = {
+    format: "som-dialogue-script",
+    version: 1,
+    dictionaryHex: Buffer.from(bytes).toString("hex"),
+    segments: [
+      { kind: "text", nativeHex: "8181", literal: true },
+      { kind: "raw", nativeHex: "00" },
+    ],
+    anchors: { secondGlyph: 1, terminator: 2 },
+  };
+  const convert = (text: string) =>
+    convertSomDialogueScript(
+      { mediaType: "text/plain", bytes: new TextEncoder().encode(text) },
+      { layout: "layout" },
+      {
+        layout: {
+          mediaType: "application/json",
+          bytes: new TextEncoder().encode(JSON.stringify(layout)),
+        },
+      },
+    ).outputs.script;
+  const regions = [
+    { reference: "secondGlyph", offset: 1, size: 1 },
+    { reference: "terminator", offset: 2, size: 1 },
+  ];
+  t.deepEqual(convert("aa{raw:0}\n").regions, regions);
+  const edited = convert("ab{raw:0}\n");
+  t.deepEqual(edited.regions, regions);
+  t.deepEqual(edited.bytes, Uint8Array.of(0x81, 0x82, 0));
+  for (const anchors of [
+    { overrun: 3 },
+    { fractional: 1.5 },
+    { "bad name": 1 },
+    { negative: -1 },
+  ]) {
+    t.throws(() => readSomDialogueScriptLayout({ ...layout, anchors }), { message: /anchor/ });
+  }
+});
+
 test("command slots cannot reinterpret text, mismatch native bytes or bypass a read-only policy", (t) => {
   const { bytes } = fixture();
   const layout: SomDialogueScriptLayout = {

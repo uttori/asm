@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/index-worker.mjs.licenses.txt",
-  "sha256": "6f347fbe2fce0ca435285082cda348ae0a47297acd3c5f8b3d397d7710038bf8",
+  "sha256": "8c5d6db461d13a593441d73f881c3247bfc359e2b4edb0f5a84a9bed2af3e34f",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -385,7 +385,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "65270f5bd4f060675a4289f7288f48be9eb22240b4e522ee5c1ab3b16cfde6b4"
+      "sha256": "0d3c760933a30a7ec468146484eec122b1de6a2b06ee836337cd8b090d5583ad"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",

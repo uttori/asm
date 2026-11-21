@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "dbcdc56282e8a8696fe6155e9262195ad3a7e3d7bd458a4fbd508e2e57527038",
+  "sha256": "4679a620c059d43d8f52901f5c9a7292199ab16c72186eb8596412964f052db7",
   "noticesSha256": "aa2a8c506cd2e5572fc8dbf8798c21e1f681031ff8fa75bbe15404f2cf112cae",
   "inputs": [
     {
@@ -397,7 +397,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "65270f5bd4f060675a4289f7288f48be9eb22240b4e522ee5c1ab3b16cfde6b4"
+      "sha256": "0d3c760933a30a7ec468146484eec122b1de6a2b06ee836337cd8b090d5583ad"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",

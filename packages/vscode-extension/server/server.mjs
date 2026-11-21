@@ -53027,7 +53027,7 @@ function isRecord16(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function hasDialogueLayoutShape(value) {
-  return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
+  return isRecord16(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && (value.anchors === void 0 || isRecord16(value.anchors)) && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
     (segment) => isRecord16(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
       (slot) => isRecord16(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
@@ -53094,6 +53094,11 @@ function readSomDialogueScriptLayout(value) {
   }
   if (total > 65536) {
     throw new Error("Dialogue script exceeds one ROM bank.");
+  }
+  for (const [name, offset] of Object.entries(value.anchors ?? {})) {
+    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) || !Number.isSafeInteger(offset) || offset < 0 || offset >= total) {
+      throw new Error(`Invalid dialogue storage anchor '${name}'.`);
+    }
   }
   return value;
 }
@@ -53306,9 +53311,15 @@ function convertSomDialogueScript(source, options, resources) {
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources[options.layout].bytes))
   );
   const result = packSomDialogueScript(source.bytes, layout2);
+  const regions = Object.entries(layout2.anchors ?? {}).map(([reference2, offset]) => ({
+    reference: reference2,
+    offset,
+    size: 1
+  }));
   const output = {
     bytes: result.bytes,
     mediaType: "application/octet-stream",
+    ...regions.length ? { regions } : {},
     metadata: {
       nativePreserved: result.nativePreserved,
       fixedFieldOffsets: result.fixedFieldOffsets
