@@ -1,5 +1,6 @@
 import {
   decodeTaggedRecords,
+  decodeTaggedRecordViews,
   encodeTaggedRecords,
   type TaggedRecordLayout,
 } from "@uttori/asm-assets/data";
@@ -189,4 +190,41 @@ test("a size-changing edit moves the next record only with a larger owner budget
     { start: 4, end: 5 },
   ]);
   t.deepEqual(replay.records[0].fieldRanges.extra, { start: 2, end: 4 });
+});
+
+test("proved roots share a stored tail and expose an interior interpretation", (t) => {
+  const bytes = Uint8Array.of(0x30, 0x57, 0, 0);
+  const result = decodeTaggedRecordViews(bytes, eventLayout, { start: 0, end: 4 }, [
+    { id: "main", start: 0, end: 4 },
+    { id: "tail", start: 3, end: 4 },
+    { id: "interior", start: 2, end: 4 },
+  ]);
+  t.deepEqual(result.records.map(({ record, rootIds }) => ({ range: record.range, rootIds })), [
+    { range: { start: 0, end: 3 }, rootIds: ["main"] },
+    { range: { start: 2, end: 3 }, rootIds: ["interior"] },
+    { range: { start: 3, end: 4 }, rootIds: ["main", "tail", "interior"] },
+  ]);
+  t.deepEqual(result.overlaps, [
+    { first: { start: 0, end: 3 }, second: { start: 2, end: 3 },
+      firstRootIds: ["main"], secondRootIds: ["interior"] },
+  ]);
+  t.deepEqual(encodeTaggedRecords(result.views[0].decode.records, eventLayout, 4), bytes);
+});
+
+test("a later proved root resumes after an opaque tag within the same owner", (t) => {
+  const bytes = Uint8Array.of(0x95, 0);
+  const result = decodeTaggedRecordViews(bytes, eventLayout, { start: 0, end: 2 }, [
+    { id: "unknown", start: 0, end: 2 },
+    { id: "end", start: 1, end: 2 },
+  ]);
+  t.deepEqual(result.views[0].decode.stop, { offset: 0, reason: "unknown-tag" });
+  t.deepEqual(result.views[0].decode.opaqueTail, bytes);
+  t.deepEqual(result.records.map(({ record }) => record.range), [{ start: 1, end: 2 }]);
+  t.deepEqual(result.overlaps, []);
+  t.throws(() => decodeTaggedRecordViews(bytes, eventLayout, { start: 0, end: 2 }, [
+    { id: "end", start: 1, end: 2 }, { id: "end", start: 1, end: 2 },
+  ]), { message: /Duplicate or empty tagged root ID/ });
+  t.throws(() => decodeTaggedRecordViews(bytes, eventLayout, { start: 0, end: 2 }, [
+    { id: "outside", start: 1, end: 3 },
+  ]), { message: /exclusive end/ });
 });

@@ -196,6 +196,13 @@ leaves that record and the rest of the owner opaque. An instance can carry those
 bytes in `opaqueTail` so that reassembly preserves the original range. An opaque tail
 still needs separate evidence before it can be treated as understood data.
 
+`decodeTaggedRecordViews` accepts several independently proved roots inside one physical
+owner. Each root has a stable ID and its own exclusive end. The result keeps each decode
+and opaque tail separately, deduplicates records with equal physical extents, and reports
+overlapping record boundaries as competing interpretations. These views are read-only:
+choose one source owner for emission, keep shared-tail entries as symbols into it, and
+resolve overlaps from reader evidence before treating their bytes as understood data.
+
 ## Documentation and support
 
 [SNES manual](https://github.com/uttori/asm/blob/master/packages/plugin-snes/MANUAL.md) ·

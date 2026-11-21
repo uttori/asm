@@ -22,7 +22,12 @@ export {
   type TaggedByteRange,
   type DecodedTaggedRecord,
   type TaggedRecordDecode,
+  type TaggedRecordRoot,
+  type TaggedPhysicalRecord,
+  type TaggedRecordOverlap,
+  type TaggedRecordViews,
   decodeTaggedRecords,
+  decodeTaggedRecordViews,
   encodeTaggedRecords,
   taggedRecordEncoder,
 } from "./data-tagged.js";

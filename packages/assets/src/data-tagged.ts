@@ -84,6 +84,33 @@ export interface TaggedRecordDecode {
   }>;
 }
 
+/** Independently proved entry into one physical owner, with its own exclusive decode bound. */
+export interface TaggedRecordRoot extends TaggedByteRange {
+  /** Stable caller-facing identity; multiple roots may point at the same stored record. */
+  readonly id: string;
+}
+
+/** One physical record may be reached through several roots without being emitted twice. */
+export interface TaggedPhysicalRecord {
+  readonly record: DecodedTaggedRecord;
+  readonly rootIds: readonly string[];
+}
+
+/** Distinct decoded record boundaries that claim at least one of the same physical bytes. */
+export interface TaggedRecordOverlap {
+  readonly first: TaggedByteRange;
+  readonly second: TaggedByteRange;
+  readonly firstRootIds: readonly string[];
+  readonly secondRootIds: readonly string[];
+}
+
+/** Read-only root views; the caller must choose one physical source owner for assembly. */
+export interface TaggedRecordViews {
+  readonly views: readonly Readonly<{ root: TaggedRecordRoot; decode: TaggedRecordDecode }>[];
+  readonly records: readonly TaggedPhysicalRecord[];
+  readonly overlaps: readonly TaggedRecordOverlap[];
+}
+
 /** Shape selected by one stored discriminator. */
 type Variant = TaggedRecordLayout["variants"][number];
 /** Decoding failures that leave the current owner tail intact. */
@@ -405,6 +432,53 @@ export function decodeTaggedRecords(
     }
   }
   return { records, opaqueTail: new Uint8Array() };
+}
+
+/** Decode proved roots independently, sharing equal records and exposing conflicting boundaries. */
+export function decodeTaggedRecordViews(
+  bytes: Uint8Array,
+  layout: TaggedRecordLayout,
+  owner: TaggedByteRange,
+  roots: readonly TaggedRecordRoot[],
+): TaggedRecordViews {
+  integer(owner.start, "Tagged owner start", 0, bytes.length);
+  integer(owner.end, "Tagged owner exclusive end", owner.start, bytes.length);
+  const ids = new Set<string>();
+  const views: { root: TaggedRecordRoot; decode: TaggedRecordDecode }[] = [];
+  const physical = new Map<string, { record: DecodedTaggedRecord; rootIds: string[] }>();
+  for (const root of roots) {
+    invariant(typeof root.id === "string" && root.id.length > 0 && !ids.has(root.id),
+      "Duplicate or empty tagged root ID.");
+    ids.add(root.id);
+    integer(root.start, `Tagged root '${root.id}' start`, owner.start, owner.end);
+    integer(root.end, `Tagged root '${root.id}' exclusive end`, root.start + 1, owner.end);
+    const decode = decodeTaggedRecords(bytes, layout, root);
+    views.push({ root, decode });
+    for (const record of decode.records) {
+      const key = `${record.range.start}:${record.range.end}`;
+      const prior = physical.get(key);
+      if (prior) {
+        prior.rootIds.push(root.id);
+      } else {
+        physical.set(key, { record, rootIds: [root.id] });
+      }
+    }
+  }
+  const records = [...physical.values()].sort((left, right) =>
+    left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
+  const overlaps: TaggedRecordOverlap[] = [];
+  let farthest: (typeof records)[number] | undefined;
+  for (const current of records) {
+    if (farthest && current.record.range.start < farthest.record.range.end) {
+      // A later root may legally enter an operand; keep both views and let the caller adjudicate.
+      overlaps.push({ first: farthest.record.range, second: current.record.range,
+        firstRootIds: farthest.rootIds, secondRootIds: current.rootIds });
+    }
+    if (!farthest || current.record.range.end > farthest.record.range.end) {
+      farthest = current;
+    }
+  }
+  return { views, records, overlaps };
 }
 
 /** Assemble one complete owner. A shorter or longer result fails even when individual fields fit. */
