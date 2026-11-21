@@ -110,12 +110,12 @@ format, and `variants`. Each variant has a `name`, a nonempty `tags` array, and 
 `fields`. A tag range uses inclusive `first` and `last`. Omit `last` for one exact tag.
 Each field has a `name`, a `scalar` format, and one of these shapes.
 
-| `kind` | Additional fields |
-| --- | --- |
-| `scalar` | One integer |
-| `fixed` | `count` gives the number of elements |
-| `counted` | `countField` names an earlier unsigned scalar and `maxCount` limits the element count |
-| `terminated` | `terminator` gives the stored marker and `maxCount` limits the payload count |
+| `kind`       | Additional fields                                                                     |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `scalar`     | One integer                                                                           |
+| `fixed`      | `count` gives the number of elements                                                  |
+| `counted`    | `countField` names an earlier unsigned scalar and `maxCount` limits the element count |
+| `terminated` | `terminator` gives the stored marker and `maxCount` limits the payload count          |
 
 Scalar formats specify `width` in bytes (1–4) and `endian` as `little` or `big`.
 `signed` enables two's complement for fields. Tags are unsigned. An optional field
@@ -131,12 +131,31 @@ For example, a layout with a three-byte SetStory and a one-byte End can assemble
 {
   "kind": "tagged-records",
   "version": 1,
+  "id": "ExampleEvent",
   "records": [
-    { "tag": 48, "fields": { "selector": 87, "value": 0 } },
+    { "id": "setStory", "tag": 48, "fields": { "selector": 87, "value": 0 } },
     { "tag": 0, "fields": {} }
   ]
 }
 ```
+
+An optional `id` on the owner and each record gives fields stable debug names such as
+`ExampleEvent.setStory.fields.value`. Records without IDs use their zero-based index.
+Use an explicit record ID for any field referenced from assembly.
+
+```asm
+EventCommands:
+  includeAsset("../assets/events/example.json", "uttori.data.tagged-records",
+    layout: "../assets/events/commands.layout.json", byteLength: 4,
+    bind: { "ExampleEvent.setStory.fields.value": AfterEvent - EventCommands })
+AfterEvent:
+```
+
+Each binding replaces one numeric baseline value in the output. Its assembly expression
+can use forward references. The scalar's width, signedness and byte order bound the result.
+Tags, counts, condition selectors, arrays and inactive fields cannot be bound. A binding
+requires an untransformed output so its bytes stay at the declared offset. The debug map
+records the expression and exact emitted extent.
 
 `decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
 end. It returns record and field byte extents. An unknown tag or incomplete record

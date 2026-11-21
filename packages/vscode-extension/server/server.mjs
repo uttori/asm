@@ -16324,6 +16324,7 @@ function parseAssetCall(command, line) {
     return void 0;
   }
   let at = callStart + prefix[0].length;
+  const lineStarts = line === void 0 ? void 0 : sourceLineStarts(command);
   const span = (start, end) => createSourceSpan(start, end, line);
   const fail2 = (message) => {
     throw new Error(`includeAsset at column ${at + 1}: ${message}`);
@@ -16455,7 +16456,11 @@ function parseAssetCall(command, line) {
     }
     return {
       kind: "number",
-      expression: parseDirectiveExpression(expression2, false),
+      expression: parseDirectiveExpression(
+        expression2,
+        false,
+        line === void 0 ? void 0 : { text: command, offset: start, line, lineStarts }
+      ),
       text: expression2,
       span: span(start, at)
     };
@@ -23935,6 +23940,109 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     return value;
   }
+  /** Link-time operands are deliberately excluded from the layout-independent converter options. */
+  #options(call) {
+    return Object.fromEntries(
+      Object.entries(call.options).filter(([key]) => key !== "bind").map(([key, node]) => [key, this.#value(node)])
+    );
+  }
+  /** Preserve expression IR so forward references follow the same resolution as source data. */
+  #bindings(call) {
+    const bindings = /* @__PURE__ */ new Map();
+    const node = Object.hasOwn(call.options, "bind") ? call.options.bind : void 0;
+    if (node === void 0) {
+      return bindings;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset bind must map field names to numeric expressions.");
+    }
+    for (const [key, value] of Object.entries(node.entries)) {
+      if (value.kind !== "number") {
+        throw new Error(`includeAsset binding '${key}' requires a numeric expression.`);
+      }
+      bindings.set(key, value);
+    }
+    return bindings;
+  }
+  /** Validate ordering, extent and uniqueness before any field or byte reaches the output writer. */
+  #fields(fields, bindings, size) {
+    const seen = /* @__PURE__ */ new Set();
+    let end = 0;
+    const declared = fields.toSorted((left, right) => left.offset - right.offset).map((field) => {
+      const { reference: reference2, offset, size: width, scalar: scalar3 } = field;
+      if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width) || width <= 0 || offset < end || offset + width > size) {
+        throw new Error(`Invalid or overlapping includeAsset field '${reference2}'.`);
+      }
+      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || scalar3.endian !== "little" && scalar3.endian !== "big")) {
+        throw new Error(`Invalid scalar format for includeAsset field '${reference2}'.`);
+      }
+      const binding = bindings.get(reference2);
+      if (binding && !scalar3) {
+        throw new Error(`includeAsset field '${reference2}' does not accept a binding.`);
+      }
+      seen.add(reference2);
+      end = offset + width;
+      return { ...field, binding };
+    });
+    for (const key of bindings.keys()) {
+      if (!seen.has(key)) {
+        throw new Error(`includeAsset binding refers to missing field '${key}'.`);
+      }
+    }
+    return declared;
+  }
+  /** Emit one physical byte owner, recording its fields and applying fixed-width overrides. */
+  emit(bytes) {
+    const { session } = this;
+    const fields = this.lastEmission?.fields;
+    if (!session.canEmitBytes || !fields?.length) {
+      for (const byte of bytes) session.write1(byte);
+      return;
+    }
+    const overrides = fields.flatMap(
+      ({ reference: reference2, offset, scalar: scalar3, binding }) => {
+        if (!scalar3 || !binding) return [];
+        const signBit = 2 ** (8 * scalar3.width - 1);
+        const minimum = scalar3.signed ? -signBit : 0;
+        const maximum = scalar3.signed ? signBit - 1 : signBit * 2 - 1;
+        const encoding = {
+          width: scalar3.width,
+          endianness: scalar3.endian,
+          signed: scalar3.signed,
+          minimum,
+          maximum
+        };
+        if (session.moduleAssembly) {
+          const expression2 = session.compileLinkExpression(binding.expression);
+          if (expression2.kind === "constant") {
+            checkAssetBinding(reference2, expression2.value, minimum, maximum);
+          }
+          return [{ offset, encoding, expression: expression2 }];
+        }
+        const value = session.operandResolver.getnum(binding.expression);
+        checkAssetBinding(reference2, value, minimum, maximum);
+        return [{ offset, encoding, value }];
+      }
+    );
+    for (const { reference: reference2, binding, expression: expression2, offset, size } of fields) {
+      session.recordStructField(reference2, binding?.text ?? expression2, offset, size);
+    }
+    let cursor = 0;
+    for (const override of overrides) {
+      while (cursor < override.offset) session.write1(bytes[cursor++]);
+      if ("expression" in override) {
+        session.writeRelocation(override.expression, override.encoding);
+      } else {
+        session.outputWriter.writeValue(
+          override.value,
+          override.encoding.width,
+          override.encoding.endianness
+        );
+      }
+      cursor += override.encoding.width;
+    }
+    while (cursor < bytes.length) session.write1(bytes[cursor++]);
+  }
   /**
    * Resolve a provider path using the current source, macro and include search order.
    * @param path Source-relative path.
@@ -24058,9 +24166,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @param call Typed source directive.
    */
   discoverDependencies(call) {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)])
-    );
+    const options = this.#options(call);
+    this.#bindings(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -24117,9 +24224,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
    * @returns Snapshot-owned bytes shared across assembly passes.
    */
   materialize(call) {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)])
-    );
+    const options = this.#options(call);
+    const bindings = this.#bindings(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -24183,7 +24289,10 @@ var AssetAssemblyService = class _AssetAssemblyService {
           if (!(part2.bytes instanceof Uint8Array)) {
             throw new Error(`Asset output '${name}' is not bytes.`);
           }
-          return [name, { bytes: Uint8Array.from(part2.bytes) }];
+          return [
+            name,
+            { bytes: Uint8Array.from(part2.bytes), fields: structuredClone(part2.fields) }
+          ];
         })
       );
       converted = { primaryOutput: converted.primaryOutput, outputs: owned };
@@ -24202,6 +24311,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     if (!isUnknownArray4(transformSpecs)) {
       throw new Error("includeAsset compress must be an ID or array of { id, options }.");
+    }
+    if (transformSpecs.length && bindings.size) {
+      throw new Error("includeAsset bindings require an untransformed output.");
+    }
+    let fields;
+    if (!transformSpecs.length && (part.fields || bindings.size)) {
+      fields = this.#fields(part.fields ?? [], bindings, part.bytes.length);
     }
     if (typeof compress2 !== "string" && compressOptions !== void 0) {
       throw new Error("includeAsset compressOptions requires a single compress ID.");
@@ -24312,11 +24428,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
       part: selected,
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
+      fields,
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
         version: format.version,
         options: structuredClone(options),
         resources: { ...resourcePaths },
+        ...bindings.size ? { bindings: Object.fromEntries([...bindings].map(([key, node]) => [key, node.text])) } : {},
         ...boundedSize === void 0 ? {} : { maxSize: boundedSize },
         transforms: transforms.map((item) => ({
           id: item.provider.id,
@@ -24329,6 +24447,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
     return bytes;
   }
 };
+function checkAssetBinding(reference2, value, minimum, maximum) {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new Error(
+      `includeAsset binding '${reference2}' value ${value} is outside ${minimum}..${maximum}.`
+    );
+  }
+}
 
 // packages/core/src/services/command-lowering-service.ts
 var CommandLoweringService = class {
@@ -29368,6 +29493,10 @@ var Assembler = class _Assembler {
       }
       return;
     }
+    if (parsed.includeAsset) {
+      this.collectSyntaxReferences(parsed.includeAsset.options, fallbackSpan);
+      return;
+    }
     this.collectExpressionReferences(parsed.assignment?.expression, fallbackSpan);
     this.collectExpressionReferences(parsed.condition?.expression, fallbackSpan);
     this.collectExpressionReferences(parsed.forLoop?.range, fallbackSpan);
@@ -29562,9 +29691,7 @@ var Assembler = class _Assembler {
         const startAddress = active.currentAddress;
         const startOutput = active.outputWriter.toOutputOffset(active.currentTargetBaseAddress);
         active.outputWriter.validateWrite(bytes.length);
-        for (const byte of bytes) {
-          active.write1(byte);
-        }
+        active.assetAssembly.emit(bytes);
         const asset = active.assetAssembly.lastEmission;
         if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {
           active.moduleAssembly.assets.push({
@@ -53131,8 +53258,16 @@ function selectVariant(layout2, tag) {
   return layout2.variants.find((variant) => includesValue(variant.tags, tag));
 }
 function validateRecords(records) {
+  const ids = /* @__PURE__ */ new Set();
   for (const entry of array(records, "Tagged records")) {
     const record4 = object(entry, "Tagged record");
+    if (record4.id !== void 0) {
+      invariant(
+        typeof record4.id === "string" && /^[A-Za-z_]\w*$/.test(record4.id) && !ids.has(record4.id),
+        "Duplicate or invalid tagged record ID."
+      );
+      ids.add(record4.id);
+    }
     number(record4.tag, "Tag");
     for (const [name, field] of Object.entries(object(record4.fields, "Tagged record fields"))) {
       if (typeof field !== "number") {
@@ -53143,7 +53278,7 @@ function validateRecords(records) {
     }
   }
 }
-function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint8Array()) {
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, spans, owner) {
   validateLayout(layout2);
   integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
   validateRecords(records);
@@ -53166,11 +53301,21 @@ function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint
     bytes.set(packed, cursor);
     cursor += packed.length;
   };
-  for (const record4 of records) {
+  for (const [index2, record4] of records.entries()) {
     const tag = validatedInteger(record4.tag, layout2.tag, "Tag");
     const variant = selectVariant(layout2, tag);
     invariant(variant, `Unknown tag ${tag}.`);
     const active = /* @__PURE__ */ new Map();
+    const local = record4.id ?? `[${index2}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (spans) {
+      spans.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout2.tag.width,
+        expression: String(tag)
+      });
+    }
     write([tag], layout2.tag);
     for (const field of variant.fields) {
       if (!isActive(field, active)) {
@@ -53179,6 +53324,7 @@ function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint
       const label = `${variant.name}.${field.name}`;
       invariant(Object.hasOwn(record4.fields, field.name), `Missing field '${label}'.`);
       const value = record4.fields[field.name];
+      const offset = cursor;
       if (field.kind === "scalar") {
         invariant(typeof value === "number", `Field '${label}' requires an integer.`);
         write([value], field.scalar);
@@ -53207,6 +53353,18 @@ function encodeTaggedRecords(records, layout2, byteLength, opaqueTail = new Uint
         if (field.kind === "terminated") {
           write([field.terminator], field.scalar);
         }
+      }
+      if (spans && cursor > offset) {
+        const sizesLayout = variant.fields.some(
+          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
+        );
+        spans.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
+        });
       }
       active.set(field.name, value);
     }
@@ -53261,9 +53419,17 @@ var taggedRecordEncoder = {
       (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
     );
     validateRecords(data.records);
-    const bytes = encodeTaggedRecords(data.records, layout2, byteLength, opaque);
+    const owner = data.id;
+    invariant(
+      owner === void 0 || typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner),
+      "Invalid tagged record owner ID."
+    );
+    const spans = [];
+    const bytes = encodeTaggedStorage(data.records, layout2, byteLength, opaque, spans, owner);
     return {
-      outputs: { data: { bytes, mediaType: "application/octet-stream" } },
+      outputs: {
+        data: { bytes, mediaType: "application/octet-stream", metadata: { taggedFields: spans } }
+      },
       fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
       normalizedOptions: { layout: layoutPath, byteLength }
     };
@@ -66400,7 +66566,11 @@ var optionSchemaFor = (id2) => {
   if (id2 === taggedRecordEncoder.id) {
     return {
       layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
-      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" }
+      byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" },
+      bind: {
+        summary: "Assembler operands for named fixed-size fields",
+        valueSyntax: '{ "owner.call.fields.target": Label }'
+      }
     };
   }
   return {};
@@ -66429,6 +66599,14 @@ var snesAssetFormats = encoders.map((encoder) => ({
       options,
       resources
     });
+    if (encoder.id === taggedRecordEncoder.id) {
+      const { data } = result.outputs;
+      const fields = data.metadata?.taggedFields;
+      return {
+        primaryOutput: result.primaryOutput,
+        outputs: { data: { bytes: data.bytes, fields } }
+      };
+    }
     return { primaryOutput: result.primaryOutput, outputs: result.outputs };
   }
 }));

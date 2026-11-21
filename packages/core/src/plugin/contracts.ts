@@ -284,12 +284,38 @@ export interface AssetSource {
   readonly mediaType: string;
 }
 
+/** One named, non-overlapping span of an untransformed asset output. */
+export interface AssetFormatField {
+  /** Stable identifier within the selected output, also used by includeAsset bindings. */
+  readonly reference: string;
+  /** Byte offset from the start of the selected output. */
+  readonly offset: number;
+  /** Number of physical bytes, including any stored terminator. */
+  readonly size: number;
+  /** Portable description of the value encoded by the source asset. */
+  readonly expression: string;
+  /** Present only on scalar fields whose value cannot affect the converted layout. */
+  readonly scalar?: Readonly<{
+    width: 1 | 2 | 3 | 4;
+    endian: "little" | "big";
+    signed?: boolean;
+  }>;
+}
+
 /** Named conversion result. The assembler emits only the selected output. */
 export interface AssetFormatResult {
   /** Output name used when no explicit output is requested; must be a key of `outputs`. */
   readonly primaryOutput: string;
   /** Every produced output by name. The assembler copies the bytes into its own ownership. */
-  readonly outputs: Readonly<Record<string, { readonly bytes: Uint8Array }>>;
+  readonly outputs: Readonly<
+    Record<
+      string,
+      {
+        readonly bytes: Uint8Array;
+        readonly fields?: readonly AssetFormatField[];
+      }
+    >
+  >;
 }
 
 /** One authoring representation, independently of the native output codec. IDs are stable across editor integrations. */

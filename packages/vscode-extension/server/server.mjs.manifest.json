@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/server.mjs.licenses.txt",
-  "sha256": "d0beba5bb8711c66c15b848ec0fb8fdbafacfc9e7617caa8c91c1178b5b0933e",
+  "sha256": "930376efac23dcc6f00c3dcc96d2159f724fa3ca5404ccc12c7d66009c02e5c9",
   "noticesSha256": "f7ddfc140011241d834940a655ec207f2fd01482313fb6b1eda1f24795804463",
   "inputs": [
     {
@@ -601,7 +601,7 @@
     },
     {
       "file": "packages/assets/src/data-tagged.ts",
-      "sha256": "9464031fb23edfce0d54fb271e0e45c12e691e285481cd5269e679bac6e4504c"
+      "sha256": "972a29be31f799cfa24314f1ea579396e0394ec6446914349cecfbb836bd863c"
     },
     {
       "file": "packages/assets/src/data-text.ts",
@@ -809,7 +809,7 @@
     },
     {
       "file": "packages/core/src/addressToLine.ts",
-      "sha256": "bdb0d863d4ed173dce291345a5a2068eef9a05815e7f97a38073bec83a5b755f"
+      "sha256": "d1faf309222cb515bf3ac8f8b7833865f9821d138565f4f27d935be0de1e5bdb"
     },
     {
       "file": "packages/core/src/architecture-registry.ts",
@@ -821,7 +821,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "d090427a22449cbe57e4d7dab9d90db6f65008d0ca8544f214132c7aa6a2a594"
+      "sha256": "a97057ba8199fa820cbb6f2419341bd6fb3beecd0f76a68193af21e660c4fbd7"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -905,7 +905,7 @@
     },
     {
       "file": "packages/core/src/ir/asset-call.ts",
-      "sha256": "6e05f63e695ddc346eb621d16f09f4ee6bb698d12b5229d41d7d467394db9a58"
+      "sha256": "a015d529b368709ff16d983a251bbb0947d7a628f2583ab8c3047f53fb05ee82"
     },
     {
       "file": "packages/core/src/ir/command-operation.ts",
@@ -1101,7 +1101,7 @@
     },
     {
       "file": "packages/core/src/plugin/contracts.ts",
-      "sha256": "3f6e3409d1f37e369b328bd26c6ea43c246e91959a23aaa4a4497344a35e404b"
+      "sha256": "06507a408d53e7c3118d18498bdb5b0c8e1e132a115e4dc368658b65ce44378e"
     },
     {
       "file": "packages/core/src/plugin/diagnostics.ts",
@@ -1113,7 +1113,7 @@
     },
     {
       "file": "packages/core/src/plugin/index.ts",
-      "sha256": "4120c20e0cb0e23e0b012f1649ba703128114f512a8769c3d9525e86a6688ba0"
+      "sha256": "390ef68e2dd6a577a003f8e20274e308214d6b8649ef71920ecac319c24b5d65"
     },
     {
       "file": "packages/core/src/plugin/manager.ts",
@@ -1145,7 +1145,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "0f7bc1d550de2d94743f70fe1f25f50a01da9768af287ebcfca63ea6db216e87"
+      "sha256": "24935b457484e1aafedd0fa83946bcf56c9ad479cb735d280ba3e3b0e67b933a"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -1885,7 +1885,7 @@
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
-      "sha256": "ac6b12e289922f9eda937a9caa42d2e9b82837183af508a96027b68add448870"
+      "sha256": "085d8e50625dd63bccd386a998c8267b8b93ee0cba645e35cfa7d6cc20cd337c"
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",

@@ -2,14 +2,28 @@ import type { AssetEmissionConversion } from "../addressToLine.js";
 import type { Assembler } from "../assembler.js";
 import type { ParsedAssetCall, AssetValueNode } from "../ir/asset-call.js";
 import type { ExpressionNode } from "../ir/expression-node.js";
+import type { LinkExpression } from "../ir/link-expression.js";
 import { sourceFragment, fragmentText } from "../ir/source-fragment.js";
 import type {
   AssetFormatContribution,
+  AssetFormatField,
   AssetFormatResult,
   AssetSource,
   AssetTransformContribution,
 } from "../plugin/contracts.js";
+import type { RelocationEncoding } from "../relocatable.js";
 import { assetSourceMediaType, resolveAssetResourceSnapshot } from "./asset-resource-snapshot.js";
+
+type AssetBinding = Extract<AssetValueNode, { kind: "number" }>;
+
+/** Field spans retain the source expression separately from the cached conversion bytes. */
+type BoundAssetField = AssetFormatField & { readonly binding?: AssetBinding };
+
+/** A checked override retains either an absolute value or a linker expression at its byte offset. */
+type PreparedAssetBinding = { offset: number; encoding: RelocationEncoding } & (
+  | { expression: LinkExpression }
+  | { value: number }
+);
 
 /** Narrows unknown JSON values to plain records for asset option validation. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -75,6 +89,7 @@ export class AssetAssemblyService {
     size: number;
     transforms: readonly string[];
     conversion: AssetEmissionConversion;
+    fields?: readonly BoundAssetField[];
   }>;
 
   constructor(readonly session: Assembler) {}
@@ -159,6 +174,135 @@ export class AssetAssemblyService {
       throw new Error(`includeAsset numeric option '${node.text}' is not finite.`);
     }
     return value;
+  }
+
+  /** Link-time operands are deliberately excluded from the layout-independent converter options. */
+  #options(call: ParsedAssetCall): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(call.options)
+        .filter(([key]) => key !== "bind")
+        .map(([key, node]) => [key, this.#value(node)]),
+    );
+  }
+
+  /** Preserve expression IR so forward references follow the same resolution as source data. */
+  #bindings(call: ParsedAssetCall): Map<string, AssetBinding> {
+    const bindings = new Map<string, AssetBinding>();
+    const node = Object.hasOwn(call.options, "bind") ? call.options.bind : undefined;
+    if (node === undefined) {
+      return bindings;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset bind must map field names to numeric expressions.");
+    }
+    for (const [key, value] of Object.entries(node.entries)) {
+      if (value.kind !== "number") {
+        throw new Error(`includeAsset binding '${key}' requires a numeric expression.`);
+      }
+      bindings.set(key, value);
+    }
+    return bindings;
+  }
+
+  /** Validate ordering, extent and uniqueness before any field or byte reaches the output writer. */
+  #fields(
+    fields: readonly AssetFormatField[],
+    bindings: ReadonlyMap<string, AssetBinding>,
+    size: number,
+  ): readonly BoundAssetField[] {
+    const seen = new Set<string>();
+    let end = 0;
+    const declared = fields
+      .toSorted((left, right) => left.offset - right.offset)
+      .map((field) => {
+        const { reference, offset, size: width, scalar } = field;
+        if (
+          !reference ||
+          seen.has(reference) ||
+          !Number.isSafeInteger(offset) ||
+          !Number.isSafeInteger(width) ||
+          width <= 0 ||
+          offset < end ||
+          offset + width > size
+        ) {
+          throw new Error(`Invalid or overlapping includeAsset field '${reference}'.`);
+        }
+        if (
+          scalar &&
+          (scalar.width !== width ||
+            ![1, 2, 3, 4].includes(scalar.width) ||
+            (scalar.endian !== "little" && scalar.endian !== "big"))
+        ) {
+          throw new Error(`Invalid scalar format for includeAsset field '${reference}'.`);
+        }
+        const binding = bindings.get(reference);
+        if (binding && !scalar) {
+          throw new Error(`includeAsset field '${reference}' does not accept a binding.`);
+        }
+        seen.add(reference);
+        end = offset + width;
+        return { ...field, binding };
+      });
+    for (const key of bindings.keys()) {
+      if (!seen.has(key)) {
+        throw new Error(`includeAsset binding refers to missing field '${key}'.`);
+      }
+    }
+    return declared;
+  }
+
+  /** Emit one physical byte owner, recording its fields and applying fixed-width overrides. */
+  emit(bytes: Uint8Array): void {
+    const { session } = this;
+    const fields = this.lastEmission?.fields;
+    // Layout stages need only the cached length and must not resolve a forward operand.
+    if (!session.canEmitBytes || !fields?.length) {
+      for (const byte of bytes) session.write1(byte);
+      return;
+    }
+    const overrides = fields.flatMap<PreparedAssetBinding>(
+      ({ reference, offset, scalar, binding }) => {
+        if (!scalar || !binding) return [];
+        const signBit = 2 ** (8 * scalar.width - 1);
+        const minimum = scalar.signed ? -signBit : 0;
+        const maximum = scalar.signed ? signBit - 1 : signBit * 2 - 1;
+        const encoding = {
+          width: scalar.width,
+          endianness: scalar.endian,
+          signed: scalar.signed,
+          minimum,
+          maximum,
+        };
+        if (session.moduleAssembly) {
+          const expression = session.compileLinkExpression(binding.expression);
+          if (expression.kind === "constant") {
+            checkAssetBinding(reference, expression.value, minimum, maximum);
+          }
+          return [{ offset, encoding, expression }];
+        }
+        const value = session.operandResolver.getnum(binding.expression);
+        checkAssetBinding(reference, value, minimum, maximum);
+        return [{ offset, encoding, value }];
+      },
+    );
+    for (const { reference, binding, expression, offset, size } of fields) {
+      session.recordStructField(reference, binding?.text ?? expression, offset, size);
+    }
+    let cursor = 0;
+    for (const override of overrides) {
+      while (cursor < override.offset) session.write1(bytes[cursor++]);
+      if ("expression" in override) {
+        session.writeRelocation(override.expression, override.encoding);
+      } else {
+        session.outputWriter.writeValue(
+          override.value,
+          override.encoding.width,
+          override.encoding.endianness,
+        );
+      }
+      cursor += override.encoding.width;
+    }
+    while (cursor < bytes.length) session.write1(bytes[cursor++]);
   }
 
   /**
@@ -303,9 +447,8 @@ export class AssetAssemblyService {
    * @param call Typed source directive.
    */
   discoverDependencies(call: ParsedAssetCall): void {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)]),
-    );
+    const options = this.#options(call);
+    this.#bindings(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -367,9 +510,8 @@ export class AssetAssemblyService {
    * @returns Snapshot-owned bytes shared across assembly passes.
    */
   materialize(call: ParsedAssetCall): Uint8Array {
-    const options = Object.fromEntries(
-      Object.entries(call.options).map(([key, node]) => [key, this.#value(node)]),
-    );
+    const options = this.#options(call);
+    const bindings = this.#bindings(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -436,7 +578,10 @@ export class AssetAssemblyService {
           if (!(part.bytes instanceof Uint8Array)) {
             throw new Error(`Asset output '${name}' is not bytes.`);
           }
-          return [name, { bytes: Uint8Array.from(part.bytes) }];
+          return [
+            name,
+            { bytes: Uint8Array.from(part.bytes), fields: structuredClone(part.fields) },
+          ];
         }),
       );
       converted = { primaryOutput: converted.primaryOutput, outputs: owned };
@@ -455,6 +600,13 @@ export class AssetAssemblyService {
     }
     if (!isUnknownArray(transformSpecs)) {
       throw new Error("includeAsset compress must be an ID or array of { id, options }.");
+    }
+    if (transformSpecs.length && bindings.size) {
+      throw new Error("includeAsset bindings require an untransformed output.");
+    }
+    let fields: readonly BoundAssetField[] | undefined;
+    if (!transformSpecs.length && (part.fields || bindings.size)) {
+      fields = this.#fields(part.fields ?? [], bindings, part.bytes.length);
     }
     if (typeof compress !== "string" && compressOptions !== undefined) {
       throw new Error("includeAsset compressOptions requires a single compress ID.");
@@ -580,11 +732,15 @@ export class AssetAssemblyService {
       part: selected,
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
+      fields,
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
         version: format.version,
         options: structuredClone(options),
         resources: { ...resourcePaths },
+        ...(bindings.size
+          ? { bindings: Object.fromEntries([...bindings].map(([key, node]) => [key, node.text])) }
+          : {}),
         ...(boundedSize === undefined ? {} : { maxSize: boundedSize }),
         transforms: transforms.map((item) => ({
           id: item.provider.id,
@@ -595,5 +751,19 @@ export class AssetAssemblyService {
       },
     };
     return bytes;
+  }
+}
+
+/** Asset operands use the declared scalar domain, with no implicit narrowing or wraparound. */
+function checkAssetBinding(
+  reference: string,
+  value: number,
+  minimum: number,
+  maximum: number,
+): void {
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    throw new Error(
+      `includeAsset binding '${reference}' value ${value} is outside ${minimum}..${maximum}.`,
+    );
   }
 }

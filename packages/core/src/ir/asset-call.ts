@@ -1,4 +1,4 @@
-import { createSourceSpan, type SourceSpan } from "../source-location.js";
+import { createSourceSpan, sourceLineStarts, type SourceSpan } from "../source-location.js";
 import { parseDirectiveExpression } from "./directive-arguments.js";
 import type { ExpressionNode } from "./expression-node.js";
 import { syntaxExpression, syntaxSpan, syntaxObject } from "./syntax-codec.js";
@@ -54,6 +54,7 @@ export function parseAssetCall(command: string, line?: number): ParsedAssetCall 
     return undefined;
   }
   let at = callStart + prefix[0].length;
+  const lineStarts = line === undefined ? undefined : sourceLineStarts(command);
   const span = (start: number, end: number): SourceSpan => createSourceSpan(start, end, line);
   const fail = (message: string): never => {
     throw new Error(`includeAsset at column ${at + 1}: ${message}`);
@@ -186,7 +187,11 @@ export function parseAssetCall(command: string, line?: number): ParsedAssetCall 
     }
     return {
       kind: "number",
-      expression: parseDirectiveExpression(expression, false),
+      expression: parseDirectiveExpression(
+        expression,
+        false,
+        line === undefined ? undefined : { text: command, offset: start, line, lineStarts },
+      ),
       text: expression,
       span: span(start, at),
     };

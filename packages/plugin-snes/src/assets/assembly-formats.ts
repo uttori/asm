@@ -9,7 +9,7 @@ import {
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { asepriteRasterImporter, indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import type { AssetFormatContribution, AssetFormatField } from "@uttori/asm-core/plugin";
 
 /** Shared portable converter; no assembler state or file access enters this registry. */
 const registry = new AssetRegistry()
@@ -68,6 +68,10 @@ const optionSchemaFor = (id: string): AssetFormatContribution["optionSchema"] =>
     return {
       layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
       byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" },
+      bind: {
+        summary: "Assembler operands for named fixed-size fields",
+        valueSyntax: '{ "owner.call.fields.target": Label }',
+      },
     };
   }
   return {};
@@ -100,6 +104,15 @@ export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map
       options,
       resources,
     });
+    if (encoder.id === taggedRecordEncoder.id) {
+      const { data } = result.outputs;
+      // Only the registered tagged encoder emits these portable field spans.
+      const fields = data.metadata?.taggedFields as readonly AssetFormatField[] | undefined;
+      return {
+        primaryOutput: result.primaryOutput,
+        outputs: { data: { bytes: data.bytes, fields } },
+      };
+    }
     return { primaryOutput: result.primaryOutput, outputs: result.outputs };
   },
 }));

@@ -1274,6 +1274,12 @@ export class Assembler {
       return;
     }
 
+    if (parsed.includeAsset) {
+      // Use the occurrence carrying physical source columns for navigation to bound operands.
+      this.collectSyntaxReferences(parsed.includeAsset.options, fallbackSpan);
+      return;
+    }
+
     this.collectExpressionReferences(parsed.assignment?.expression, fallbackSpan);
     this.collectExpressionReferences(parsed.condition?.expression, fallbackSpan);
     this.collectExpressionReferences(parsed.forLoop?.range, fallbackSpan);
@@ -1491,9 +1497,7 @@ export class Assembler {
         // Validate the complete range before the first write; a failed conversion
         // or invalid target address must never leave a partial asset in output.
         active.outputWriter.validateWrite(bytes.length);
-        for (const byte of bytes) {
-          active.write1(byte);
-        }
+        active.assetAssembly.emit(bytes);
         const asset = active.assetAssembly.lastEmission;
         if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {
           active.moduleAssembly.assets.push({

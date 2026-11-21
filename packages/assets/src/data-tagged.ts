@@ -43,6 +43,8 @@ export interface TaggedRecordLayout {
 
 /** Keep the original tag when multiple tag values select the same record shape. */
 export interface TaggedRecord {
+  /** Optional stable source name, unique within the owner and independent of record order. */
+  readonly id?: string;
   /** Exact stored discriminator in its unsigned domain. */
   readonly tag: number;
   /** Only fields selected by the tag and earlier scalars occur here. */
@@ -88,6 +90,19 @@ type Variant = TaggedRecordLayout["variants"][number];
 type StopReason = NonNullable<TaggedRecordDecode["stop"]>["reason"];
 /** Earlier active fields available to the current layout step. */
 type FieldValues = Map<string, number | readonly number[]>;
+
+/** Attribution for one nonempty encoded span. Scalar formats also identify bindable operands. */
+export interface TaggedRecordFieldSpan {
+  readonly reference: string;
+  /** Offset in bytes from the owning encoded asset. */
+  readonly offset: number;
+  /** Physical size in bytes, including a stored terminator if present. */
+  readonly size: number;
+  /** Display value for an encoded scalar or array. */
+  readonly expression: string;
+  /** Omitted for the tag, arrays, and scalars that select the layout. */
+  readonly scalar?: ScalarArrayOptions;
+}
 
 /** A failed storage read aborts the whole record without losing its tag or already read fields. */
 class RecordStop extends Error {
@@ -270,8 +285,16 @@ function selectVariant(layout: TaggedRecordLayout, tag: number): Variant | undef
 
 /** Validate every serialized record before handing it to the native encoder. */
 function validateRecords(records: unknown): asserts records is readonly TaggedRecord[] {
+  const ids = new Set<string>();
   for (const entry of array(records, "Tagged records")) {
     const record = object(entry, "Tagged record");
+    if (record.id !== undefined) {
+      invariant(
+        typeof record.id === "string" && /^[A-Za-z_]\w*$/.test(record.id) && !ids.has(record.id),
+        "Duplicate or invalid tagged record ID.",
+      );
+      ids.add(record.id);
+    }
     number(record.tag, "Tag");
     for (const [name, field] of Object.entries(object(record.fields, "Tagged record fields"))) {
       if (typeof field !== "number") {
@@ -391,6 +414,18 @@ export function encodeTaggedRecords(
   byteLength: number,
   opaqueTail: Uint8Array = new Uint8Array(),
 ): Uint8Array {
+  return encodeTaggedStorage(records, layout, byteLength, opaqueTail);
+}
+
+/** Collect span identities during the same pass that establishes their physical extents. */
+function encodeTaggedStorage(
+  records: readonly TaggedRecord[],
+  layout: TaggedRecordLayout,
+  byteLength: number,
+  opaqueTail: Uint8Array,
+  spans?: TaggedRecordFieldSpan[],
+  owner?: string,
+): Uint8Array {
   validateLayout(layout);
   integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
   validateRecords(records);
@@ -414,11 +449,21 @@ export function encodeTaggedRecords(
     bytes.set(packed, cursor);
     cursor += packed.length;
   };
-  for (const record of records) {
+  for (const [index, record] of records.entries()) {
     const tag = validatedInteger(record.tag, layout.tag, "Tag");
     const variant = selectVariant(layout, tag);
     invariant(variant, `Unknown tag ${tag}.`);
     const active: FieldValues = new Map();
+    const local = record.id ?? `[${index}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (spans) {
+      spans.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout.tag.width,
+        expression: String(tag),
+      });
+    }
     write([tag], layout.tag);
     for (const field of variant.fields) {
       if (!isActive(field, active)) {
@@ -427,6 +472,7 @@ export function encodeTaggedRecords(
       const label = `${variant.name}.${field.name}`;
       invariant(Object.hasOwn(record.fields, field.name), `Missing field '${label}'.`);
       const value = record.fields[field.name];
+      const offset = cursor;
       if (field.kind === "scalar") {
         invariant(typeof value === "number", `Field '${label}' requires an integer.`);
         write([value], field.scalar);
@@ -455,6 +501,22 @@ export function encodeTaggedRecords(
         if (field.kind === "terminated") {
           write([field.terminator], field.scalar);
         }
+      }
+      if (spans && cursor > offset) {
+        // Even an inactive branch may depend on this value in another layout. A binding may
+        // change payload bytes, so selectors and counts must remain literal in the asset.
+        const sizesLayout = variant.fields.some(
+          (other) =>
+            other.when?.field === field.name ||
+            (other.kind === "counted" && other.countField === field.name),
+        );
+        spans.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...(field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}),
+        });
       }
       active.set(field.name, value);
     }
@@ -510,9 +572,17 @@ export const taggedRecordEncoder: AssetEncoder = {
       integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255),
     );
     validateRecords(data.records);
-    const bytes = encodeTaggedRecords(data.records, layout, byteLength, opaque);
+    const owner = data.id;
+    invariant(
+      owner === undefined || (typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner)),
+      "Invalid tagged record owner ID.",
+    );
+    const spans: TaggedRecordFieldSpan[] = [];
+    const bytes = encodeTaggedStorage(data.records, layout, byteLength, opaque, spans, owner);
     return {
-      outputs: { data: { bytes, mediaType: "application/octet-stream" } },
+      outputs: {
+        data: { bytes, mediaType: "application/octet-stream", metadata: { taggedFields: spans } },
+      },
       fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
       normalizedOptions: { layout: layoutPath, byteLength },
     };

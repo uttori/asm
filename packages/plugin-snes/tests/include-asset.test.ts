@@ -5,16 +5,19 @@ import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
 import {
+  Assembler as CoreAssembler,
   MemoryAssemblyFileProvider,
   PluginManager,
   definePlugin,
   PLUGIN_API_VERSION,
 } from "@uttori/asm-core";
 import { createDebugMap, validateDebugMap } from "@uttori/asm-core/debug-map";
+import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
-import { Assembler } from "../../../tests/test-assembler.js";
+import { Assembler, snesTestAssemblerOptions } from "../../../tests/test-assembler.js";
 import snesPlugin from "../src/assembler.js";
+import { createSnesLinkTarget } from "../src/target/link-target.js";
 
 const fixture = (name: string): Uint8Array =>
   new Uint8Array(readFileSync(new URL(`../../assets/tests/fixtures/${name}`, import.meta.url)));
@@ -91,37 +94,93 @@ test("a tagged include compiles a same-size field edit and tracks its shared lay
       },
     ],
   });
-  const assemble = (mask: number) => {
+  const assemble = (mask: number, bind = "", linked = false) => {
     const files = {
       "events/one.json": text({
         kind: "tagged-records",
         version: 1,
+        id: "Example",
         records: [
-          { tag: 2, fields: { mode: 1, mask } },
-          { tag: 2, fields: { mode: 0 } },
+          { id: "long", tag: 2, fields: { mode: 1, mask } },
+          { id: "short", tag: 2, fields: { mode: 0 } },
           { tag: 0, fields: {} },
         ],
       }),
       "events/layout.json": layout,
     };
-    const assembler = new Assembler(undefined, {
+    const assembler = new CoreAssembler({
+      ...snesTestAssemblerOptions,
       fileProvider: new MemoryAssemblyFileProvider(files),
+      ...(linked ? { module: { id: "tagged" } } : {}),
     });
     assembler.assembleSource(
-      `org $808000
-  includeAsset("events/one.json", "uttori.data.tagged-records", layout: "events/layout.json", byteLength: 7)
+      `${linked ? 'section "Events", data' : "org $808000"}
+Start:
+  includeAsset("events/one.json", "uttori.data.tagged-records", layout: "events/layout.json", byteLength: 7${bind})
 Next:`,
       "main.asm",
     );
+    if (linked) {
+      const module = assembler.getAssemblyModule();
+      t.is(module.fixups.length, 1);
+      const result = linkObjects({
+        objects: [encodeObject(module)],
+        target: createSnesLinkTarget(),
+        recipe: {
+          target: "snes.sfc",
+          targetOptions: { mapper: "lorom", checksumEnabled: false },
+          regions: [
+            {
+              name: "ROM",
+              start: 0x808100,
+              size: 7,
+              outputOffset: 0x100,
+              addressSpace: "snes.cpu",
+            },
+          ],
+          placements: [{ section: "Events", load: "ROM", run: "ROM" }],
+        },
+      });
+      const field = result.debugMap.fields?.find(
+        ({ reference }) => reference === "Example.long.fields.mask",
+      );
+      t.is(field?.address, 0x808102);
+      t.is(field?.outputOffset, 0x102);
+      return { bytes: result.output.subarray(0x100, 0x107), expression: field?.expression };
+    }
     t.is(assembler.symbolScope.getLabelValue("Next", false), 0x808007);
     t.deepEqual(
       [...assembler.assetAssembly.dependencies.keys()].toSorted(),
       Object.keys(files).toSorted(),
     );
-    return assembler.getBinaryOutput().subarray(0, 7);
+    const field = assembler.addressToLineMapping.structFields.find(
+      ({ reference }) => reference === "Example.long.fields.mask",
+    );
+    t.is(field?.outputOffset, 2);
+    t.is(field?.size, 2);
+    if (bind.includes("Next")) {
+      const reference = assembler.symbolReferences.find(({ name }) => name === "Next");
+      t.is(reference?.location.line, 2);
+    }
+    return { bytes: assembler.getBinaryOutput().subarray(0, 7), expression: field?.expression };
   };
-  t.deepEqual(assemble(0x1234), Uint8Array.of(2, 1, 0x12, 0x34, 2, 0, 0));
-  t.deepEqual(assemble(0x4332), Uint8Array.of(2, 1, 0x43, 0x32, 2, 0, 0));
+  t.deepEqual(assemble(0x1234).bytes, Uint8Array.of(2, 1, 0x12, 0x34, 2, 0, 0));
+  t.deepEqual(assemble(0x4332).bytes, Uint8Array.of(2, 1, 0x43, 0x32, 2, 0, 0));
+  const bound = assemble(0, ', bind: { "Example.long.fields.mask": Next - Start + $1200 }');
+  t.deepEqual(bound.bytes, Uint8Array.of(2, 1, 0x12, 7, 2, 0, 0));
+  t.is(bound.expression, "Next - Start + $1200");
+  const relocated = assemble(0, ', bind: { "Example.long.fields.mask": Next - $800000 }', true);
+  t.deepEqual(relocated.bytes, Uint8Array.of(2, 1, 0x81, 7, 2, 0, 0));
+  t.is(relocated.expression, "Next - $800000");
+  t.throws(() => assemble(0, ', bind: { "Example.long.fields.mask": $10000 }'), {
+    message: /outside 0\.\.65535/,
+  });
+  t.throws(() => assemble(0, ', bind: { "Example.long.fields.mode": 0 }'), {
+    message: /does not accept a binding/,
+  });
+  t.throws(() => assemble(0, ', bind: { "Example.short.fields.mask": 0 }'), {
+    message: /missing field/,
+  });
 });
 
 test("an unfinished multiline asset call fails instead of silently emitting an empty source", (t) => {
