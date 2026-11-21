@@ -284,14 +284,18 @@ export interface AssetSource {
   readonly mediaType: string;
 }
 
-/** One named, non-overlapping span of an untransformed asset output. */
-export interface AssetFormatField {
-  /** Stable identifier within the selected output, also used by includeAsset bindings. */
+/** A named byte region in an untransformed output. Regions may nest and may be empty. */
+export interface AssetFormatRegion {
+  /** Stable identifier within the selected output, used by includeAsset symbol declarations. */
   readonly reference: string;
   /** Byte offset from the start of the selected output. */
   readonly offset: number;
   /** Number of physical bytes, including any stored terminator. */
   readonly size: number;
+}
+
+/** One named, non-overlapping field of an untransformed asset output. */
+export interface AssetFormatField extends AssetFormatRegion {
   /** Portable description of the value encoded by the source asset. */
   readonly expression: string;
   /** Present only on scalar fields whose value cannot affect the converted layout. */
@@ -313,6 +317,8 @@ export interface AssetFormatResult {
       {
         readonly bytes: Uint8Array;
         readonly fields?: readonly AssetFormatField[];
+        /** Container regions and empty fields that can receive address symbols. */
+        readonly regions?: readonly AssetFormatRegion[];
       }
     >
   >;

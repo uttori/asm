@@ -90,21 +90,29 @@ test("a tagged include compiles a same-size field edit and tracks its shared lay
             scalar: { width: 2, endian: "big" },
             when: { field: "mode", ranges: [{ first: 1 }] },
           },
+          {
+            name: "extras",
+            kind: "counted",
+            scalar: { width: 1, endian: "little" },
+            countField: "mode",
+            maxCount: 1,
+            when: { field: "mode", ranges: [{ first: 0 }] },
+          },
         ],
       },
     ],
   });
-  const assemble = (mask: number, bind = "", linked = false) => {
+  const assemble = (mask: number, bind = "", linked = false, shortFirst = false) => {
+    const records = [
+      { id: "long", tag: 2, fields: { mode: 1, mask } },
+      { id: "short", tag: 2, fields: { mode: 0, extras: [] } },
+    ];
     const files = {
       "events/one.json": text({
         kind: "tagged-records",
         version: 1,
         id: "Example",
-        records: [
-          { id: "long", tag: 2, fields: { mode: 1, mask } },
-          { id: "short", tag: 2, fields: { mode: 0 } },
-          { tag: 0, fields: {} },
-        ],
+        records: [...(shortFirst ? records.toReversed() : records), { tag: 0, fields: {} }],
       }),
       "events/layout.json": layout,
     };
@@ -146,7 +154,11 @@ Next:`,
       );
       t.is(field?.address, 0x808102);
       t.is(field?.outputOffset, 0x102);
-      return { bytes: result.output.subarray(0x100, 0x107), expression: field?.expression };
+      return {
+        bytes: result.output.subarray(0x100, 0x107),
+        expression: field?.expression,
+        symbols: result.debugMap.assets?.[0]?.conversion?.symbols,
+      };
     }
     t.is(assembler.symbolScope.getLabelValue("Next", false), 0x808007);
     t.deepEqual(
@@ -156,13 +168,17 @@ Next:`,
     const field = assembler.addressToLineMapping.structFields.find(
       ({ reference }) => reference === "Example.long.fields.mask",
     );
-    t.is(field?.outputOffset, 2);
+    t.is(field?.outputOffset, shortFirst ? 4 : 2);
     t.is(field?.size, 2);
     if (bind.includes("Next")) {
       const reference = assembler.symbolReferences.find(({ name }) => name === "Next");
       t.is(reference?.location.line, 2);
     }
-    return { bytes: assembler.getBinaryOutput().subarray(0, 7), expression: field?.expression };
+    return {
+      bytes: assembler.getBinaryOutput().subarray(0, 7),
+      expression: field?.expression,
+      symbols: assembler.addressToLineMapping.assets[0].conversion?.symbols,
+    };
   };
   t.deepEqual(assemble(0x1234).bytes, Uint8Array.of(2, 1, 0x12, 0x34, 2, 0, 0));
   t.deepEqual(assemble(0x4332).bytes, Uint8Array.of(2, 1, 0x43, 0x32, 2, 0, 0));
@@ -181,6 +197,39 @@ Next:`,
   t.throws(() => assemble(0, ', bind: { "Example.short.fields.mask": 0 }'), {
     message: /missing field/,
   });
+  const named = `, symbols: {
+    EventInstance: "$",
+    LongForm: "Example.long",
+    MaskOperand: "Example.long.fields.mask",
+    ShortForm: "Example.short",
+    EmptyExtras: "Example.short.fields.extras"
+  }, bind: {
+    "Example.long.fields.mask": (ShortForm - EventInstance) * 256 +
+      (MaskOperand - LongForm) * 16 + sizeof(EventInstance) + sizeof(LongForm) + sizeof(EmptyExtras) +
+      (EventInstance & $FFFF)
+  }`;
+  const extents = {
+    EventInstance: { reference: "$", offset: 0, size: 7 },
+    LongForm: { reference: "Example.long", offset: 0, size: 4 },
+    MaskOperand: { reference: "Example.long.fields.mask", offset: 2, size: 2 },
+    ShortForm: { reference: "Example.short", offset: 4, size: 2 },
+    EmptyExtras: { reference: "Example.short.fields.extras", offset: 6, size: 0 },
+  };
+  for (const linked of [false, true]) {
+    const result = assemble(0, named, linked);
+    t.deepEqual(result.bytes, Uint8Array.of(2, 1, linked ? 0x85 : 0x84, 43, 2, 0, 0));
+    t.deepEqual(result.symbols, extents);
+  }
+  const moved = assemble(0, named, false, true);
+  t.deepEqual(moved.bytes, Uint8Array.of(2, 0, 2, 1, 0x80, 43, 0));
+  t.is(moved.symbols?.MaskOperand.offset, 4);
+  t.is(moved.symbols?.ShortForm.offset, 0);
+  t.throws(() => assemble(0, ', symbols: { Missing: "Example.short.fields.mask" }'), {
+    message: /missing region/,
+  });
+  t.throws(() => assemble(0, ', symbols: { Positional: "Example.[2]" }'), {
+    message: /requires a named region/,
+  });
 });
 
 test("an unfinished multiline asset call fails instead of silently emitting an empty source", (t) => {
@@ -188,6 +237,28 @@ test("an unfinished multiline asset call fails instead of silently emitting an e
   t.throws(() => assembler.assembleSource('includeAsset(\n "a.png",\n "4bpp"', "main.asm"), {
     message: /Unclosed includeAsset call/,
   });
+});
+
+test("asset symbols provide addresses and sizes to forward assembly references", (t) => {
+  const assembler = new Assembler(undefined, {
+    fileProvider: new MemoryAssemblyFileProvider({ "payload.bin": Uint8Array.of(0xaa, 0xbb) }),
+  });
+  assembler.assembleSource(
+    `org $808000
+dw (Payload & $FFFF), sizeof(Payload)
+includeAsset("payload.bin", "raw", symbols: { Payload: "$" })`,
+    "main.asm",
+  );
+  t.deepEqual(assembler.getBinaryOutput().subarray(0, 6), Uint8Array.of(4, 0x80, 2, 0, 0xaa, 0xbb));
+  const deferred = assembler.analyzeSource(
+    'includeAsset("payload.bin", "raw", symbols: { DeferredPayload: "$" })',
+    "analysis.asm",
+    0,
+    { deferAssetConversion: true },
+  );
+  const alias = deferred.symbols.find((symbol) => symbol.name === "DeferredPayload");
+  t.is(alias?.location.file, "analysis.asm");
+  t.is(alias?.value, undefined);
 });
 
 test("includeAsset emits PNG parts equal to the direct helper and sizes following labels", (t) => {

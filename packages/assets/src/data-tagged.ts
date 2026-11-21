@@ -423,7 +423,10 @@ function encodeTaggedStorage(
   layout: TaggedRecordLayout,
   byteLength: number,
   opaqueTail: Uint8Array,
-  spans?: TaggedRecordFieldSpan[],
+  metadata?: {
+    fields: TaggedRecordFieldSpan[];
+    regions: Pick<TaggedRecordFieldSpan, "reference" | "offset" | "size">[];
+  },
   owner?: string,
 ): Uint8Array {
   validateLayout(layout);
@@ -450,14 +453,15 @@ function encodeTaggedStorage(
     cursor += packed.length;
   };
   for (const [index, record] of records.entries()) {
+    const start = cursor;
     const tag = validatedInteger(record.tag, layout.tag, "Tag");
     const variant = selectVariant(layout, tag);
     invariant(variant, `Unknown tag ${tag}.`);
     const active: FieldValues = new Map();
     const local = record.id ?? `[${index}]`;
     const recordName = owner ? `${owner}.${local}` : local;
-    if (spans) {
-      spans.push({
+    if (metadata) {
+      metadata.fields.push({
         reference: `${recordName}.tag`,
         offset: cursor,
         size: layout.tag.width,
@@ -502,7 +506,7 @@ function encodeTaggedStorage(
           write([field.terminator], field.scalar);
         }
       }
-      if (spans && cursor > offset) {
+      if (metadata && cursor > offset) {
         // Even an inactive branch may depend on this value in another layout. A binding may
         // change payload bytes, so selectors and counts must remain literal in the asset.
         const sizesLayout = variant.fields.some(
@@ -510,7 +514,7 @@ function encodeTaggedStorage(
             other.when?.field === field.name ||
             (other.kind === "counted" && other.countField === field.name),
         );
-        spans.push({
+        metadata.fields.push({
           reference: `${recordName}.fields.${field.name}`,
           offset,
           size: cursor - offset,
@@ -518,10 +522,21 @@ function encodeTaggedStorage(
           ...(field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}),
         });
       }
+      // Empty active arrays still have a location. They own no bytes and cannot be bound values.
+      if (metadata && record.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0,
+        });
+      }
       active.set(field.name, value);
     }
     for (const key of Object.keys(record.fields)) {
       invariant(active.has(key), `Extra or inactive field '${variant.name}.${key}'.`);
+    }
+    if (metadata && record.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
     }
   }
   invariant(
@@ -577,11 +592,18 @@ export const taggedRecordEncoder: AssetEncoder = {
       owner === undefined || (typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner)),
       "Invalid tagged record owner ID.",
     );
-    const spans: TaggedRecordFieldSpan[] = [];
-    const bytes = encodeTaggedStorage(data.records, layout, byteLength, opaque, spans, owner);
+    const metadata = {
+      fields: [] as TaggedRecordFieldSpan[],
+      regions: [] as Pick<TaggedRecordFieldSpan, "reference" | "offset" | "size">[],
+    };
+    const bytes = encodeTaggedStorage(data.records, layout, byteLength, opaque, metadata, owner);
     return {
       outputs: {
-        data: { bytes, mediaType: "application/octet-stream", metadata: { taggedFields: spans } },
+        data: {
+          bytes,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions },
+        },
       },
       fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
       normalizedOptions: { layout: layoutPath, byteLength },

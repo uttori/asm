@@ -9,7 +9,11 @@ import {
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { asepriteRasterImporter, indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
-import type { AssetFormatContribution, AssetFormatField } from "@uttori/asm-core/plugin";
+import type {
+  AssetFormatContribution,
+  AssetFormatField,
+  AssetFormatRegion,
+} from "@uttori/asm-core/plugin";
 
 /** Shared portable converter; no assembler state or file access enters this registry. */
 const registry = new AssetRegistry()
@@ -77,6 +81,20 @@ const optionSchemaFor = (id: string): AssetFormatContribution["optionSchema"] =>
   return {};
 };
 
+/** Narrow portable encoder metadata before handing it to the assembler's extent validator. */
+function isAssetFormatRegion(value: unknown): value is AssetFormatRegion {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "reference" in value &&
+    typeof value.reference === "string" &&
+    "offset" in value &&
+    typeof value.offset === "number" &&
+    "size" in value &&
+    typeof value.size === "number"
+  );
+}
+
 /** Adapts one converter ID to the neutral assembler contribution contract. */
 export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map((encoder) => ({
   id: encoder.id,
@@ -106,11 +124,18 @@ export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map
     });
     if (encoder.id === taggedRecordEncoder.id) {
       const { data } = result.outputs;
-      // Only the registered tagged encoder emits these portable field spans.
+      // Only the registered tagged encoder supplies this layout metadata.
       const fields = data.metadata?.taggedFields as readonly AssetFormatField[] | undefined;
+      const regions = data.metadata?.taggedRegions;
+      if (
+        regions !== undefined &&
+        (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))
+      ) {
+        throw new Error("Tagged record encoder returned invalid asset regions.");
+      }
       return {
         primaryOutput: result.primaryOutput,
-        outputs: { data: { bytes: data.bytes, fields } },
+        outputs: { data: { bytes: data.bytes, fields, regions } },
       };
     }
     return { primaryOutput: result.primaryOutput, outputs: result.outputs };

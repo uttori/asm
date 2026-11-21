@@ -201,7 +201,7 @@ for (const assembly of [undefined, "linked"] as const) {
       fs.writeFileSync(recipeFile, JSON.stringify(completedRecipe));
       const paletteDirective = 'includeAsset("../assets/palette.bin", "raw")';
       const taggedDirective =
-        'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, bind: { "Sequence.move.fields.delta": sizeof(Command) - 6 })';
+        'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, symbols: { SequenceBytes: "$", MoveRecord: "Sequence.move", MoveDelta: "Sequence.move.fields.delta" }, bind: { "Sequence.move.fields.delta": sizeof(SequenceBytes) - sizeof(MoveRecord) + (MoveDelta - MoveRecord) - 5 })';
       fs.writeFileSync(
         includeFile,
         JSON.stringify({

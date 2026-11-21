@@ -23943,7 +23943,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
   /** Link-time operands are deliberately excluded from the layout-independent converter options. */
   #options(call) {
     return Object.fromEntries(
-      Object.entries(call.options).filter(([key]) => key !== "bind").map(([key, node]) => [key, this.#value(node)])
+      Object.entries(call.options).filter(([key]) => key !== "bind" && key !== "symbols").map(([key, node]) => [key, this.#value(node)])
     );
   }
   /** Preserve expression IR so forward references follow the same resolution as source data. */
@@ -23963,6 +23963,58 @@ var AssetAssemblyService = class _AssetAssemblyService {
       bindings.set(key, value);
     }
     return bindings;
+  }
+  /** Parse the assembler's symbol selectors without passing them to the asset converter. */
+  #symbols(call) {
+    const symbols = /* @__PURE__ */ new Map();
+    const node = Object.hasOwn(call.options, "symbols") ? call.options.symbols : void 0;
+    if (node === void 0) {
+      return symbols;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset symbols must map label names to quoted region IDs.");
+    }
+    const identifier3 = /^[A-Z_a-z]\w*$/;
+    for (const [name, value] of Object.entries(node.entries)) {
+      if (!identifier3.test(name) || value.kind !== "string") {
+        throw new Error(`Invalid includeAsset symbol '${name}'.`);
+      }
+      const reference2 = this.#text(value);
+      if (reference2 !== "$" && !reference2.split(".").every((segment) => identifier3.test(segment))) {
+        throw new Error(`includeAsset symbol '${name}' requires a named region or '$'.`);
+      }
+      symbols.set(name, reference2);
+    }
+    return symbols;
+  }
+  /** Validate the selected layout before exposing any addresses to the symbol table. */
+  #symbolSpans(names, fields, regions, size) {
+    const spans = new Map([
+      ["$", { reference: "$", offset: 0, size }],
+      ...fields.map((field) => [field.reference, field])
+    ]);
+    for (const region of regions) {
+      const { reference: reference2, offset, size: extent } = region;
+      if (!reference2 || spans.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(extent) || offset < 0 || extent < 0 || offset + extent > size) {
+        throw new Error(`Invalid or duplicate includeAsset region '${reference2}'.`);
+      }
+      spans.set(reference2, region);
+    }
+    return [...names].map(([name, reference2]) => {
+      const span = spans.get(reference2);
+      if (!span) {
+        throw new Error(`includeAsset symbol '${name}' refers to missing region '${reference2}'.`);
+      }
+      return { name, reference: reference2, offset: span.offset, size: span.size };
+    });
+  }
+  /** Define labels in every assembly stage, before any binding can reference this output. */
+  declareSymbols() {
+    const { session } = this;
+    for (const { name, offset, size } of this.lastEmission?.symbols ?? []) {
+      const address3 = session.moduleAssembly ? session.currentAddress + offset : session.pluginAddressSpace.advance(session.currentAddress, offset);
+      session.symbolScope.setLabel(name, address3, false, false, false, false, size);
+    }
   }
   /** Validate ordering, extent and uniqueness before any field or byte reaches the output writer. */
   #fields(fields, bindings, size) {
@@ -24168,6 +24220,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
   discoverDependencies(call) {
     const options = this.#options(call);
     this.#bindings(call);
+    for (const name of this.#symbols(call).keys()) {
+      this.session.recordSymbolDefinition("label", name);
+    }
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -24226,6 +24281,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
   materialize(call) {
     const options = this.#options(call);
     const bindings = this.#bindings(call);
+    const symbols = this.#symbols(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -24291,7 +24347,11 @@ var AssetAssemblyService = class _AssetAssemblyService {
           }
           return [
             name,
-            { bytes: Uint8Array.from(part2.bytes), fields: structuredClone(part2.fields) }
+            {
+              bytes: Uint8Array.from(part2.bytes),
+              fields: structuredClone(part2.fields),
+              regions: structuredClone(part2.regions)
+            }
           ];
         })
       );
@@ -24315,10 +24375,14 @@ var AssetAssemblyService = class _AssetAssemblyService {
     if (transformSpecs.length && bindings.size) {
       throw new Error("includeAsset bindings require an untransformed output.");
     }
+    if (transformSpecs.length && symbols.size) {
+      throw new Error("includeAsset symbols require an untransformed output.");
+    }
     let fields;
     if (!transformSpecs.length && (part.fields || bindings.size)) {
       fields = this.#fields(part.fields ?? [], bindings, part.bytes.length);
     }
+    const symbolSpans = symbols.size ? this.#symbolSpans(symbols, fields ?? [], part.regions ?? [], part.bytes.length) : void 0;
     if (typeof compress2 !== "string" && compressOptions !== void 0) {
       throw new Error("includeAsset compressOptions requires a single compress ID.");
     }
@@ -24429,12 +24493,14 @@ var AssetAssemblyService = class _AssetAssemblyService {
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
       fields,
+      symbols: symbolSpans,
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
         version: format.version,
         options: structuredClone(options),
         resources: { ...resourcePaths },
         ...bindings.size ? { bindings: Object.fromEntries([...bindings].map(([key, node]) => [key, node.text])) } : {},
+        ...symbolSpans ? { symbols: Object.fromEntries(symbolSpans.map(({ name, ...span }) => [name, span])) } : {},
         ...boundedSize === void 0 ? {} : { maxSize: boundedSize },
         transforms: transforms.map((item) => ({
           id: item.provider.id,
@@ -28085,10 +28151,12 @@ var SymbolScopeService = class {
    * @param isMacroLabel Whether the label is a macro label.
    * @param isGlobal Whether the label is global.
    * @param modifiesHierarchy Whether the label modifies the hierarchy.
+   * @param byteSize Realized byte extent, when the declaration names an asset region.
    */
-  setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true) {
+  setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true, byteSize) {
     let fullLabel = label;
     let directScopeLabel = null;
+    const extent = byteSize === void 0 ? {} : { byteSize };
     if (isMacroLabel && (label.startsWith("?") || label.startsWith("#"))) {
       const prefix = label.charAt(0);
       const labelName = label.substring(1);
@@ -28110,6 +28178,7 @@ var SymbolScopeService = class {
             const parentChildLabel = `:macro_${this.host.macroLabelInstance}_${recentMainLabel}_${subLabelWithoutDot}`;
             const subAddr = value ?? this.host.currentTargetAddress;
             this.storeLabel(parentChildLabel, {
+              ...extent,
               value: subAddr,
               isStatic,
               isMacroLabel: true,
@@ -28133,6 +28202,7 @@ var SymbolScopeService = class {
             const leafLabel = `${leafNamespace}_${label}`;
             const addr2 = value ?? this.host.currentTargetAddress;
             this.storeLabel(leafLabel, {
+              ...extent,
               value: addr2,
               isStatic,
               isMacroLabel,
@@ -28143,6 +28213,7 @@ var SymbolScopeService = class {
               const partialPath = this.host.namespaceNestingPath.slice(i);
               const partialLabel = `${partialPath.join("_")}_${label}`;
               this.storeLabel(partialLabel, {
+                ...extent,
                 value: addr2,
                 isStatic,
                 isMacroLabel,
@@ -28166,6 +28237,7 @@ var SymbolScopeService = class {
         this.host.currentParentIsGlobal = isGlobal;
       }
       this.storeLabel(fullLabel, {
+        ...extent,
         value: addr,
         isStatic,
         isMacroLabel,
@@ -28178,6 +28250,7 @@ var SymbolScopeService = class {
       });
       if (directScopeLabel) {
         this.storeLabel(directScopeLabel, {
+          ...extent,
           value: addr,
           isStatic,
           isMacroLabel,
@@ -28205,6 +28278,7 @@ var SymbolScopeService = class {
       this.host.currentParentIsGlobal = isGlobal;
     }
     this.storeLabel(fullLabel, {
+      ...extent,
       value: addr,
       isStatic,
       isMacroLabel,
@@ -28217,6 +28291,7 @@ var SymbolScopeService = class {
     });
     if (directScopeLabel) {
       this.storeLabel(directScopeLabel, {
+        ...extent,
         value: addr,
         isStatic,
         isMacroLabel,
@@ -28490,7 +28565,7 @@ var SymbolScopeService = class {
     return this.resolvedLabelValue(label, entry);
   }
   /**
-   * Gets the size of a struct or extension.
+   * Gets the size of a struct, extension, or realized asset region.
    * @param identifier The identifier of the struct or extension.
    * @param [baseOnly] If true, returns only the base size without extensions.
    * @returns The size of the struct or extension.
@@ -28507,6 +28582,10 @@ var SymbolScopeService = class {
         return directDef.size;
       }
       return !directDef.parent ? directDef.size + directDef.extensionSize : directDef.size;
+    }
+    const regionSize = this.resolveLabelBinding(workingIdentifier)?.entry.byteSize;
+    if (regionSize !== void 0) {
+      return regionSize;
     }
     if (workingIdentifier.includes(".")) {
       const parts2 = workingIdentifier.split(".").filter(Boolean);
@@ -29691,6 +29770,7 @@ var Assembler = class _Assembler {
         const startAddress = active.currentAddress;
         const startOutput = active.outputWriter.toOutputOffset(active.currentTargetBaseAddress);
         active.outputWriter.validateWrite(bytes.length);
+        active.assetAssembly.declareSymbols();
         active.assetAssembly.emit(bytes);
         const asset = active.assetAssembly.lastEmission;
         if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {
@@ -53278,7 +53358,7 @@ function validateRecords(records) {
     }
   }
 }
-function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, spans, owner) {
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
   validateLayout(layout2);
   integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
   validateRecords(records);
@@ -53302,14 +53382,15 @@ function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, spans, ow
     cursor += packed.length;
   };
   for (const [index2, record4] of records.entries()) {
+    const start = cursor;
     const tag = validatedInteger(record4.tag, layout2.tag, "Tag");
     const variant = selectVariant(layout2, tag);
     invariant(variant, `Unknown tag ${tag}.`);
     const active = /* @__PURE__ */ new Map();
     const local = record4.id ?? `[${index2}]`;
     const recordName = owner ? `${owner}.${local}` : local;
-    if (spans) {
-      spans.push({
+    if (metadata) {
+      metadata.fields.push({
         reference: `${recordName}.tag`,
         offset: cursor,
         size: layout2.tag.width,
@@ -53354,11 +53435,11 @@ function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, spans, ow
           write([field.terminator], field.scalar);
         }
       }
-      if (spans && cursor > offset) {
+      if (metadata && cursor > offset) {
         const sizesLayout = variant.fields.some(
           (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
         );
-        spans.push({
+        metadata.fields.push({
           reference: `${recordName}.fields.${field.name}`,
           offset,
           size: cursor - offset,
@@ -53366,10 +53447,20 @@ function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, spans, ow
           ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
         });
       }
+      if (metadata && record4.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0
+        });
+      }
       active.set(field.name, value);
     }
     for (const key of Object.keys(record4.fields)) {
       invariant(active.has(key), `Extra or inactive field '${variant.name}.${key}'.`);
+    }
+    if (metadata && record4.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
     }
   }
   invariant(
@@ -53424,11 +53515,18 @@ var taggedRecordEncoder = {
       owner === void 0 || typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner),
       "Invalid tagged record owner ID."
     );
-    const spans = [];
-    const bytes = encodeTaggedStorage(data.records, layout2, byteLength, opaque, spans, owner);
+    const metadata = {
+      fields: [],
+      regions: []
+    };
+    const bytes = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
     return {
       outputs: {
-        data: { bytes, mediaType: "application/octet-stream", metadata: { taggedFields: spans } }
+        data: {
+          bytes,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
+        }
       },
       fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
       normalizedOptions: { layout: layoutPath, byteLength }
@@ -66575,6 +66673,9 @@ var optionSchemaFor = (id2) => {
   }
   return {};
 };
+function isAssetFormatRegion(value) {
+  return typeof value === "object" && value !== null && "reference" in value && typeof value.reference === "string" && "offset" in value && typeof value.offset === "number" && "size" in value && typeof value.size === "number";
+}
 var snesAssetFormats = encoders.map((encoder) => ({
   id: encoder.id,
   version: encoder.version,
@@ -66602,9 +66703,13 @@ var snesAssetFormats = encoders.map((encoder) => ({
     if (encoder.id === taggedRecordEncoder.id) {
       const { data } = result.outputs;
       const fields = data.metadata?.taggedFields;
+      const regions = data.metadata?.taggedRegions;
+      if (regions !== void 0 && (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))) {
+        throw new Error("Tagged record encoder returned invalid asset regions.");
+      }
       return {
         primaryOutput: result.primaryOutput,
-        outputs: { data: { bytes: data.bytes, fields } }
+        outputs: { data: { bytes: data.bytes, fields, regions } }
       };
     }
     return { primaryOutput: result.primaryOutput, outputs: result.outputs };

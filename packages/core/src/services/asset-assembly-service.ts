@@ -7,6 +7,7 @@ import { sourceFragment, fragmentText } from "../ir/source-fragment.js";
 import type {
   AssetFormatContribution,
   AssetFormatField,
+  AssetFormatRegion,
   AssetFormatResult,
   AssetSource,
   AssetTransformContribution,
@@ -18,6 +19,9 @@ type AssetBinding = Extract<AssetValueNode, { kind: "number" }>;
 
 /** Field spans retain the source expression separately from the cached conversion bytes. */
 type BoundAssetField = AssetFormatField & { readonly binding?: AssetBinding };
+
+/** A source label with the realized extent of its selected output region. */
+type AssetSymbol = AssetFormatRegion & { name: string };
 
 /** A checked override retains either an absolute value or a linker expression at its byte offset. */
 type PreparedAssetBinding = { offset: number; encoding: RelocationEncoding } & (
@@ -90,6 +94,7 @@ export class AssetAssemblyService {
     transforms: readonly string[];
     conversion: AssetEmissionConversion;
     fields?: readonly BoundAssetField[];
+    symbols?: readonly AssetSymbol[];
   }>;
 
   constructor(readonly session: Assembler) {}
@@ -180,7 +185,7 @@ export class AssetAssemblyService {
   #options(call: ParsedAssetCall): Record<string, unknown> {
     return Object.fromEntries(
       Object.entries(call.options)
-        .filter(([key]) => key !== "bind")
+        .filter(([key]) => key !== "bind" && key !== "symbols")
         .map(([key, node]) => [key, this.#value(node)]),
     );
   }
@@ -202,6 +207,78 @@ export class AssetAssemblyService {
       bindings.set(key, value);
     }
     return bindings;
+  }
+
+  /** Parse the assembler's symbol selectors without passing them to the asset converter. */
+  #symbols(call: ParsedAssetCall): ReadonlyMap<string, string> {
+    const symbols = new Map<string, string>();
+    const node = Object.hasOwn(call.options, "symbols") ? call.options.symbols : undefined;
+    if (node === undefined) {
+      return symbols;
+    }
+    if (node.kind !== "object") {
+      throw new Error("includeAsset symbols must map label names to quoted region IDs.");
+    }
+    const identifier = /^[A-Z_a-z]\w*$/;
+    for (const [name, value] of Object.entries(node.entries)) {
+      if (!identifier.test(name) || value.kind !== "string") {
+        throw new Error(`Invalid includeAsset symbol '${name}'.`);
+      }
+      const reference = this.#text(value);
+      // Address symbols use stable names. Positional record paths can change after an edit.
+      if (reference !== "$" && !reference.split(".").every((segment) => identifier.test(segment))) {
+        throw new Error(`includeAsset symbol '${name}' requires a named region or '$'.`);
+      }
+      symbols.set(name, reference);
+    }
+    return symbols;
+  }
+
+  /** Validate the selected layout before exposing any addresses to the symbol table. */
+  #symbolSpans(
+    names: ReadonlyMap<string, string>,
+    fields: readonly AssetFormatField[],
+    regions: readonly AssetFormatRegion[],
+    size: number,
+  ): readonly AssetSymbol[] {
+    const spans = new Map<string, AssetFormatRegion>([
+      ["$", { reference: "$", offset: 0, size }],
+      ...fields.map((field) => [field.reference, field] as const),
+    ]);
+    for (const region of regions) {
+      const { reference, offset, size: extent } = region;
+      if (
+        !reference ||
+        spans.has(reference) ||
+        !Number.isSafeInteger(offset) ||
+        !Number.isSafeInteger(extent) ||
+        offset < 0 ||
+        extent < 0 ||
+        offset + extent > size
+      ) {
+        throw new Error(`Invalid or duplicate includeAsset region '${reference}'.`);
+      }
+      spans.set(reference, region);
+    }
+    return [...names].map(([name, reference]) => {
+      const span = spans.get(reference);
+      if (!span) {
+        throw new Error(`includeAsset symbol '${name}' refers to missing region '${reference}'.`);
+      }
+      return { name, reference, offset: span.offset, size: span.size };
+    });
+  }
+
+  /** Define labels in every assembly stage, before any binding can reference this output. */
+  declareSymbols(): void {
+    const { session } = this;
+    for (const { name, offset, size } of this.lastEmission?.symbols ?? []) {
+      const address = session.moduleAssembly
+        ? session.currentAddress + offset
+        : session.pluginAddressSpace.advance(session.currentAddress, offset);
+      // Subregion aliases must not become a new parent for the next local label.
+      session.symbolScope.setLabel(name, address, false, false, false, false, size);
+    }
   }
 
   /** Validate ordering, extent and uniqueness before any field or byte reaches the output writer. */
@@ -449,6 +526,10 @@ export class AssetAssemblyService {
   discoverDependencies(call: ParsedAssetCall): void {
     const options = this.#options(call);
     this.#bindings(call);
+    // Editor analysis can navigate to the declared alias before the exact asset is converted.
+    for (const name of this.#symbols(call).keys()) {
+      this.session.recordSymbolDefinition("label", name);
+    }
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -512,6 +593,7 @@ export class AssetAssemblyService {
   materialize(call: ParsedAssetCall): Uint8Array {
     const options = this.#options(call);
     const bindings = this.#bindings(call);
+    const symbols = this.#symbols(call);
     const sourcePath = this.#resolve(this.#text(call.path));
     const formatName = this.#text(call.format);
     const format = this.session.environment.getAssetFormat(formatName, this.session.targetId);
@@ -580,7 +662,11 @@ export class AssetAssemblyService {
           }
           return [
             name,
-            { bytes: Uint8Array.from(part.bytes), fields: structuredClone(part.fields) },
+            {
+              bytes: Uint8Array.from(part.bytes),
+              fields: structuredClone(part.fields),
+              regions: structuredClone(part.regions),
+            },
           ];
         }),
       );
@@ -604,10 +690,16 @@ export class AssetAssemblyService {
     if (transformSpecs.length && bindings.size) {
       throw new Error("includeAsset bindings require an untransformed output.");
     }
+    if (transformSpecs.length && symbols.size) {
+      throw new Error("includeAsset symbols require an untransformed output.");
+    }
     let fields: readonly BoundAssetField[] | undefined;
     if (!transformSpecs.length && (part.fields || bindings.size)) {
       fields = this.#fields(part.fields ?? [], bindings, part.bytes.length);
     }
+    const symbolSpans = symbols.size
+      ? this.#symbolSpans(symbols, fields ?? [], part.regions ?? [], part.bytes.length)
+      : undefined;
     if (typeof compress !== "string" && compressOptions !== undefined) {
       throw new Error("includeAsset compressOptions requires a single compress ID.");
     }
@@ -733,6 +825,7 @@ export class AssetAssemblyService {
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
       fields,
+      symbols: symbolSpans,
       // Capture evaluated source declarations rather than re-parsing grammar or guessing filename conventions.
       conversion: {
         version: format.version,
@@ -740,6 +833,9 @@ export class AssetAssemblyService {
         resources: { ...resourcePaths },
         ...(bindings.size
           ? { bindings: Object.fromEntries([...bindings].map(([key, node]) => [key, node.text])) }
+          : {}),
+        ...(symbolSpans
+          ? { symbols: Object.fromEntries(symbolSpans.map(({ name, ...span }) => [name, span])) }
           : {}),
         ...(boundedSize === undefined ? {} : { maxSize: boundedSize }),
         transforms: transforms.map((item) => ({

@@ -1497,6 +1497,7 @@ export class Assembler {
         // Validate the complete range before the first write; a failed conversion
         // or invalid target address must never leave a partial asset in output.
         active.outputWriter.validateWrite(bytes.length);
+        active.assetAssembly.declareSymbols();
         active.assetAssembly.emit(bytes);
         const asset = active.assetAssembly.lastEmission;
         if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {

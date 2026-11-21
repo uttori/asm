@@ -112,6 +112,8 @@ export interface AssetEmissionConversion {
   readonly resources: Readonly<Record<string, string>>;
   /** Source expressions that replace fixed-width payload fields after pure conversion. */
   readonly bindings?: Readonly<Record<string, string>>;
+  /** Source symbols and their realized byte extents relative to this output. */
+  readonly symbols?: Readonly<Record<string, import("./plugin/contracts.js").AssetFormatRegion>>;
   /** Optional upper bound on emitted size enforced by the converter. */
   readonly maxSize?: number;
   /** Ordered transforms and their exact options/resources; imported artwork cannot replace this contract. */

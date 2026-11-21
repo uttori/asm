@@ -26,6 +26,7 @@ export {
   type DirectiveSetContribution,
   type AssetSource,
   type AssetFormatField,
+  type AssetFormatRegion,
   type AssetFormatResult,
   type AssetSourceRepresentation,
   type AssetResourceDependency,

@@ -157,6 +157,25 @@ Tags, counts, condition selectors, arrays and inactive fields cannot be bound. A
 requires an untransformed output so its bytes stay at the declared offset. The debug map
 records the expression and exact emitted extent.
 
+`symbols` gives ordinary assembler names to the complete asset (`"$"`), a named
+record, or an active field. The addresses and `sizeof()` come from the realized
+layout, including for a zero-length active array. Record selectors use explicit IDs
+so an edit can move the record while keeping its references intact.
+
+```asm
+  includeAsset("../assets/events/example.json", "uttori.data.tagged-records",
+    layout: "../assets/events/commands.layout.json", byteLength: 4,
+    symbols: { Commands: "$", SetStory: "ExampleEvent.setStory",
+               StoryValue: "ExampleEvent.setStory.fields.value" })
+  dl SetStory, StoryValue
+  db sizeof(Commands), sizeof(SetStory)
+```
+
+Use distinct symbol names for each inclusion of an asset. Symbol selectors refer to
+untransformed output and require an active, named region. Forward references use the
+usual assembler and linker rules. The debug map keeps each selected region ID and its
+offset and size relative to the containing asset.
+
 `decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
 end. It returns record and field byte extents. An unknown tag or incomplete record
 leaves that record and the rest of the owner opaque. An instance can carry those
