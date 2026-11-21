@@ -71354,7 +71354,7 @@ async function researchRenameEditsFor(index2, file, position, newName, buffers) 
   if (!fs10.existsSync(catalogPath)) {
     throw new Error("Generate the project's symbol identities before renaming research symbols.");
   }
-  if (fs10.statSync(catalogPath).size > 8 * 1024 * 1024) {
+  if (fs10.statSync(catalogPath).size > 16 * 1024 * 1024) {
     throw new Error("Symbol identity catalog is too large.");
   }
   const catalog = JSON.parse(fs10.readFileSync(catalogPath, "utf8"));

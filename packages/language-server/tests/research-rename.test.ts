@@ -260,23 +260,22 @@ test("F2 changes source and persistent research in one versioned edit, including
     ],
   });
   fs.writeFileSync(layoutFile, layout);
-  fs.writeFileSync(
-    path.join(root, "source/source-symbols.json"),
-    JSON.stringify({
-      format: "uttori-source-symbols",
-      version: 1,
-      romSha256,
-      symbols: [
-        {
-          id: "symbol:snes.cpu:c00000",
-          name: "Fn_C00000",
-          addressSpace: "snes.cpu",
-          address: 0xc00000,
-          evidence: ["capture-one"],
-        },
-      ],
-    }),
-  );
+  const symbolCatalog = JSON.stringify({
+    format: "uttori-source-symbols",
+    version: 1,
+    romSha256,
+    symbols: [
+      {
+        id: "symbol:snes.cpu:c00000",
+        name: "Fn_C00000",
+        addressSpace: "snes.cpu",
+        address: 0xc00000,
+        evidence: ["capture-one"],
+      },
+    ],
+  });
+  // A full-game symbol catalog exceeds the layout document budget during F2.
+  fs.writeFileSync(path.join(root, "source/source-symbols.json"), symbolCatalog.padEnd(10 * 1024 * 1024));
   const file = path.join(root, "source/main.asm");
   const text = "org $C00000\nFn_C00000:\nJSL Fn_C00000\n";
   fs.writeFileSync(file, text);

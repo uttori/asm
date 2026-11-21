@@ -306,7 +306,9 @@ export async function researchRenameEditsFor(
   if (!fs.existsSync(catalogPath)) {
     throw new Error("Generate the project's symbol identities before renaming research symbols.");
   }
-  if (fs.statSync(catalogPath).size > 8 * 1024 * 1024) {
+  // Large ROM projects retain original identities for every exported label. Keep a
+  // separate catalog budget so their research renames do not inherit the layout limit.
+  if (fs.statSync(catalogPath).size > 16 * 1024 * 1024) {
     throw new Error("Symbol identity catalog is too large.");
   }
   const catalog: unknown = JSON.parse(fs.readFileSync(catalogPath, "utf8"));

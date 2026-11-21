@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/server.mjs.licenses.txt",
-  "sha256": "e16acb330e023bea00e7768938c6d093dc17600d62137d9ea40adc720a67a013",
+  "sha256": "74ec101c9fca9a0a459a1dd21198fe88b85ae3dacc632a45124a4db080ad221e",
   "noticesSha256": "f08a346d415c93d95395001eedfa6f18f74ec8cfeb45bf05371bc0832ebc9b15",
   "inputs": [
     {
@@ -1697,7 +1697,7 @@
     },
     {
       "file": "packages/language-server/src/research-rename.ts",
-      "sha256": "f7edb37b1017930114d1f604897d4bd30a55982caf404536be3739e70ee41ff3"
+      "sha256": "d930b6ee02a9f46b0010f33635cf6899b492b1584098ae12044b7f3589e068ad"
     },
     {
       "file": "packages/language-server/src/server.ts",
