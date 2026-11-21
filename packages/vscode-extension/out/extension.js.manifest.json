@@ -696,8 +696,12 @@
       "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
     },
     {
+      "file": "packages/assets/src/data-anchors.ts",
+      "sha256": "db7487c906d9fe686a572d64d6e4a7a70d3073d10d0dc9482a40a5612b4418fc"
+    },
+    {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "f373b0cdb7984ad8bd4eebb30365da2060fc2bce8d44b81714e30adc031399e9"
+      "sha256": "e97abdf4049198a9abd5c1106cc7e21230effec8a2688bbefb949281757adccb"
     },
     {
       "file": "packages/assets/src/image.ts",

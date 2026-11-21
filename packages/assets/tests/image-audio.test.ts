@@ -101,6 +101,22 @@ test("colored multi-tile PNG emits independent planar, palette, map, and preview
   t.is(result.fidelity.kind, "exact");
 });
 
+test("planar anchors refer to bytes of the encoded tile output", (t) => {
+  const original = image("colored-4bpp.png");
+  const options = { anchors: { sharedWord: 3 } };
+  const anchored = image("colored-4bpp.png", "snes.tile.4bpp", options);
+  t.deepEqual(anchored.outputs.tiles.bytes, original.outputs.tiles.bytes);
+  t.deepEqual(anchored.outputs.palette, original.outputs.palette);
+  t.deepEqual(anchored.outputs.tiles.regions, [{ reference: "sharedWord", offset: 3, size: 1 }]);
+  t.throws(
+    () =>
+      image("colored-4bpp.png", "snes.tile.4bpp", {
+        anchors: { pastEnd: original.outputs.tiles.bytes.length },
+      }),
+    { message: /Invalid storage anchor/ },
+  );
+});
+
 test("packed indexed depths and Adam7 retain source indexes and native bytes", (t) => {
   for (const [depth, format] of [
     [1, "snes.tile.2bpp"],

@@ -44,8 +44,15 @@ const aliases: Readonly<Record<string, readonly string[]>> = {
   "uttori.data.raw": ["raw"],
 };
 
+/** Named byte anchors use the same option on raw files and tile output. */
+const anchorsOption = {
+  summary: "Named byte offsets within the output",
+  valueSyntax: "{ entry: $10 }",
+};
+
 /** Editor metadata mirrors the converter's accepted top-level options. */
 const imageOptions = {
+  anchors: anchorsOption,
   palette: { summary: "Embedded, exact external, or auto palette", valueSyntax: '"embedded"' },
   paletteExpansion: { summary: "RGB8/BGR555 expansion profile", valueSyntax: '"bit-replicate"' },
   layout: { summary: "Tile traversal and block order", valueSyntax: '{ tileOrder: "row-major" }' },
@@ -69,12 +76,7 @@ const optionSchemaFor = (id: string): AssetFormatContribution["optionSchema"] =>
     return audioOptions;
   }
   if (id === rawEncoder.id) {
-    return {
-      anchors: {
-        summary: "Named byte offsets within the raw asset",
-        valueSyntax: "{ entry: $10 }",
-      },
-    };
+    return { anchors: anchorsOption };
   }
   if (id === taggedRecordEncoder.id) {
     return {

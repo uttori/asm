@@ -13222,6 +13222,20 @@ function createIndexedPng(image) {
   });
 }
 
+// packages/assets/src/data-anchors.ts
+function byteAnchorRegions(anchors, length) {
+  if (anchors === void 0) return [];
+  if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
+    throw new Error("Storage anchors must be an object that maps names to byte offsets.");
+  }
+  return Object.entries(anchors).map(([reference2, offset]) => {
+    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
+      throw new Error(`Invalid storage anchor '${reference2}'.`);
+    }
+    return { reference: reference2, offset, size: 1 };
+  });
+}
+
 // packages/assets/src/image-conversion.ts
 var isRecord3 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var isPlanarDepth = (value) => value === 2 || value === 3 || value === 4 || value === 8;
@@ -13753,16 +13767,22 @@ function withImageEncoders(native) {
       ...encoder,
       inputKinds: [...encoder.inputKinds, "indexed-image", "rgba-image"],
       encode: (document2, options, resources) => {
-        if (document2.kind !== "indexed-image" && document2.kind !== "rgba-image") {
-          return encoder.encode(document2, options, resources);
-        }
-        const result = encodeImage(document2, options, resources, encoder.id);
-        return {
-          ...result,
+        const { anchors, ...tileOptions } = options;
+        const image = document2.kind === "indexed-image" || document2.kind === "rgba-image";
+        const result = image ? {
+          ...encodeImage(document2, tileOptions, resources, encoder.id),
           fidelity: {
             kind: "exact",
             verification: "PNG indexes, palette, and RGBA reconstruction"
           }
+        } : encoder.encode(document2, tileOptions, resources);
+        if (anchors === void 0) return result;
+        const primary = result.outputs[encoder.primaryOutput];
+        const regions = byteAnchorRegions(anchors, primary.bytes.length);
+        return {
+          ...result,
+          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
+          normalizedOptions: { ...result.normalizedOptions, anchors }
         };
       }
     });
@@ -34204,20 +34224,6 @@ function encodeBossTilemap(data, tag = 1) {
   return result;
 }
 
-// packages/assets/src/data-anchors.ts
-function byteAnchorRegions(anchors, length) {
-  if (anchors === void 0) return [];
-  if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
-    throw new Error("Storage anchors must be an object that maps names to byte offsets.");
-  }
-  return Object.entries(anchors).map(([reference2, offset]) => {
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
-      throw new Error(`Invalid storage anchor '${reference2}'.`);
-    }
-    return { reference: reference2, offset, size: 1 };
-  });
-}
-
 // packages/assets/src/secret-of-mana/som-dialogue-command.ts
 function encodeSomDialogueCommand(text) {
   const names = ["${boy}", "${girl}", "${sprite}"];
@@ -51058,7 +51064,12 @@ var aliases2 = {
   "snes.brr": ["brr"],
   "uttori.data.raw": ["raw"]
 };
+var anchorsOption = {
+  summary: "Named byte offsets within the output",
+  valueSyntax: "{ entry: $10 }"
+};
 var imageOptions2 = {
+  anchors: anchorsOption,
   palette: { summary: "Embedded, exact external, or auto palette", valueSyntax: '"embedded"' },
   paletteExpansion: { summary: "RGB8/BGR555 expansion profile", valueSyntax: '"bit-replicate"' },
   layout: { summary: "Tile traversal and block order", valueSyntax: '{ tileOrder: "row-major" }' },
@@ -51076,12 +51087,7 @@ var optionSchemaFor = (id2) => {
     return audioOptions;
   }
   if (id2 === rawEncoder.id) {
-    return {
-      anchors: {
-        summary: "Named byte offsets within the raw asset",
-        valueSyntax: "{ entry: $10 }"
-      }
-    };
+    return { anchors: anchorsOption };
   }
   if (id2 === taggedRecordEncoder.id) {
     return {

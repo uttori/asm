@@ -313,7 +313,7 @@
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "f373b0cdb7984ad8bd4eebb30365da2060fc2bce8d44b81714e30adc031399e9"
+      "sha256": "e97abdf4049198a9abd5c1106cc7e21230effec8a2688bbefb949281757adccb"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -1041,7 +1041,7 @@
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
-      "sha256": "a362db08f1f0369973213eab491c782223789eddac886fc07c5006f03cfe2cd2"
+      "sha256": "7ec3e4bfde36a5132ec1caebfb1765a4e34fc3aaee20fc8590be087b654e4584"
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",

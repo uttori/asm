@@ -1,3 +1,4 @@
+import { byteAnchorRegions } from "./data-anchors.js";
 import type { IndexedImage, RgbaImage } from "./image.js";
 import { ASSET_LIMITS } from "./limits.js";
 import type { AssetDocument, AssetEncoder, AssetInput, AssetOutput } from "./registry.js";
@@ -822,16 +823,25 @@ export function withImageEncoders(native: readonly AssetEncoder[]): readonly Ass
         options: Readonly<Record<string, unknown>>,
         resources: Readonly<Record<string, AssetInput>>,
       ) => {
-        if (document.kind !== "indexed-image" && document.kind !== "rgba-image") {
-          return encoder.encode(document, options, resources);
-        }
-        const result = encodeImage(document, options, resources, encoder.id);
+        const { anchors, ...tileOptions } = options;
+        const image = document.kind === "indexed-image" || document.kind === "rgba-image";
+        const result = image
+          ? {
+              ...encodeImage(document, tileOptions, resources, encoder.id),
+              fidelity: {
+                kind: "exact" as const,
+                verification: "PNG indexes, palette, and RGBA reconstruction",
+              },
+            }
+          : encoder.encode(document, tileOptions, resources);
+        if (anchors === undefined) return result;
+        // Shared views refer to encoded tile bytes, independent of the palette and preview outputs.
+        const primary = result.outputs[encoder.primaryOutput];
+        const regions = byteAnchorRegions(anchors, primary.bytes.length);
         return {
           ...result,
-          fidelity: {
-            kind: "exact" as const,
-            verification: "PNG indexes, palette, and RGBA reconstruction",
-          },
+          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
+          normalizedOptions: { ...result.normalizedOptions, anchors },
         };
       },
     });
