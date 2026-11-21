@@ -54,6 +54,7 @@ import {
   pruneSourcePins,
   assertSourcePath,
   assertSourceObjectId,
+  validateSourceCodeWithdrawals,
   type SourceProject,
   type SourceGeneration,
   type SourceMergePreview,
@@ -105,11 +106,7 @@ interface GenerationRecipe {
   readonly sourceRoot: string;
   readonly recipes: readonly string[];
   readonly pristineAssets: SourceGenerationOptions["pristineAssets"];
-  readonly codeWithdrawals?: readonly {
-    readonly start: number;
-    readonly end: number;
-    readonly reason: string;
-  }[];
+  readonly codeWithdrawals?: SourceGenerationOptions["codeWithdrawals"];
 }
 
 /** Read compact contracts with explicit size limits before parsing untrusted workspace JSON. */
@@ -661,6 +658,16 @@ export async function executeSourceOperation(
     const local = sourceProjectLocalInputs(project);
     const pendingNotes = pendingCaptureImportNotes(local.evidence);
     const analyze = target.analyze;
+    const recipeFile = path.join(repository.root, ".uttori/generation-inputs.json");
+    const readWithdrawals = () => {
+      const recipe = fs.existsSync(recipeFile) ? readJson(recipeFile) : undefined;
+      // Analysis only depends on withdrawal approvals. Asset recipes and pristine files belong to Prepare.
+      return validateSourceCodeWithdrawals(
+        isRecord(recipe) ? recipe.codeWithdrawals : undefined,
+        Number.MAX_SAFE_INTEGER,
+      );
+    };
+    const codeWithdrawals = readWithdrawals();
     const result = analyze({
       projectDirectory: local.evidence,
       romFile: local.rom,
@@ -669,6 +676,16 @@ export async function executeSourceOperation(
       maxCallDepth: project.configuration.limits?.analysisCallDepth,
       onProgress: (progress) => operation.onProgress?.(progress.message),
       ...researchOptions,
+      codeWithdrawals,
+      assertResearchCurrent: () => {
+        researchOptions.assertResearchCurrent();
+        // A concurrent edit cannot authorize code removal after the analyzer selected its inputs.
+        if (canonicalJson(readWithdrawals()) !== canonicalJson(codeWithdrawals)) {
+          throw new Error(
+            "Code withdrawal approvals changed during analysis. Retry with the current recipe.",
+          );
+        }
+      },
     });
     completeCaptureImportNotes(local.evidence, pendingNotes, result.status, result.addedCode);
     return result;

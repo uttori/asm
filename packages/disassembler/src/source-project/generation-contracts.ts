@@ -37,11 +37,7 @@ export interface SourceGenerationOptions {
     readonly originalBlob?: string;
   }[];
   /** Git-reviewed exceptions for withdrawing previously emitted code; reasons remain in the input receipt. */
-  readonly codeWithdrawals?: readonly {
-    readonly start: number;
-    readonly end: number;
-    readonly reason: string;
-  }[];
+  readonly codeWithdrawals?: readonly import("./code-preservation.js").SourceCodeWithdrawal[];
   /** Checked between assembler passes; aborting rejects with the signal reason. */
   readonly signal?: AbortSignal;
   /** Phase boundaries for the host's responsive progress/timing display; never changes admission checks. */

@@ -25,6 +25,10 @@ import {
   type CaptureAddedCode,
   type AnalysisControlFlowNodeRecord,
 } from "@uttori/asm-disassembler";
+import {
+  validateSourceCodeWithdrawals,
+  type SourceCodeWithdrawal,
+} from "@uttori/asm-disassembler/source-project";
 
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { analyzeSnes65816, type Snes65816EntryPoint } from "./65816-analysis.js";
@@ -153,6 +157,8 @@ export interface AnalyzeSnesProjectOptions extends SnesProjectOperationOptions {
   readonly research?: ResearchSnapshot;
   /** Recheck branch inputs under the publication lock; a throw leaves the previous analysis intact. */
   readonly assertResearchCurrent?: () => void;
+  /** Reviewed original-ROM ranges whose outdated code claims may leave an incomplete analysis. */
+  readonly codeWithdrawals?: readonly SourceCodeWithdrawal[];
   /** Additional CPU bus addresses with explicit state, alongside vector and saved runtime seeds. */
   readonly entryPoints?: readonly Snes65816EntryPoint[];
   /** Positive safe integer work limit. Omitted uses the analyzer default of 1_000_000. */
@@ -169,6 +175,8 @@ export interface AnalyzeSnesProjectResult {
   readonly manifest: AnalysisProjectManifest;
   /** Whether static analysis finished within configured limits. */
   readonly status: "complete" | "incomplete";
+  /** Original file ranges removed with explicit review during an incomplete refresh. */
+  readonly withdrawnCode?: readonly { readonly start: number; readonly end: number }[];
   /** Decoded static instruction count in the published store. */
   readonly instructions: number;
   /** Runtime instruction observations grouped for seeding. */
@@ -450,7 +458,7 @@ const codeRanges = (records: AnalysisProjectShards["analysis"]) =>
 /**
  * Runs bounded conservative 65816 analysis and atomically updates the native project.
  * Completion describes explored work, not proof that all code was found. An incomplete pass that
- * would discard previously decoded code throws before replacing saved analysis. This synchronous
+ * would discard previously decoded code outside reviewed ranges throws before replacing saved analysis. This synchronous
  * operation checks cancellation at phase boundaries and cannot observe queued abort callbacks mid-pass.
  * @param options Project, ROM, entry points, and work limits.
  * @returns Structured analysis counts and completion state.
@@ -543,6 +551,7 @@ export const analyzeSnesProject = (
     headerSize: loaded.manifest.rom.headerSize,
   });
   validateProjectRom(loaded.manifest, rom);
+  const codeWithdrawals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
   const mapper = loaded.manifest.mapping.mapper;
   if (!isSnesMapper(mapper)) {
     throw new Error(`Unsupported SNES mapper '${mapper}'.`);
@@ -711,16 +720,30 @@ export const analyzeSnesProject = (
     }
   })();
   const analysisRecords = [...editableRecords, ...result.records, ...capturedRecords];
+  let withdrawnCode: AnalyzeSnesProjectResult["withdrawnCode"];
   if (result.status === "incomplete") {
     const lost = lostCodeRanges(previousCode, codeRanges(analysisRecords));
-    if (lost.length > 0) {
-      const bytes = lost.reduce((total, range) => total + range.end - range.start, 0);
+    const unreviewed = codeWithdrawals.length ? lostCodeRanges(lost, codeWithdrawals) : lost;
+    if (unreviewed.length > 0) {
+      const bytes = unreviewed.reduce((total, range) => total + range.end - range.start, 0);
+      // Show a bounded set of exact intervals even when the decode produces many context warnings.
+      const intervals = unreviewed.slice(0, 8).map(({ start, end }) => {
+        const startHex = start.toString(16).toUpperCase().padStart(6, "0");
+        const endHex = end.toString(16).toUpperCase().padStart(6, "0");
+        return `[$${startHex}, $${endHex})`;
+      });
+      const omitted =
+        unreviewed.length > intervals.length
+          ? ` and ${unreviewed.length - intervals.length} more ranges`
+          : "";
       throw new Error(
-        `Incomplete analysis would discard ${bytes} known code byte(s), starting at ROM offset ` +
-          `$${lost[0].start.toString(16).toUpperCase().padStart(6, "0")}. ` +
-          `The previous analysis was preserved. ${result.incompleteReasons.map(({ message }) => message).join(" ")} ` +
-          "Increase the analysis limits or narrow the entry points before regenerating source.",
+        `Incomplete analysis would discard ${bytes} known code byte(s) at ROM offsets ${intervals.join(", ")}${omitted}. ` +
+          "The previous analysis was preserved. " +
+          "Increase the analysis limits, narrow entry points, or record reviewed codeWithdrawals before regenerating source.",
       );
+    }
+    if (lost.length) {
+      withdrawnCode = lost;
     }
   }
   const annotations = [
@@ -827,6 +850,7 @@ export const analyzeSnesProject = (
     projectDirectory,
     manifest: written,
     status: result.status,
+    ...(withdrawnCode ? { withdrawnCode } : {}),
     instructions: analysisRecords.filter((record) => record.kind === "cfg-node").length,
     capturedInstructions: capturedRecords.filter((record) => record.kind === "cfg-node").length,
     addedCode,

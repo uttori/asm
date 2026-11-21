@@ -877,7 +877,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project.ts",
-      "sha256": "4dc6635ef18de7132da5b5fe4ae875721dfdb18ef0af52b3349a750e8be7e214"
+      "sha256": "6d8cc0a5555444fdffa3ff97c77ee183b886e5c46de005e0fcc41691cf1c6660"
     },
     {
       "file": "packages/disassembler/src/source-project/blobs.ts",
@@ -901,7 +901,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/code-preservation.ts",
-      "sha256": "af9de535cafdf579f2ebefea9eb243917c22f61150e84c536384124f71a4be05"
+      "sha256": "da14412f6dc98a23e2a1a3b19ba568ef6b6ec71a3689ee8b1e147287def9cd61"
     },
     {
       "file": "packages/disassembler/src/source-project/errors.ts",

@@ -13,6 +13,7 @@ import {
   sourceContentHash,
   verifySourceGeneration,
   createSourceScratch,
+  validateSourceCodeWithdrawals,
   type SourceGenerationFile,
   type SourceGenerationOptions as PrepareSnesGenerationOptions,
   type PreparedSourceGeneration as PreparedSnesGeneration,
@@ -230,20 +231,7 @@ export async function prepareSnesGeneration(
         code.ranges,
         manifest.spans.filter((span) => span.role === "code"),
       );
-      const approvals = options.codeWithdrawals ?? [];
-      for (const approval of approvals) {
-        if (
-          !Number.isSafeInteger(approval.start) ||
-          !Number.isSafeInteger(approval.end) ||
-          approval.start < 0 ||
-          approval.end > rom.length ||
-          approval.end <= approval.start ||
-          typeof approval.reason !== "string" ||
-          !approval.reason.trim()
-        ) {
-          throw new Error("Code withdrawal needs a bounded ROM interval and a research reason.");
-        }
-      }
+      const approvals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
       const unresolved = lostCodeRanges(withdrawnCode, approvals);
       if (unresolved.length) {
         throw new Error(

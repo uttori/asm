@@ -158,9 +158,29 @@ test("incomplete reanalysis preserves known code and the saved project", async (
   t.throws(() => analyzeSnesProject({ projectDirectory, romFile, maxWorkItems: 1 }), {
     message: /Incomplete analysis would discard .*known code.*previous analysis was preserved/s,
   });
+  t.throws(
+    () =>
+      analyzeSnesProject({
+        projectDirectory,
+        romFile,
+        maxWorkItems: 1,
+        codeWithdrawals: [{ start: 1, end: 2, reason: "Review covers the first missing byte." }],
+      }),
+    {
+      message: /would discard 1 known code byte\(s\) at ROM offsets \[\$000002, \$000003\)/,
+    },
+  );
   const after = loadAnalysisProjectSnapshot(projectDirectory);
   t.deepEqual(after.revision, before.revision);
   t.deepEqual(after.shards, before.shards);
+  const reviewed = analyzeSnesProject({
+    projectDirectory,
+    romFile,
+    maxWorkItems: 1,
+    codeWithdrawals: [{ start: 1, end: 3, reason: "Reviewed both missing fixture bytes." }],
+  });
+  t.is(reviewed.status, "incomplete");
+  t.deepEqual(reviewed.withdrawnCode, [{ start: 1, end: 3 }]);
   const retry = analyzeSnesProject({ projectDirectory, romFile, maxWorkItems: 1_000_000 });
   t.is(retry.status, "complete");
   t.true(

@@ -70148,6 +70148,20 @@ async function fingerprintSourceCapture(file, signal, maxBytes = DEFAULT_SOURCE_
 }
 
 // packages/disassembler/src/source-project/code-preservation.ts
+function validateSourceCodeWithdrawals(value, romSize) {
+  if (value === void 0) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error("Code withdrawals must be an array.");
+  }
+  return value.map((row) => {
+    if (typeof row !== "object" || row === null || !("start" in row) || typeof row.start !== "number" || !Number.isSafeInteger(row.start) || !("end" in row) || typeof row.end !== "number" || !Number.isSafeInteger(row.end) || row.start < 0 || row.end <= row.start || row.end > romSize || !("reason" in row) || typeof row.reason !== "string" || !row.reason.trim()) {
+      throw new Error("Code withdrawal needs a bounded ROM interval and a research reason.");
+    }
+    return { start: row.start, end: row.end, reason: row.reason };
+  });
+}
 var union = (ranges) => {
   const merged = [];
   for (const range2 of ranges.toSorted((left, right) => left.start - right.start)) {
@@ -75231,12 +75245,7 @@ async function prepareSnesGeneration(options) {
         code.ranges,
         manifest.spans.filter((span) => span.role === "code")
       );
-      const approvals = options.codeWithdrawals ?? [];
-      for (const approval of approvals) {
-        if (!Number.isSafeInteger(approval.start) || !Number.isSafeInteger(approval.end) || approval.start < 0 || approval.end > rom.length || approval.end <= approval.start || typeof approval.reason !== "string" || !approval.reason.trim()) {
-          throw new Error("Code withdrawal needs a bounded ROM interval and a research reason.");
-        }
-      }
+      const approvals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
       const unresolved = lostCodeRanges(withdrawnCode, approvals);
       if (unresolved.length) {
         throw new Error(
@@ -76385,6 +76394,7 @@ var analyzeSnesProject = (options) => {
     headerSize: loaded.manifest.rom.headerSize
   });
   validateProjectRom(loaded.manifest, rom);
+  const codeWithdrawals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
   const mapper = loaded.manifest.mapping.mapper;
   if (!isSnesMapper(mapper)) {
     throw new Error(`Unsupported SNES mapper '${mapper}'.`);
@@ -76538,13 +76548,24 @@ var analyzeSnesProject = (options) => {
     }
   })();
   const analysisRecords = [...editableRecords, ...result.records, ...capturedRecords];
+  let withdrawnCode;
   if (result.status === "incomplete") {
     const lost = lostCodeRanges(previousCode, codeRanges(analysisRecords));
-    if (lost.length > 0) {
-      const bytes3 = lost.reduce((total, range2) => total + range2.end - range2.start, 0);
+    const unreviewed = codeWithdrawals.length ? lostCodeRanges(lost, codeWithdrawals) : lost;
+    if (unreviewed.length > 0) {
+      const bytes3 = unreviewed.reduce((total, range2) => total + range2.end - range2.start, 0);
+      const intervals = unreviewed.slice(0, 8).map(({ start, end }) => {
+        const startHex = start.toString(16).toUpperCase().padStart(6, "0");
+        const endHex = end.toString(16).toUpperCase().padStart(6, "0");
+        return `[$${startHex}, $${endHex})`;
+      });
+      const omitted = unreviewed.length > intervals.length ? ` and ${unreviewed.length - intervals.length} more ranges` : "";
       throw new Error(
-        `Incomplete analysis would discard ${bytes3} known code byte(s), starting at ROM offset $${lost[0].start.toString(16).toUpperCase().padStart(6, "0")}. The previous analysis was preserved. ${result.incompleteReasons.map(({ message }) => message).join(" ")} Increase the analysis limits or narrow the entry points before regenerating source.`
+        `Incomplete analysis would discard ${bytes3} known code byte(s) at ROM offsets ${intervals.join(", ")}${omitted}. The previous analysis was preserved. Increase the analysis limits, narrow entry points, or record reviewed codeWithdrawals before regenerating source.`
       );
+    }
+    if (lost.length) {
+      withdrawnCode = lost;
     }
   }
   const annotations = [
@@ -76636,6 +76657,7 @@ var analyzeSnesProject = (options) => {
     projectDirectory,
     manifest: written,
     status: result.status,
+    ...withdrawnCode ? { withdrawnCode } : {},
     instructions: analysisRecords.filter((record7) => record7.kind === "cfg-node").length,
     capturedInstructions: capturedRecords.filter((record7) => record7.kind === "cfg-node").length,
     addedCode,
@@ -87034,6 +87056,15 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
     const local = sourceProjectLocalInputs(project);
     const pendingNotes = pendingCaptureImportNotes(local.evidence);
     const analyze = target.analyze;
+    const recipeFile = path55.join(repository.root, ".uttori/generation-inputs.json");
+    const readWithdrawals = () => {
+      const recipe = fs42.existsSync(recipeFile) ? readJson3(recipeFile) : void 0;
+      return validateSourceCodeWithdrawals(
+        isRecord48(recipe) ? recipe.codeWithdrawals : void 0,
+        Number.MAX_SAFE_INTEGER
+      );
+    };
+    const codeWithdrawals = readWithdrawals();
     const result = analyze({
       projectDirectory: local.evidence,
       romFile: local.rom,
@@ -87041,7 +87072,16 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       maxWorkItems: project.configuration.limits?.analysisWorkItems,
       maxCallDepth: project.configuration.limits?.analysisCallDepth,
       onProgress: (progress) => operation2.onProgress?.(progress.message),
-      ...researchOptions
+      ...researchOptions,
+      codeWithdrawals,
+      assertResearchCurrent: () => {
+        researchOptions.assertResearchCurrent();
+        if (canonicalJson(readWithdrawals()) !== canonicalJson(codeWithdrawals)) {
+          throw new Error(
+            "Code withdrawal approvals changed during analysis. Retry with the current recipe."
+          );
+        }
+      }
     });
     completeCaptureImportNotes(local.evidence, pendingNotes, result.status, result.addedCode);
     return result;

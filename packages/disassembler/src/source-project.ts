@@ -96,7 +96,11 @@ export {
   type FileLease,
   acquireFileLease,
 } from "./internal/durable-files.js";
-export { lostCodeRanges } from "./source-project/code-preservation.js";
+export {
+  lostCodeRanges,
+  validateSourceCodeWithdrawals,
+  type SourceCodeWithdrawal,
+} from "./source-project/code-preservation.js";
 export { checkRawBlockConsumption, type RawBlockInput } from "./source-project/raw-consumption.js";
 export { publishSourceBuild, type SourceBuildReceipt } from "./source-project/build-publication.js";
 export type {

@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "9b91d05c4c1ec3788d7d42c5256ea361fd384e53858f30d451ac2b111b260b99",
+  "sha256": "4a068b119f312825b140f102e3f8227333a1801fe2530faf0deddaadc6b03aca",
   "noticesSha256": "aa2a8c506cd2e5572fc8dbf8798c21e1f681031ff8fa75bbe15404f2cf112cae",
   "inputs": [
     {
@@ -1133,7 +1133,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project.ts",
-      "sha256": "4dc6635ef18de7132da5b5fe4ae875721dfdb18ef0af52b3349a750e8be7e214"
+      "sha256": "6d8cc0a5555444fdffa3ff97c77ee183b886e5c46de005e0fcc41691cf1c6660"
     },
     {
       "file": "packages/disassembler/src/source-project/blobs.ts",
@@ -1157,7 +1157,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/code-preservation.ts",
-      "sha256": "af9de535cafdf579f2ebefea9eb243917c22f61150e84c536384124f71a4be05"
+      "sha256": "da14412f6dc98a23e2a1a3b19ba568ef6b6ec71a3689ee8b1e147287def9cd61"
     },
     {
       "file": "packages/disassembler/src/source-project/errors.ts",
@@ -1645,7 +1645,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/project-initializer.ts",
-      "sha256": "cb8658eb0f869fe65156437ea641ce7addd21d8e786a774593af09470c04340c"
+      "sha256": "8f6f2567a7de422b21b65947b997f13a41c57cfd5d9e9ac43e86aa36dbbc94b3"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/ram-map.ts",
@@ -1701,7 +1701,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation.ts",
-      "sha256": "108aea74cdcf4fd45082e963055f179d2a329dfd08cb71f3d38ee228e64ec563"
+      "sha256": "3b23d823f7be00b62be93e8dd1aa55f8365990746697999d9cecd2ba43252e2f"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
@@ -1905,7 +1905,7 @@
     },
     {
       "file": "packages/workflows/src/source.ts",
-      "sha256": "2cf80365b6533f3c613abfedb7174f1e69450fa5349dec828cc32adb9fc42f69"
+      "sha256": "ad4ff7c687b1d4ec3e2841516db88fd41fb60f2eb6036089852cbceb0b1e16f6"
     },
     {
       "file": "scripts/bundle-notices.mjs",

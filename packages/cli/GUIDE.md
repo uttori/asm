@@ -308,6 +308,12 @@ immutable Git commit. RAM maps, structure maps and asset include recipes are tra
 Regeneration never overwrites the working source directory. Git merges the new pure generation
 with your committed source edits. Name declarations ensure later calls use the same research name.
 
+When an incomplete analysis would lose previously decoded code, it reports the exact ROM
+intervals and preserves the saved graph. After reviewing a reclassification, declare each
+approved half-open file range and its evidence in `codeWithdrawals` in
+`.uttori/generation-inputs.json`. Both Analyze and Prepare check those ranges against the
+original ROM. Analyze reports any withdrawn intervals alongside its completion status.
+
 `source build` validates the selected project's saved files and publishes matching ROM/debug-map
 artifacts. `.uttori/layout.json` declares object extents, CPU state, proven free space and supported
 references. `source relocate <project> <object-id>` proposes relocation and reference repair;

@@ -1,5 +1,45 @@
 import type { HalfOpenInterval } from "../internal/interval-index.js";
 
+/** A reviewed half-open headerless ROM range whose previous code claim may be withdrawn. */
+export interface SourceCodeWithdrawal extends HalfOpenInterval {
+  /** Research justification retained with the generation inputs. */
+  readonly reason: string;
+}
+
+/** Validate saved approvals against the original ROM size before using them as coverage. */
+export function validateSourceCodeWithdrawals(
+  value: unknown,
+  romSize: number,
+): readonly SourceCodeWithdrawal[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error("Code withdrawals must be an array.");
+  }
+  return value.map((row: unknown) => {
+    if (
+      typeof row !== "object" ||
+      row === null ||
+      !("start" in row) ||
+      typeof row.start !== "number" ||
+      !Number.isSafeInteger(row.start) ||
+      !("end" in row) ||
+      typeof row.end !== "number" ||
+      !Number.isSafeInteger(row.end) ||
+      row.start < 0 ||
+      row.end <= row.start ||
+      row.end > romSize ||
+      !("reason" in row) ||
+      typeof row.reason !== "string" ||
+      !row.reason.trim()
+    ) {
+      throw new Error("Code withdrawal needs a bounded ROM interval and a research reason.");
+    }
+    return { start: row.start, end: row.end, reason: row.reason };
+  });
+}
+
 /** Merge overlapping half-open intervals after sorting by start offset. */
 const union = (ranges: readonly HalfOpenInterval[]): HalfOpenInterval[] => {
   const merged: HalfOpenInterval[] = [];
