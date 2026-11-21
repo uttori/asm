@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "1dbbe4321b3fa2495fe14d308b8aee0714a09563c3ad47a7e4a79eb234dc6078",
+  "sha256": "d10438c27c36ffdb3bd3e7c604e6a77366e81f2b2bbafc0af88a6601ef559ed1",
   "noticesSha256": "aa2a8c506cd2e5572fc8dbf8798c21e1f681031ff8fa75bbe15404f2cf112cae",
   "inputs": [
     {
@@ -1277,7 +1277,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-source-export.ts",
-      "sha256": "7650b39419dd872bf8fe2604cccce343d6e4f27cbf7383f73a0954ad38eb4df9"
+      "sha256": "5b189112e1169b055268c34c15d2d444abf8a62573a54071e85108147acaf424"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-source-query.ts",
@@ -1289,7 +1289,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-store.ts",
-      "sha256": "6f20334107971ea3fb0e944579623d5a0e3dd2acc6ab92e40bf1400c71ebf600"
+      "sha256": "3cb57e9681f0b27c2521aef72782eee04ce88dd5ea7101b4230a4682d206dadd"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-trace-stage.ts",

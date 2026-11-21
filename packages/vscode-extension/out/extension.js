@@ -5238,36 +5238,54 @@ function* uncachedSourceExportRecords(database) {
     yield parseSqlitePayload(row.query_data);
   }
 }
-function* stageSourceExportGroups(database, groups2, complete, signal) {
+function* stageSourceExportGroups(database, groups2, maxBytes, complete, signal) {
   database.exec(`CREATE TEMP TABLE source_export_rows (
     file_offset INTEGER NOT NULL,id TEXT NOT NULL,payload TEXT NOT NULL,
     PRIMARY KEY(file_offset,id)) WITHOUT ROWID;
     CREATE TEMP TABLE source_export_evidence (id INTEGER PRIMARY KEY,payload TEXT NOT NULL);`);
   const insert = database.prepare("INSERT INTO temp.source_export_rows VALUES(?,?,?)");
   const dictionary = database.prepare("INSERT INTO temp.source_export_evidence VALUES(?,?)");
+  const pageSize = Number(database.prepare("PRAGMA temp.page_size").get()?.page_size);
+  const pageCount = database.prepare("PRAGMA temp.page_count");
+  const allocatedBytes = () => pageSize * Number(pageCount.get()?.page_count);
   const evidenceSets = /* @__PURE__ */ new Map();
   let nextId = 0;
   let retainedBytes = 0;
+  let payloadBytes = 0;
+  let cacheable = allocatedBytes() <= maxBytes;
   for (const group of groups2) {
     signal?.throwIfAborted();
-    for (const record8 of group) {
-      const { evidence, ...instruction2 } = record8;
-      const key3 = JSON.stringify(evidence);
-      let id = evidenceSets.get(key3);
-      if (id === void 0) {
-        id = nextId++;
-        const bytes = key3.length * 2;
-        if (evidenceSets.size < 4096 && retainedBytes + bytes <= 8 * 1024 ** 2) {
-          evidenceSets.set(key3, id);
-          retainedBytes += bytes;
+    if (cacheable) {
+      for (const record8 of group) {
+        const { evidence, ...instruction2 } = record8;
+        const key3 = JSON.stringify(evidence);
+        const existing = evidenceSets.get(key3);
+        const id = existing ?? nextId;
+        const payload = JSON.stringify([instruction2, id]);
+        payloadBytes += Buffer.byteLength(record8.id) + Buffer.byteLength(payload);
+        if (existing === void 0) {
+          payloadBytes += Buffer.byteLength(key3);
         }
-        dictionary.run(id, key3);
+        if (payloadBytes > maxBytes) {
+          cacheable = false;
+          break;
+        }
+        if (existing === void 0) {
+          nextId++;
+          const bytes = key3.length * 2;
+          if (evidenceSets.size < 4096 && retainedBytes + bytes <= 8 * 1024 ** 2) {
+            evidenceSets.set(key3, id);
+            retainedBytes += bytes;
+          }
+          dictionary.run(id, key3);
+        }
+        insert.run(record8.fileOffset, record8.id, payload);
       }
-      insert.run(record8.fileOffset, record8.id, JSON.stringify([instruction2, id]));
+      cacheable &&= allocatedBytes() <= maxBytes;
     }
     yield group;
   }
-  complete();
+  complete(cacheable ? allocatedBytes() : null);
 }
 function publishSourceExportCache(database) {
   database.exec(`DROP TABLE IF EXISTS query_source_export_rows;
@@ -7362,14 +7380,15 @@ PRAGMA user_version=4;
         }, signal);
       }
       /**
-       * Render inside one read snapshot, staging a lossless projection during the first cursor pass.
-       * The callback must synchronously consume all groups. Only a surviving dependency token can
-       * publish the staged cache after rendering releases its read lock; concurrent edits win.
+       * Render inside one read snapshot. On a cache miss, stage a lossless projection up to the cache
+       * budget. The callback must synchronously consume all groups even if staging stops. Only a
+       * surviving dependency token can publish the staged cache after rendering releases its read lock.
        */
       sourceExportSnapshot(render, signal) {
         this.prepareAnnotationQueries();
         signal?.throwIfAborted();
-        if (sourceExportCacheReady(this.#database)) {
+        const { cacheMaxBytes } = readStoragePolicy(this.#database);
+        if (cacheMaxBytes === 0 || sourceExportCacheReady(this.#database)) {
           const completion2 = { complete: false };
           const result = this.transaction(() => {
             const records3 = this.instructionExportGroups();
@@ -7393,14 +7412,19 @@ PRAGMA user_version=4;
           installQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, ["analysis", "evidence"]);
           writeQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, pending, null);
         });
-        const completion = { complete: false };
+        const completion = {
+          complete: false,
+          allocatedBytes: null
+        };
         try {
           const result = this.transaction(() => {
             const groups2 = stageSourceExportGroups(
               this.#database,
               this.instructionExportGroups(),
-              () => {
+              cacheMaxBytes,
+              (allocatedBytes) => {
                 completion.complete = true;
+                completion.allocatedBytes = allocatedBytes;
               },
               signal
             );
@@ -7416,13 +7440,18 @@ PRAGMA user_version=4;
           this.transaction(() => {
             signal?.throwIfAborted();
             if (this.#database.prepare("SELECT signature FROM query_cache WHERE name=?").get(SOURCE_EXPORT_CACHE.key)?.signature === pending) {
-              publishSourceExportCache(this.#database);
-              writeQueryCache(
-                this.#database,
-                SOURCE_EXPORT_CACHE.key,
-                SOURCE_EXPORT_CACHE.signature,
-                true
-              );
+              const { allocatedBytes } = completion;
+              if (allocatedBytes === null || allocatedBytes > readStoragePolicy(this.#database).cacheMaxBytes) {
+                this.#database.prepare("DELETE FROM query_cache WHERE name=?").run(SOURCE_EXPORT_CACHE.key);
+              } else {
+                publishSourceExportCache(this.#database);
+                writeQueryCache(
+                  this.#database,
+                  SOURCE_EXPORT_CACHE.key,
+                  SOURCE_EXPORT_CACHE.signature,
+                  true
+                );
+              }
             }
           });
           return result;

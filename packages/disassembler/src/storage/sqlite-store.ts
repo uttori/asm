@@ -2132,9 +2132,9 @@ export class SqliteAnalysisStore {
   }
 
   /**
-   * Render inside one read snapshot, staging a lossless projection during the first cursor pass.
-   * The callback must synchronously consume all groups. Only a surviving dependency token can
-   * publish the staged cache after rendering releases its read lock; concurrent edits win.
+   * Render inside one read snapshot. On a cache miss, stage a lossless projection up to the cache
+   * budget. The callback must synchronously consume all groups even if staging stops. Only a
+   * surviving dependency token can publish the staged cache after rendering releases its read lock.
    */
   sourceExportSnapshot<T>(
     render: (groups: Iterable<readonly InstructionExportRecord[]>) => T,
@@ -2142,7 +2142,8 @@ export class SqliteAnalysisStore {
   ): T {
     this.prepareAnnotationQueries();
     signal?.throwIfAborted();
-    if (sourceExportCacheReady(this.#database)) {
+    const { cacheMaxBytes } = readStoragePolicy(this.#database);
+    if (cacheMaxBytes === 0 || sourceExportCacheReady(this.#database)) {
       const completion = { complete: false };
       const result = this.transaction(() => {
         const records = this.instructionExportGroups();
@@ -2167,14 +2168,19 @@ export class SqliteAnalysisStore {
       installQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, ["analysis", "evidence"]);
       writeQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, pending, null);
     });
-    const completion = { complete: false };
+    const completion: { complete: boolean; allocatedBytes: number | null } = {
+      complete: false,
+      allocatedBytes: null,
+    };
     try {
       const result = this.transaction(() => {
         const groups = stageSourceExportGroups(
           this.#database,
           this.instructionExportGroups(),
-          () => {
+          cacheMaxBytes,
+          (allocatedBytes) => {
             completion.complete = true;
+            completion.allocatedBytes = allocatedBytes;
           },
           signal,
         );
@@ -2196,13 +2202,23 @@ export class SqliteAnalysisStore {
             .prepare("SELECT signature FROM query_cache WHERE name=?")
             .get(SOURCE_EXPORT_CACHE.key)?.signature === pending
         ) {
-          publishSourceExportCache(this.#database);
-          writeQueryCache(
-            this.#database,
-            SOURCE_EXPORT_CACHE.key,
-            SOURCE_EXPORT_CACHE.signature,
-            true,
-          );
+          const { allocatedBytes } = completion;
+          if (
+            allocatedBytes === null ||
+            allocatedBytes > readStoragePolicy(this.#database).cacheMaxBytes
+          ) {
+            this.#database
+              .prepare("DELETE FROM query_cache WHERE name=?")
+              .run(SOURCE_EXPORT_CACHE.key);
+          } else {
+            publishSourceExportCache(this.#database);
+            writeQueryCache(
+              this.#database,
+              SOURCE_EXPORT_CACHE.key,
+              SOURCE_EXPORT_CACHE.signature,
+              true,
+            );
+          }
         }
       });
       return result;

@@ -848,3 +848,38 @@ test("cold export renders and stages one cursor pass and never publishes an inco
     rendered,
   );
 });
+
+test("cold export preserves every group when the optional projection exceeds its cache budget", (t) => {
+  const input = project();
+  const extra = Array.from({ length: 128 }, (_, index) =>
+    node(`budget-${index}`, 0x800 + index, 0x800 + index),
+  );
+  const { store } = fixture(t, {
+    ...input,
+    shards: { ...input.shards, analysis: [...input.shards.analysis, ...extra] },
+  });
+  store.prepareAnnotationQueries();
+  const expected = store.transaction(() => [...store.instructionExportGroups()], false);
+  const sql = new DatabaseSync(store.file);
+  t.teardown(() => sql.close());
+  const signature = () => {
+    const table = sql.prepare("SELECT 1 FROM sqlite_schema WHERE name='query_cache'").get();
+    return table
+      ? sql.prepare("SELECT signature FROM query_cache WHERE name='source_export'").get()?.signature
+      : undefined;
+  };
+  for (const cacheMaxBytes of [0, 24 * 1024]) {
+    store.transaction(() => store.setStoragePolicy({ cacheMaxBytes }));
+    t.deepEqual(
+      store.sourceExportSnapshot((groups) => [...groups]),
+      expected,
+    );
+    t.is(signature(), undefined);
+  }
+  store.transaction(() => store.setStoragePolicy({ cacheMaxBytes: 1024 * 1024 }));
+  t.deepEqual(
+    store.sourceExportSnapshot((groups) => [...groups]),
+    expected,
+  );
+  t.is(signature(), "1");
+});
