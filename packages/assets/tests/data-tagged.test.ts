@@ -168,3 +168,25 @@ test("tagged records reject overlapping cases, unavailable selectors and invalid
     { message: /contains its terminator/ },
   );
 });
+
+test("a size-changing edit moves the next record only with a larger owner budget", (t) => {
+  const original = Uint8Array.of(0x2d, 7, 0);
+  const decoded = decodeTaggedRecords(original, eventLayout, { start: 0, end: original.length });
+  t.is(decoded.stop, undefined);
+  const edited = [
+    { tag: 0x2d, fields: { mode: 6, extra: [0, 0x2d] } },
+    { tag: 0, fields: {} },
+  ];
+  t.throws(() => encodeTaggedRecords(edited, eventLayout, original.length), {
+    message: /owner extent/,
+  });
+  const grown = encodeTaggedRecords(edited, eventLayout, original.length + 2);
+  t.deepEqual(grown, Uint8Array.of(0x2d, 6, 0, 0x2d, 0));
+  const replay = decodeTaggedRecords(grown, eventLayout, { start: 0, end: grown.length });
+  t.is(replay.stop, undefined);
+  t.deepEqual(replay.records.map(({ range }) => range), [
+    { start: 0, end: 4 },
+    { start: 4, end: 5 },
+  ]);
+  t.deepEqual(replay.records[0].fieldRanges.extra, { start: 2, end: 4 });
+});
