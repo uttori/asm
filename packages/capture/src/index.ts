@@ -57,7 +57,7 @@ export {
   NativeCaptureFileCursor,
   nativePosition,
 } from "./capture-file.js";
-export { verifyCaptureContext } from "./capture-context.js";
+export { verifyCaptureContext, verifyCaptureReplayContext } from "./capture-context.js";
 export { type CaptureInstructionDetail } from "./instruction-detail.js";
 
 export {

@@ -29,16 +29,11 @@ const digestFile = async (file: string, signal?: AbortSignal): Promise<string> =
   return hash.digest("hex");
 };
 
-/**
- * Verify the entire companion before feeding a save state to native code. Every
- * path is a flat, regular artifact, and every byte is bound to the recording's identity.
- * Producer revisions authenticate the companion, not the build currently loading it.
- * @param directory Companion directory selected by the user.
- * @param identity Required ROM and recorded producer identity; the running build may differ.
- */
-export const verifyCaptureContext = async (
+/** Validate recording identity and hash only artifacts needed by the selected consumer. */
+const verifyContext = async (
   directory: string,
   identity: Pick<CaptureFileMetadata, "romContentSha256" | "romFileSha256" | "producer">,
+  scope: "complete" | "replay",
   signal?: AbortSignal,
 ): Promise<void> => {
   signal?.throwIfAborted();
@@ -77,22 +72,31 @@ export const verifyCaptureContext = async (
   if (nes && manifest.scope !== "nes.2a03.instructions" && manifest.scope !== "nes.cpu-bus-ppu") {
     throw new Error("Invalid NES capture context scope.");
   }
-  if (nes && manifest.scope === "nes.2a03.instructions" && !files["graphics.act2"]) {
+  if (
+    scope === "complete" &&
+    nes &&
+    manifest.scope === "nes.2a03.instructions" &&
+    !files["graphics.act2"]
+  ) {
     throw new Error("NES instruction context is missing its graphics companion.");
   }
 
-  for (const name of [
+  const replayFiles = [
     "start.bst",
-    ...(nes
-      ? ["ram-start.bin", "ram-end.bin", "start-extra.bin", "end-state.bin"]
-      : ["wram-start.bin", "wram-end.bin"]),
+    ...(nes ? ["start-extra.bin", "end-state.bin"] : ["wram-end.bin"]),
     "inputs.bin",
     "identity.txt",
     "machine.json",
     "start-clock.txt",
     "end-clock.txt",
     "boundaries.json",
-  ]) {
+  ];
+  const required = [...replayFiles];
+  if (scope === "complete") {
+    if (nes) required.push("ram-start.bin", "ram-end.bin");
+    else required.push("wram-start.bin");
+  }
+  for (const name of required) {
     if (!files[name]) {
       throw new Error(`Capture context is missing ${name}.`);
     }
@@ -102,7 +106,13 @@ export const verifyCaptureContext = async (
     if (
       !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|screen-\d+\.png)$/.test(
         name,
-      ) ||
+      )
+    ) {
+      throw new Error("Invalid capture context artifact descriptor.");
+    }
+    // Replay opens only its state, inputs, endpoint and identity; imported extras can be removed.
+    if (scope === "replay" && !required.includes(name)) continue;
+    if (
       !isRecord(artifact) ||
       typeof artifact.bytes !== "number" ||
       !Number.isSafeInteger(artifact.bytes) ||
@@ -132,3 +142,17 @@ export const verifyCaptureContext = async (
     }
   }
 };
+
+/** Authenticate every companion artifact while its original import is still present. */
+export const verifyCaptureContext = (
+  directory: string,
+  identity: Pick<CaptureFileMetadata, "romContentSha256" | "romFileSha256" | "producer">,
+  signal?: AbortSignal,
+): Promise<void> => verifyContext(directory, identity, "complete", signal);
+
+/** Authenticate retained replay inputs without requiring disposable graphics or screenshots. */
+export const verifyCaptureReplayContext = (
+  directory: string,
+  identity: Pick<CaptureFileMetadata, "romContentSha256" | "romFileSha256" | "producer">,
+  signal?: AbortSignal,
+): Promise<void> => verifyContext(directory, identity, "replay", signal);

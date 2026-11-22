@@ -4,6 +4,7 @@ import path from "node:path";
 
 import {
   verifyCaptureContext,
+  verifyCaptureReplayContext,
   recoverCaptureFile,
   validateCaptureRequest,
   type CaptureTransportV2,
@@ -161,12 +162,19 @@ test("default recording publishes complete context only after matching ACT2 boun
     windowFrames: null,
     file: "graphics.act2",
   });
+  await rm(path.join(directory, "graphics.act2"));
+  await rm(path.join(directory, "wram-start.bin"));
+  await t.notThrowsAsync(verifyCaptureReplayContext(directory, metadata));
+  await t.throwsAsync(verifyCaptureContext(directory, metadata), { code: "ENOENT" });
   await t.throwsAsync(
-    verifyCaptureContext(directory, { ...metadata, producer: { id: "ares", revision: "wrong" } }),
+    verifyCaptureReplayContext(directory, {
+      ...metadata,
+      producer: { id: "ares", revision: "wrong" },
+    }),
     { message: /recording identity/ },
   );
   await writeFile(path.join(directory, "inputs.bin"), Buffer.alloc(18, 3));
-  await t.throwsAsync(verifyCaptureContext(directory, metadata), { message: /checksum/ });
+  await t.throwsAsync(verifyCaptureReplayContext(directory, metadata), { message: /checksum/ });
 });
 
 test("a runtime that cuts graphics short cannot publish a full-capture context manifest", async (t) => {
@@ -276,6 +284,9 @@ test("replay verification rejects symlinked state files", async (t) => {
   await t.throwsAsync(verifyCaptureContext(`${file}.context`, metadata), {
     message: /size\/type mismatch/,
   });
+  await t.throwsAsync(verifyCaptureReplayContext(`${file}.context`, metadata), {
+    message: /size\/type mismatch/,
+  });
 });
 
 test("NES contexts bind the iNES header and retain full machine endpoints", async (t) => {
@@ -337,6 +348,10 @@ test("NES contexts bind the iNES header and retain full machine endpoints", asyn
   t.is(manifest.graphics.scope, "nes.cpu-bus-ppu");
   t.is(manifest.ram.bytes, 2048);
   t.is(manifest.endpoint.encoding, "ares-famicom-canonical-v1");
+  await rm(path.join(directory, "graphics.act2"));
+  await rm(path.join(directory, "ram-start.bin"));
+  await rm(path.join(directory, "ram-end.bin"));
+  await t.notThrowsAsync(verifyCaptureReplayContext(directory, nes));
   await writeFile(path.join(directory, "end-state.bin"), Buffer.alloc(4096, 1));
-  await t.throwsAsync(verifyCaptureContext(directory, nes), { message: /checksum mismatch/ });
+  await t.throwsAsync(verifyCaptureReplayContext(directory, nes), { message: /checksum mismatch/ });
 });
