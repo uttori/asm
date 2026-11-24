@@ -14966,18 +14966,37 @@ var AssetAssemblyService = class _AssetAssemblyService {
       return symbols;
     }
     if (node.kind !== "object") {
-      throw new Error("includeAsset symbols must map label names to quoted region IDs.");
+      throw new Error("includeAsset symbols must map label names to region selectors.");
     }
     const identifier3 = /^[A-Z_a-z]\w*$/;
     for (const [name4, value] of Object.entries(node.entries)) {
-      if (!identifier3.test(name4) || value.kind !== "string") {
+      if (!identifier3.test(name4)) {
         throw new Error(`Invalid includeAsset symbol '${name4}'.`);
       }
-      const reference2 = this.#text(value);
+      let selector;
+      let reference2;
+      if (value.kind === "string") {
+        reference2 = this.#text(value);
+        selector = reference2;
+      } else if (value.kind === "object") {
+        const { region, offset, size } = value.entries;
+        if (Object.keys(value.entries).length !== 3 || region?.kind !== "string" || offset?.kind !== "number" || size?.kind !== "number") {
+          throw new Error(`Invalid includeAsset symbol '${name4}'.`);
+        }
+        reference2 = this.#text(region);
+        const fallbackOffset = this.#value(offset);
+        const fallbackSize = this.#value(size);
+        if (typeof fallbackOffset !== "number" || !Number.isSafeInteger(fallbackOffset) || fallbackOffset < 0 || typeof fallbackSize !== "number" || !Number.isSafeInteger(fallbackSize) || fallbackSize < 0) {
+          throw new Error(`Invalid includeAsset symbol '${name4}'.`);
+        }
+        selector = { reference: reference2, offset: fallbackOffset, size: fallbackSize };
+      } else {
+        throw new Error(`Invalid includeAsset symbol '${name4}'.`);
+      }
       if (reference2 !== "$" && !reference2.split(".").every((segment) => identifier3.test(segment))) {
         throw new Error(`includeAsset symbol '${name4}' requires a named region or '$'.`);
       }
-      symbols.set(name4, reference2);
+      symbols.set(name4, selector);
     }
     return symbols;
   }
@@ -14994,10 +15013,17 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       spans.set(reference2, region);
     }
-    return [...names].map(([name4, reference2]) => {
+    return [...names].map(([name4, selector]) => {
+      const reference2 = typeof selector === "string" ? selector : selector.reference;
       const span = spans.get(reference2);
       if (!span) {
-        throw new Error(`includeAsset symbol '${name4}' refers to missing region '${reference2}'.`);
+        if (typeof selector === "string") {
+          throw new Error(`includeAsset symbol '${name4}' refers to missing region '${reference2}'.`);
+        }
+        if (selector.offset > size || selector.size > size - selector.offset) {
+          throw new Error(`includeAsset symbol '${name4}' fallback span exceeds its output.`);
+        }
+        return { name: name4, reference: reference2, offset: selector.offset, size: selector.size };
       }
       return { name: name4, reference: reference2, offset: span.offset, size: span.size };
     });
@@ -15234,7 +15260,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       throw error;
     }
-    for (const [name4, region] of symbols) {
+    for (const [name4, selector] of symbols) {
+      const region = typeof selector === "string" ? selector : selector.reference;
       this.session.recordSymbolDefinition("label", name4, {
         assetTarget: { file: sourcePath, format: formatName, region }
       });
@@ -67127,7 +67154,15 @@ function isAssetIncludeEntry(value) {
     return false;
   }
   const { start, end, directive: directive3 } = value;
-  return typeof start === "number" && typeof end === "number" && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && typeof directive3 === "string" && /^includeAsset\([^\n\r]+\)$/.test(directive3) && (!("comment" in value) || typeof value.comment === "string" && !/[\n\r]/.test(value.comment));
+  const validSpanAndComment = typeof start === "number" && typeof end === "number" && Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && typeof directive3 === "string" && directive3.startsWith("includeAsset(") && (!("comment" in value) || typeof value.comment === "string" && !/[\n\r]/.test(value.comment));
+  if (!validSpanAndComment) {
+    return false;
+  }
+  try {
+    return parseAssetCall(directive3) !== void 0;
+  } catch {
+    return false;
+  }
 }
 var loadAssetIncludeMap = (directory) => {
   const file = path20.join(directory, "asset-includes.json");
@@ -67687,10 +67722,10 @@ var rawClassifications = /* @__PURE__ */ new Set([
   "text"
 ]);
 var isCapturedRomInstruction = (node, runtimeEvidence) => node.id.startsWith("runtime:code:") && node.evidence.some((id2) => runtimeEvidence.has(id2));
-var rejectedByAnnotation = (node, annotations, runtimeEvidence) => {
+var rejectedByAnnotation = (node, annotations, runtimeEvidence, hasReviewedExtent) => {
   const capturedRomInstruction = isCapturedRomInstruction(node, runtimeEvidence);
   return node.fileOffset === void 0 || annotations.overlapping(node.fileOffset, node.fileOffset + node.size).some(
-    (entry) => rawClassifications.has(entry.classification) || entry.classification === "unreached" && !capturedRomInstruction
+    (entry) => rawClassifications.has(entry.classification) || entry.classification === "unreached" && !capturedRomInstruction && !hasReviewedExtent(node)
   );
 };
 var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables, structure, sourceLabels, structFields, indexedStructFields, instructionGroups, instructionUses) => {
@@ -67716,32 +67751,28 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
   );
   const reviewedBoundaries = new HalfOpenIntervalIndex(
     shards.annotations.filter(
-      (annotation) => annotation.addressSpace === SNES_FILE_ADDRESS_SPACE && (annotation.classification === "opcode" || annotation.classification === "operand") && annotation.evidence.some((id2) => manualEvidence.has(id2))
+      (annotation) => annotation.addressSpace === SNES_FILE_ADDRESS_SPACE && // CFG-derived intervals inherit evidence IDs but do not certify their own boundaries.
+      !annotation.id.startsWith("static:") && !annotation.id.startsWith("runtime:") && (annotation.classification === "opcode" || annotation.classification === "operand") && annotation.evidence.some((id2) => manualEvidence.has(id2))
     )
   );
-  const hasReviewedExtent = (node) => {
-    if (node.fileOffset === void 0) {
-      return false;
-    }
-    const start = node.fileOffset;
+  const reviewedExtent = (start, size) => {
     const opcode = reviewedBoundaries.at(start).some(
       (entry) => entry.classification === "opcode" && entry.start === start && entry.end === start + 1
     );
     if (!opcode) {
       return false;
     }
-    return node.size === 1 || reviewedBoundaries.at(start + 1).some(
-      (entry) => entry.classification === "operand" && entry.start === start + 1 && entry.end === start + node.size
+    return size === 1 || reviewedBoundaries.at(start + 1).some(
+      (entry) => entry.classification === "operand" && entry.start === start + 1 && entry.end === start + size
     );
   };
+  const hasReviewedExtent = (node) => node.fileOffset !== void 0 && reviewedExtent(node.fileOffset, node.size);
   const metadataOffsets = [...metadata.keys()].toSorted((left, right) => left - right);
   const explicitMetadataOffsets = metadataOffsets.filter(
     (offset) => metadata.get(offset).some((line) => !line.inferredFunction)
   );
-  const hasInteriorMetadata = (node) => {
-    const offsets = isCapturedRomInstruction(node, runtimeEvidence) || hasReviewedExtent(node) ? explicitMetadataOffsets : metadataOffsets;
-    const start = node.fileOffset;
-    const end = start + node.size;
+  const hasInteriorMetadata = (start, end, reviewed) => {
+    const offsets = reviewed ? explicitMetadataOffsets : metadataOffsets;
     let low = 0;
     let high = offsets.length;
     while (low < high) {
@@ -67769,6 +67800,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
   const candidates = /* @__PURE__ */ new Map();
   const reviewedCandidates = /* @__PURE__ */ new Set();
   const capturedExtents = /* @__PURE__ */ new Map();
+  const useOffsetsWithNonStaticCfg = /* @__PURE__ */ new Set();
   const context = createSnesAddressContext(mapper);
   let previousOffset = -1;
   for (const group of instructionGroups ?? fallbackGroups()) {
@@ -67780,13 +67812,20 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       throw new Error("Export instruction groups must have distinct, ascending file offsets.");
     }
     previousOffset = offset;
+    if (instructionUses?.has(offset) && group.some((node) => !node.id.startsWith("static:cfg:"))) {
+      useOffsetsWithNonStaticCfg.add(offset);
+    }
     for (const record7 of group) {
       if (isCapturedRomInstruction(record7, runtimeEvidence) && offset + record7.size <= rom.length) {
         capturedExtents.set(offset, Math.max(capturedExtents.get(offset) ?? 0, record7.size));
       }
     }
-    const records = group.filter(
-      (record7) => record7.fileOffset !== void 0 && record7.fileOffset >= 0 && record7.fileOffset + record7.size <= rom.length && !(structure !== void 0 && record7.fileOffset < structure.end && structure.start < record7.fileOffset + record7.size) && !conflictNodes.has(record7.id) && (!staticBoundaryConflicts.has(record7.id) || hasReviewedExtent(record7)) && !rejectedByAnnotation(record7, annotations, runtimeEvidence) && !hasInteriorMetadata(record7)
+    let records = group.filter(
+      (record7) => record7.fileOffset !== void 0 && record7.fileOffset >= 0 && record7.fileOffset + record7.size <= rom.length && !(structure !== void 0 && record7.fileOffset < structure.end && structure.start < record7.fileOffset + record7.size) && !conflictNodes.has(record7.id) && (!staticBoundaryConflicts.has(record7.id) || hasReviewedExtent(record7)) && !rejectedByAnnotation(record7, annotations, runtimeEvidence, hasReviewedExtent) && !hasInteriorMetadata(
+        record7.fileOffset,
+        record7.fileOffset + record7.size,
+        isCapturedRomInstruction(record7, runtimeEvidence) || hasReviewedExtent(record7)
+      )
     );
     if (!records.length) {
       continue;
@@ -67839,6 +67878,17 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       const accepted = new Set(records);
       if (group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node))) {
         continue;
+      }
+    }
+    const use = sa1 ? void 0 : instructionUses?.get(offset);
+    if (use) {
+      const captured = group.filter((node) => isCapturedRomInstruction(node, runtimeEvidence));
+      if (captured.length > 0 && captured.every(
+        (node) => records.includes(node) && node.size === use.expectedBytes.length
+      )) {
+        records = records.filter(
+          (node) => !node.id.startsWith("static:cfg:") || node.size === use.expectedBytes.length
+        );
       }
     }
     const shared = sa1 && records.some(
@@ -67909,7 +67959,6 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       }
       renderedSource = numericSources[0];
     }
-    const use = sa1 ? void 0 : instructionUses?.get(offset);
     if (use) {
       for (const variant of resolved) {
         renderedSource = applySnesStructInstructionOperand(
@@ -67933,6 +67982,57 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
     if (resolved.some(({ record: record7 }) => hasReviewedExtent(record7))) {
       reviewedCandidates.add(offset);
     }
+  }
+  for (const [offset, use] of instructionUses ?? []) {
+    const size = use.expectedBytes.length;
+    if (candidates.has(offset) || useOffsetsWithNonStaticCfg.has(offset) || !reviewedExtent(offset, size)) {
+      continue;
+    }
+    const opcode = reviewedBoundaries.at(offset).find(
+      (entry) => entry.classification === "opcode" && entry.start === offset && entry.end === offset + 1 && typeof entry.state?.e === "boolean" && typeof entry.state?.m === "boolean" && typeof entry.state?.x === "boolean"
+    );
+    if (!opcode || hasInteriorMetadata(offset, offset + size, true)) {
+      continue;
+    }
+    if (annotations.overlapping(offset, offset + size).some((entry) => rawClassifications.has(entry.classification)) || structure !== void 0 && offset < structure.end && structure.start < offset + size) {
+      continue;
+    }
+    const sourceAddress = snesRomAddressSpace.fromOutputOffset(offset, context);
+    if (sourceAddress < 0) {
+      continue;
+    }
+    const state = opcode.state;
+    const result = decoder4.decode({
+      source: source2,
+      offset,
+      logicalAddress: sourceAddress,
+      state: { e: state.e ? 1 : 0, m: state.m ? 1 : 0, x: state.x ? 1 : 0 }
+    });
+    if (result.kind !== "instruction" || result.instruction.size !== size || result.instruction.opcode !== use.expectedBytes[0]) {
+      continue;
+    }
+    const renderedSource = applySnesStructInstructionOperand(
+      result.instruction,
+      formatSnes65816SourceInstruction(
+        result.instruction,
+        ramVariables,
+        sourceAddress,
+        sourceLabels,
+        structFields,
+        indexedStructFields
+      ),
+      use
+    );
+    candidates.set(offset, {
+      nativeAddress: sourceAddress,
+      start: offset,
+      end: offset + size,
+      source: renderedSource,
+      nodeIds: [],
+      flow: sourceFlowTarget(result.instruction, sourceAddress),
+      structComments: renderSnesStructUseComments(use)
+    });
+    reviewedCandidates.add(offset);
   }
   const capturedIndex = new HalfOpenIntervalIndex(
     [...capturedExtents].map(([start, size]) => ({ start, end: start + size }))
@@ -68183,9 +68283,22 @@ var planSnes65816Source = (project, rom, directory, options) => {
       return true;
     })
   };
+  const explicitLabelOffsets = /* @__PURE__ */ new Map();
+  for (const label of labelShards.labels) {
+    if (label.suppressed || !label.sourceName) {
+      continue;
+    }
+    const offset = toFileOffset(label.addressSpace, label.address, mapper, rom.length);
+    if (offset !== void 0) {
+      explicitLabelOffsets.set(label.sourceName.toLowerCase(), offset);
+    }
+  }
+  const otherBindingNames = structMap?.bindings.filter(({ name: name4, fileOffset }) => explicitLabelOffsets.get(name4.toLowerCase()) !== fileOffset).map(({ name: name4 }) => name4) ?? [];
   const names = snesSourceLabelNames(labelShards, mapper, rom.length, [
     ...ramMap.variables.map(({ name: name4 }) => name4),
-    ...structNames
+    ...structMap?.structures.map(({ id: id2 }) => id2) ?? [],
+    ...otherBindingNames,
+    ...structMap?.constants?.map(({ name: name4 }) => name4) ?? []
   ]);
   const initialMetadata = metadataLines(labelShards, mapper, rom.length, names);
   const annotations = new HalfOpenIntervalIndex(
@@ -69509,7 +69622,7 @@ var uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 function removeScratch(directory, lease) {
   for (const entry of fs20.readdirSync(directory)) {
     if (entry !== "owner.json" && entry !== "active.lock") {
-      fs20.rmSync(path24.join(directory, entry), { recursive: true });
+      fs20.rmSync(path24.join(directory, entry), { recursive: true, maxRetries: 5, retryDelay: 100 });
     }
   }
   lease.release();
@@ -76317,6 +76430,7 @@ async function prepareSnesGeneration(options) {
     generated.set(file.path, file);
   };
   let openedStore;
+  let failure;
   try {
     const store = openAnalysisProjectStore(options.evidenceDirectory);
     openedStore = store;
@@ -76535,11 +76649,24 @@ async function prepareSnesGeneration(options) {
       codeBytes: manifest.spans.filter((span) => span.role === "code").reduce((sum, span) => sum + span.end - span.start, 0),
       withdrawnCode
     };
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     try {
       openedStore?.close();
     } finally {
-      scratch.dispose();
+      try {
+        scratch.dispose();
+      } catch (error) {
+        if (failure !== void 0) {
+          throw new AggregateError(
+            [failure, error],
+            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`
+          );
+        }
+        throw error;
+      }
     }
   }
 }

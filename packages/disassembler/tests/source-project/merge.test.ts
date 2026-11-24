@@ -387,6 +387,28 @@ test("scratch cleanup retains active work, unknown directories and symlinks", as
   }
 });
 
+test("scratch cleanup retries transient recursive removal errors", async (t) => {
+  const { repository } = await fixture();
+  t.teardown(() => fs.rmSync(repository.root, { recursive: true, force: true }));
+  const scratch = createSourceScratch(repository, "prepare");
+  const payload = path.join(scratch.directory, "disassembly");
+  fs.mkdirSync(payload);
+  fs.writeFileSync(path.join(payload, ".DS_Store"), "metadata");
+  const remove = fs.rmSync;
+  let options: fs.RmOptions | undefined;
+  try {
+    fs.rmSync = ((file, settings) => {
+      if (String(file) === payload) options = settings;
+      return remove(file, settings);
+    }) as typeof fs.rmSync;
+    scratch.dispose();
+  } finally {
+    fs.rmSync = remove;
+  }
+  t.deepEqual(options, { recursive: true, maxRetries: 5, retryDelay: 100 });
+  t.false(fs.existsSync(scratch.directory));
+});
+
 for (const boundary of ["payload", "active.lock", "owner.json", "directory"] as const) {
   test(`scratch cleanup killed after ${boundary} resumes without losing ownership or source`, async (t) => {
     const { repository } = await fixture();

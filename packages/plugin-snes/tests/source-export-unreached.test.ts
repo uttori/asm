@@ -181,11 +181,53 @@ test("asset includes retain displaced record identities and their logical indexe
   t.false(curated.includes("RoomActors[7]:"));
   t.true(curated.includes("; Reward chest\ndataStruct RoomActors[9],"));
 
+  const multilineDirective =
+    'includeAsset("../assets/actors.json", "raw", symbols: {\n    RoomActors: "actors"\n  })';
+  map.entries[0].directive = multilineDirective;
+  fs.writeFileSync(mapFile, JSON.stringify(map));
+  renderSourceFixture(project, rom, directory, options);
+  t.true(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8").includes(multilineDirective));
+
+  // Only whitespace inside the call may span lines; a second source command is rejected.
+  map.entries[0].directive = `${multilineDirective}\norg $808000`;
+  fs.writeFileSync(mapFile, JSON.stringify(map));
+  t.throws(() => renderSourceFixture(project, rom, directory, options), {
+    message: "asset-includes.json has an invalid ROM span or includeAsset directive.",
+  });
+
   // Captions cannot inject assembly or change the neighboring record's identity.
+  map.entries[0].directive = directive;
   map.entries[0].comment = "Castle hall\norg $808000";
   fs.writeFileSync(mapFile, JSON.stringify(map));
   t.throws(() => renderSourceFixture(project, rom, directory, options), {
     message: "asset-includes.json has an invalid ROM span or includeAsset directive.",
+  });
+
+  map.entries[0].comment = "Castle hall: Elinee and Polter Chair.";
+  fs.writeFileSync(mapFile, JSON.stringify(map));
+  const bindingLabel = {
+    id: "room-actors-label",
+    addressSpace: "rom.file",
+    address: 0x20,
+    name: "RoomActors",
+    sourceName: "RoomActors",
+    analysisEntryPoint: false,
+    evidence: ["legacy"],
+  };
+  const labeledProject: AnalysisProject = {
+    ...project,
+    shards: { ...project.shards, labels: [bindingLabel] },
+  };
+  t.notThrows(() => renderSourceFixture(labeledProject, rom, directory, options));
+  t.true(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8").includes("RoomActors:"));
+
+  // The shared name is valid only at the binding's own ROM start.
+  const misplacedProject: AnalysisProject = {
+    ...project,
+    shards: { ...project.shards, labels: [{ ...bindingLabel, address: 0x22 }] },
+  };
+  t.throws(() => renderSourceFixture(misplacedProject, rom, directory, options), {
+    message: "Source label 'RoomActors' conflicts with another symbol.",
   });
 });
 
@@ -677,7 +719,7 @@ test("inferred entry precedence requires a surviving runtime proof and retains e
   }
 });
 
-test("certain manual instruction extents survive speculative boundaries but preserve real contradictions", async (t) => {
+test("certain manual instruction extents survive stale unreached and speculative boundaries", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-reviewed-boundary-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
   const { rom, project } = fixture(
@@ -692,17 +734,30 @@ test("certain manual instruction extents survive speculative boundaries but pres
     sourceId: "review",
     confidence: "certain" as const,
   };
+  const speculative = fixture([0xa9, 0x18, 0x60], [capture("operand", 0x808001, [0x18])]);
+  const wrongNode = {
+    ...speculative.project.shards.analysis.find((record) => record.kind === "cfg-node")!,
+    id: "static:cfg:808001",
+    evidence: [manual.id],
+  };
   const input: AnalysisProject = {
     ...project,
     shards: {
       ...project.shards,
       evidence: [...project.shards.evidence, manual],
       annotations: [
+        annotation("unreached", 0, 3),
         { ...annotation("opcode", 0, 1), evidence: [manual.id] },
         { ...annotation("operand", 1, 2), evidence: [manual.id] },
+        {
+          ...annotation("opcode", 1, 2),
+          id: "static:65816:opcode:1",
+          evidence: [manual.id],
+        },
       ],
       analysis: [
         node,
+        wrongNode,
         inferredEntry(0x808001),
         {
           id: "static:boundary",
@@ -712,7 +767,7 @@ test("certain manual instruction extents survive speculative boundaries but pres
           conflictKind: "instruction-boundary",
           message: "Speculative operand entry",
           evidence: [],
-          nodes: [node.id, "static:cfg:808001"],
+          nodes: [node.id, wrongNode.id],
         },
       ],
     },
@@ -782,6 +837,141 @@ test("certain manual instruction extents survive speculative boundaries but pres
       name,
     );
   }
+});
+
+test("certain manual instruction extent recovers a curated use without a CFG node", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-reviewed-use-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const { rom, project } = fixture([0xa9, 0x18, 0x60], []);
+  fs.writeFileSync(
+    path.join(directory, "struct-map.json"),
+    JSON.stringify({
+      format: "uttori-asm-snes-struct-map",
+      schemaVersion: 1,
+      structures: [],
+      bindings: [],
+      constants: [{ name: "BYTE_LIMIT", value: 0x18, description: "Reviewed byte threshold." }],
+      instructionUses: [
+        {
+          address: 0x808000,
+          expectedBytes: [0xa9, 0x18],
+          operand: "BYTE_LIMIT",
+          reason: "Verified original immediate and processor width.",
+        },
+      ],
+    }),
+  );
+  const manual = {
+    id: "manual:reviewed-use",
+    source: "manual" as const,
+    sourceId: "review",
+    confidence: "certain" as const,
+  };
+  const prior = fixture([0xa9, 0x18, 0x60], [capture("prior", 0x808000, [0xa9, 0x18], 0x20)]);
+  const node = {
+    ...prior.project.shards.analysis.find((record) => record.kind === "cfg-node")!,
+    id: "static:cfg:808000",
+    evidence: ["legacy"],
+  };
+  const input: AnalysisProject = {
+    ...project,
+    shards: {
+      ...project.shards,
+      evidence: [...project.shards.evidence, manual],
+      analysis: [
+        node,
+        {
+          id: "static:state-conflict",
+          kind: "conflict",
+          addressSpace: "snes.cpu",
+          address: 0x808000,
+          conflictKind: "state-ambiguity",
+          message: "Speculative decoder state was withdrawn.",
+          evidence: ["legacy"],
+          nodes: [node.id],
+        },
+      ],
+      annotations: [
+        ...project.shards.annotations,
+        {
+          ...annotation("opcode", 0, 1),
+          id: "manual:opcode",
+          state: { e: false, m: true, x: false },
+          evidence: [manual.id],
+        },
+        { ...annotation("operand", 1, 2), id: "manual:operand", evidence: [manual.id] },
+      ],
+    },
+  };
+  t.throws(() => renderSourceFixture(project, rom, directory, options), {
+    message: /Struct instruction use at \$808000 requires an accepted instruction/,
+  });
+  const output = renderSourceFixture(input, rom, directory, options);
+  t.true(output.spans.some((span) => span.start === 0 && span.end === 2 && span.role === "code"));
+  t.regex(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"), /LDA\.b #BYTE_LIMIT/);
+  const romFile = path.join(directory, "original.sfc");
+  fs.writeFileSync(romFile, rom.bytes());
+  t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
+});
+
+test("captured struct-use width excludes only contradictory static widths", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-captured-use-width-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const { rom, project } = fixture(
+    [0xa0, 0x40, 0x8f, 0x00, 0x90, 0x7e],
+    [capture("observed-ldy", 0x808000, [0xa0, 0x40], 0x10)],
+  );
+  fs.writeFileSync(
+    path.join(directory, "struct-map.json"),
+    JSON.stringify({
+      format: "uttori-asm-snes-struct-map",
+      schemaVersion: 1,
+      structures: [],
+      bindings: [],
+      constants: [{ name: "PIXELS_PER_TILE", value: 0x40, description: "Captured tile width." }],
+      instructionUses: [
+        {
+          address: 0x808000,
+          expectedBytes: [0xa0, 0x40],
+          operand: "PIXELS_PER_TILE",
+          reason: "The captured X8 instruction reads one immediate byte.",
+        },
+      ],
+    }),
+  );
+  const runtime = project.shards.analysis.find((record) => record.kind === "cfg-node")!;
+  const wider = {
+    ...runtime,
+    id: "static:cfg:808000:x16",
+    bytes: [0xa0, 0x40, 0x8f],
+    size: 3,
+    incomingState: { ...runtime.incomingState, x: { kind: "known" as const, value: 0 } },
+  };
+  const input: AnalysisProject = {
+    ...project,
+    shards: {
+      ...project.shards,
+      annotations: [],
+      analysis: [runtime, wider],
+    },
+  };
+  const output = renderSourceFixture(input, rom, directory, options);
+  t.true(output.spans.some((span) => span.start === 0 && span.end === 2 && span.role === "code"));
+  t.regex(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"), /LDY\.b #PIXELS_PER_TILE/);
+  const romFile = path.join(directory, "original.sfc");
+  fs.writeFileSync(romFile, rom.bytes());
+  t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
+
+  const capturedConflict: AnalysisProject = {
+    ...input,
+    shards: {
+      ...input.shards,
+      analysis: [runtime, { ...wider, id: "runtime:code:second", evidence: ["trace"] }],
+    },
+  };
+  t.throws(() => renderSourceFixture(capturedConflict, rom, directory, options), {
+    message: /Struct instruction use at \$808000 requires an accepted instruction/,
+  });
 });
 
 test("captured ROM instructions supersede unreached in memory and SQL without promoting static guesses", async (t) => {

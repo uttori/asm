@@ -128,7 +128,7 @@ interface PlannedInstruction {
   readonly end: number;
   /** Formatted native source line for this variant. */
   readonly source: string;
-  /** CFG node ids supporting this accepted decode. */
+  /** CFG node ids, empty when exact manual boundaries supply the decode. */
   readonly nodeIds: readonly string[];
   /** Direct control-flow operand, resolved after final label boundaries are known. */
   readonly flow?: SourceFlowTarget;
@@ -290,7 +290,7 @@ function isAssetIncludeEntry(value: unknown): value is AssetIncludeMap["entries"
     return false;
   }
   const { start, end, directive } = value;
-  return (
+  const validSpanAndComment = (
     typeof start === "number" &&
     typeof end === "number" &&
     Number.isSafeInteger(start) &&
@@ -298,9 +298,18 @@ function isAssetIncludeEntry(value: unknown): value is AssetIncludeMap["entries"
     start >= 0 &&
     end > start &&
     typeof directive === "string" &&
-    /^includeAsset\([^\n\r]+\)$/.test(directive) &&
+    directive.startsWith("includeAsset(") &&
     (!("comment" in value) || (typeof value.comment === "string" && !/[\n\r]/.test(value.comment)))
   );
+  if (!validSpanAndComment) {
+    return false;
+  }
+  // The call grammar permits multiline options; a full parse rejects any trailing command.
+  try {
+    return parseAssetCall(directive) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1151,12 +1160,14 @@ const isCapturedRomInstruction = (
  * @param node Candidate instruction and its ROM extent.
  * @param annotations File-space annotation index shared by the export.
  * @param runtimeEvidence IDs identifying actual runtime evidence sources.
+ * @param hasReviewedExtent Whether certain manual annotations establish this exact instruction.
  * @returns Whether a data classification or uncontradicted unreached interval blocks emission.
  */
 const rejectedByAnnotation = (
   node: InstructionExportRecord,
   annotations: HalfOpenIntervalIndex<IntervalAnnotation>,
   runtimeEvidence: ReadonlySet<string>,
+  hasReviewedExtent: (node: InstructionExportRecord) => boolean,
 ): boolean => {
   // analyzeSnesRuntimeCode assigns this namespace and a fileOffset only after matching captured
   // bytes to ROM. Static nodes may inherit runtime evidence, so provenance alone is insufficient.
@@ -1169,7 +1180,9 @@ const rejectedByAnnotation = (
       .some(
         (entry) =>
           rawClassifications.has(entry.classification) ||
-          (entry.classification === "unreached" && !capturedRomInstruction),
+          (entry.classification === "unreached" &&
+            !capturedRomInstruction &&
+            !hasReviewedExtent(node)),
       )
   );
 };
@@ -1239,16 +1252,15 @@ const planInstructions = (
     shards.annotations.filter(
       (annotation) =>
         annotation.addressSpace === SNES_FILE_ADDRESS_SPACE &&
+        // CFG-derived intervals inherit evidence IDs but do not certify their own boundaries.
+        !annotation.id.startsWith("static:") &&
+        !annotation.id.startsWith("runtime:") &&
         (annotation.classification === "opcode" || annotation.classification === "operand") &&
         annotation.evidence.some((id) => manualEvidence.has(id)),
     ),
   );
   /** A reviewed opcode byte and exact operand span establish an encoding, not inherited evidence IDs. */
-  const hasReviewedExtent = (node: InstructionExportRecord): boolean => {
-    if (node.fileOffset === undefined) {
-      return false;
-    }
-    const start = node.fileOffset;
+  const reviewedExtent = (start: number, size: number): boolean => {
     const opcode = reviewedBoundaries
       .at(start)
       .some(
@@ -1259,30 +1271,27 @@ const planInstructions = (
       return false;
     }
     return (
-      node.size === 1 ||
+      size === 1 ||
       reviewedBoundaries
         .at(start + 1)
         .some(
           (entry) =>
             entry.classification === "operand" &&
             entry.start === start + 1 &&
-            entry.end === start + node.size,
+            entry.end === start + size,
         )
     );
   };
+  const hasReviewedExtent = (node: InstructionExportRecord): boolean =>
+    node.fileOffset !== undefined && reviewedExtent(node.fileOffset, node.size);
   const metadataOffsets = [...metadata.keys()].toSorted((left, right) => left - right);
   const explicitMetadataOffsets = metadataOffsets.filter((offset) =>
     metadata.get(offset)!.some((line) => !line.inferredFunction),
   );
-  const hasInteriorMetadata = (node: InstructionExportRecord): boolean => {
+  const hasInteriorMetadata = (start: number, end: number, reviewed: boolean): boolean => {
     // An inferred entry may point inside an observed or manually verified operand. Explicit
     // labels/comments still require their exact source boundary, even for a reviewed instruction.
-    const offsets =
-      isCapturedRomInstruction(node, runtimeEvidence) || hasReviewedExtent(node)
-        ? explicitMetadataOffsets
-        : metadataOffsets;
-    const start = node.fileOffset!;
-    const end = start + node.size;
+    const offsets = reviewed ? explicitMetadataOffsets : metadataOffsets;
     // Binary search the first metadata offset after start. A linear scan here would multiply label,
     // comment, and region counts by every CFG candidate.
     let low = 0;
@@ -1312,6 +1321,7 @@ const planInstructions = (
   const candidates = new Map<number, PlannedInstruction>();
   const reviewedCandidates = new Set<number>();
   const capturedExtents = new Map<number, number>();
+  const useOffsetsWithNonStaticCfg = new Set<number>();
   const context = createSnesAddressContext(mapper);
   let previousOffset = -1;
   // SQL callers hold only the current offset's variants. In-memory callers retain the same semantic path.
@@ -1328,12 +1338,15 @@ const planInstructions = (
       throw new Error("Export instruction groups must have distinct, ascending file offsets.");
     }
     previousOffset = offset;
+    if (instructionUses?.has(offset) && group.some((node) => !node.id.startsWith("static:cfg:"))) {
+      useOffsetsWithNonStaticCfg.add(offset);
+    }
     for (const record of group) {
       if (isCapturedRomInstruction(record, runtimeEvidence) && offset + record.size <= rom.length) {
         capturedExtents.set(offset, Math.max(capturedExtents.get(offset) ?? 0, record.size));
       }
     }
-    const records = group.filter(
+    let records = group.filter(
       (record) =>
         record.fileOffset !== undefined &&
         record.fileOffset >= 0 &&
@@ -1345,8 +1358,12 @@ const planInstructions = (
         ) &&
         !conflictNodes.has(record.id) &&
         (!staticBoundaryConflicts.has(record.id) || hasReviewedExtent(record)) &&
-        !rejectedByAnnotation(record, annotations, runtimeEvidence) &&
-        !hasInteriorMetadata(record),
+        !rejectedByAnnotation(record, annotations, runtimeEvidence, hasReviewedExtent) &&
+        !hasInteriorMetadata(
+          record.fileOffset!,
+          record.fileOffset! + record.size,
+          isCapturedRomInstruction(record, runtimeEvidence) || hasReviewedExtent(record),
+        ),
     );
     if (!records.length) {
       continue;
@@ -1405,6 +1422,22 @@ const planInstructions = (
         group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node))
       )
         {continue;}
+    }
+    const use = sa1 ? undefined : instructionUses?.get(offset);
+    if (use) {
+      const captured = group.filter((node) => isCapturedRomInstruction(node, runtimeEvidence));
+      if (
+        captured.length > 0 &&
+        captured.every(
+          (node) => records.includes(node) && node.size === use.expectedBytes.length,
+        )
+      ) {
+        // Exact captured bytes settle a curated width; speculative static widths cannot consume
+        // the following observed opcode. Divergent captured widths remain blocking evidence.
+        records = records.filter(
+          (node) => !node.id.startsWith("static:cfg:") || node.size === use.expectedBytes.length,
+        );
+      }
     }
     const shared =
       sa1 &&
@@ -1502,7 +1535,6 @@ const planInstructions = (
       }
       renderedSource = numericSources[0];
     }
-    const use = sa1 ? undefined : instructionUses?.get(offset);
     if (use) {
       // Every context must agree with the explicit operand contract. Observed accesses remain
       // comments even when a different DBR/direct-page context forced the numeric fallback above.
@@ -1528,6 +1560,79 @@ const planInstructions = (
     if (resolved.some(({ record }) => hasReviewedExtent(record))) {
       reviewedCandidates.add(offset);
     }
+  }
+
+  // A certain manual opcode/operand extent can recover stored code that the speculative CFG
+  // withdrew after a boundary conflict. Never replace a non-static CFG variant or captured overlap.
+  for (const [offset, use] of instructionUses ?? []) {
+    const size = use.expectedBytes.length;
+    if (
+      candidates.has(offset) ||
+      useOffsetsWithNonStaticCfg.has(offset) ||
+      !reviewedExtent(offset, size)
+    ) {
+      continue;
+    }
+    const opcode = reviewedBoundaries.at(offset).find(
+      (entry) =>
+        entry.classification === "opcode" &&
+        entry.start === offset &&
+        entry.end === offset + 1 &&
+        typeof entry.state?.e === "boolean" &&
+        typeof entry.state?.m === "boolean" &&
+        typeof entry.state?.x === "boolean",
+    );
+    if (!opcode || hasInteriorMetadata(offset, offset + size, true)) {
+      continue;
+    }
+    if (
+      annotations
+        .overlapping(offset, offset + size)
+        .some((entry) => rawClassifications.has(entry.classification)) ||
+      (structure !== undefined && offset < structure.end && structure.start < offset + size)
+    ) {
+      continue;
+    }
+    const sourceAddress = snesRomAddressSpace.fromOutputOffset(offset, context);
+    if (sourceAddress < 0) {
+      continue;
+    }
+    const state = opcode.state!;
+    const result = decoder.decode({
+      source,
+      offset,
+      logicalAddress: sourceAddress,
+      state: { e: state.e ? 1 : 0, m: state.m ? 1 : 0, x: state.x ? 1 : 0 },
+    });
+    if (
+      result.kind !== "instruction" ||
+      result.instruction.size !== size ||
+      result.instruction.opcode !== use.expectedBytes[0]
+    ) {
+      continue;
+    }
+    const renderedSource = applySnesStructInstructionOperand(
+      result.instruction,
+      formatSnes65816SourceInstruction(
+        result.instruction,
+        ramVariables,
+        sourceAddress,
+        sourceLabels,
+        structFields,
+        indexedStructFields,
+      ),
+      use,
+    );
+    candidates.set(offset, {
+      nativeAddress: sourceAddress,
+      start: offset,
+      end: offset + size,
+      source: renderedSource,
+      nodeIds: [],
+      flow: sourceFlowTarget(result.instruction, sourceAddress),
+      structComments: renderSnesStructUseComments(use),
+    });
+    reviewedCandidates.add(offset);
   }
 
   // Manual boundaries cannot erase incompatible execution-time extents, including captured
@@ -1902,9 +2007,26 @@ const planSnes65816Source = (
       return true;
     }),
   };
+  const explicitLabelOffsets = new Map<string, number>();
+  for (const label of labelShards.labels) {
+    if (label.suppressed || !label.sourceName) {
+      continue;
+    }
+    const offset = toFileOffset(label.addressSpace, label.address, mapper, rom.length);
+    if (offset !== undefined) {
+      explicitLabelOffsets.set(label.sourceName.toLowerCase(), offset);
+    }
+  }
+  // A label at a binding's ROM start owns that binding's public name, so it need not reserve it twice.
+  const otherBindingNames =
+    structMap?.bindings
+      .filter(({ name, fileOffset }) => explicitLabelOffsets.get(name.toLowerCase()) !== fileOffset)
+      .map(({ name }) => name) ?? [];
   const names = snesSourceLabelNames(labelShards, mapper, rom.length, [
     ...ramMap.variables.map(({ name }) => name),
-    ...structNames,
+    ...(structMap?.structures.map(({ id }) => id) ?? []),
+    ...otherBindingNames,
+    ...(structMap?.constants?.map(({ name }) => name) ?? []),
   ]);
   const initialMetadata = metadataLines(labelShards, mapper, rom.length, names);
   // Build one immutable index for both instruction rejection and raw/padding span roles. Keeping a

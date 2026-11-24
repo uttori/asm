@@ -200,9 +200,10 @@ Next:`,
   const named = `, symbols: {
     EventInstance: "$",
     LongForm: "Example.long",
-    MaskOperand: "Example.long.fields.mask",
+    MaskOperand: { region: "Example.long.fields.mask", offset: 6, size: 1 },
     ShortForm: "Example.short",
-    EmptyExtras: "Example.short.fields.extras"
+    EmptyExtras: "Example.short.fields.extras",
+    MissingAnchor: { region: "Terminator", offset: 6, size: 1 }
   }, bind: {
     "Example.long.fields.mask": (ShortForm - EventInstance) * 256 +
       (MaskOperand - LongForm) * 16 + sizeof(EventInstance) + sizeof(LongForm) + sizeof(EmptyExtras) +
@@ -214,6 +215,7 @@ Next:`,
     MaskOperand: { reference: "Example.long.fields.mask", offset: 2, size: 2 },
     ShortForm: { reference: "Example.short", offset: 4, size: 2 },
     EmptyExtras: { reference: "Example.short.fields.extras", offset: 6, size: 0 },
+    MissingAnchor: { reference: "Terminator", offset: 6, size: 1 },
   };
   for (const linked of [false, true]) {
     const result = assemble(0, named, linked);
@@ -230,6 +232,10 @@ Next:`,
   t.throws(() => assemble(0, ', symbols: { Positional: "Example.[2]" }'), {
     message: /requires a named region/,
   });
+  t.throws(
+    () => assemble(0, ', symbols: { MissingAnchor: { region: "Terminator", offset: 7, size: 1 } }'),
+    { message: /fallback span exceeds its output/ },
+  );
 });
 
 test("an unfinished multiline asset call fails instead of silently emitting an empty source", (t) => {

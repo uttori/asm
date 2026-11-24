@@ -151,6 +151,7 @@ export async function prepareSnesGeneration(
     generated.set(file.path, file);
   };
   let openedStore: ReturnType<typeof openAnalysisProjectStore> | undefined;
+  let failure: unknown;
   try {
     const store = openAnalysisProjectStore(options.evidenceDirectory);
     openedStore = store;
@@ -397,11 +398,25 @@ export async function prepareSnesGeneration(
         .reduce((sum, span) => sum + span.end - span.start, 0),
       withdrawnCode,
     };
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
     try {
       openedStore?.close();
     } finally {
-      scratch.dispose();
+      try {
+        scratch.dispose();
+      } catch (error) {
+        // Keep the original failure visible when cleanup also fails.
+        if (failure !== undefined) {
+          throw new AggregateError(
+            [failure, error],
+            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`,
+          );
+        }
+        throw error;
+      }
     }
   }
 }

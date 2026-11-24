@@ -26,6 +26,11 @@ type BoundAssetField = AssetFormatField & { readonly binding?: AssetBinding };
 /** A source label with the realized extent of its selected output region. */
 type AssetSymbol = AssetFormatRegion & { name: string };
 
+/** A symbol can follow a named region or fall back to a pinned byte span. */
+type AssetSymbolSelector =
+  | string
+  | { readonly reference: string; readonly offset: number; readonly size: number };
+
 /** A checked override retains either an absolute value or a linker expression at its byte offset. */
 type PreparedAssetBinding = { offset: number; encoding: RelocationEncoding } & (
   | { expression: LinkExpression }
@@ -213,33 +218,64 @@ export class AssetAssemblyService {
   }
 
   /** Parse the assembler's symbol selectors without passing them to the asset converter. */
-  #symbols(call: ParsedAssetCall): ReadonlyMap<string, string> {
-    const symbols = new Map<string, string>();
+  #symbols(call: ParsedAssetCall): ReadonlyMap<string, AssetSymbolSelector> {
+    const symbols = new Map<string, AssetSymbolSelector>();
     const node = Object.hasOwn(call.options, "symbols") ? call.options.symbols : undefined;
     if (node === undefined) {
       return symbols;
     }
     if (node.kind !== "object") {
-      throw new Error("includeAsset symbols must map label names to quoted region IDs.");
+      throw new Error("includeAsset symbols must map label names to region selectors.");
     }
     const identifier = /^[A-Z_a-z]\w*$/;
     for (const [name, value] of Object.entries(node.entries)) {
-      if (!identifier.test(name) || value.kind !== "string") {
+      if (!identifier.test(name)) {
         throw new Error(`Invalid includeAsset symbol '${name}'.`);
       }
-      const reference = this.#text(value);
+      let selector: AssetSymbolSelector;
+      let reference: string;
+      if (value.kind === "string") {
+        reference = this.#text(value);
+        selector = reference;
+      } else if (value.kind === "object") {
+        const { region, offset, size } = value.entries;
+        if (
+          Object.keys(value.entries).length !== 3 ||
+          region?.kind !== "string" ||
+          offset?.kind !== "number" ||
+          size?.kind !== "number"
+        ) {
+          throw new Error(`Invalid includeAsset symbol '${name}'.`);
+        }
+        reference = this.#text(region);
+        const fallbackOffset = this.#value(offset);
+        const fallbackSize = this.#value(size);
+        if (
+          typeof fallbackOffset !== "number" ||
+          !Number.isSafeInteger(fallbackOffset) ||
+          fallbackOffset < 0 ||
+          typeof fallbackSize !== "number" ||
+          !Number.isSafeInteger(fallbackSize) ||
+          fallbackSize < 0
+        ) {
+          throw new Error(`Invalid includeAsset symbol '${name}'.`);
+        }
+        selector = { reference, offset: fallbackOffset, size: fallbackSize };
+      } else {
+        throw new Error(`Invalid includeAsset symbol '${name}'.`);
+      }
       // Address symbols use stable names. Positional record paths can change after an edit.
       if (reference !== "$" && !reference.split(".").every((segment) => identifier.test(segment))) {
         throw new Error(`includeAsset symbol '${name}' requires a named region or '$'.`);
       }
-      symbols.set(name, reference);
+      symbols.set(name, selector);
     }
     return symbols;
   }
 
   /** Validate the selected layout before exposing any addresses to the symbol table. */
   #symbolSpans(
-    names: ReadonlyMap<string, string>,
+    names: ReadonlyMap<string, AssetSymbolSelector>,
     fields: readonly AssetFormatField[],
     regions: readonly AssetFormatRegion[],
     size: number,
@@ -263,10 +299,17 @@ export class AssetAssemblyService {
       }
       spans.set(reference, region);
     }
-    return [...names].map(([name, reference]) => {
+    return [...names].map(([name, selector]) => {
+      const reference = typeof selector === "string" ? selector : selector.reference;
       const span = spans.get(reference);
       if (!span) {
-        throw new Error(`includeAsset symbol '${name}' refers to missing region '${reference}'.`);
+        if (typeof selector === "string") {
+          throw new Error(`includeAsset symbol '${name}' refers to missing region '${reference}'.`);
+        }
+        if (selector.offset > size || selector.size > size - selector.offset) {
+          throw new Error(`includeAsset symbol '${name}' fallback span exceeds its output.`);
+        }
+        return { name, reference, offset: selector.offset, size: selector.size };
       }
       return { name, reference, offset: span.offset, size: span.size };
     });
@@ -540,7 +583,8 @@ export class AssetAssemblyService {
       }
       throw error;
     }
-    for (const [name, region] of symbols) {
+    for (const [name, selector] of symbols) {
+      const region = typeof selector === "string" ? selector : selector.reference;
       this.session.recordSymbolDefinition("label", name, {
         assetTarget: { file: sourcePath, format: formatName, region },
       });

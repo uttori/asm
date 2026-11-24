@@ -553,7 +553,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "47d58b686728deb7d3d8f93aec59db46cef5ba49b3c930b20043ca9cd515bfa3"
+      "sha256": "f56174718acb20ee2b8605b8582e1a0614014c375005de9a5c97bc6e7d8d12a7"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -949,7 +949,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/scratch.ts",
-      "sha256": "856200bfd390f21e7e5caae9da09a61f78ade23516c6e5775fdf372da146f1bc"
+      "sha256": "232472bc83ac4d1ee42034c08ba36ab12a152b932696360641e08c1e34bc54df"
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",

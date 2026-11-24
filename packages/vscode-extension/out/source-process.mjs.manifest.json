@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "daf2721ea0b9ae3929254854afca11cdfbd2cca7ec042e3beaf43ab121042b5a",
+  "sha256": "8f14b3fb8b61591808578504f8d5caed0208cc711b374039203d0971f0efc19b",
   "noticesSha256": "16d006b35d9c0876408bd524602fc541de456430336243a0911d67f25ad3e8b4",
   "inputs": [
     {
@@ -821,7 +821,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "47d58b686728deb7d3d8f93aec59db46cef5ba49b3c930b20043ca9cd515bfa3"
+      "sha256": "f56174718acb20ee2b8605b8582e1a0614014c375005de9a5c97bc6e7d8d12a7"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -1217,7 +1217,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/scratch.ts",
-      "sha256": "856200bfd390f21e7e5caae9da09a61f78ade23516c6e5775fdf372da146f1bc"
+      "sha256": "232472bc83ac4d1ee42034c08ba36ab12a152b932696360641e08c1e34bc54df"
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",
@@ -1705,7 +1705,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "0ff55be7d512d484b1be156454302967581df6140e4d9bf364466e25b849f6ee"
+      "sha256": "d58417d74c210b11d935b475e7ed4ee719ce715ac2fb1755fbacb3b7fb2ff16d"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",
@@ -1713,7 +1713,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation.ts",
-      "sha256": "6c602b4d43f88fa9ffc7eaa3408729ae3e70a709813a0fc37d0f7a5f4306f314"
+      "sha256": "2873a31cdc25ea3562ff379a7b4eee31f929a675f1d15e06f29e5680f497c3be"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",

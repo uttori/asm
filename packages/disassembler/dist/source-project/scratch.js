@@ -15,7 +15,8 @@ const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
 function removeScratch(directory, lease) {
     for (const entry of fs.readdirSync(directory)) {
         if (entry !== "owner.json" && entry !== "active.lock") {
-            fs.rmSync(path.join(directory, entry), { recursive: true });
+            // Desktop services can briefly recreate metadata while a directory is being removed.
+            fs.rmSync(path.join(directory, entry), { recursive: true, maxRetries: 5, retryDelay: 100 });
         }
     }
     // The maintenance lease excludes new owners while the last two markers disappear.
