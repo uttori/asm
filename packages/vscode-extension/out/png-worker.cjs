@@ -7187,25 +7187,33 @@ function isRecord(value) {
 function isWorkerBytes(value) {
   return isRecord(value) && value.bytes instanceof Uint8Array && (value.indexes === void 0 || value.indexes instanceof Uint8Array);
 }
-try {
-  const data = import_node_worker_threads.workerData;
-  if (!isWorkerBytes(data)) {
-    throw new Error(
-      isRecord(data) && data.indexes !== void 0 ? "PNG worker indexes must be bytes." : "PNG worker requires image bytes."
-    );
-  }
-  const { bytes, indexes } = data;
-  if (indexes) {
-    import_node_worker_threads.parentPort.postMessage({ value: rewriteIndexedPng(bytes, { indexes }) });
-  } else {
-    const result = pngImporter.import({ bytes, mediaType: "image/png" });
-    if (result.kind !== "indexed-image") {
+var transferable = (view) => view.buffer instanceof ArrayBuffer && view.byteOffset === 0 && view.byteLength === view.buffer.byteLength ? [view.buffer] : [];
+import_node_worker_threads.parentPort.on("message", (message) => {
+  const id = isRecord(message) ? message.id : void 0;
+  try {
+    if (!isWorkerBytes(message)) {
       throw new Error(
-        "This editor requires an indexed PNG. Convert truecolor images explicitly in an image tool first."
+        isRecord(message) && message.indexes !== void 0 ? "PNG worker indexes must be bytes." : "PNG worker requires image bytes."
       );
     }
-    import_node_worker_threads.parentPort.postMessage({ value: result.value });
+    const { bytes, indexes } = message;
+    if (indexes) {
+      const value = rewriteIndexedPng(bytes, { indexes });
+      import_node_worker_threads.parentPort.postMessage({ id, value }, transferable(value));
+    } else {
+      const result = pngImporter.import({ bytes, mediaType: "image/png" });
+      if (result.kind !== "indexed-image") {
+        throw new Error(
+          "This editor requires an indexed PNG. Convert truecolor images explicitly in an image tool first."
+        );
+      }
+      const { value } = result;
+      import_node_worker_threads.parentPort.postMessage(
+        { id, value },
+        isRecord(value) && value.indexes instanceof Uint8Array ? transferable(value.indexes) : []
+      );
+    }
+  } catch (error) {
+    import_node_worker_threads.parentPort.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   }
-} catch (error) {
-  import_node_worker_threads.parentPort.postMessage({ error: error instanceof Error ? error.message : String(error) });
-}
+});

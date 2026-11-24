@@ -521,7 +521,7 @@ test("analysis navigation preserves identity and navigates source-first", (t) =>
   t.true(maps.includes("validateDebugMap"));
   t.true(maps.includes("parsed.output.sha256 === candidate.romContentSha256"));
   t.true(maps.includes("parsed.output.size === candidate.romContentSize"));
-  t.true(maps.includes("analysisSourceSha256(file) === source.sha256"));
+  t.true(maps.includes("(await sourceHashCache.get(file, stats)) === source.sha256"));
   t.true(navigation.includes('customRequest("disassemble"'));
   t.true(navigation.includes("Persisted analysis disassembly (read-only)"));
   t.true(navigation.includes("Unknown operand bytes remain ??"));

@@ -3,6 +3,8 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
+import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+
 import { test } from "../../../../tests/ava-helper.js";
 
 const host = {
@@ -59,6 +61,7 @@ registerHooks({
   },
 });
 
+const { Uri } = await import("vscode");
 const { AnalysisCoverageProvider } = await import("../../src/analysis/coverage-tree.js");
 const { findAnalysisProjectDirectories, initializeAnalysisProjectDiscovery } =
   await import("../../src/analysis/project-discovery.js");
@@ -190,5 +193,75 @@ test.serial(
     );
     fs.writeFileSync(summaryFile, '{"version":1,"coverage":{}}');
     t.is((await provider.getChildren())[0].description, "Build summary unavailable");
+  },
+);
+
+test.serial(
+  "verified freshness re-checks only for changes to the receipt's saved inputs",
+  async (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-coverage-inputs-"));
+    const discovery = initializeAnalysisProjectDiscovery(() => root);
+    const provider = new AnalysisCoverageProvider();
+    t.teardown(() => {
+      provider.dispose();
+      discovery.dispose();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    fs.mkdirSync(path.join(root, ".uttori"));
+    fs.mkdirSync(path.join(root, "source/include"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".uttori-local/builds"), { recursive: true });
+    const project = JSON.stringify({
+      format: "uttori-source-project",
+      version: 1,
+      id: "coverage",
+      target: "snes.sfc",
+      romSha256: SHA,
+      sourceRoots: ["source"],
+      researchRoots: ["research"],
+      buildConfig: "source/config.json",
+      layout: ".uttori/layout.json",
+      captures: ".uttori/captures.json",
+    });
+    fs.writeFileSync(path.join(root, ".uttori/project.json"), project);
+    fs.writeFileSync(path.join(root, "source/include/main.asm"), "RTS\n");
+    const inputSha256 = "a".repeat(64);
+    const coverage = { romSha256: SHA, totalBytes: 1024, remainingBytes: 256, convertedBytes: 768 };
+    fs.writeFileSync(
+      path.join(root, ".uttori-local/builds/summary.json"),
+      JSON.stringify({ version: 1, inputSha256, coverage }),
+    );
+    fs.writeFileSync(
+      path.join(root, ".uttori-local/builds/current.json"),
+      JSON.stringify({
+        inputSha256,
+        coverage,
+        inputs: [
+          { path: ".uttori/project.json", sha256: sourceContentHash(Buffer.from(project)) },
+          {
+            path: "source/include/main.asm",
+            sha256: sourceContentHash(Buffer.from("RTS\n")),
+          },
+        ],
+      }),
+    );
+    const description = async (): Promise<string> =>
+      (await provider.getChildren())[0].description ?? "";
+    t.true((await description()).endsWith("checking saved inputs"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    t.true((await description()).endsWith("current"));
+    const changed = async (relative: string): Promise<string> => {
+      provider.inputChanged(Uri.file(path.join(root, relative)));
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return description();
+    };
+    t.true((await changed("source/notes.txt")).endsWith("current"), "unrelated saved files");
+    t.true((await changed("node_modules/pkg/index.js")).endsWith("current"));
+    t.true((await changed("source/include/main.asm")).endsWith("checking saved inputs"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    t.true((await description()).endsWith("current"));
+    t.true(
+      (await changed("source/include")).endsWith("checking saved inputs"),
+      "a directory event covers the inputs beneath it",
+    );
   },
 );

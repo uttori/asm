@@ -409,7 +409,7 @@ function decodeCreditsText(bytes) {
 }
 /** Credits are uncompressed fixed cells; reject overflow because the native writer does not wrap. */
 function encodeCreditsText(text, geometry, byteLength) {
-    if (/[^A-Z .\n]/.test(text) || text.length > MAX_GLYPHS) {
+    if (/[^\n .A-Z]/.test(text) || text.length > MAX_GLYPHS) {
         throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
     }
     let column = geometry.initialColumn ?? 0;
@@ -424,7 +424,7 @@ function encodeCreditsText(text, geometry, byteLength) {
     if (byteLength !== undefined && text.length !== byteLength) {
         throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
     }
-    return Uint8Array.from([...text], (character) => character === "\n" ? 0x7f : character.charCodeAt(0));
+    return Uint8Array.from({ length: text.length }, (_, index) => text[index] === "\n" ? 0x7f : text.charCodeAt(index));
 }
 /** Check a glyph-only span. Shift prefixes consume 1–8 operands, including valid shifted zeroes. */
 function validateLegacyJapaneseGlyphs(bytes, geometry) {

@@ -73,6 +73,7 @@ const addressingModes = {
   basePageIndirectIndexedZ: true,
   quadAccumulator: true,
 } satisfies Record<AddressingMode, true>;
+const addressingModeNames: ReadonlySet<string> = new Set(Object.keys(addressingModes));
 
 /**
  * Accepts a classified 65xx addressing mode.
@@ -80,12 +81,7 @@ const addressingModes = {
  * @returns True when `value` is a known mode.
  */
 function isAddressingMode(value: string): value is AddressingMode {
-  for (const mode of Object.keys(addressingModes)) {
-    if (value === mode) {
-      return true;
-    }
-  }
-  return false;
+  return addressingModeNames.has(value);
 }
 
 /**

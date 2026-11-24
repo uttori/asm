@@ -41,6 +41,20 @@ export interface BrrBlock {
     readonly nibbles: readonly number[];
 }
 /**
+ * Decode complete planar tiles into flat palette indexes; the caller retains ownership of input bytes.
+ * @param bytes Borrowed complete tile stream.
+ * @param depth Native bit planes per pixel.
+ * @returns Owned indexes, 64 per tile in display row-major order.
+ */
+export declare function decodePlanarIndexes(bytes: Uint8Array, depth: PlanarDepth): Uint8Array;
+/**
+ * Encode flat palette indexes as planar tiles.
+ * @param indexes Display row-major indexes, 64 per tile, each below `2 ** depth`.
+ * @param depth Native bit planes per pixel.
+ * @returns Owned planar tile bytes.
+ */
+export declare function encodePlanarIndexes(indexes: Uint8Array, depth: PlanarDepth): Uint8Array;
+/**
  * Decode complete planar tiles; the caller retains ownership of input bytes.
  * @param bytes Borrowed complete tile stream.
  * @param depth Native bit planes per pixel.

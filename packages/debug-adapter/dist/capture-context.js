@@ -172,7 +172,7 @@ export class CaptureContextRecorder {
         if (files["graphics.act2"] && boundaries.graphicsWindowFrames !== null) {
             throw new Error("Capture context requires full-capture graphics from the native runtime.");
         }
-        for (const chip of ["superfx", "sa1"])
+        for (const chip of ["superfx", "sa1"]) {
             await verifyCartridgeCompanion(chip, this.directory, {
                 ...this.#metadata,
                 clock: {
@@ -181,6 +181,7 @@ export class CaptureContextRecorder {
                     denominator: summary.position.clockDenominator,
                 },
             }, boundaries, Boolean(files[chip + ".act2"]));
+        }
         const graphicsScope = nes ? "nes.cpu-bus-ppu" : "snes.cpu-bus-ppu";
         const manifest = path.join(this.directory, "manifest.json");
         const handle = await open(`${manifest}.partial`, "wx");

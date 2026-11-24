@@ -40,8 +40,7 @@ import {
   cursorReference,
   splitLines,
   cursorSymbol,
-  lookupNameFor,
-  namesMatch,
+  symbolsMatchingWord,
 } from "./spans.js";
 
 /**
@@ -112,7 +111,7 @@ export function hoverFor(
   }
 
   if (reference) {
-    const definitions = resolveDefinition(reference, index.getAllSymbols());
+    const definitions = resolveDefinition(reference, index.getSymbolsNamed(reference.name));
     if (definitions.length > 0) {
       return markdownHover(renderSymbolDocs(index, definitions[0]));
     }
@@ -161,10 +160,7 @@ export function hoverFor(
   if (expressionFunction) {
     return markdownHover(renderExpressionFunctionDocs(expressionFunction));
   }
-  const lookupName = lookupNameFor(word);
-  const byName = index
-    .getAllSymbols()
-    .filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word));
+  const byName = symbolsMatchingWord(index, word);
   if (byName.length > 0) {
     return markdownHover(renderSymbolDocs(index, byName[0]));
   }

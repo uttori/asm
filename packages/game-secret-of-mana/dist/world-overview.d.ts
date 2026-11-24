@@ -1,7 +1,16 @@
 /** Native color source and editor rendering for the Mode 3 Flammie overview. */
 import type { AssetInput } from "@uttori/asm-assets";
+/**
+ *
+ */
 export declare const WORLD_TILE_SIDE = 512;
+/**
+ *
+ */
 export declare const WORLD_OVERVIEW_SIDE: number;
+/**
+ *
+ */
 export declare const WORLD_OVERVIEW_COLOR_COUNT = 192;
 /** Expand the BG1 direct-color bits for palette group zero to one opaque RGBA pixel. */
 export declare function worldOverviewRgba(pixels: Uint8Array): Uint8Array;

@@ -13,6 +13,8 @@ export interface SnesRomExpansionPolicy {
 }
 /** Return the cartridge header's file offset; expansion never relocates the header. */
 export declare const expansionHeaderOffset: (policy: SnesRomExpansionPolicy) => number;
+/** Check an explicitly shortened Super FX build without changing the bound original ROM. */
+export declare function checkSnesRomTruncation(output: Uint8Array, original: Uint8Array, size: number): SnesLayoutDiagnostic[];
 /** Reject unsupported capacities before allocation, including accidental shrinkage and mapper changes. */
 export declare function assertSnesRomExpansion(original: Uint8Array, size: number, policy?: SnesRomExpansionPolicy): void;
 /**

@@ -8,10 +8,12 @@ import { captureU64 } from "./capture-v2.js";
 export async function verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal) {
     const session = boundaries[chip + "Session"];
     const through = boundaries[chip + "EventThrough"];
-    if (!present && session === undefined && through === undefined)
+    if (!present && session === undefined && through === undefined) {
         return;
-    if (!present || typeof session !== "string")
+    }
+    if (!present || typeof session !== "string") {
         throw new Error(`Incomplete ${chip} companion.`);
+    }
     const file = path.join(directory, chip + ".act2");
     const header = await readCaptureFileHeader(file, { signal });
     if (header.scope !== `snes.${chip}.instructions` ||
@@ -21,23 +23,27 @@ export async function verifyCartridgeCompanion(chip, directory, identity, bounda
         header.producer.revision !== identity.producer.revision ||
         (identity.clock !== undefined &&
             (identity.clock.numerator !== header.clock.numerator ||
-                identity.clock.denominator !== header.clock.denominator)))
+                identity.clock.denominator !== header.clock.denominator))) {
         throw new Error("Cartridge processor companion identity mismatch.");
+    }
     const start = isRecord(boundaries.start) ? boundaries.start.masterClock : undefined;
     const end = isRecord(boundaries.end) ? boundaries.end.masterClock : undefined;
     const firstClock = captureU64(start), lastClock = captureU64(end);
-    if (firstClock > lastClock)
+    if (firstClock > lastClock) {
         throw new Error("Invalid cartridge processor capture clock window.");
+    }
     const result = await recoverCaptureFile(file, (chunk) => {
         // The reader already proves monotone clocks within and between chunks.
         if (!("instructions" in chunk) ||
             chunk.scope !== `snes.${chip}.instructions` ||
             BigInt(chunk.instructions[0].cycle) < firstClock ||
-            BigInt(chunk.instructions.at(-1).cycle) > lastClock)
+            BigInt(chunk.instructions.at(-1).cycle) > lastClock) {
             throw new Error("Cartridge instruction outside the parent capture window.");
+        }
     }, { signal });
-    if (!result.complete || result.eventThrough !== through)
+    if (!result.complete || result.eventThrough !== through) {
         throw new Error("Cartridge processor companion terminal count mismatch.");
+    }
 }
 /** Compatibility entry point for existing GSU-only capture clients. */
 export const verifySuperFxCompanion = verifyCartridgeCompanion.bind(undefined, "superfx");
@@ -115,10 +121,12 @@ const verifyContext = async (directory, identity, scope, signal) => {
     ];
     const required = [...replayFiles];
     if (scope === "complete") {
-        if (nes)
+        if (nes) {
             required.push("ram-start.bin", "ram-end.bin");
-        else
+        }
+        else {
             required.push("wram-start.bin");
+        }
     }
     for (const name of required) {
         if (!files[name]) {
@@ -131,8 +139,9 @@ const verifyContext = async (directory, identity, scope, signal) => {
             throw new Error("Invalid capture context artifact descriptor.");
         }
         // Replay opens only its state, inputs, endpoint and identity; imported extras can be removed.
-        if (scope === "replay" && !required.includes(name))
+        if (scope === "replay" && !required.includes(name)) {
             continue;
+        }
         if (!isRecord(artifact) ||
             typeof artifact.bytes !== "number" ||
             !Number.isSafeInteger(artifact.bytes) ||
@@ -164,10 +173,12 @@ const verifyContext = async (directory, identity, scope, signal) => {
             if (!present &&
                 (!isRecord(boundaries) ||
                     (boundaries[chip + "Session"] === undefined &&
-                        boundaries[chip + "EventThrough"] === undefined)))
+                        boundaries[chip + "EventThrough"] === undefined))) {
                 continue;
-            if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord(boundaries))
+            }
+            if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord(boundaries)) {
                 throw new Error("Unexpected cartridge processor companion.");
+            }
             await verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal);
         }
     }

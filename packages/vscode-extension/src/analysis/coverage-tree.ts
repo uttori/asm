@@ -98,6 +98,11 @@ export class AnalysisCoverageProvider implements TreeDataProvider<CoverageTreeNo
   #revision = 0;
   #disposed = false;
   readonly #sourceRoots = new Set<string>();
+  /**
+   * Absolute saved inputs and their ancestor directories per root, from the latest completed
+   * freshness check of this revision.
+   */
+  readonly #inputs = new Map<string, ReadonlySet<string>>();
   #inputTimer?: ReturnType<typeof setTimeout>;
 
   /** Stop timers and dispose change events when the provider is torn down. */
@@ -132,6 +137,11 @@ export class AnalysisCoverageProvider implements TreeDataProvider<CoverageTreeNo
       if (first === ".git" || first === ".uttori-local") {
         continue;
       }
+      // A completed check names every file its result depends on; other paths cannot change it.
+      const inputs = this.#inputs.get(root);
+      if (inputs ? !inputs.has(path.resolve(uri.fsPath)) : first === "node_modules") {
+        continue;
+      }
       clearTimeout(this.#inputTimer);
       this.#inputTimer = setTimeout(() => this.refresh(), 150);
       break;
@@ -142,6 +152,8 @@ export class AnalysisCoverageProvider implements TreeDataProvider<CoverageTreeNo
   refresh(): void {
     this.#revision++;
     this.#freshness.clear();
+    // Until the next check completes, a new build may depend on files the old receipt omitted.
+    this.#inputs.clear();
     this.#onDidChangeTreeData.fire();
   }
 
@@ -197,6 +209,25 @@ export class AnalysisCoverageProvider implements TreeDataProvider<CoverageTreeNo
           void checkBuildCoverageFreshness(root, summary).then((checked) => {
             if (!this.#disposed && revision === this.#revision) {
               this.#freshness.set(key, checked);
+              if (checked.inputs) {
+                // Deleting or renaming a directory reports only that directory's path.
+                const affecting = new Set<string>();
+                for (const input of checked.inputs) {
+                  for (
+                    let file = path.resolve(root, input);
+                    file !== root && !affecting.has(file);
+                    file = path.dirname(file)
+                  ) {
+                    affecting.add(file);
+                    if (path.dirname(file) === file) {
+                      break;
+                    }
+                  }
+                }
+                this.#inputs.set(root, affecting);
+              } else {
+                this.#inputs.delete(root);
+              }
               this.#onDidChangeTreeData.fire();
             }
             return undefined;

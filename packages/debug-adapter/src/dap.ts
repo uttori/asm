@@ -1551,6 +1551,8 @@ export const encodeDapMessage = (message: DapRequest | DapProtocolMessage): Uint
 /** Incremental parser for stdio/socket DAP framing. */
 export class DapMessageParser {
   #buffer = Buffer.alloc(0);
+  #start = 0;
+  #end = 0;
 
   /**
    * Adds a transport chunk and returns every complete request.
@@ -1558,28 +1560,54 @@ export class DapMessageParser {
    * @returns Complete parsed requests.
    */
   push(chunk: Uint8Array): readonly DapRequest[] {
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
+    this.#append(chunk);
     const messages: DapRequest[] = [];
     while (true) {
-      const separator = this.#buffer.indexOf("\r\n\r\n");
+      const pending = this.#buffer.subarray(this.#start, this.#end);
+      const separator = pending.indexOf("\r\n\r\n");
       if (separator < 0) {
         break;
       }
-      const header = this.#buffer.subarray(0, separator).toString("ascii");
+      const header = pending.subarray(0, separator).toString("ascii");
       const match = header.toLowerCase().match(/(?:^|\r\n)content-length: (\d+)(?:\r\n|$)/);
       if (!match) {
         throw new Error("DAP frame is missing Content-Length.");
       }
       const length = Number(match[1]);
       const start = separator + 4;
-      if (this.#buffer.length < start + length) {
+      if (pending.length < start + length) {
         break;
       }
-      const body = this.#buffer.subarray(start, start + length).toString("utf8");
-      this.#buffer = this.#buffer.subarray(start + length);
+      const body = pending.subarray(start, start + length).toString("utf8");
+      this.#start += start + length;
       messages.push(dapRequest(JSON.parse(body)));
     }
     return messages;
+  }
+
+  /**
+   * Appends transport bytes after the unread region without recopying the accumulated prefix.
+   * @param chunk Incoming bytes; copied, so the transport may reuse them afterwards.
+   */
+  #append(chunk: Uint8Array): void {
+    if (this.#start === this.#end) {
+      this.#start = this.#end = 0;
+    }
+    if (this.#end + chunk.length > this.#buffer.length) {
+      const used = this.#end - this.#start;
+      const required = used + chunk.length;
+      if (required > this.#buffer.length || this.#start < this.#buffer.length / 2) {
+        const next = Buffer.allocUnsafe(Math.max(required, 4096, this.#buffer.length * 2));
+        this.#buffer.copy(next, 0, this.#start, this.#end);
+        this.#buffer = next;
+      } else {
+        this.#buffer.copy(this.#buffer, 0, this.#start, this.#end);
+      }
+      this.#start = 0;
+      this.#end = used;
+    }
+    this.#buffer.set(chunk, this.#end);
+    this.#end += chunk.length;
   }
 }
 import { validateCaptureRequest } from "@uttori/asm-capture";

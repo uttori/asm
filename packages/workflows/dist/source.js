@@ -549,8 +549,9 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 !operation.recoverPartial) {
                 // Only the manifest bound to this primary can nominate a companion for publication.
                 const contents = fs.readFileSync(path.join(capture + ".context", "manifest.json"));
-                if (sourceContentHash(contents) !== archive.companionSha256)
+                if (sourceContentHash(contents) !== archive.companionSha256) {
                     throw new Error("Capture context changed during import.");
+                }
                 const manifest = JSON.parse(contents.toString("utf8"));
                 if (isRecord(manifest) && isRecord(manifest.files)) {
                     for (const chip of ["superfx", "sa1"]) {
@@ -623,8 +624,9 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 identity: canonicalJson({ archive: expected, toolchain: host.fingerprint([]).sha256 }),
                 verify: async () => {
                     const current = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
-                    if (canonicalJson(current) !== canonicalJson(expected))
+                    if (canonicalJson(current) !== canonicalJson(expected)) {
                         throw new Error("Capture archive or companion changed while indexing.");
+                    }
                 },
             });
             let result;
@@ -648,15 +650,17 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 const name = chip === "sa1" ? "SA-1" : "GSU";
                 try {
                     const childArchive = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
-                    if (childArchive.sha256 !== sha256)
+                    if (childArchive.sha256 !== sha256) {
                         throw new Error(`${name} companion checksum mismatch.`);
+                    }
                     const child = await openRuntimeCaptureSource(file, {
                         signal: operation.signal,
                         maxBytes: maxCaptureBytes,
                     });
                     if (child.kind !== "instructions" ||
-                        child.source.metadata.architecture !== `snes.${chip}`)
+                        child.source.metadata.architecture !== `snes.${chip}`) {
                         throw new Error(`Invalid ${name} companion scope.`);
+                    }
                     const imported = await importRuntimeTraceSourceIntoProject(child.source, local.evidence, {
                         ...context,
                         sourceName: path.basename(capture) + "/" + path.basename(file),

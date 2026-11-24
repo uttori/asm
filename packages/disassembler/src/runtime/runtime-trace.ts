@@ -488,6 +488,7 @@ export const createRuntimeInstructionTraceImporter = (
   const validateChunk = createRuntimeTraceChunkValidator();
   const index = storage?.index ?? createMemoryFactIndex();
   const instructionIdentities = new TraceCache<string>();
+  const memoryIdentities = new TraceCache<string>();
   const chunkFormatter = new TraceChunkFormatter();
   let sealed = storage?.checkpoint;
   let executionRecords = sealed?.executionRecords ?? 0;
@@ -602,12 +603,21 @@ export const createRuntimeInstructionTraceImporter = (
         }
         const accessKind = access.access;
         const accessKey = canonicalJson({ instructionAddress: address, ...access });
+        // Bus operations repeat heavily per instruction; cache short canonical keys like code IDs.
+        const accessCacheable = accessKey.length <= 1024;
+        let memoryId = accessCacheable ? memoryIdentities.get(accessKey) : undefined;
+        if (memoryId === undefined) {
+          memoryId = `memory:${sha256(accessKey)}`;
+          if (accessCacheable) {
+            memoryIdentities.insert(accessKey, memoryId);
+          }
+        }
         if (
-          index.add(`memory:${sha256(accessKey)}`, () => ({
+          index.add(memoryId, () => ({
             kind: "memory",
             record: {
               ...base,
-              id: `memory:${sha256(accessKey)}`,
+              id: memoryId,
               kind: "runtime-memory-access",
               instructionAddressSpace: addressSpace,
               instructionAddress: address,

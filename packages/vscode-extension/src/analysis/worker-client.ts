@@ -13,8 +13,13 @@ interface PendingProjection {
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: Error) => void;
   readonly coalesceKey?: string;
+  /** Invalidation generation at admission; replies from an older generation never settle. */
+  readonly generation: number;
   timer?: ReturnType<typeof setTimeout>;
 }
+
+/** Cache-drop requests settle nobody; their reply only frees the lane for the next request. */
+const ignore = (): void => {};
 
 /** Expected lifecycle cancellation; callers still reject, but diagnostics need no error entry. */
 class AnalysisRequestCancelled extends Error {}
@@ -61,6 +66,7 @@ export class AnalysisWorkerClient {
   #previews?: AnalysisWorkerClient;
   #worker?: ChildProcess;
   #memoryMiB = 0;
+  #generation = 0;
   readonly #slots: WorkerRequestSlots;
   readonly #timeoutMs: number;
   #active?: PendingProjection;
@@ -139,6 +145,7 @@ export class AnalysisWorkerClient {
         resolve,
         reject,
         coalesceKey,
+        generation: this.#generation,
       });
     });
     this.#inflight.set(key, promise);
@@ -168,6 +175,13 @@ export class AnalysisWorkerClient {
     if (!pending) {
       return;
     }
+    if (pending.message.operation === "clear" && !this.#worker) {
+      // A process that is not running holds no caches; never start one only to clear it.
+      this.#slots.release(pending.message.id);
+      pending.resolve(undefined);
+      this.#dispatch();
+      return;
+    }
     this.#active = pending;
     try {
       if (pending.message.operation !== "clear") {
@@ -193,15 +207,18 @@ export class AnalysisWorkerClient {
       }
       // Queueing behind another view does not consume this operation's execution budget.
       const timeoutMs = this.#timeoutMs;
-      pending.timer = setTimeout(
-        () =>
-          this.#fail(
-            new Error(
-              `Analysis ${pending.message.operation} process exceeded ${timeoutMs / 1000} seconds. Memory budget: ${maxMemoryMiB} MiB (asm.analysis.maxMemoryMiB). Retry the query after checking its resource limits.`,
-            ),
+      pending.timer = setTimeout(() => {
+        if (pending.generation !== this.#generation) {
+          // Callers of invalidated work already settled; only newer requests wait on this lane.
+          this.#restart();
+          return;
+        }
+        this.#fail(
+          new Error(
+            `Analysis ${pending.message.operation} process exceeded ${timeoutMs / 1000} seconds. Memory budget: ${maxMemoryMiB} MiB (asm.analysis.maxMemoryMiB). Retry the query after checking its resource limits.`,
           ),
-        timeoutMs,
-      );
+        );
+      }, timeoutMs);
       this.#worker!.send(pending.message, (error) => {
         if (error && this.#active === pending) {
           this.#fail(error);
@@ -243,14 +260,17 @@ export class AnalysisWorkerClient {
       clearTimeout(pending.timer);
       this.#slots.release(pending.message.id);
       this.#active = undefined;
-      if (message.error) {
-        const error = new Error(message.error);
-        if (message.stack) {
-          error.stack = message.stack;
+      // Older generations were computed against pre-invalidation caches and already cancelled.
+      if (pending.generation === this.#generation) {
+        if (message.error) {
+          const error = new Error(message.error);
+          if (message.stack) {
+            error.stack = message.stack;
+          }
+          pending.reject(error);
+        } else {
+          pending.resolve(message.value);
         }
-        pending.reject(error);
-      } else {
-        pending.resolve(message.value);
       }
       this.#dispatch();
     });
@@ -270,13 +290,62 @@ export class AnalysisWorkerClient {
     });
   }
 
-  /** Terminate in-flight work after project or evidence invalidation. */
+  /**
+   * Cancel in-flight work after project or evidence invalidation while keeping the process.
+   * Stale results must never publish after a project switch: every pending caller is rejected,
+   * the generation bump drops the active request's late reply, and a clear runs before any newer
+   * request so the child closes its SQLite/cache handles first. A stale request that outlives its
+   * timeout restarts the process without failing newer requests.
+   */
   invalidate(): void {
     this.#manifests?.invalidate();
     this.#previews?.invalidate();
-    // Replacing the process also drops its SQLite/cache handles. A clear queued behind old
-    // projections would let stale results publish after a project switch.
-    this.#fail(new AnalysisRequestCancelled("Analysis project invalidated."));
+    if (this.disposed) {
+      return;
+    }
+    this.#generation++;
+    const error = new AnalysisRequestCancelled("Analysis project invalidated.");
+    const pendingRequests = this.#active ? [this.#active, ...this.#queue] : [...this.#queue];
+    this.#queue.length = 0;
+    this.#inflight.clear();
+    for (const pending of pendingRequests) {
+      if (pending !== this.#active) {
+        clearTimeout(pending.timer);
+      }
+      this.#slots.release(pending.message.id);
+      pending.reject(error);
+    }
+    if (!this.#worker) {
+      return;
+    }
+    let id: number;
+    try {
+      id = this.#slots.acquire();
+    } catch {
+      // Without a slot the cache cannot be cleared in order; a fresh process has none.
+      this.#restart();
+      return;
+    }
+    this.#queue.push({
+      message: { id, directory: "", operation: "clear" },
+      resolve: ignore,
+      reject: ignore,
+      generation: this.#generation,
+    });
+    this.#dispatch();
+  }
+
+  /** Replace the process after stale work stalls; requests of the current generation stay queued. */
+  #restart(): void {
+    const worker = this.#worker;
+    this.#worker = undefined;
+    worker?.kill();
+    if (this.#active) {
+      clearTimeout(this.#active.timer);
+      this.#slots.release(this.#active.message.id);
+      this.#active = undefined;
+    }
+    this.#dispatch();
   }
   /** Dispose slot tracking and terminate owned worker processes. */
   dispose(): void {

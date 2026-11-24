@@ -84,6 +84,17 @@ function documentDirty(document: TextDocument): boolean {
 /** Existing toolbar command ID remains stable for saved keybindings. */
 export const TOGGLE_ANALYSIS_ANNOTATIONS_COMMAND = "asm.analysis.toggleAnnotations";
 
+/** Languages whose buffers can be build sources before any map has been loaded. */
+const ASSEMBLY_LANGUAGES = new Set(["uttori-snes", "uttori-65xx"]);
+/** Manifest reads in flight at once while discovering analysis projects. */
+const MANIFEST_CONCURRENCY = 4;
+/** Builds publish a map and output together; one invalidation covers the whole burst. */
+const WATCHER_INVALIDATE_DELAY_MS = 100;
+/** Scrolling fires per frame; only the settled viewport is queried. */
+const VIEWPORT_REFRESH_DELAY_MS = 150;
+/** Explicit and editor-switch refreshes stay responsive. */
+const REFRESH_DELAY_MS = 75;
+
 /**
  * Use each resource's folder scope, falling back to personal settings outside a workspace.
  * @param uri Active resource, when available.
@@ -106,6 +117,12 @@ export class AnalysisAnnotationController implements Disposable {
   readonly #status: StatusBarItem;
   /** Per-editor explanations prevent a background split's result from replacing active status. */
   readonly #explanations = new WeakMap<TextEditor, string>();
+  /** Last viewport queried per editor; scroll events that settle on it do no provider work. */
+  readonly #viewports = new WeakMap<TextEditor, string>();
+  /** Unsaved files as of the last invalidation; facts depend on this set, not buffer contents. */
+  #knownDirty: ReadonlySet<string> = new Set();
+  #invalidateTimer?: ReturnType<typeof setTimeout>;
+  #inlineContext?: boolean;
   #disposed = false;
 
   /** Disposal can win the race against an in-flight diagnostics query. */
@@ -117,22 +134,30 @@ export class AnalysisAnnotationController implements Disposable {
     const host: EditorInformationHost = {
       discoverMaps: discoverAnalysisDebugMapFiles,
       projects: async () => {
-        const projects: { directory: string; manifest: EditorProjectManifest }[] = [];
-        for (const directory of await findAnalysisProjectDirectories()) {
-          try {
-            const manifest = await analysisWorker().request(directory, "manifest");
-            if (!isEditorProjectManifest(manifest)) {
-              throw new Error("Analysis manifest is unavailable.");
+        const directories = await findAnalysisProjectDirectories();
+        // Indexed by discovery order so concurrent replies cannot reorder project precedence.
+        const manifests: (EditorProjectManifest | undefined)[] = [];
+        let next = 0;
+        const load = async (): Promise<void> => {
+          while (next < directories.length) {
+            const index = next++;
+            try {
+              const manifest = await analysisWorker().request(directories[index], "manifest");
+              if (isEditorProjectManifest(manifest)) {
+                manifests[index] = manifest;
+              }
+            } catch {
+              /* One unavailable analysis project must not hide valid build information. */
             }
-            projects.push({
-              directory,
-              manifest,
-            });
-          } catch {
-            /* One unavailable analysis project must not hide valid build information. */
           }
-        }
-        return projects;
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(MANIFEST_CONCURRENCY, directories.length) }, load),
+        );
+        return directories.flatMap((directory, index) => {
+          const manifest = manifests[index];
+          return manifest ? [{ directory, manifest }] : [];
+        });
       },
       request: (directory, operation, options) =>
         analysisWorker().request(directory, operation, options),
@@ -157,9 +182,11 @@ export class AnalysisAnnotationController implements Disposable {
     );
     const watcher = workspace.createFileSystemWatcher("**/*");
     const changed = (uri: Uri): void => {
-      if (this.provider.tracks(uri.fsPath)) {
-        this.invalidate();
+      if (this.#disposed || !this.provider.tracks(uri.fsPath)) {
+        return;
       }
+      clearTimeout(this.#invalidateTimer);
+      this.#invalidateTimer = setTimeout(() => this.invalidate(), WATCHER_INVALIDATE_DELAY_MS);
     };
     this.#disposables.push(
       watcher,
@@ -234,6 +261,9 @@ export class AnalysisAnnotationController implements Disposable {
 
   /** Invalidate data only when inputs change; display-only refreshes reuse the same cached facts. */
   invalidate(): void {
+    clearTimeout(this.#invalidateTimer);
+    this.#invalidateTimer = undefined;
+    this.#knownDirty = this.#dirtyFiles();
     this.provider.invalidate();
     for (const editor of window.visibleTextEditors) {
       this.#generations.set(editor, (this.#generations.get(editor) ?? 0) + 1);
@@ -263,23 +293,46 @@ export class AnalysisAnnotationController implements Disposable {
    * @param editor Optional editor; omission refreshes all visible editors.
    */
   refresh(editor?: TextEditor): void {
+    this.#refresh(editor ? [editor] : window.visibleTextEditors, REFRESH_DELAY_MS);
+  }
+
+  /**
+   * Scroll-driven refresh: waits for the viewport to settle and skips a viewport identical to the
+   * one already queried under the current generation.
+   * @param editor Editor whose visible ranges changed.
+   */
+  viewportChanged(editor: TextEditor): void {
+    if (this.#viewports.get(editor) === this.#viewportKey(editor)) {
+      return;
+    }
+    this.#refresh([editor], VIEWPORT_REFRESH_DELAY_MS);
+  }
+
+  #viewportKey(editor: TextEditor): string {
+    return `${this.#generations.get(editor) ?? 0}:${editor.document.version}:${editor.visibleRanges
+      .map((range) => `${range.start.line}-${range.end.line}`)
+      .join(",")}`;
+  }
+
+  #refresh(editors: readonly TextEditor[], delay: number): void {
     if (this.#disposed) {
       return;
     }
     if (
       !window.activeTextEditor ||
-      !["uttori-snes", "uttori-65xx"].includes(window.activeTextEditor.document.languageId)
+      !ASSEMBLY_LANGUAGES.has(window.activeTextEditor.document.languageId)
     ) {
       this.#status.hide();
     }
-    const editors = editor ? [editor] : window.visibleTextEditors;
     for (const current of editors) {
       const generation = (this.#generations.get(current) ?? 0) + 1;
       this.#generations.set(current, generation);
+      this.#viewports.set(current, this.#viewportKey(current));
       clearTimeout(this.#timers.get(current));
       this.#timers.delete(current);
       const config = this.#configuration(current.document.uri);
-      if (current === window.activeTextEditor) {
+      if (current === window.activeTextEditor && this.#inlineContext !== config.inlineEnabled) {
+        this.#inlineContext = config.inlineEnabled;
         void commands.executeCommand(
           "setContext",
           "asm.editorInfo.inlineEnabled",
@@ -291,10 +344,10 @@ export class AnalysisAnnotationController implements Disposable {
         !config.parts.length ||
         current.document.isDirty ||
         current.document.uri.scheme !== "file" ||
-        !["uttori-snes", "uttori-65xx"].includes(current.document.languageId)
+        !ASSEMBLY_LANGUAGES.has(current.document.languageId)
       ) {
         current.setDecorations(this.#decoration, []);
-        if (["uttori-snes", "uttori-65xx"].includes(current.document.languageId)) {
+        if (ASSEMBLY_LANGUAGES.has(current.document.languageId)) {
           let reason = "Inline source information requires a saved local file.";
           let label = "Unavailable";
           if (!config.inlineEnabled) {
@@ -333,7 +386,7 @@ export class AnalysisAnnotationController implements Disposable {
               );
             }
           });
-        }, 75),
+        }, delay),
       );
     }
   }
@@ -365,13 +418,38 @@ export class AnalysisAnnotationController implements Disposable {
   }
 
   /**
-   * Includes can change another open file's layout; clear all affected work immediately.
+   * Includes can change another open file's layout; clear all affected work immediately when a
+   * build dependency or assembly buffer enters or leaves the unsaved state. Facts come only from
+   * saved bytes plus the unsaved-file set, so further edits to an already unsaved buffer change
+   * nothing and do no work.
    * @param document Changed document, including unsaved buffers.
    */
   documentChanged(document: TextDocument): void {
-    if (document.uri.scheme === "file") {
+    if (
+      this.#knownDirty.has(path.resolve(document.uri.fsPath)) !== document.isDirty &&
+      this.#affectsInformation(document)
+    ) {
       this.invalidate();
     }
+  }
+
+  /**
+   * Saving publishes new dependency bytes and clears the unsaved state of that document.
+   * @param document Saved document.
+   */
+  documentSaved(document: TextDocument): void {
+    if (this.#affectsInformation(document)) {
+      this.invalidate();
+    }
+  }
+
+  /** Untracked non-assembly local files cannot change any loaded or discoverable build map. */
+  #affectsInformation(document: TextDocument): boolean {
+    return (
+      document.uri.scheme === "file" &&
+      (ASSEMBLY_LANGUAGES.has(document.languageId) ||
+        this.provider.tracks(document.uri.fsPath))
+    );
   }
 
   async #decorate(
@@ -619,6 +697,7 @@ export class AnalysisAnnotationController implements Disposable {
   /** Cancel timers, invalidate information caches, and dispose editor subscriptions. */
   dispose(): void {
     this.#disposed = true;
+    clearTimeout(this.#invalidateTimer);
     for (const timer of this.#timers.values()) {
       clearTimeout(timer);
     }

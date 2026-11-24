@@ -1,6 +1,7 @@
 /** @typedef {import('../src/assets/png-guidance.js').PngEditRegion} EditRegion */
 /** @typedef {{version:number,width:number,height:number,palette:number[][],indexes:Uint8Array,regions?:EditRegion[],diskIssue?:string}} IndexedCanvasState */
 /** @typedef {Omit<IndexedCanvasState,'indexes'> & {type:'image',indexes:string}} ImageMessage */
+/** @typedef {{type:'pixels',baseVersion:number,version:number,runs:{offset:number,bytes:string}[],diskIssue?:string}} PixelsMessage */
 /** @type {WebviewApi<{index?:number,zoom?:number}>} */
 const vscode = acquireVsCodeApi();
 /** Resolve a template-owned control; a missing element is a packaging error.
@@ -40,6 +41,31 @@ if (!(zoomControl instanceof HTMLSelectElement)) {
 }
 zoomControl.value = String(zoom);
 
+/** Decode a host-supplied base64 payload into bytes.
+ * @param {string} text Base64 text.
+ * @returns {Uint8Array} Decoded bytes.
+ */
+function decodeBase64(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+/** Check that every decoded run lies inside the current index buffer.
+ * @param {{offset:number,bytes:Uint8Array}[]} runs Decoded index runs.
+ * @param {number} length Current pixel count.
+ * @returns {boolean} Whether all runs can be applied.
+ */
+function runsFit(runs, length) {
+  return runs.every(
+    ({ offset, bytes }) =>
+      Number.isInteger(offset) && offset >= 0 && offset + bytes.length <= length,
+  );
+}
+
 function draw() {
   if (!state) {
     return;
@@ -50,8 +76,15 @@ function draw() {
   canvas.style.width = `${state.width * zoom}px`;
   canvas.style.height = `${state.height * zoom}px`;
   const pixels = new ImageData(state.width, state.height);
+  // Both views read RGBA bytes in platform byte order, so each palette word matches ImageData.
+  const rgba = new Uint8Array(state.palette.length * 4);
+  for (const [slot, color] of state.palette.entries()) {
+    rgba.set(color, slot * 4);
+  }
+  const colors = new Uint32Array(rgba.buffer);
+  const words = new Uint32Array(pixels.data.buffer, pixels.data.byteOffset, state.indexes.length);
   for (let pixel = 0; pixel < state.indexes.length; pixel++) {
-    pixels.data.set(state.palette[state.indexes[pixel]], pixel * 4);
+    words[pixel] = colors[state.indexes[pixel]];
   }
   paintContext.putImageData(pixels, 0, 0);
   if (state.regions) {
@@ -387,13 +420,32 @@ canvas.addEventListener("pointercancel", () => {
 });
 window.addEventListener(
   "message",
-  (/** @type {MessageEvent<ImageMessage | {type:'error',text:string}>} */ event) => {
+  (
+    /** @type {MessageEvent<ImageMessage | PixelsMessage | {type:'error',text:string}>} */ event,
+  ) => {
     // Only the extension posts this contract. Stroke messages in the reverse direction remain untrusted.
     const data = event.data;
-    if (data.type === "image") {
+    if (data.type === "pixels") {
+      const runs = data.runs.map((run) => ({ offset: run.offset, bytes: decodeBase64(run.bytes) }));
+      // A missed or reordered update leaves this view at another version; request a full image.
+      if (!state || state.version !== data.baseVersion || !runsFit(runs, state.indexes.length)) {
+        vscode.postMessage({ type: "ready" });
+        return;
+      }
+      for (const { offset, bytes } of runs) {
+        state.indexes.set(bytes, offset);
+      }
+      state.version = data.version;
+      state.diskIssue = data.diskIssue;
+      pending = false;
+      stroke = undefined;
+      el("error").textContent = data.diskIssue ?? "";
+      draw();
+      inspectPixel();
+    } else if (data.type === "image") {
       state = {
         ...data,
-        indexes: Uint8Array.from(atob(data.indexes), (character) => character.charCodeAt(0)),
+        indexes: decodeBase64(data.indexes),
       };
       selected = Math.min(selected, state.palette.length - 1);
       pending = false;

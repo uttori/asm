@@ -184,6 +184,44 @@ function isAnnotationRow(value) {
 }
 var hash = (bytes) => (0, import_node_crypto2.createHash)("sha256").update(bytes).digest("hex");
 var rangeKey = (range) => JSON.stringify(range);
+var SNIPPET_BYTES = 8;
+async function readOutputSnippets(output, ranges) {
+  const spans = /* @__PURE__ */ new Map();
+  for (const range of ranges) {
+    if (range.outputStart !== void 0 && range.outputEnd !== void 0) {
+      spans.set(`${range.outputStart}:${range.outputEnd}`, {
+        start: range.outputStart,
+        end: range.outputEnd
+      });
+    }
+  }
+  let handle;
+  try {
+    handle = await (0, import_promises.open)(output.file, import_promises.constants.O_RDONLY);
+  } catch {
+    return void 0;
+  }
+  try {
+    const metadata = await handle.stat();
+    if (metadata.size !== output.size || metadata.dev !== output.dev || metadata.ino !== output.ino || metadata.mtimeMs !== output.mtimeMs) {
+      return void 0;
+    }
+    const snippets = /* @__PURE__ */ new Map();
+    for (const [key, { start, end }] of spans) {
+      const length = Math.min(end, output.size, start + SNIPPET_BYTES) - start;
+      if (start < 0 || length <= 0) {
+        snippets.set(key, new Uint8Array());
+        continue;
+      }
+      const buffer = new Uint8Array(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, start);
+      snippets.set(key, buffer.subarray(0, bytesRead));
+    }
+    return snippets;
+  } finally {
+    await handle.close();
+  }
+}
 var EditorInformationProvider = class {
   constructor(host2) {
     this.host = host2;
@@ -383,9 +421,23 @@ var EditorInformationProvider = class {
         if (outputFile !== file) {
           tracked.add(outputFile);
           try {
-            const bytes = await (0, import_promises.readFile)(outputFile);
+            const handle = await (0, import_promises.open)(outputFile, import_promises.constants.O_RDONLY);
+            let metadata;
+            let bytes;
+            try {
+              metadata = await handle.stat();
+              bytes = await handle.readFile();
+            } finally {
+              await handle.close();
+            }
             if (bytes.length === map.output.size && hash(bytes) === map.output.sha256) {
-              output = bytes;
+              output = {
+                file: outputFile,
+                size: bytes.length,
+                dev: metadata.dev,
+                ino: metadata.ino,
+                mtimeMs: metadata.mtimeMs
+              };
             } else {
               reject(
                 `Output differs from build map: ${outputFile}. Run Build Binary to publish a matching output and map.`
@@ -539,6 +591,17 @@ var EditorInformationProvider = class {
       if (!artifact.output && !matching.length) {
         continue;
       }
+      let snippets;
+      if (requirements.bytes && artifact.output) {
+        snippets = await readOutputSnippets(artifact.output, ranges);
+        if (epoch !== this.#epoch) {
+          return /* @__PURE__ */ new Map();
+        }
+        if (!snippets) {
+          this.invalidate();
+          return /* @__PURE__ */ new Map();
+        }
+      }
       const contexts = matching.length ? matching : [void 0];
       for (const project of contexts) {
         const identity = `${project?.directory ?? "build"}:${artifact.file}:${artifact.map.fingerprint.value}`;
@@ -638,10 +701,11 @@ var EditorInformationProvider = class {
           const bytes = [];
           for (const span of spans.values()) {
             outputSize += span.end - span.start;
-            if (requirements.bytes && artifact.output && bytes.length < 8) {
-              for (let index = span.start; index < Math.min(span.end, artifact.output.length) && bytes.length < 8; index++) {
-                bytes.push(artifact.output[index]);
+            for (const value of snippets?.get(`${span.start}:${span.end}`) ?? []) {
+              if (bytes.length >= SNIPPET_BYTES) {
+                break;
               }
+              bytes.push(value);
             }
           }
           const instructions = entries.flatMap(

@@ -169,14 +169,33 @@ export declare class WorkspaceIndex {
      * @param [options] Initial index configuration.
      */
     constructor(options: WorkspaceIndexOptions);
-    /** Capture an owned complete generation; later producer edits cannot mutate a published snapshot. */
-    snapshot(): WorkspaceAnalysisSnapshot;
+    /**
+     * Capture a complete generation. By default the result is an owned deep copy, so later producer
+     * edits cannot mutate it.
+     * @param [options] Snapshot ownership options.
+     * @param [options.clone] False returns a view sharing this index's arrays and records. Only use it
+     * when the view is serialized (for example by `postMessage`) before this index changes again.
+     * @returns The analysis snapshot.
+     */
+    snapshot(options?: {
+        clone?: boolean;
+    }): WorkspaceAnalysisSnapshot;
     /**
      * Hydrate a new, unpublished index with a worker-owned snapshot. Hosts swap the resulting index
      * as one unit, keeping readers on the previous coherent generation while analysis is running.
      * The environment stays local and must match the worker's target and architecture.
+     * @param options Local environment and configuration for the hydrated index.
+     * @param snapshot Analysis generation to publish.
+     * @param overlays Open-buffer text copied into the hydrated index.
+     * @param [ownership] Snapshot ownership options.
+     * @param [ownership.owned] True transfers the snapshot's records to the index without a defensive
+     * copy. Only pass it for an exclusively owned value, such as one received through `postMessage`;
+     * the caller must not read or mutate the snapshot afterwards.
+     * @returns The hydrated index.
      */
-    static fromSnapshot(options: WorkspaceIndexOptions, snapshot: WorkspaceAnalysisSnapshot, overlays: ReadonlyMap<string, string>): WorkspaceIndex;
+    static fromSnapshot(options: WorkspaceIndexOptions, snapshot: WorkspaceAnalysisSnapshot, overlays: ReadonlyMap<string, string>, ownership?: {
+        owned?: boolean;
+    }): WorkspaceIndex;
     /**
      * Updates index configuration and re-analyses the workspace.
      * @param options The configuration to apply.
@@ -248,6 +267,21 @@ export declare class WorkspaceIndex {
      * @returns All workspace symbol definitions.
      */
     getAllSymbols(): AssemblySymbolDefinition[];
+    /**
+     * Returns definitions whose name is exactly `name`, in {@link getAllSymbols} order.
+     * @param name The exact symbol name.
+     * @returns A shared bucket; callers must not mutate it.
+     */
+    getSymbolsNamed(name: string): readonly AssemblySymbolDefinition[];
+    /**
+     * Returns definitions whose `normalize(name)` equals `key`, in {@link getAllSymbols} order.
+     * Buckets are built once per normalizer function identity and reused until the symbol list
+     * changes, so pass a stable module-level function rather than a fresh closure.
+     * @param normalize Pure name normalizer.
+     * @param key Normalized name to look up.
+     * @returns A shared bucket; callers must not mutate it.
+     */
+    getSymbolsByNormalizedName(normalize: (name: string) => string, key: string): readonly AssemblySymbolDefinition[];
     /**
      * Returns every symbol reference known across the workspace.
      * @returns All workspace symbol references.

@@ -19,8 +19,17 @@ const generic = {
     SEP: 0xe2,
     WDM: 0x42,
 };
+/** Token sets for the fixed family literals, built once per distinct `values` string. */
+const families = new Map();
 /** True when `op` appears as a whitespace-separated token in `values`. */
-const family = (op, values) => values.split(" ").includes(op);
+const family = (op, values) => {
+    let set = families.get(values);
+    if (!set) {
+        set = new Set(values.split(" "));
+        families.set(values, set);
+    }
+    return set.has(op);
+};
 /** Resolves a mode map key to its stable mode id string. */
 const modeId = (key) => cpu65816Modes[key]?.id ?? key;
 /** 65816 flags belong to this encoder instance and reset once per assembly pass. */

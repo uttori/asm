@@ -406,3 +406,54 @@ test("disk cache reuses a full-pass analysis when file hashes match", (t) => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const lower = (name: string): string => name.toLowerCase();
+
+test("workspace index name buckets follow symbol order and track symbol list changes", (t) => {
+  const first = path.resolve("/virtual/buckets-first.asm");
+  const second = path.resolve("/virtual/buckets-second.asm");
+  const index = new WorkspaceIndex(snesWorkspaceIndexOptions());
+  index.openDocument(first, "org $8000\nShared:\n  nop\n!define = 1\n");
+  index.openDocument(second, "org $8000\nShared:\n  nop\nOther:\n");
+  index.reindex();
+
+  const expected = index.getAllSymbols().filter((symbol) => symbol.name === "Shared");
+  t.is(expected.length, 2);
+  t.deepEqual(index.getSymbolsNamed("Shared"), expected);
+  t.deepEqual(index.getSymbolsNamed("Missing"), []);
+  t.deepEqual(index.getSymbolsByNormalizedName(lower, "other"), [
+    index.getAllSymbols().find((symbol) => symbol.name === "Other"),
+  ]);
+
+  index.updateDocument(second, "org $8000\nRenamed:\n");
+  index.reindex();
+  t.is(index.getSymbolsNamed("Shared").length, 1);
+  t.is(index.getSymbolsNamed("Renamed").length, 1);
+  t.deepEqual(index.getSymbolsByNormalizedName(lower, "other"), []);
+
+  // Direct appends to the public list are also visible.
+  const appended = { ...index.getSymbolsNamed("Renamed")[0], name: "Appended" };
+  index.allSymbols.push(appended);
+  t.deepEqual(index.getSymbolsNamed("Appended"), [appended]);
+});
+
+test("workspace index snapshots copy by default and may share or adopt owned records", (t) => {
+  const file = path.resolve("/virtual/snapshot-ownership.asm");
+  const options = snesWorkspaceIndexOptions();
+  const index = new WorkspaceIndex(options);
+  index.openDocument(file, "org $8000\nOwned:\n  nop\n");
+  index.reindex();
+
+  const copied = index.snapshot();
+  t.not(copied.symbols, index.allSymbols);
+  t.not(copied.symbols[0], index.allSymbols[0]);
+  const shared = index.snapshot({ clone: false });
+  t.is(shared.symbols, index.allSymbols);
+  t.is(shared.symbols[0], index.allSymbols[0]);
+
+  const defensive = WorkspaceIndex.fromSnapshot(options, copied, index.overlay);
+  t.not(defensive.allSymbols[0], copied.symbols[0]);
+  const adopted = WorkspaceIndex.fromSnapshot(options, copied, index.overlay, { owned: true });
+  t.is(adopted.allSymbols[0], copied.symbols[0]);
+  t.deepEqual(adopted.getSymbolsNamed("Owned"), defensive.getSymbolsNamed("Owned"));
+});

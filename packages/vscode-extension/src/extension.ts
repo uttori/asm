@@ -262,7 +262,10 @@ export function activate(context: ExtensionContext): void {
   });
   context.subscriptions.push(worker);
   const serverModule = context.asAbsolutePath(path.join("server", "server.mjs"));
-  const assetPreviewController = new AssetPreviewController(languageClientFor);
+  const assetPreviewController = new AssetPreviewController(
+    languageClientFor,
+    context.globalStorageUri,
+  );
   context.subscriptions.push(assetPreviewController);
 
   /**
@@ -463,7 +466,7 @@ export function activate(context: ExtensionContext): void {
     analysisShardWatcher.onDidDelete(refreshAnalysisViews),
     window.onDidChangeActiveTextEditor((editor) => analysisAnnotationController.refresh(editor)),
     window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => {
-      analysisAnnotationController.refresh(textEditor);
+      analysisAnnotationController.viewportChanged(textEditor);
     }),
     window.onDidChangeTextEditorOptions(({ textEditor }) => {
       analysisAnnotationController.refresh(textEditor);
@@ -471,7 +474,9 @@ export function activate(context: ExtensionContext): void {
     workspace.onDidChangeTextDocument(({ document }) =>
       analysisAnnotationController.documentChanged(document),
     ),
-    workspace.onDidSaveTextDocument(() => analysisAnnotationController.invalidate()),
+    workspace.onDidSaveTextDocument((document) =>
+      analysisAnnotationController.documentSaved(document),
+    ),
     workspace.onDidCloseTextDocument((document) => {
       if (
         document.uri.scheme === "file" &&
@@ -771,13 +776,25 @@ export function activate(context: ExtensionContext): void {
       startClient(folder);
     }
   };
+  // Project views route through the active document's folder client; switching tabs within one
+  // folder cannot change their content.
+  let activeClientKey: string | undefined;
   context.subscriptions.push(
     workspace.onDidChangeWorkspaceFolders(reconcileClients),
-    window.onDidChangeActiveTextEditor(() => {
+    window.onDidChangeActiveTextEditor((editor) => {
+      const uri = editor?.document.uri;
+      const folder = uri ? workspace.getWorkspaceFolder(uri) : workspace.workspaceFolders?.[0];
+      const key = folder?.uri.toString() ?? "";
       // Opening a document can make a newly added root visible before its folder notification.
-      // Reconcile idempotently before routing view requests, including retries after startup failure.
-      reconcileClients();
-      refreshProjectViews();
+      // Reconcile before routing view requests whenever that root has no client, including
+      // retries after startup failure; a failed start releases its key.
+      if (!languageClients.has(key)) {
+        reconcileClients();
+      }
+      if (key !== activeClientKey) {
+        activeClientKey = key;
+        refreshProjectViews();
+      }
       outlineProvider.refresh();
     }),
     {

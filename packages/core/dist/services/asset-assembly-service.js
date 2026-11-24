@@ -218,9 +218,8 @@ export class AssetAssemblyService {
     #fields(fields, bindings, size) {
         const seen = new Set();
         let end = 0;
-        const declared = fields
-            .toSorted((left, right) => left.offset - right.offset)
-            .map((field) => {
+        const declared = [];
+        for (const field of fields.toSorted((left, right) => left.offset - right.offset)) {
             const { reference, offset, size: width, scalar } = field;
             if (!reference ||
                 seen.has(reference) ||
@@ -234,7 +233,7 @@ export class AssetAssemblyService {
             if (scalar &&
                 (scalar.width !== width ||
                     ![1, 2, 3, 4].includes(scalar.width) ||
-                    (scalar.endian !== "little" && scalar.endian !== "big"))) {
+                    !["little", "big"].includes(scalar.endian))) {
                 throw new Error(`Invalid scalar format for includeAsset field '${reference}'.`);
             }
             const binding = bindings.get(reference);
@@ -243,8 +242,8 @@ export class AssetAssemblyService {
             }
             seen.add(reference);
             end = offset + width;
-            return { ...field, binding };
-        });
+            declared.push({ ...field, binding });
+        }
         for (const key of bindings.keys()) {
             if (!seen.has(key)) {
                 throw new Error(`includeAsset binding refers to missing field '${key}'.`);
@@ -258,13 +257,15 @@ export class AssetAssemblyService {
         const fields = this.lastEmission?.fields;
         // Layout stages need only the cached length and must not resolve a forward operand.
         if (!session.canEmitBytes || !fields?.length) {
-            for (const byte of bytes)
+            for (const byte of bytes) {
                 session.write1(byte);
+            }
             return;
         }
         const overrides = fields.flatMap(({ reference, offset, scalar, binding }) => {
-            if (!scalar || !binding)
+            if (!scalar || !binding) {
                 return [];
+            }
             const signBit = 2 ** (8 * scalar.width - 1);
             const minimum = scalar.signed ? -signBit : 0;
             const maximum = scalar.signed ? signBit - 1 : signBit * 2 - 1;
@@ -291,8 +292,9 @@ export class AssetAssemblyService {
         }
         let cursor = 0;
         for (const override of overrides) {
-            while (cursor < override.offset)
+            while (cursor < override.offset) {
                 session.write1(bytes[cursor++]);
+            }
             if ("expression" in override) {
                 session.writeRelocation(override.expression, override.encoding);
             }
@@ -301,8 +303,9 @@ export class AssetAssemblyService {
             }
             cursor += override.encoding.width;
         }
-        while (cursor < bytes.length)
+        while (cursor < bytes.length) {
             session.write1(bytes[cursor++]);
+        }
     }
     /**
      * Resolve a provider path using the current source, macro and include search order.

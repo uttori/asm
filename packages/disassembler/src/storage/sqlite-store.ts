@@ -2244,7 +2244,13 @@ export class SqliteAnalysisStore {
     const spaces = new Map(
       this.manifest().addressSpaces.map((space) => [space.id, 2 ** space.addressBits]),
     );
-    const evidence = new Set(this.loadTable("evidence").map(({ id }) => id));
+    // Provenance checks need only stable IDs; evidence payloads are validated when they are loaded.
+    const evidence = new Set(
+      this.#database
+        .prepare("SELECT id FROM evidence")
+        .all()
+        .map((row) => String(row.id)),
+    );
     let previous: number | undefined;
     let group: InstructionExportRecord[] = [];
     const records = sourceExportCacheReady(this.#database)

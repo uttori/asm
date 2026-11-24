@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { WorkspaceAnalysisSnapshot } from "@uttori/asm-core/tooling";
+
 import { test } from "../../../tests/ava-helper.js";
 import { createLinkedBuildFixture } from "../../../tests/fixtures/linked-build.js";
 import { bundledProjectOptions } from "../src/bundled-plugins.js";
@@ -105,4 +107,80 @@ test("bundled indexing isolates simultaneous targets and cancels obsolete revisi
   t.true(next.getAllSymbols().some((symbol) => symbol.name === "Newest"));
   snesWorker.dispose();
   await t.throwsAsync(snesWorker.analyze(snesSettings, new Map()), { message: /disposed/ });
+});
+
+/** Runs the TypeScript worker source so retention changes are covered without a bundle rebuild. */
+const sourceWorkerFile = pathToFileURL(
+  path.resolve("packages/language-server/src/index-worker.ts"),
+);
+const sourceWorkerArgs = ["--conditions=uttori-source", "--import=tsx"];
+const names = (snapshot: WorkspaceAnalysisSnapshot): string[] =>
+  snapshot.symbols.map((symbol) => symbol.name);
+/** Disk-cache hits are JSON-decoded, so compare JSON-visible content rather than undefined fields. */
+const content = (snapshot: WorkspaceAnalysisSnapshot): unknown =>
+  JSON.parse(
+    JSON.stringify({
+      files: snapshot.files,
+      symbols: snapshot.symbols,
+      references: snapshot.references,
+      includeEdges: snapshot.includeEdges,
+    }),
+  );
+
+test("a retained index worker reanalyzes only dependent roots and matches a fresh environment", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-index-retained-"));
+  const first = path.join(directory, "first.asm"),
+    second = path.join(directory, "second.asm");
+  fs.writeFileSync(first, "org $808000\nFirstLabel:\nnop\n");
+  fs.writeFileSync(second, "org $808000\nSecondLabel:\nnop\n");
+  const retained = new IndexWorkerClient(sourceWorkerFile, { execArgv: sourceWorkerArgs });
+  const fresh = new IndexWorkerClient(sourceWorkerFile, {
+    execArgv: sourceWorkerArgs,
+    retainEnvironment: false,
+  });
+  t.teardown(() => {
+    retained.dispose();
+    fresh.dispose();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  const settings = {
+    cwd: directory,
+    workspaceTrusted: true,
+    target: "snes.sfc",
+    entryPoints: [first, second],
+  };
+  const initial = await retained.analyze(settings, new Map());
+  t.deepEqual(names(initial), ["FirstLabel", "SecondLabel"]);
+
+  const edited = new Map([[first, "org $808000\nEditedLabel:\nnop\n"]]);
+  const incremental = await retained.analyze(settings, edited);
+  t.deepEqual(names(incremental), ["EditedLabel", "SecondLabel"]);
+  t.is(incremental.status.lastReindexRootCount, 2);
+  t.is(incremental.status.lastReindexAnalyzedRoots, 1);
+  t.deepEqual(content(incremental), content(await fresh.analyze(settings, edited)));
+
+  // Unreported disk edits are detected by the retained input fingerprints.
+  fs.writeFileSync(second, "org $808000\nRewrittenOnDisk:\nnop\nnop\n");
+  const external = await retained.analyze(settings, edited);
+  t.deepEqual(names(external), ["EditedLabel", "RewrittenOnDisk"]);
+  t.is(external.status.lastReindexAnalyzedRoots, 1);
+
+  // Closing a buffer reverts that root to disk text.
+  const closed = await retained.analyze(settings, new Map());
+  t.deepEqual(names(closed), ["FirstLabel", "RewrittenOnDisk"]);
+  t.deepEqual(content(closed), content(await fresh.analyze(settings, new Map())));
+
+  // Same-tick revisions coalesce: the older one is superseded and the worker keeps its state.
+  const obsolete = retained.analyze(settings, edited);
+  const latest = retained.analyze(settings, new Map([[second, "org $808000\nNewest:\nnop\n"]]));
+  await t.throwsAsync(obsolete, { message: /superseded/ });
+  const newest = await latest;
+  t.deepEqual(names(newest), ["FirstLabel", "Newest"]);
+  t.is(newest.status.lastReindexAnalyzedRoots, 1);
+
+  // A forced reload rebuilds the environment even though the settings identity is unchanged.
+  retained.reloadEnvironment();
+  const reloaded = await retained.analyze(settings, new Map());
+  t.deepEqual(names(reloaded), ["FirstLabel", "RewrittenOnDisk"]);
+  t.is(reloaded.status.lastReindexRootCount, 2);
 });

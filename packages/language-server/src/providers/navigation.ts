@@ -35,7 +35,7 @@ import {
   cursorReference,
   cursorSymbol,
   lookupNameFor,
-  namesMatch,
+  symbolsMatchingWord,
   referenceRange,
   toRange,
   lineFallbackRange,
@@ -157,7 +157,7 @@ export function definitionFor(
         return [Location.create(targetUri, targetRange)];
       }
     }
-    const definitions = resolveDefinition(reference, index.getAllSymbols());
+    const definitions = resolveDefinition(reference, index.getSymbolsNamed(reference.name));
     if (definitions.length > 0) {
       return definitions.map((definition) => navigationLocation(index, definition));
     }
@@ -171,10 +171,7 @@ export function definitionFor(
   if (word) {
     // Strip the define sigil (`!`) before name-based lookups so `!version`
     // resolves to the `version` symbol definition.
-    const lookupName = lookupNameFor(word);
-    const byName = index
-      .getAllSymbols()
-      .filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word));
+    const byName = symbolsMatchingWord(index, word);
     if (byName.length > 0) {
       return byName.map((definition) => navigationLocation(index, definition));
     }
@@ -233,11 +230,10 @@ export function referencesFor(
 
   if (includeDeclaration) {
     for (const symbol of index
-      .getAllSymbols()
+      .getSymbolsNamed(target.name)
       .filter(
         (entry) =>
-          entry.name === target.name &&
-          (target.containerName === undefined || entry.containerName === target.containerName),
+          target.containerName === undefined || entry.containerName === target.containerName,
       )) {
       locations.push(definitionToLocation(index, symbol));
     }
@@ -306,9 +302,11 @@ export function renameEditsFor(
     editsByUri.set(uri, edits);
   };
 
-  for (const symbol of index
-    .getAllSymbols()
-    .filter((entry) => symbolMatchesRenameTarget(entry, target))) {
+  // Both rename-target branches require an exact name match before kind or scope checks.
+  const targetName = target.symbol?.name ?? target.reference?.name;
+  for (const symbol of (targetName === undefined ? [] : index.getSymbolsNamed(targetName)).filter(
+    (entry) => symbolMatchesRenameTarget(entry, target),
+  )) {
     pushEdit(pathToUri(symbol.location.file), bareDefinitionRange(index, symbol));
   }
   for (const reference of index
@@ -352,10 +350,9 @@ export function renameStructFieldsFor(
   };
   // A common layout can have hundreds of bindings. Repeating ordinary F2 for each binding would
   // repeatedly scan the full project and make a simple field rename scale quadratically.
-  for (const symbol of index.getAllSymbols()) {
+  for (const symbol of index.getSymbolsNamed(oldName)) {
     if (
       symbol.kind === "structMember" &&
-      symbol.name === oldName &&
       symbol.containerName &&
       owners.has(symbol.containerName)
     ) {
@@ -405,7 +402,7 @@ export function renameTargetAt(
     if (!isRenameableReference(reference)) {
       return undefined;
     }
-    const definitions = resolveDefinition(reference, index.getAllSymbols());
+    const definitions = resolveDefinition(reference, index.getSymbolsNamed(reference.name));
     return definitions.length === 1 ? { symbol: definitions[0] } : { reference };
   }
   const symbol = cursorSymbol(index, file, position, word);

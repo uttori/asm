@@ -186,8 +186,9 @@ export const analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.run
                 }));
             }),
         });
-        if (origins)
+        if (origins) {
             backingKeys.set(id, String(origins[0] ?? "unknown"));
+        }
         instructions.set(id, instruction);
     }
     onProgress?.(`Decoded ${observations.toLocaleString("en-US")} instruction observations into ${nodes.size.toLocaleString("en-US")} variants; connecting their control flow.`);

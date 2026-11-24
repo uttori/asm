@@ -160,7 +160,7 @@ registerHooks({
         showTextDocument:async value=>{host.shown.push(value);},
         createWebviewPanel:(_type,_title,_column,options)=>{
           const disposed=new EventEmitter(),changed=new EventEmitter();
-          const panel={webview:{html:''},options,visible:host.initiallyVisible,disposed:false,
+          const panel={webview:{html:'',cspSource:'https://webview.test',asWebviewUri:(uri)=>uri.with({scheme:'https',authority:'webview.test'})},options,visible:host.initiallyVisible,disposed:false,
             onDidDispose:disposed.event,onDidChangeViewState:changed.event,
             dispose(){if(!this.disposed){this.disposed=true;disposed.fire();}},
             visibility(value){this.visible=value;changed.fire({webviewPanel:this});}};

@@ -164,7 +164,9 @@ function decodeCaptureChunkBytes(bytes) {
   if (payload.length !== decodedLength) {
     throw new Error("Capture decoded payload length disagrees.");
   }
-  const raw = Buffer.concat([stored.subarray(0, 64), payload]);
+  const raw = Buffer.allocUnsafe(64 + decodedLength);
+  stored.copy(raw, 0, 0, 64);
+  raw.set(payload, 64);
   raw.writeUInt16LE(0, 6);
   raw.writeUInt32LE(decodedLength, 48);
   raw.writeUInt32LE(crc32cBytes(raw, true), 56);
@@ -540,7 +542,11 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
   captureSession(session);
   captureScope(scope);
   const b = decodeCaptureChunkBytes(bytes);
-  if (b.toString("hex", 8, 24) !== session) {
+  if (lastSession !== session) {
+    lastSessionBytes = Buffer.from(session, "hex");
+    lastSession = session;
+  }
+  if (b.compare(lastSessionBytes, 0, 16, 8, 24) !== 0) {
     throw new Error("Capture chunk belongs to another session.");
   }
   const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
@@ -693,7 +699,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
       ordinal: String(ordinal),
       cycle: String(cycle),
       address: Number(address),
-      detail: { bytes: [...b.subarray(offset + 51, r)], state },
+      detail: { bytes: byteList(b, offset + 51, r), state },
       target: readCaptureTargetPayload(codec, version, state)
     });
     offset += length;
@@ -707,7 +713,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     instructions
   };
 }
-var maxU64, captureScope, captureU64, captureSession, validateCapturePosition, captureCrc32c, captureChunkRecords, decodeBusAccesses, decodeTransfer, decodePPUEffect;
+var maxU64, captureScope, captureU64, captureSession, validateCapturePosition, captureCrc32c, captureChunkRecords, lastSession, lastSessionBytes, byteList, decodeBusAccesses, decodeTransfer, decodePPUEffect;
 var init_capture_v2 = __esm({
   "packages/capture/src/capture-v2.ts"() {
     "use strict";
@@ -747,6 +753,15 @@ var init_capture_v2 = __esm({
         return chunk.accesses;
       }
       return chunk.events;
+    };
+    lastSession = "";
+    lastSessionBytes = Buffer.alloc(16);
+    byteList = (bytes, start, end) => {
+      const list = [];
+      for (let index = start; index < end; index++) {
+        list.push(bytes[index]);
+      }
+      return list;
     };
     decodeBusAccesses = (b, first, count, transfers = false, ppu = false) => {
       if (!transfers && b.length !== 64 + count * 64) {
@@ -5512,14 +5527,44 @@ var prepareGraph = (db) => {
   }
   const ownersQuery = db.prepare(`SELECT f.id FROM query_graph_nodes n JOIN query_graph_nodes e ON e.id=n.owner
     JOIN analysis f ON f.kind='function' AND f.address_space=e.address_space AND f.address=e.address WHERE n.id=?`);
-  const owners = (id) => unique(ownersQuery.all(id).map((row) => String(row.id)));
+  const ownerCache = /* @__PURE__ */ new Map();
+  const owners = (id) => {
+    let cached = ownerCache.get(id);
+    if (!cached) {
+      cached = unique(ownersQuery.all(id).map((row) => String(row.id)));
+      ownerCache.set(id, cached);
+    }
+    return [...cached];
+  };
   const offsetQuery = db.prepare(
     "SELECT file_offset FROM query_graph_nodes WHERE id=? AND file_offset IS NOT NULL"
   );
-  const offsets = (ids) => numbers(ids.flatMap((id) => offsetQuery.all(id).map((row) => Number(row.file_offset))));
-  const functionsAt = db.prepare(
+  const offsetCache = /* @__PURE__ */ new Map();
+  const offsets = (ids) => numbers(
+    ids.flatMap((id) => {
+      let cached = offsetCache.get(id);
+      if (!cached) {
+        cached = offsetQuery.all(id).map((row) => Number(row.file_offset));
+        offsetCache.set(id, cached);
+      }
+      return cached;
+    })
+  );
+  const functionsAtQuery = db.prepare(
     "SELECT id FROM analysis WHERE kind='function' AND address_space=? AND address=?"
   );
+  const functionsAtCache = /* @__PURE__ */ new Map();
+  const functionsAt = (addressSpace, address) => {
+    const key3 = `${addressSpace}\0${address}`;
+    let cached = functionsAtCache.get(key3);
+    if (!cached) {
+      cached = unique(
+        functionsAtQuery.all(addressSpace, address).map((functionRow) => String(functionRow.id))
+      );
+      functionsAtCache.set(key3, cached);
+    }
+    return [...cached];
+  };
   const calls = [];
   for (const row of db.prepare("SELECT payload FROM query_graph_edges WHERE kind IN ('call','interrupt')").iterate()) {
     const edge = requireEdge(row.payload);
@@ -5532,9 +5577,7 @@ var prepareGraph = (db) => {
       fromNodeId: edge.from,
       ...edge.to ? { toNodeId: edge.to } : {},
       callerFunctionIds: owners(edge.from),
-      calleeFunctionIds: unique(
-        functionsAt.all(edge.addressSpace, edge.toAddress).map((functionRow) => String(functionRow.id))
-      ),
+      calleeFunctionIds: functionsAt(edge.addressSpace, edge.toAddress),
       fromOutputOffsets: offsets([edge.from]),
       toOutputOffsets: offsets(edge.to ? [edge.to] : []),
       indirect: edge.indirect,
@@ -8992,7 +9035,9 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     const spaces = new Map(
       this.manifest().addressSpaces.map((space) => [space.id, 2 ** space.addressBits])
     );
-    const evidence = new Set(this.loadTable("evidence").map(({ id }) => id));
+    const evidence = new Set(
+      this.#database.prepare("SELECT id FROM evidence").all().map((row) => String(row.id))
+    );
     let previous;
     let group = [];
     const records = sourceExportCacheReady(this.#database) ? sourceExportCacheRecords(this.#database) : uncachedSourceExportRecords(this.#database);

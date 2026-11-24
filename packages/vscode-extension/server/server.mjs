@@ -13864,9 +13864,9 @@ function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ n
     }
   }
   decisions.sort(compareDecisions);
-  const selected = { project: identity2.project, romSha256: identity2.romSha256 };
-  const hash = sourceContentHash(canonicalJson({ ...selected, decisions }));
-  return { ...selected, files, decisions, hash };
+  const selected2 = { project: identity2.project, romSha256: identity2.romSha256 };
+  const hash = sourceContentHash(canonicalJson({ ...selected2, decisions }));
+  return { ...selected2, files, decisions, hash };
 }
 
 // packages/disassembler/src/source-project/project.ts
@@ -14104,10 +14104,13 @@ var AddressToLineMapping = class {
   assets = [];
   /** Field attribution supplements row-level ranges without inventing overlapping source writes. */
   structFields = [];
+  /** Path to file-table index hints; each hit is revalidated against {@link fileList}. */
+  #fileIndexes = /* @__PURE__ */ new Map();
   /** Clears all stored mappings and file information. */
   reset() {
     this.fileList = [];
     this.filenameCrcs = [];
+    this.#fileIndexes.clear();
     this.addrToLineInfo = [];
     this.ranges = [];
     this.instructions = [];
@@ -14148,11 +14151,10 @@ var AddressToLineMapping = class {
     const mappedOutput = Number.isInteger(outputOffset) && outputOffset >= 0;
     const previous = this.ranges.at(-1);
     if (previous && previous.fileIdx === fileIdx && previous.line === line && previous.architecture === architecture && previous.addressSpace === addressSpace && previous.end === address3 && (mappedOutput && previous.outputEnd === outputOffset || !mappedOutput && previous.outputStart === void 0)) {
-      this.ranges[this.ranges.length - 1] = {
-        ...previous,
-        end: address3 + 1,
-        ...mappedOutput ? { outputEnd: outputOffset + 1 } : {}
-      };
+      previous.end = address3 + 1;
+      if (mappedOutput) {
+        previous.outputEnd = outputOffset + 1;
+      }
       return;
     }
     this.ranges.push({
@@ -14204,6 +14206,20 @@ var AddressToLineMapping = class {
    * @returns Stable file-table index.
    */
   getFileIndex(filename) {
+    const cached = this.#fileIndexes.get(filename);
+    if (cached !== void 0 && this.fileList[cached]?.name === filename) {
+      return cached;
+    }
+    const index2 = this.#findFileIndex(filename);
+    this.#fileIndexes.set(filename, index2);
+    return index2;
+  }
+  /**
+   * Scans the file table by path CRC, appending a fingerprinted entry when absent.
+   * @param filename Source path.
+   * @returns Stable file-table index.
+   */
+  #findFileIndex(filename) {
     const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
     for (let i = 0; i < this.filenameCrcs.length; i++) {
       if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {
@@ -15423,7 +15439,7 @@ function findTopLevelRange(input2) {
 }
 function skipWhitespace(input2, index2) {
   let current = index2;
-  while (current < input2.length && /\s/.test(input2[current])) {
+  while (current < input2.length && isWhitespaceAt(input2, current)) {
     current++;
   }
   return current;
@@ -15456,6 +15472,42 @@ var binaryOperators2 = [
   "<",
   ">"
 ];
+var binaryOperatorsByFirstChar = /* @__PURE__ */ new Map();
+for (const operator of binaryOperators2) {
+  const group = binaryOperatorsByFirstChar.get(operator[0]);
+  if (group) {
+    group.push(operator);
+  } else {
+    binaryOperatorsByFirstChar.set(operator[0], [operator]);
+  }
+}
+var relativePattern = /([:?]?)(\++|-+)/y;
+var relativeFollowPattern = /\s*$|\s*[&)*,/<=>\]^|]/y;
+var placeholderPattern = /<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/y;
+var binaryLiteralPattern = /%[01]+/y;
+var hexLiteralPattern = /\$[\dA-Fa-f]+/y;
+var decimalLiteralPattern = /0x[\da-f]+|-?\d+(?:\.\d+)?/iy;
+var whitespacePattern = /\s/;
+function matchAt(pattern, input2, index2) {
+  pattern.lastIndex = index2;
+  return pattern.exec(input2);
+}
+function isWhitespaceAt(input2, index2) {
+  const code = input2.charCodeAt(index2);
+  if (code < 128) {
+    return code === 32 || code >= 9 && code <= 13;
+  }
+  return whitespacePattern.test(input2[index2]);
+}
+function isDigitCode(code) {
+  return code >= 48 && code <= 57;
+}
+function isIdentifierStartCode(code) {
+  return code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
+}
+function isWordCode(code) {
+  return isIdentifierStartCode(code) || isDigitCode(code);
+}
 function tokenizeExpression(input2, source, site = "public") {
   const tokens = [];
   let index2 = 0;
@@ -15475,14 +15527,14 @@ function tokenizeExpression(input2, source, site = "public") {
   };
   while (index2 < input2.length) {
     const char = input2[index2];
-    if (/\s/.test(char)) {
+    if (isWhitespaceAt(input2, index2)) {
       index2++;
       continue;
     }
     const previousToken = tokens.at(-1);
-    const startsOperand = !previousToken || ["operator", "lparen", "lbracket", "comma"].includes(previousToken.type);
-    const relative2 = input2.slice(index2).match(/^([:?]?)(\++|-+)/);
-    if (relative2 && (relative2[1] || startsOperand && /^(?:\s*$|\s*[&)*,/<=>\]^|])/.test(input2.slice(index2 + relative2[0].length)))) {
+    const startsOperand = !previousToken || previousToken.type === "operator" || previousToken.type === "lparen" || previousToken.type === "lbracket" || previousToken.type === "comma";
+    const relative2 = char === ":" || char === "?" || char === "+" || char === "-" ? matchAt(relativePattern, input2, index2) : null;
+    if (relative2 && (relative2[1] || startsOperand && matchAt(relativeFollowPattern, input2, index2 + relative2[0].length) !== null)) {
       let stream = "relative";
       if (relative2[1] === ":") {
         stream = "unnamed";
@@ -15506,7 +15558,7 @@ function tokenizeExpression(input2, source, site = "public") {
       index2 += text2.length;
       continue;
     }
-    const placeholder = startsOperand ? input2.slice(index2).match(/^<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/) : null;
+    const placeholder = startsOperand && char === "<" ? matchAt(placeholderPattern, input2, index2) : null;
     if (placeholder) {
       const text2 = placeholder[0];
       const node = {
@@ -15562,19 +15614,20 @@ function tokenizeExpression(input2, source, site = "public") {
     }
     const previous = tokens.at(-1);
     const operandExpected = !previous || previous.type === "operator" || previous.type === "lparen" || previous.type === "lbracket" || previous.type === "comma";
-    if (operandExpected && char === "%" && !/[01]/.test(input2[index2 + 1] ?? "")) {
+    const nextChar = input2[index2 + 1];
+    if (operandExpected && char === "%" && nextChar !== "0" && nextChar !== "1") {
       throw new ExpressionSyntaxError(
         { kind: "invalid", reason: "literal" },
         { message: "Invalid number: NaN" }
       );
     }
-    if (char === "%" && operandExpected && /[01]/.test(input2[index2 + 1] ?? "")) {
-      const literal2 = input2.slice(index2).match(/^%[01]+/)[0];
+    if (char === "%" && operandExpected) {
+      const literal2 = matchAt(binaryLiteralPattern, input2, index2)[0];
       tokens.push({ type: "literal", value: literal2, ...provenance(index2 + literal2.length) });
       index2 += literal2.length;
       continue;
     }
-    if (char === "!" && !input2.startsWith("!=", index2) && !/[A-Z_a-z{]/.test(input2[index2 + 1] ?? "")) {
+    if (char === "!" && nextChar !== "=" && nextChar !== "{" && !isIdentifierStartCode(input2.charCodeAt(index2 + 1))) {
       tokens.push({ type: "operator", value: "~", offset: index2 });
       index2++;
       continue;
@@ -15584,7 +15637,7 @@ function tokenizeExpression(input2, source, site = "public") {
       index2++;
       continue;
     }
-    const operator = (input2.startsWith("<:", index2) ? "<:" : void 0) ?? binaryOperators2.find((candidate) => input2.startsWith(candidate, index2));
+    const operator = char === "<" && nextChar === ":" ? "<:" : binaryOperatorsByFirstChar.get(char)?.find((candidate) => candidate.length === 1 || nextChar === candidate[1]);
     if (operator) {
       tokens.push({ type: "operator", value: operator, offset: index2 });
       index2 += operator.length;
@@ -15596,7 +15649,7 @@ function tokenizeExpression(input2, source, site = "public") {
       index2 = nextIndex;
       continue;
     }
-    if (char === "@" || char === "?" || /[A-Z_a-z]/.test(char) || previousToken?.type === "dot" && /\d/.test(char)) {
+    if (char === "@" || char === "?" || isIdentifierStartCode(input2.charCodeAt(index2)) || previousToken?.type === "dot" && isDigitCode(input2.charCodeAt(index2))) {
       const { value, nextIndex } = readIdentifier(input2, index2);
       if (nextIndex === index2 + 1 && (char === "?" || char === "@")) {
         throw new ExpressionSyntaxError({ kind: "unsupported", reason: "token" });
@@ -15622,7 +15675,7 @@ function tokenizeExpression(input2, source, site = "public") {
       continue;
     }
     if (char === "$") {
-      const match = input2.slice(index2).match(/^\$[\dA-Fa-f]+/);
+      const match = matchAt(hexLiteralPattern, input2, index2);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -15634,7 +15687,7 @@ function tokenizeExpression(input2, source, site = "public") {
       continue;
     }
     if (char === "%") {
-      const match = input2.slice(index2).match(/^%[01]+/);
+      const match = matchAt(binaryLiteralPattern, input2, index2);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -15645,14 +15698,14 @@ function tokenizeExpression(input2, source, site = "public") {
       index2 += match[0].length;
       continue;
     }
-    if (/\d/.test(char)) {
-      if (/^0x/i.test(input2.slice(index2)) && !/[\dA-Fa-f]/.test(input2[index2 + 2] ?? "")) {
+    if (isDigitCode(input2.charCodeAt(index2))) {
+      if (char === "0" && (nextChar === "x" || nextChar === "X") && !/[\dA-Fa-f]/.test(input2[index2 + 2] ?? "")) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
           { message: "Invalid number: NaN" }
         );
       }
-      const match = input2.slice(index2).match(/^(?:0x[\da-f]+|-?\d+(?:\.\d+)?)/i);
+      const match = matchAt(decimalLiteralPattern, input2, index2);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -15778,7 +15831,7 @@ function readIdentifier(input2, start) {
   if (input2[index2] === "@" || input2[index2] === "?") {
     index2++;
   }
-  while (index2 < input2.length && /\w/.test(input2[index2])) {
+  while (index2 < input2.length && isWordCode(input2.charCodeAt(index2))) {
     index2++;
   }
   return { value: input2.slice(start, index2), nextIndex: index2 };
@@ -20572,14 +20625,19 @@ var MathCore = class {
       if (argument.type === "defineReference") {
         return argument.braced ? `!{${argument.content ?? ""}}` : `!${argument.name ?? ""}`;
       }
-      try {
+      if (argument.type !== "identifier") {
         return this.evaluateReferenceExpressionNode(argument);
-      } catch (error) {
-        if (argument.type === "identifier") {
-          return argument.name;
-        }
-        throw error;
       }
+      let result;
+      try {
+        result = this.getHost().resolveReference(argument);
+      } catch {
+        return argument.name;
+      }
+      if (result.kind === "resolved") {
+        return result.value;
+      }
+      return result.kind === "missing" && result.deferred ? 0 : argument.name;
     }
     return this.evaluateExpressionNode(argument);
   }
@@ -23037,14 +23095,22 @@ var ProgramModelBuilder = class {
     const commands = this.host.splitSourcedInlineCommands(
       this.host.preprocessSourcedBlockCommands(source)
     );
-    const lines = source.split("\n");
-    let nextLine = lines.length;
+    const lineStarts = [0];
+    for (let offset = source.indexOf("\n"); offset !== -1; offset = source.indexOf("\n", offset + 1)) {
+      lineStarts.push(offset + 1);
+    }
+    let nextLine = lineStarts.length;
     for (let index2 = commands.length - 1; index2 >= 0; index2--) {
       const current = commands[index2];
       if (commands[index2 + 1]?.line > current.line) {
         nextLine = commands[index2 + 1].line;
       }
-      current.physical = lines.slice(Math.max(0, current.line), nextLine).join("\n");
+      const first = Math.max(0, current.line);
+      const end = nextLine < 0 ? Math.max(0, lineStarts.length + nextLine) : Math.min(nextLine, lineStarts.length);
+      current.physical = first < end ? source.slice(
+        lineStarts[first],
+        end < lineStarts.length ? lineStarts[end] - 1 : source.length
+      ) : "";
     }
     return {
       sourceFile,
@@ -23080,11 +23146,15 @@ var ProgramModelBuilder = class {
    * @returns The cached or parsed nodes.
    */
   getOrBuildPassProgram(commands, sourceFile = this.host.currentFile, startLine = this.host.currentLine, sourceKind = "physical") {
-    const stream = JSON.stringify(
-      commands.map(
-        (command) => typeof command === "string" ? [command] : [command.line, command.text, command.physical ?? null]
-      )
-    );
+    let stream = "";
+    for (const command of commands) {
+      if (typeof command === "string") {
+        stream += `s${command.length}:${command}`;
+        continue;
+      }
+      stream += `c${command.line}:${command.text.length}:${command.text}`;
+      stream += command.physical === void 0 ? "n" : `p${command.physical.length}:${command.physical}`;
+    }
     return this.getOrBuildCachedProgram(
       stream,
       `commands:${sourceKind}`,
@@ -24422,11 +24492,11 @@ var AssetAssemblyService = class _AssetAssemblyService {
       converted = { primaryOutput: converted.primaryOutput, outputs: owned };
       this.#conversions.set(conversionKey, converted);
     }
-    const selected = output ?? converted.primaryOutput;
-    if (!Object.hasOwn(converted.outputs, selected)) {
-      throw new Error(`Asset format '${format2.id}' has no output '${selected}'.`);
+    const selected2 = output ?? converted.primaryOutput;
+    if (!Object.hasOwn(converted.outputs, selected2)) {
+      throw new Error(`Asset format '${format2.id}' has no output '${selected2}'.`);
     }
-    const part = converted.outputs[selected];
+    const part = converted.outputs[selected2];
     let transformSpecs = [];
     if (typeof compress2 === "string") {
       transformSpecs = [{ id: compress2, options: compressOptions ?? {} }];
@@ -24495,7 +24565,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     const emissionKey = this.#stable([
       conversionKey,
-      selected,
+      selected2,
       transforms.map(({ provider, options: transformOptions, resourceIdentities: identities }) => [
         provider.id,
         provider.version,
@@ -24553,7 +24623,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
     this.lastEmission = {
       sourcePath,
       format: format2.id,
-      part: selected,
+      part: selected2,
       size: bytes.length,
       transforms: transforms.map((item) => item.provider.id),
       fields,
@@ -24989,26 +25059,26 @@ var DefineEngine = class {
    */
   resolveOneLevelOfDefines(content) {
     const template = this.template(content, "none");
-    let selected;
+    let selected2;
     const visit2 = (parts2) => {
       for (const part of parts2) {
         if (part.kind === "error") {
           throw new Error(`Mismatched braces in content: ${content}`);
         }
         if (part.kind === "define" && part.braced) {
-          selected = part;
+          selected2 = part;
           visit2(part.children);
         }
       }
     };
     visit2(template.parts);
-    if (!selected) {
+    if (!selected2) {
       return this.resolveRegularDefines(content);
     }
-    const value = this.host.defines.get(selected.name) ?? selected.name;
+    const value = this.host.defines.get(selected2.name) ?? selected2.name;
     return fragmentText(
       bindSourceFragment(sourceFragment(content), [
-        { start: selected.start, end: selected.end, value: sourceFragment(value) }
+        { start: selected2.start, end: selected2.end, value: sourceFragment(value) }
       ])
     );
   }
@@ -26189,11 +26259,11 @@ var MacroEngine = class {
     const line = fragmentText(fragment);
     const dispatch = (text2) => {
       const start = line.indexOf(text2);
-      const selected = start >= 0 ? sliceSourceFragment(fragment, start, start + text2.length) : sourceFragment(
+      const selected2 = start >= 0 ? sliceSourceFragment(fragment, start, start + text2.length) : sourceFragment(
         text2,
         fragment.segments.flatMap((part) => part.origins)
       );
-      this.host.processSourceFragment(selected, true, template);
+      this.host.processSourceFragment(selected2, true, template);
     };
     incrementInternalCounter("macroLinesProcessed");
     const preprocessedLine = removeInlineComment(line);
@@ -27779,6 +27849,29 @@ function getStructMetadata(definition, property) {
 function relativeLabelBucket(table, depth) {
   return Object.hasOwn(table, depth) ? table[depth] : void 0;
 }
+function nearestAddresses(table, accept, direction, count) {
+  const nearest = [];
+  for (const entry of table) {
+    if (!accept(entry)) {
+      continue;
+    }
+    if (nearest.length >= count) {
+      const farthest = nearest.at(-1);
+      if (farthest === void 0 || (direction === 1 ? entry.addr >= farthest : entry.addr <= farthest)) {
+        continue;
+      }
+    }
+    let index2 = nearest.length;
+    while (index2 > 0 && (direction === 1 ? nearest[index2 - 1] > entry.addr : nearest[index2 - 1] < entry.addr)) {
+      index2--;
+    }
+    nearest.splice(index2, 0, entry.addr);
+    if (nearest.length > count) {
+      nearest.pop();
+    }
+  }
+  return nearest;
+}
 var SymbolScopeService = class {
   constructor(host) {
     this.host = host;
@@ -28081,11 +28174,12 @@ var SymbolScopeService = class {
       );
     }
     const unit = this.host.moduleIdentity ?? this.objectFileKey();
-    const ordered = table.filter(
-      (entry) => (!entry.unit || entry.unit === unit) && (!this.host.moduleIdentity || entry.section === this.host.moduleSection)
-    ).filter(
-      (entry) => parsed.direction === 1 ? entry.addr > currentAddress : entry.addr < currentAddress
-    ).map((entry) => entry.addr).toSorted((left, right) => parsed.direction === 1 ? left - right : right - left);
+    const ordered = nearestAddresses(
+      table,
+      (entry) => (!entry.unit || entry.unit === unit) && (!this.host.moduleIdentity || entry.section === this.host.moduleSection) && (parsed.direction === 1 ? entry.addr > currentAddress : entry.addr < currentAddress),
+      parsed.direction,
+      parsed.count
+    );
     if (ordered.length < parsed.count) {
       throw new Error(
         `Error: No unnamed label '${label}' found ${parsed.direction === 1 ? "after" : "before"} ${currentAddress.toString(16)}.`
@@ -28105,9 +28199,12 @@ var SymbolScopeService = class {
         0
       ) ?? [];
       const unit = this.host.moduleIdentity ?? this.objectFileKey();
-      const values = table2.filter(
-        (entry) => (!entry.unit || entry.unit === unit) && (!this.host.moduleIdentity || entry.section === this.host.moduleSection) && (direction === 1 ? entry.addr > address3 : entry.addr < address3)
-      ).map((entry) => entry.addr).toSorted((a, b) => direction === 1 ? a - b : b - a);
+      const values = nearestAddresses(
+        table2,
+        (entry) => (!entry.unit || entry.unit === unit) && (!this.host.moduleIdentity || entry.section === this.host.moduleSection) && (direction === 1 ? entry.addr > address3 : entry.addr < address3),
+        direction,
+        count
+      );
       if (values.length < count) {
         throw new Error(
           `Error: No unnamed label '${text2}' found ${direction === 1 ? "after" : "before"} ${address3.toString(16)}.`
@@ -31140,9 +31237,8 @@ var Assembler = class _Assembler {
       }
       throw new Error(`read${Math.trunc(size)} out of bounds at ${pos}`);
     }
-    const sourceBytes = Uint8Array.from(source);
     return this.readByteRange(
-      sourceBytes,
+      source instanceof Uint8Array ? source : Uint8Array.from(source),
       pcPos,
       size,
       defaultValue,
@@ -31631,15 +31727,15 @@ var Assembler = class _Assembler {
         }
         normalized ??= this.frontEndService.parseFragmentCommand(text2, file, line);
         const offset = fragmentText(fragment).indexOf(text2);
-        const selected = offset >= 0 ? sliceSourceFragment(fragment, offset, offset + text2.length) : sourceFragment(
+        const selected2 = offset >= 0 ? sliceSourceFragment(fragment, offset, offset + text2.length) : sourceFragment(
           text2,
           fragment.segments.flatMap((part) => part.origins)
         );
         let origin = normalized.source.origin;
         if (origin?.kind === "macro") {
-          origin = { ...origin, fragment: selected };
+          origin = { ...origin, fragment: selected2 };
         }
-        normalized.source = { ...normalized.source, origin, fragment: selected };
+        normalized.source = { ...normalized.source, origin, fragment: selected2 };
         return this.frontEndService.parseGeneratedCommand(
           this.incrementalProgramParseState,
           text2,
@@ -32032,14 +32128,23 @@ var Assembler = class _Assembler {
           }
           if (capture) {
             const operandText = node.command.parsed.opcodeOperands?.operandText ?? "";
-            const observations = node.resolved.values.filter((value) => value.point !== "classification").map((value) => ({
-              expression: value.displayText ?? operandText.slice(value.span.start, value.span.end),
-              value: value.value
-            })).filter(
-              (value, index2, all) => Number.isFinite(value.value) && all.findIndex(
-                (other) => other.expression === value.expression && other.value === value.value
-              ) === index2
-            );
+            const observations = [];
+            const observed = /* @__PURE__ */ new Map();
+            for (const value of node.resolved.values) {
+              if (value.point === "classification" || !Number.isFinite(value.value)) {
+                continue;
+              }
+              const expression2 = value.displayText ?? operandText.slice(value.span.start, value.span.end);
+              let values = observed.get(expression2);
+              if (!values) {
+                values = /* @__PURE__ */ new Set();
+                observed.set(expression2, values);
+              }
+              if (!values.has(value.value)) {
+                values.add(value.value);
+                observations.push({ expression: expression2, value: value.value });
+              }
+            }
             this.addressToLineMapping.instructions.push({
               fileIdx: this.addressToLineMapping.getFileIndex(node.source.file),
               line: node.source.line + 1,
@@ -33558,900 +33663,6 @@ function runTypedEncoderEntry(context, encoder, instruction, emit) {
   }
 }
 
-// node_modules/jsonc-parser/lib/esm/impl/scanner.js
-function createScanner(text2, ignoreTrivia = false) {
-  const len = text2.length;
-  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
-  function scanHexDigits(count, exact) {
-    let digits = 0;
-    let value2 = 0;
-    while (digits < count || !exact) {
-      let ch = text2.charCodeAt(pos);
-      if (ch >= 48 && ch <= 57) {
-        value2 = value2 * 16 + ch - 48;
-      } else if (ch >= 65 && ch <= 70) {
-        value2 = value2 * 16 + ch - 65 + 10;
-      } else if (ch >= 97 && ch <= 102) {
-        value2 = value2 * 16 + ch - 97 + 10;
-      } else {
-        break;
-      }
-      pos++;
-      digits++;
-    }
-    if (digits < count) {
-      value2 = -1;
-    }
-    return value2;
-  }
-  function setPosition(newPosition) {
-    pos = newPosition;
-    value = "";
-    tokenOffset = 0;
-    token = 16;
-    scanError = 0;
-  }
-  function scanNumber() {
-    let start = pos;
-    if (text2.charCodeAt(pos) === 48) {
-      pos++;
-    } else {
-      pos++;
-      while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-      }
-    }
-    if (pos < text2.length && text2.charCodeAt(pos) === 46) {
-      pos++;
-      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-          pos++;
-        }
-      } else {
-        scanError = 3;
-        return text2.substring(start, pos);
-      }
-    }
-    let end = pos;
-    if (pos < text2.length && (text2.charCodeAt(pos) === 69 || text2.charCodeAt(pos) === 101)) {
-      pos++;
-      if (pos < text2.length && text2.charCodeAt(pos) === 43 || text2.charCodeAt(pos) === 45) {
-        pos++;
-      }
-      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-          pos++;
-        }
-        end = pos;
-      } else {
-        scanError = 3;
-      }
-    }
-    return text2.substring(start, end);
-  }
-  function scanString() {
-    let result = "", start = pos;
-    while (true) {
-      if (pos >= len) {
-        result += text2.substring(start, pos);
-        scanError = 2;
-        break;
-      }
-      const ch = text2.charCodeAt(pos);
-      if (ch === 34) {
-        result += text2.substring(start, pos);
-        pos++;
-        break;
-      }
-      if (ch === 92) {
-        result += text2.substring(start, pos);
-        pos++;
-        if (pos >= len) {
-          scanError = 2;
-          break;
-        }
-        const ch2 = text2.charCodeAt(pos++);
-        switch (ch2) {
-          case 34:
-            result += '"';
-            break;
-          case 92:
-            result += "\\";
-            break;
-          case 47:
-            result += "/";
-            break;
-          case 98:
-            result += "\b";
-            break;
-          case 102:
-            result += "\f";
-            break;
-          case 110:
-            result += "\n";
-            break;
-          case 114:
-            result += "\r";
-            break;
-          case 116:
-            result += "	";
-            break;
-          case 117:
-            const ch3 = scanHexDigits(4, true);
-            if (ch3 >= 0) {
-              result += String.fromCharCode(ch3);
-            } else {
-              scanError = 4;
-            }
-            break;
-          default:
-            scanError = 5;
-        }
-        start = pos;
-        continue;
-      }
-      if (ch >= 0 && ch <= 31) {
-        if (isLineBreak(ch)) {
-          result += text2.substring(start, pos);
-          scanError = 2;
-          break;
-        } else {
-          scanError = 6;
-        }
-      }
-      pos++;
-    }
-    return result;
-  }
-  function scanNext() {
-    value = "";
-    scanError = 0;
-    tokenOffset = pos;
-    lineStartOffset = lineNumber;
-    prevTokenLineStartOffset = tokenLineStartOffset;
-    if (pos >= len) {
-      tokenOffset = len;
-      return token = 17;
-    }
-    let code = text2.charCodeAt(pos);
-    if (isWhiteSpace(code)) {
-      do {
-        pos++;
-        value += String.fromCharCode(code);
-        code = text2.charCodeAt(pos);
-      } while (isWhiteSpace(code));
-      return token = 15;
-    }
-    if (isLineBreak(code)) {
-      pos++;
-      value += String.fromCharCode(code);
-      if (code === 13 && text2.charCodeAt(pos) === 10) {
-        pos++;
-        value += "\n";
-      }
-      lineNumber++;
-      tokenLineStartOffset = pos;
-      return token = 14;
-    }
-    switch (code) {
-      // tokens: []{}:,
-      case 123:
-        pos++;
-        return token = 1;
-      case 125:
-        pos++;
-        return token = 2;
-      case 91:
-        pos++;
-        return token = 3;
-      case 93:
-        pos++;
-        return token = 4;
-      case 58:
-        pos++;
-        return token = 6;
-      case 44:
-        pos++;
-        return token = 5;
-      // strings
-      case 34:
-        pos++;
-        value = scanString();
-        return token = 10;
-      // comments
-      case 47:
-        const start = pos - 1;
-        if (text2.charCodeAt(pos + 1) === 47) {
-          pos += 2;
-          while (pos < len) {
-            if (isLineBreak(text2.charCodeAt(pos))) {
-              break;
-            }
-            pos++;
-          }
-          value = text2.substring(start, pos);
-          return token = 12;
-        }
-        if (text2.charCodeAt(pos + 1) === 42) {
-          pos += 2;
-          const safeLength = len - 1;
-          let commentClosed = false;
-          while (pos < safeLength) {
-            const ch = text2.charCodeAt(pos);
-            if (ch === 42 && text2.charCodeAt(pos + 1) === 47) {
-              pos += 2;
-              commentClosed = true;
-              break;
-            }
-            pos++;
-            if (isLineBreak(ch)) {
-              if (ch === 13 && text2.charCodeAt(pos) === 10) {
-                pos++;
-              }
-              lineNumber++;
-              tokenLineStartOffset = pos;
-            }
-          }
-          if (!commentClosed) {
-            pos++;
-            scanError = 1;
-          }
-          value = text2.substring(start, pos);
-          return token = 13;
-        }
-        value += String.fromCharCode(code);
-        pos++;
-        return token = 16;
-      // numbers
-      case 45:
-        value += String.fromCharCode(code);
-        pos++;
-        if (pos === len || !isDigit(text2.charCodeAt(pos))) {
-          return token = 16;
-        }
-      // found a minus, followed by a number so
-      // we fall through to proceed with scanning
-      // numbers
-      case 48:
-      case 49:
-      case 50:
-      case 51:
-      case 52:
-      case 53:
-      case 54:
-      case 55:
-      case 56:
-      case 57:
-        value += scanNumber();
-        return token = 11;
-      // literals and unknown symbols
-      default:
-        while (pos < len && isUnknownContentCharacter(code)) {
-          pos++;
-          code = text2.charCodeAt(pos);
-        }
-        if (tokenOffset !== pos) {
-          value = text2.substring(tokenOffset, pos);
-          switch (value) {
-            case "true":
-              return token = 8;
-            case "false":
-              return token = 9;
-            case "null":
-              return token = 7;
-          }
-          return token = 16;
-        }
-        value += String.fromCharCode(code);
-        pos++;
-        return token = 16;
-    }
-  }
-  function isUnknownContentCharacter(code) {
-    if (isWhiteSpace(code) || isLineBreak(code)) {
-      return false;
-    }
-    switch (code) {
-      case 125:
-      case 93:
-      case 123:
-      case 91:
-      case 34:
-      case 58:
-      case 44:
-      case 47:
-        return false;
-    }
-    return true;
-  }
-  function scanNextNonTrivia() {
-    let result;
-    do {
-      result = scanNext();
-    } while (result >= 12 && result <= 15);
-    return result;
-  }
-  return {
-    setPosition,
-    getPosition: () => pos,
-    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
-    getToken: () => token,
-    getTokenValue: () => value,
-    getTokenOffset: () => tokenOffset,
-    getTokenLength: () => pos - tokenOffset,
-    getTokenStartLine: () => lineStartOffset,
-    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
-    getTokenError: () => scanError
-  };
-}
-function isWhiteSpace(ch) {
-  return ch === 32 || ch === 9;
-}
-function isLineBreak(ch) {
-  return ch === 10 || ch === 13;
-}
-function isDigit(ch) {
-  return ch >= 48 && ch <= 57;
-}
-var CharacterCodes;
-(function(CharacterCodes2) {
-  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
-  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
-  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
-  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
-  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
-  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
-  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
-  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
-  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
-  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
-  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
-  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
-  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
-  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
-  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
-  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
-  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
-  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
-  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
-  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
-  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
-  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
-  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
-  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
-  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
-  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
-  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
-  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
-  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
-  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
-  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
-  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
-  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
-  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
-  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
-  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
-  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
-  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
-  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
-  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
-  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
-  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
-  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
-  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
-  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
-  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
-  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
-  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
-  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
-  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
-  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
-  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
-  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
-  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
-  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
-  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
-  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
-  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
-  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
-  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
-  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
-  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
-  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
-  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
-  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
-  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
-  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
-  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
-  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
-  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
-  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
-  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
-  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
-  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
-  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
-  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
-  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
-  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
-  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
-  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
-})(CharacterCodes || (CharacterCodes = {}));
-
-// node_modules/jsonc-parser/lib/esm/impl/string-intern.js
-var cachedSpaces = new Array(20).fill(0).map((_, index2) => {
-  return " ".repeat(index2);
-});
-var maxCachedValues = 200;
-var cachedBreakLinesWithSpaces = {
-  " ": {
-    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\n" + " ".repeat(index2);
-    }),
-    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\r" + " ".repeat(index2);
-    }),
-    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\r\n" + " ".repeat(index2);
-    })
-  },
-  "	": {
-    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\n" + "	".repeat(index2);
-    }),
-    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\r" + "	".repeat(index2);
-    }),
-    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
-      return "\r\n" + "	".repeat(index2);
-    })
-  }
-};
-
-// node_modules/jsonc-parser/lib/esm/impl/parser.js
-var ParseOptions;
-(function(ParseOptions2) {
-  ParseOptions2.DEFAULT = {
-    allowTrailingComma: false
-  };
-})(ParseOptions || (ParseOptions = {}));
-function parseTree(text2, errors = [], options = ParseOptions.DEFAULT) {
-  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
-  function ensurePropertyComplete(endOffset) {
-    if (currentParent.type === "property") {
-      currentParent.length = endOffset - currentParent.offset;
-      currentParent = currentParent.parent;
-    }
-  }
-  function onValue(valueNode) {
-    currentParent.children.push(valueNode);
-    return valueNode;
-  }
-  const visitor = {
-    onObjectBegin: (offset) => {
-      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
-    },
-    onObjectProperty: (name, offset, length) => {
-      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
-      currentParent.children.push({ type: "string", value: name, offset, length, parent: currentParent });
-    },
-    onObjectEnd: (offset, length) => {
-      ensurePropertyComplete(offset + length);
-      currentParent.length = offset + length - currentParent.offset;
-      currentParent = currentParent.parent;
-      ensurePropertyComplete(offset + length);
-    },
-    onArrayBegin: (offset, length) => {
-      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
-    },
-    onArrayEnd: (offset, length) => {
-      currentParent.length = offset + length - currentParent.offset;
-      currentParent = currentParent.parent;
-      ensurePropertyComplete(offset + length);
-    },
-    onLiteralValue: (value, offset, length) => {
-      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
-      ensurePropertyComplete(offset + length);
-    },
-    onSeparator: (sep, offset, length) => {
-      if (currentParent.type === "property") {
-        if (sep === ":") {
-          currentParent.colonOffset = offset;
-        } else if (sep === ",") {
-          ensurePropertyComplete(offset);
-        }
-      }
-    },
-    onError: (error, offset, length) => {
-      errors.push({ error, offset, length });
-    }
-  };
-  visit(text2, visitor, options);
-  const result = currentParent.children[0];
-  if (result) {
-    delete result.parent;
-  }
-  return result;
-}
-function visit(text2, visitor, options = ParseOptions.DEFAULT) {
-  const _scanner = createScanner(text2, false);
-  const _jsonPath = [];
-  let suppressedCallbacks = 0;
-  function toNoArgVisit(visitFunction) {
-    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
-  }
-  function toOneArgVisit(visitFunction) {
-    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
-  }
-  function toOneArgVisitWithPath(visitFunction) {
-    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
-  }
-  function toBeginVisit(visitFunction) {
-    return visitFunction ? () => {
-      if (suppressedCallbacks > 0) {
-        suppressedCallbacks++;
-      } else {
-        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
-        if (cbReturn === false) {
-          suppressedCallbacks = 1;
-        }
-      }
-    } : () => true;
-  }
-  function toEndVisit(visitFunction) {
-    return visitFunction ? () => {
-      if (suppressedCallbacks > 0) {
-        suppressedCallbacks--;
-      }
-      if (suppressedCallbacks === 0) {
-        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
-      }
-    } : () => true;
-  }
-  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
-  const disallowComments = options && options.disallowComments;
-  const allowTrailingComma = options && options.allowTrailingComma;
-  function scanNext() {
-    while (true) {
-      const token = _scanner.scan();
-      switch (_scanner.getTokenError()) {
-        case 4:
-          handleError(
-            14
-            /* ParseErrorCode.InvalidUnicode */
-          );
-          break;
-        case 5:
-          handleError(
-            15
-            /* ParseErrorCode.InvalidEscapeCharacter */
-          );
-          break;
-        case 3:
-          handleError(
-            13
-            /* ParseErrorCode.UnexpectedEndOfNumber */
-          );
-          break;
-        case 1:
-          if (!disallowComments) {
-            handleError(
-              11
-              /* ParseErrorCode.UnexpectedEndOfComment */
-            );
-          }
-          break;
-        case 2:
-          handleError(
-            12
-            /* ParseErrorCode.UnexpectedEndOfString */
-          );
-          break;
-        case 6:
-          handleError(
-            16
-            /* ParseErrorCode.InvalidCharacter */
-          );
-          break;
-      }
-      switch (token) {
-        case 12:
-        case 13:
-          if (disallowComments) {
-            handleError(
-              10
-              /* ParseErrorCode.InvalidCommentToken */
-            );
-          } else {
-            onComment();
-          }
-          break;
-        case 16:
-          handleError(
-            1
-            /* ParseErrorCode.InvalidSymbol */
-          );
-          break;
-        case 15:
-        case 14:
-          break;
-        default:
-          return token;
-      }
-    }
-  }
-  function handleError(error, skipUntilAfter = [], skipUntil = []) {
-    onError(error);
-    if (skipUntilAfter.length + skipUntil.length > 0) {
-      let token = _scanner.getToken();
-      while (token !== 17) {
-        if (skipUntilAfter.indexOf(token) !== -1) {
-          scanNext();
-          break;
-        } else if (skipUntil.indexOf(token) !== -1) {
-          break;
-        }
-        token = scanNext();
-      }
-    }
-  }
-  function parseString(isValue) {
-    const value = _scanner.getTokenValue();
-    if (isValue) {
-      onLiteralValue(value);
-    } else {
-      onObjectProperty(value);
-      _jsonPath.push(value);
-    }
-    scanNext();
-    return true;
-  }
-  function parseLiteral() {
-    switch (_scanner.getToken()) {
-      case 11:
-        const tokenValue = _scanner.getTokenValue();
-        let value = Number(tokenValue);
-        if (isNaN(value)) {
-          handleError(
-            2
-            /* ParseErrorCode.InvalidNumberFormat */
-          );
-          value = 0;
-        }
-        onLiteralValue(value);
-        break;
-      case 7:
-        onLiteralValue(null);
-        break;
-      case 8:
-        onLiteralValue(true);
-        break;
-      case 9:
-        onLiteralValue(false);
-        break;
-      default:
-        return false;
-    }
-    scanNext();
-    return true;
-  }
-  function parseProperty() {
-    if (_scanner.getToken() !== 10) {
-      handleError(3, [], [
-        2,
-        5
-        /* SyntaxKind.CommaToken */
-      ]);
-      return false;
-    }
-    parseString(false);
-    if (_scanner.getToken() === 6) {
-      onSeparator(":");
-      scanNext();
-      if (!parseValue()) {
-        handleError(4, [], [
-          2,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-    } else {
-      handleError(5, [], [
-        2,
-        5
-        /* SyntaxKind.CommaToken */
-      ]);
-    }
-    _jsonPath.pop();
-    return true;
-  }
-  function parseObject() {
-    onObjectBegin();
-    scanNext();
-    let needsComma = false;
-    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
-      if (_scanner.getToken() === 5) {
-        if (!needsComma) {
-          handleError(4, [], []);
-        }
-        onSeparator(",");
-        scanNext();
-        if (_scanner.getToken() === 2 && allowTrailingComma) {
-          break;
-        }
-      } else if (needsComma) {
-        handleError(6, [], []);
-      }
-      if (!parseProperty()) {
-        handleError(4, [], [
-          2,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-      needsComma = true;
-    }
-    onObjectEnd();
-    if (_scanner.getToken() !== 2) {
-      handleError(7, [
-        2
-        /* SyntaxKind.CloseBraceToken */
-      ], []);
-    } else {
-      scanNext();
-    }
-    return true;
-  }
-  function parseArray() {
-    onArrayBegin();
-    scanNext();
-    let isFirstElement = true;
-    let needsComma = false;
-    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
-      if (_scanner.getToken() === 5) {
-        if (!needsComma) {
-          handleError(4, [], []);
-        }
-        onSeparator(",");
-        scanNext();
-        if (_scanner.getToken() === 4 && allowTrailingComma) {
-          break;
-        }
-      } else if (needsComma) {
-        handleError(6, [], []);
-      }
-      if (isFirstElement) {
-        _jsonPath.push(0);
-        isFirstElement = false;
-      } else {
-        _jsonPath[_jsonPath.length - 1]++;
-      }
-      if (!parseValue()) {
-        handleError(4, [], [
-          4,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-      needsComma = true;
-    }
-    onArrayEnd();
-    if (!isFirstElement) {
-      _jsonPath.pop();
-    }
-    if (_scanner.getToken() !== 4) {
-      handleError(8, [
-        4
-        /* SyntaxKind.CloseBracketToken */
-      ], []);
-    } else {
-      scanNext();
-    }
-    return true;
-  }
-  function parseValue() {
-    switch (_scanner.getToken()) {
-      case 3:
-        return parseArray();
-      case 1:
-        return parseObject();
-      case 10:
-        return parseString(true);
-      default:
-        return parseLiteral();
-    }
-  }
-  scanNext();
-  if (_scanner.getToken() === 17) {
-    if (options.allowEmptyContent) {
-      return true;
-    }
-    handleError(4, [], []);
-    return false;
-  }
-  if (!parseValue()) {
-    handleError(4, [], []);
-    return false;
-  }
-  if (_scanner.getToken() !== 17) {
-    handleError(9, [], []);
-  }
-  return true;
-}
-function getNodeType(value) {
-  switch (typeof value) {
-    case "boolean":
-      return "boolean";
-    case "number":
-      return "number";
-    case "string":
-      return "string";
-    case "object": {
-      if (!value) {
-        return "null";
-      } else if (Array.isArray(value)) {
-        return "array";
-      }
-      return "object";
-    }
-    default:
-      return "null";
-  }
-}
-
-// node_modules/jsonc-parser/lib/esm/main.js
-var ScanError;
-(function(ScanError2) {
-  ScanError2[ScanError2["None"] = 0] = "None";
-  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
-  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
-  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
-  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
-  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
-  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
-})(ScanError || (ScanError = {}));
-var SyntaxKind;
-(function(SyntaxKind2) {
-  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
-  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
-  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
-  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
-  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
-  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
-  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
-  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
-  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
-  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
-  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
-  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
-  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
-  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
-  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
-  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
-  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
-})(SyntaxKind || (SyntaxKind = {}));
-var parseTree2 = parseTree;
-var ParseErrorCode;
-(function(ParseErrorCode2) {
-  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
-  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
-  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
-  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
-  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
-  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
-  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
-  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
-  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
-  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
-  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
-  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
-  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
-})(ParseErrorCode || (ParseErrorCode = {}));
-
 // packages/plugin-loader-node/src/configuration.ts
 import { existsSync, promises as fs4 } from "node:fs";
 import path8 from "node:path";
@@ -35089,7 +34300,7 @@ var FullTextDocument = class _FullTextDocument {
     return this._content.substring(eolOffset, nextLineOffset);
   }
   ensureBeforeEOL(offset, lineOffset) {
-    while (offset > lineOffset && isEOL2(this._content.charCodeAt(offset - 1))) {
+    while (offset > lineOffset && isEOL(this._content.charCodeAt(offset - 1))) {
       offset--;
     }
     return offset;
@@ -35181,7 +34392,7 @@ function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
   const result = isAtLineStart ? [textOffset] : [];
   for (let i = 0; i < text2.length; i++) {
     const ch = text2.charCodeAt(i);
-    if (isEOL2(ch)) {
+    if (isEOL(ch)) {
       if (ch === 13 && i + 1 < text2.length && text2.charCodeAt(i + 1) === 10) {
         i++;
       }
@@ -35190,7 +34401,7 @@ function computeLineOffsets(text2, isAtLineStart, textOffset = 0) {
   }
   return result;
 }
-function isEOL2(char) {
+function isEOL(char) {
   return char === 13 || char === 10;
 }
 function getWellformedRange(range) {
@@ -42025,6 +41236,94 @@ var AudioWAV = class extends data_buffer_default {
 _a = AudioWAV;
 var audio_wav_default = AudioWAV;
 
+// packages/assets/src/native/wasm-binary.ts
+var NATIVE_WASM_BASE64 = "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ApSOwIAAQQBBgI7AgAA2AoiOwIAAQQBBkI7AgAA2ApyOwIAAQQBBiI7AgAA2ApCOwIAAQQBBmI7AgAA2AqSOwIAAQQBBkI7AgAA2ApiOwIAAQQBBoI7AgAA2AqyOwIAAQQBBmI7AgAA2AqCOwIAAQQBBqI7AgAA2ArSOwIAAQQBBoI7AgAA2AqiOwIAAQQBBsI7AgAA2AryOwIAAQQBBqI7AgAA2ArCOwIAAQQBBuI7AgAA2AsSOwIAAQQBBsI7AgAA2AriOwIAAQQBBACgCuJDAgAAiAEF/IAAbNgKwkMCAAEEAQQA2AvyNwIAAQQBBwI7AgAA2AsyOwIAAQQBBuI7AgAA2AsCOwIAAQQBBwI7AgAA2AsiOwIAAQQBByI7AgAA2AtSOwIAAQQBByI7AgAA2AtCOwIAAQQBB0I7AgAA2AtyOwIAAQQBB0I7AgAA2AtiOwIAAQQBB2I7AgAA2AuSOwIAAQQBB2I7AgAA2AuCOwIAAQQBB4I7AgAA2AuyOwIAAQQBB4I7AgAA2AuiOwIAAQQBB6I7AgAA2AvSOwIAAQQBB6I7AgAA2AvCOwIAAQQBB8I7AgAA2AvyOwIAAQQBB+I7AgAA2AoSPwIAAQQBB8I7AgAA2AviOwIAAQQBB+I7AgAA2AoCPwIAAQQBBgI/AgAA2AoyPwIAAQQBBiI/AgAA2ApSPwIAAQQBBgI/AgAA2AoiPwIAAQQBBiI/AgAA2ApCPwIAAQQBBkI/AgAA2ApyPwIAAQQBBkI/AgAA2ApiPwIAAQQBBmI/AgAA2AqSPwIAAQQBBmI/AgAA2AqCPwIAAQQBBoI/AgAA2AqyPwIAAQQBBoI/AgAA2AqiPwIAAQQBBqI/AgAA2ArSPwIAAQQBBqI/AgAA2ArCPwIAAQQBBsI/AgAA2AryPwIAAQQBBsI/AgAA2AriPwIAAQQBBuI/AgAA2AsSPwIAAQQBBuI/AgAA2AsCPwIAAQQBBwI/AgAA2AsyPwIAAQQBBwI/AgAA2AsiPwIAAQQBByI/AgAA2AtSPwIAAQQBB0I/AgAA2AtyPwIAAQQBByI/AgAA2AtCPwIAAQQBB2I/AgAA2AuSPwIAAQQBB0I/AgAA2AtiPwIAAQQBB4I/AgAA2AuyPwIAAQQBB2I/AgAA2AuCPwIAAQQBB6I/AgAA2AvSPwIAAQQBB4I/AgAA2AuiPwIAAQQBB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CyADEIGAgIAAIgZFDQACQEF8QXggBCgCACIBQQNxGyABQXhxaiIBIAMgASADSRsiA0UNACAGIAAgA/wKAAALIAAQhoCAgAAgBiEBCyABC5IDAQR/IAAoAgwhAgJAAkACQAJAIAFBgAJJDQAgACgCGCEDAkACQAJAIAIgAEcNACAAQRRBECAAKAIUIgIbaigCACIBDQFBACECDAILIAAoAggiASACNgIMIAIgATYCCAwBCyAAQRRqIABBEGogAhshBANAIAQhBSABIgJBFGogAkEQaiACKAIUIgEbIQQgAkEUQRAgARtqKAIAIgENAAsgBUEANgIACyADRQ0CAkACQCAAIAAoAhxBAnRB8IzAgABqIgEoAgBGDQAgAygCECAARg0BIAMgAjYCFCACDQMMBAsgASACNgIAIAJFDQQMAgsgAyACNgIQIAINAQwCCwJAIAIgACgCCCIERg0AIAQgAjYCDCACIAQ2AggPC0EAQQAoAoiQwIAAQX4gAUEDdndxNgKIkMCAAA8LIAIgAzYCGAJAIAAoAhAiAUUNACACIAE2AhAgASACNgIYCyAAKAIUIgFFDQAgAiABNgIUIAEgAjYCGA8LDwtBAEEAKAKMkMCAAEF+IAAoAhx3cTYCjJDAgAAL7gYBBH8gACABaiECAkACQAJAAkACQCAAKAIEIgNBAXENACADQQJxRQ0BIAAoAgAiAyABaiEBAkAgACADayIAQQAoApiQwIAARw0AIAIoAgRBA3FBA0cNAUEAIAE2ApCQwIAAIAIgAigCBEF+cTYCBCAAIAFBAXI2AgQgAiABNgIADwsgACADEJSAgIAACwJAAkACQCACKAIEIgNBAnENACACQQAoApyQwIAARg0CIAJBACgCmJDAgABGDQQgAiADQXhxIgMQlICAgAAgACADIAFqIgFBAXI2AgQgACABaiABNgIAIABBACgCmJDAgABHDQFBACABNgKQkMCAAA8LIAIgA0F+cTYCBCAAIAFBAXI2AgQgACABaiABNgIACwJAIAFBgAJJDQBBHyECIAFBgICACEkNBAwFCwJAAkBBACgCiJDAgAAiAkEBIAFBA3Z0IgNxDQBBACACIANyNgKIkMCAACABQfgBcUGAjsCAAGoiASECDAELIAFB+AFxIgFBgI7AgABqIQIgAUGIjsCAAGooAgAhAQsgAiAANgIIIAEgADYCDCAAIAI2AgwgACABNgIIDwtBACAANgKckMCAAEEAQQAoApSQwIAAIAFqIgE2ApSQwIAAIAAgAUEBcjYCBCAAQQAoApiQwIAARw0AQQBBADYCkJDAgABBAEEANgKYkMCAAAsPC0EAIAA2ApiQwIAAQQBBACgCkJDAgAAgAWoiATYCkJDAgAAgACABQQFyNgIEIAAgAWogATYCAA8LIAFBJiABQQh2ZyICa3ZBAXEgAkEBdHJBPnMhAgsgAEIANwIQIAAgAjYCHCACQQJ0QfCMwIAAaiEDAkBBACgCjJDAgABBASACdCIEcQ0AIAMgADYCACAAIAM2AhggACAANgIMIAAgADYCCEEAQQAoAoyQwIAAIARyNgKMkMCAAA8LAkACQAJAIAMoAgAiBCgCBEF4cSABRw0AIAQhAgwBCyABQQBBGSACQQF2ayACQR9GG3QhAwNAIAQgA0EddkEEcWoiBSgCECICRQ0CIANBAXQhAyACIQQgAigCBEF4cSABRw0ACwsgAigCCCIBIAA2AgwgAiAANgIIIABBADYCGCAAIAI2AgwgACABNgIIDwsgBUEQaiAANgIAIAAgBDYCGCAAIAA2AgwgACAANgIICw0AIAEgABCXgICAAAALDQAgASAAELyAgIAAAAtHAQF/I4CAgIAAQSBrIgMkgICAgAAgAyABNgIQIAMgADYCDCADQQE7ARwgAyACNgIYIAMgA0EMajYCFCADQRRqEJ2AgIAAAAuBAQEBf0EAIQQCQAJAIANBAE4NAEEBIQFBBCECDAELAkACQCABRQ0AIAIgAUEBIAMQk4CAgAAhBAwBCyADEIGAgIAAIQQLAkACQCAEDQBBASEBIABBATYCBAwBCyAAIAQ2AgRBACEBC0EIIQIgAyEECyAAIAJqIAQ2AgAgACABNgIAC3sBA38jgICAgABBEGsiASSAgICAACABQQRqIAAoAgAiAiAAKAIEIAJBAXQiAkEIIAJBCEsbIgIQmYCAgAACQCABKAIEQQFHDQAgASgCCCABKAIMEIOAgIAAAAsgASgCCCEDIAAgAjYCACAAIAM2AgQgAUEQaiSAgICAAAsUACABIAAoAgAgACgCBBCcgICAAAuyCgELfwJAAkAgACgCCCIDQYCAgMABcUUNAAJAAkACQAJAAkAgA0GAgICAAXFFDQAgAC8BDiIEDQFBACECDAILAkAgAkEQSQ0AIAIgASABQQNqQXxxIgVrIgZqIgdBA3EhCEEAIQlBACEKAkAgASAFRg0AQQAhBEEAIQoCQCAGQXxLDQBBACEEQQAhCgNAIAogASAEaiILLAAAQb9/SmogC0EBaiwAAEG/f0pqIAtBAmosAABBv39KaiALQQNqLAAAQb9/SmohCiAEQQRqIgQNAAsLIAEgBGohCwNAIAogCywAAEG/f0pqIQogC0EBaiELIAZBAWoiBg0ACwsCQCAIRQ0AIAUgB0H8////B3FqIgssAABBv39KIQkgCEEBRg0AIAkgCywAAUG/f0pqIQkgCEECRg0AIAkgCywAAkG/f0pqIQkLIAdBAnYhCCAJIApqIQQDQCAFIQkgCEUNBSAIQcABIAhBwAFJGyIHQQNxIQwCQAJAIAdBAnQiDUHwB3EiCg0AQQAhCwwBCyAJIApqIQZBACELIAkhCgNAIApBDGooAgAiBUF/c0EHdiAFQQZ2ckGBgoQIcSAKQQhqKAIAIgVBf3NBB3YgBUEGdnJBgYKECHEgCkEEaigCACIFQX9zQQd2IAVBBnZyQYGChAhxIAooAgAiBUF/c0EHdiAFQQZ2ckGBgoQIcSALampqaiELIApBEGoiCiAGRw0ACwsgCCAHayEIIAkgDWohBSALQQh2Qf+B/AdxIAtB/4H8B3FqQYGABGxBEHYgBGohBCAMRQ0ACyAJIAdB/AFxQQJ0aiILKAIAIgpBf3NBB3YgCkEGdnJBgYKECHEhCgJAIAxBAUYNACALKAIEIgVBf3NBB3YgBUEGdnJBgYKECHEgCmohCiAMQQJGDQAgCygCCCILQX9zQQd2IAtBBnZyQYGChAhxIApqIQoLIApBCHZB/4EccSAKQf+B/AdxakGBgARsQRB2IARqIQQMBAsCQCACDQBBACEEDAQLIAJBA3EhC0EAIQVBACEEAkAgAkEESQ0AIAJBDHEhBkEAIQRBACEFA0AgBCABIAVqIgosAABBv39KaiAKQQFqLAAAQb9/SmogCkECaiwAAEG/f0pqIApBA2osAABBv39KaiEEIAYgBUEEaiIFRw0ACyALRQ0ECyABIAVqIQoDQCAEIAosAABBv39KaiEEIApBAWohCiALQX9qIgsNAAwECwsgASACaiEGQQAhAiABIQsgBCEFA0AgCyIKIAZGDQICQAJAIAosAAAiC0F/TA0AIApBAWohCwwBCwJAIAtBYE8NACAKQQJqIQsMAQsgCkEEQQMgC0FvSxtqIQsLIAsgCmsgAmohAiAFQX9qIgUNAAsLQQAhBQsgBCAFayEECyAEIAAvAQwiCk8NACAKIARrIQlBACEKQQAhCAJAAkACQCADQR12QQNxDgQCAAECAgsgCSEIDAELIAlB/v8DcUEBdiEICyADQf///wBxIQQgACgCBCEFIAAoAgAhBgJAA0AgCkH//wNxIAhB//8DcU8NAUEBIQsgCkEBaiEKIAYgBCAFKAIQEYCAgIAAgICAgAANAwwACwtBASELIAYgASACIAUoAgwRgYCAgACAgICAAA0BIAkgCGtB//8DcSEIQQAhCgNAAkAgCkH//wNxIAhJDQBBAA8LQQEhCyAKQQFqIQogBiAEIAUoAhARgICAgACAgICAAA0CDAALCyAAKAIAIAEgAiAAKAIEKAIMEYGAgIAAgICAgAAhCwsgCws4AgF/AX4jgICAgABBEGsiASSAgICAACAAKQIAIQIgASAANgIMIAEgAjcCBCABQQRqEKqAgIAAAAv0BAEIfyOAgICAAEEQayIEJICAgIAAAkACQAJAIANBAXENACACLQAAIgUNAUEAIQUMAgsgACACIANBAXYgASgCDBGBgICAAICAgIAAIQUMAQsgASgCDCEGQQAhBwNAIAJBAWohCAJAAkACQAJAAkAgBcBBf0oNACAFQf8BcSIJQYABRg0BIAlBwAFHDQMgBCABNgIEIAQgADYCACAEQqCAgIAGNwIIIAMgB0EDdGoiBSgCACAEIAUoAgQRgICAgACAgICAAEUNAkEBIQUMBgsCQCAAIAggBUH/AXEiBSAGEYGAgIAAgICAgAANACAIIAVqIQIMBAtBASEFDAULAkAgACACQQNqIgUgAi8AASICIAYRgYCAgACAgICAAA0AIAUgAmohAgwDC0EBIQUMBAsgB0EBaiEHIAghAgwBC0GggICABiEKAkAgBUEBcUUNACACQQVqIQggAigAASEKC0EAIQkCQAJAIAVBAnENAEEAIQsgCCECDAELIAhBAmohAiAILwAAIQsLAkACQCAFQQRxDQAgAiEIDAELIAJBAmohCCACLwAAIQkLAkACQCAFQQhxDQAgCCECDAELIAhBAmohAiAILwAAIQcLAkAgBUEQcUUNACADIAtB//8DcUEDdGovAQQhCwsCQCAFQSBxRQ0AIAMgCUH//wNxQQN0ai8BBCEJCyAEIAk7AQ4gBCALOwEMIAQgCjYCCCAEIAE2AgQgBCAANgIAAkAgAyAHQQN0aiIFKAIAIAQgBSgCBBGAgICAAICAgIAARQ0AQQEhBQwDCyAHQQFqIQcLIAItAAAiBQ0AC0EAIQULIARBEGokgICAgAAgBQvfBgILfwF+I4CAgIAAQRBrIgIkgICAgABBCiEDIAAoAgAiBCEFAkAgBEHoB0kNAEEKIQMgBCEFA0AgAkEGaiADaiIGQXxqIAUiACAAQZDOAG4iBUGQzgBsayIHQf//A3FB5ABuIghBAXQvAIiFwIAAOwAAIAZBfmogByAIQeQAbGtB//8DcUEBdC8AiIXAgAA7AAAgA0F8aiEDIABB/6ziBEsNAAsLAkACQCAFQQlLDQAgBSEADAELIAJBBmogA0F+aiIDaiAFIAVB//8DcUHkAG4iAEHkAGxrQf//A3FBAXQvAIiFwIAAOwAACwJAAkAgBEUNACAARQ0BCyACQQZqIANBf2oiA2ogAEEBdC0AiYXAgAA6AAALQStBfyABKAIIIgBBgICAAXEiBRshBCAAQYCAgARxQRd2IQkgAkEGaiADaiEKAkACQCAFQRV2QQogA2siC2oiByABLwEMIghPDQACQAJAAkAgAEGAgIAIcQ0AIAggB2shDEEAIQNBACEIAkACQAJAIABBHXZBA3EOBAIAAQACCyAMIQgMAQsgDEH+/wNxQQF2IQgLIABB////AHEhByABKAIEIQYgASgCACEFA0AgA0H//wNxIAhB//8DcU8NAkEBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMBQsLIAEgASkCCCINp0GAgID/eXFBsICAgAJyNgIIQQEhACABKAIAIgUgASgCBCIGIAQgCRCggICAAA0DQQAhAyAIIAdrQf//A3EhBwNAIANB//8DcSAHTw0CQQEhACADQQFqIQMgBUEwIAYoAhARgICAgACAgICAAEUNAAwECwtBASEAIAUgBiAEIAkQoICAgAANAiAFIAogCyAGKAIMEYGAgIAAgICAgAANAiAMIAhrQf//A3EhCEEAIQMDQAJAIANB//8DcSAISQ0AQQAhAAwEC0EBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMAwsLQQEhACAFIAogCyAGKAIMEYGAgIAAgICAgAANASABIA03AghBACEADAELQQEhACABKAIAIgMgASgCBCIFIAQgCRCggICAAA0AIAMgCiALIAUoAgwRgYCAgACAgICAACEACyACQRBqJICAgIAAIAALRgACQCACQX9GDQAgACACIAEoAhARgICAgACAgICAAEUNAEEBDwsCQCADDQBBAA8LIAAgA0EAIAEoAgwRgYCAgACAgICAAAsSACABQYmHwIAAQRgQnICAgAALEgAgAUHphsCAAEEgEJyAgIAAC1IBAX8jgICAgABBEGsiACSAgICAACAAQRw2AgQgAEHQicCAADYCACAAQYSAgIAArUIghiAArYQ3AwhBzYHAgAAgAEEIakHsicCAABCYgICAAAALEwBB0IbAgABBMyAAEJiAgIAAAAvJAQECfyOAgICAAEEQayIEJICAgIAAQQBBACgCzJDAgAAiBUEBajYCzJDAgAACQCAFQQBIDQACQAJAQQAtAMSQwIAADQBBAEEBOgDEkMCAAEEAQQAoAsCQwIAAQQFqNgLAkMCAAEEAKALIkMCAACIFQX9MDQIgBUEBaiIBIAVODQEQo4CAgAAACyAEQQhqIAAgASgCGBGCgICAAICAgIAADAELQQAgAUF/ajYCyJDAgABBAEEAOgDEkMCAACACRQ0AEKaAgIAAAAsACwMAAAsJACAAQQA2AgALHgAgAEEAKQKoiMCAADcCCCAAQQApAqCIwIAANwIACw4AQQBBAToA0JDAgAAACwsAIAAQq4CAgAAAC4wBAQN/I4CAgIAAQRBrIgEkgICAgAACQCAAKAIAIgIoAgQiA0EBcUUNACACKAIAIQIgASADQQF2NgIEIAEgAjYCACABQeiHwIAAIAAoAggiAC0ACCAALQAJEKWAgIAAAAsgAUF/NgIAIAEgADYCDCABQYSIwIAAIAAoAggiAC0ACCAALQAJEKWAgIAAAAuAAQEDfwJAAkACQCAAKAIAIgFBAUgNACAAKAIEIgJBfGooAgAiAEF4cSIDQQRBCCAAQQNxIgAbIAFqSQ0BAkAgAEUNACADIAFBJ2pLDQMLIAIQhoCAgAALDwtBwIjAgABB8IjAgAAQh4CAgAAAC0GAicCAAEGwicCAABCHgICAAAALVAACQCAAKAIAQX9GDQAgASgCACAAKAIEIAAoAgggASgCBCgCDBGBgICAAICAgIAADwsgASgCACABKAIEIAAoAgwoAgAiACgCACAAKAIEEJ6AgIAAC/0BAgJ/AX4jgICAgABBIGsiAiSAgICAAAJAIAEoAgBBf0cNACABKAIMIQMgAkEANgIYIAJCgICAgBA3AhAgAkEQakHQh8CAACADKAIAIgMoAgAgAygCBBCegICAABogAiACKAIYIgM2AgggAiACKQIQIgQ3AwAgASADNgIIIAEgBDcCAAsgASgCCCEDIAFBADYCCCABKQIAIQQgAUKAgICAEDcCACACIAM2AhggAiAENwMQAkBBDBCBgICAACIBDQBBBEEMEJaAgIAAAAsgASACKAIYNgIIIAEgAikDEDcCACAAQYyKwIAANgIEIAAgATYCACACQSBqJICAgIAAC6EBAgJ/AX4jgICAgABBIGsiAiSAgICAAAJAIAEoAgBBf0cNACABKAIMIQMgAkEANgIcIAJCgICAgBA3AhQgAkEUakHQh8CAACADKAIAIgMoAgAgAygCBBCegICAABogAiACKAIcIgM2AhAgAiACKQIUIgQ3AwggASADNgIIIAEgBDcCAAsgAEGMisCAADYCBCAAIAE2AgAgAkEgaiSAgICAAAufAQEBfyOAgICAAEEQayIDJICAgIAAAkAgAiABaiIBIAJPDQBBAEEAEIOAgIAAAAsgA0EEaiAAKAIAIgIgACgCBCACQQF0IgIgASACIAFLGyICQQggAkEISxsiAhCxgICAAAJAIAMoAgRBAUcNACADKAIIIAMoAgwQg4CAgAAACyADKAIIIQEgACACNgIAIAAgATYCBCADQRBqJICAgIAAC4EBAQF/QQAhBAJAAkAgA0EATg0AQQEhAUEEIQIMAQsCQAJAIAFFDQAgAiABQQEgAxCTgICAACEEDAELIAMQgYCAgAAhBAsCQAJAIAQNAEEBIQEgAEEBNgIEDAELIAAgBDYCBEEAIQELQQghAiADIQQLIAAgAmogBDYCACAAIAE2AgALfgEDfwJAAkACQCAAKAIAIgFFDQAgACgCBCICQXxqKAIAIgBBeHEiA0EEQQggAEEDcSIAGyABakkNAQJAIABFDQAgAyABQSdqSw0DCyACEIaAgIAACw8LQcCIwIAAQfCIwIAAEIeAgIAAAAtBgInAgABBsInAgAAQh4CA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ACAFQQFxIQogBUH+////A3EhCUEAIQIDQCAHIAJqIgUgBSkDACIIQn+FQgeIQoGChIiQoMCAAYMgCEL//v379+/fv/8AhHw3AwAgBUEIaiIFIAUpAwAiCEJ/hUIHiEKBgoSIkKDAgAGDIAhC//79+/fv37//AIR8NwMAIAJBEGohAiAJQX5qIgkNAAsgCkUNAQsgByACaiICIAIpAwAiCEJ/hUIHiEKBgoSIkKDAgAGDIAhC//79+/fv37//AIR8NwMACwJAAkAgBEEISQ0AIAcgBGogBykAADcAAAwBCyAERQ0AIAdBCGogByAE/AoAAAtBACEFA0AgBSICQQFqIQUCQCAHIAJqIgotAABBgAFHDQAgByAFQWxsaiEOIAdBACACa0EUbGpBbGohDAJAA0AgAyAMNQIAQpX4qfqXt96bnn9+pyILcSIJIQ0CQCAHIAlqKQAAQoCBgoSIkKDAgH+DIghCAFINAEEIIQQgCSENA0AgDSAEaiENIARBCGohBCAHIA0gA3EiDWopAABCgIGChIiQoMCAf4MiCFANAAsLAkAgByAIeqdBA3YgDWogA3EiDWosAABBAEgNACAHKQMAQoCBgoSIkKDAgH+DeqdBA3YhDQsCQCANIAlrIAIgCWtzIANxQQhJDQAgByANaiIJLQAAIQQgCSALQRl2Igs6AAAgByANQXhqIANxakEIaiALOgAAIAcgDUFsbGoiCUFsaiENIARB/wFGDQIgDigAACELIA4gDSgAADYAACANIAs2AAAgDigABCENIA4gCUFwaiILKAAANgAEIAsgDTYAACAOKAAIIQ0gDiAJQXRqIgsoAAA2AAggCyANNgAAIA4oAAwhDSAOIAlBeGoiCygAADYADCALIA02AAAgDigAECENIA4gCUF8aiIJKAAANgAQIAkgDTYAAAwBCwsgCiALQRl2Igk6AAAgByACQXhqIANxakEIaiAJOgAADAELIApB/wE6AAAgByACQXhqIANxakEIakH/AToAACANIA4oABA2ABAgDSAOKQAINwAIIA0gDikAADcAAAsgAiADRw0ACwsgACAGIAFrNgIIC0F/DwtBoYfAgABBOUHAh8CAABCYgICAAAALQaGHwIAAQTlBwIfAgAAQmICAgAAAC0HAiMCAAEHwiMCAABCHgICAAAALQYCJwIAAQbCJwIAAEIeAgIAAAAuoAQEFfyAAKAIAIQEgABC/gICAAAJAIAAoAggiAiABIAAoAgwiA2tNDQAgACgCACEEAkACQCABIAJrIgUgAyAFayIDTQ0AIAQgAWsgA08NAQsgBCAFayEBAkAgBUECdCIDRQ0AIAAoAgQiBSABQQJ0aiAFIAJBAnRqIAP8CgAACyAAIAE2AggPCyADQQJ0IgJFDQAgACgCBCIAIAFBAnRqIAAgAvwKAAALC38BA38jgICAgABBEGsiASSAgICAACABQQRqIAAoAgAiAiAAKAIEIAJBAXQiAkEEIAJBBEsbIgJBBEEEEMCAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBCDgICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALrgECAn8BfkEBIQZBBCEHAkACQCAFrSADrX4iCEIgiKdFDQBBACEDDAELAkAgCKciA0GAgICAeCAEa00NAEEAIQMMAQsCQAJAAkACQCABRQ0AIAIgBSABbCAEIAMQk4CAgAAhBwwBCwJAIAMNACAEIQcMAgsgAxCBgICAACEHCyAHDQAgACAENgIEDAELIAAgBzYCBEEAIQYLQQghBwsgACAHaiADNgIAIAAgBjYCAAt/AQN/I4CAgIAAQRBrIgEkgICAgAAgAUEEaiAAKAIAIgIgACgCBCACQQF0IgJBBCACQQRLGyICQQJBAhDAgICAAAJAIAEoAgRBAUcNACABKAIIIAEoAgwQg4CAgAAACyABKAIIIQMgACACNgIAIAAgAzYCBCABQRBqJICAgIAAC6MBAQF/I4CAgIAAQRBrIgMkgICAgAACQCACIAFqIgEgAk8NAEEAQQAQg4CAgAAACyADQQRqIAAoAgAiAiAAKAIEIAJBAXQiAiABIAIgAUsbIgJBCCACQQhLGyICQQFBARDAgICAAAJAIAMoAgRBAUcNACADKAIIIAMoAgwQg4CAgAAACyADKAIIIQEgACACNgIAIAAgATYCBCADQRBqJICAgIAACwvPEAIAQYCAwAAL4AwWc2xpY2UgaW5kZXggc3RhcnRzIGF0IMANIGJ1dCBlbmRzIGF0IMAAIGluZGV4IG91dCBvZiBib3VuZHM6IHRoZSBsZW4gaXMgwBIgYnV0IHRoZSBpbmRleCBpcyDAABJyYW5nZSBzdGFydCBpbmRleCDAIiBvdXQgb2YgcmFuZ2UgZm9yIHNsaWNlIG9mIGxlbmd0aCDAABByYW5nZSBlbmQgaW5kZXggwCIgb3V0IG9mIHJhbmdlIGZvciBzbGljZSBvZiBsZW5ndGggwABjb3JlL3NyYy9zb21fbHoucnMAL2NhcmdvL3JlZ2lzdHJ5LzI1Y2RkNTdmYWU5ZjA0NjIvaGFzaGJyb3duLTAuMTcuMS9zcmMvcmF3LnJzAC9ydXN0Yy8wZWYxYmMzODYwNTk1OTZkYWRhOGZiNjViNTA0MjVhYWIyZWE2MzdhL2xpYnJhcnkvc3RkL3NyYy9zeXMvc3luYy9yd2xvY2svbm9fdGhyZWFkcy5ycwBjb3JlL3NyYy9icnIucnMAY29yZS9zcmMvcGxhbmFyLnJzAC9ydXN0Yy8wZWYxYmMzODYwNTk1OTZkYWRhOGZiNjViNTA0MjVhYWIyZWE2MzdhL2xpYnJhcnkvYWxsb2Mvc3JjL3Jhd192ZWMvbW9kLnJzAC9jYXJnby9yZWdpc3RyeS8yNWNkZDU3ZmFlOWYwNDYyL2RsbWFsbG9jLTAuMi4xNC9zcmMvZGxtYWxsb2MucnMAd2FzbS9zcmMvbGliLnJzAAAAMgIQAA8AAAA2AAAAIQAAADICEAAPAAAAFAAAACoAAABjYXBhY2l0eSBvdmVyZmxvdwAAAKABEABQAAAAHQAAAAUAAAAwMDAxMDIwMzA0MDUwNjA3MDgwOTEwMTExMjEzMTQxNTE2MTcxODE5MjAyMTIyMjMyNDI1MjYyNzI4MjkzMDMxMzIzMzM0MzUzNjM3MzgzOTQwNDE0MjQzNDQ0NTQ2NDc0ODQ5NTA1MTUyNTM1NDU1NTY1NzU4NTk2MDYxNjI2MzY0NjU2NjY3Njg2OTcwNzE3MjczNzQ3NTc2Nzc3ODc5ODA4MTgyODM4NDg1ODY4Nzg4ODk5MDkxOTI5Mzk0OTU5Njk3OTg5OWF0dGVtcHQgdG8gZGl2aWRlIGJ5IHplcm9SZWZDZWxsIGFscmVhZHkgbXV0YWJseSBib3Jyb3dlZFJlZkNlbGwgYWxyZWFkeSBib3Jyb3dlZEhhc2ggdGFibGUgY2FwYWNpdHkgb3ZlcmZsb3cAAADiABAAPAAAACQAAAAoAAAABQAAAAwAAAAEAAAABgAAAAcAAAAIAAAAAAAAAAgAAAAEAAAACQAAAAoAAAALAAAADAAAAA0AAAAQAAAABAAAAA4AAAAPAAAAEAAAABEAAABc9ulf3AL2ufHBcGzyYcEkc81V+Y2OSWKwtOuFL7WeZGFzc2VydGlvbiBmYWlsZWQ6IHBzaXplID49IHNpemUgKyBtaW5fb3ZlcmhlYWQAAPEBEABAAAAA6QQAAAkAAABhc3NlcnRpb24gZmFpbGVkOiBwc2l6ZSA8PSBzaXplICsgbWF4X292ZXJoZWFkAADxARAAQAAAAO8EAAANAAAA8QEQAEAAAABNBQAAHgAAAHJ3bG9jayBvdmVyZmxvd2VkIHJlYWQgbG9ja3MfARAAXQAAABgAAAAsAAAAAAAAAAgAAAAEAAAAEgAAAAUAAAAMAAAABAAAABMAAAAAAAAA//////////8gBRAAAAAAAAAAAAAAAAAAfQEQAA8AAABIAAAAJAAAAH0BEAAPAAAALwAAABAAAAB9ARAADwAAAIkAAAAOAAAAfQEQAA8AAABsAAAALAAAAI0BEAASAAAAIAAAABwAAACNARAAEgAAAB0AAAAiAAAAjQEQABIAAAAcAAAAHAAAAI0BEAASAAAAPgAAABkAAACNARAAEgAAADUAAAAgAAAAjQEQABIAAAA0AAAAHgAAAB8AAAAPAAAABwAAAAMAAAABAAAAAAAAAM8AEAASAAAANwAAABAAAADPABAAEgAAADkAAAAWAAAAzwAQABIAAACTAAAALQAAAM8AEAASAAAAdQAAACkAAADPABAAEgAAAFEAAAAcAAAAzwAQABIAAABWAAAAGAAAAM8AEAASAAAARgAAACMAAAAAQeCMwAAL3AMAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEA/w8AAA==";
+
+// packages/assets/src/native/index.ts
+var WASM_FUNCTIONS = [
+  "uttori_alloc",
+  "uttori_free",
+  "uttori_output_ptr",
+  "uttori_som_lz_compress",
+  "uttori_planar_decode",
+  "uttori_planar_encode",
+  "uttori_brr_decode",
+  "uttori_brr_encode"
+];
+var isWasmExports = (value) => Reflect.get(value, "memory") instanceof WebAssembly.Memory && WASM_FUNCTIONS.every((name) => typeof Reflect.get(value, name) === "function");
+var bytesOf = (view) => new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+var samplesOf = (bytes) => {
+  const samples = new Int16Array(bytes.byteLength / 2);
+  bytesOf(samples).set(bytes);
+  return samples;
+};
+var decodeBase64 = (text2) => {
+  const binary = atob(text2);
+  const bytes = new Uint8Array(binary.length);
+  for (let index2 = 0; index2 < binary.length; index2++) {
+    bytes[index2] = binary.charCodeAt(index2);
+  }
+  return bytes;
+};
+function loadNativeCodecs() {
+  if (typeof WebAssembly !== "object") {
+    return void 0;
+  }
+  let exports;
+  try {
+    ({ exports } = new WebAssembly.Instance(
+      new WebAssembly.Module(decodeBase64(NATIVE_WASM_BASE64))
+    ));
+  } catch {
+    return void 0;
+  }
+  if (!isWasmExports(exports)) {
+    return void 0;
+  }
+  const call = (input2, invoke) => {
+    const pointer = exports.uttori_alloc(input2.length);
+    try {
+      new Uint8Array(exports.memory.buffer, pointer, input2.length).set(input2);
+      const length = invoke(pointer, input2.length);
+      if (length < 0) {
+        throw new Error(`Native codec rejected its input (${length}).`);
+      }
+      return new Uint8Array(exports.memory.buffer, exports.uttori_output_ptr(), length).slice();
+    } finally {
+      exports.uttori_free(pointer, input2.length);
+    }
+  };
+  return {
+    somLzCompress: (source, mode3, header) => call(
+      source,
+      (pointer, length) => exports.uttori_som_lz_compress(pointer, length, mode3, header)
+    ),
+    planarDecode: (bytes, depth) => call(bytes, (pointer, length) => exports.uttori_planar_decode(pointer, length, depth)),
+    planarEncode: (indexes, depth) => call(indexes, (pointer, length) => exports.uttori_planar_encode(pointer, length, depth)),
+    brrDecode: (bytes, loopBlock, repeatCount) => samplesOf(
+      call(
+        bytes,
+        (pointer, length) => exports.uttori_brr_decode(pointer, length, loopBlock, repeatCount)
+      )
+    ),
+    brrEncode: (samples, looped) => call(
+      bytesOf(samples),
+      (pointer, length) => exports.uttori_brr_encode(pointer, length, Number(looped))
+    )
+  };
+}
+var preference;
+var selected;
+function nativeCodecs() {
+  if (selected !== void 0) {
+    return selected ?? void 0;
+  }
+  const disabled = (preference ?? globalThis.process?.env?.UTTORI_ASM_NATIVE) === "js";
+  const resolved = disabled ? void 0 : loadNativeCodecs();
+  selected = resolved ?? null;
+  return resolved;
+}
+
 // packages/assets/src/validation.ts
 function integer2(value, label, minimum, maximum) {
   if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
@@ -42057,6 +41356,7 @@ function fail(message) {
 }
 
 // packages/assets/src/snes.ts
+var NATIVE_PLANAR_MIN_BYTES = 16384;
 var planeOffset = (depth, plane, row) => {
   if (depth === 3 && plane === 2) {
     return 16 + row;
@@ -42074,62 +41374,107 @@ var validateTile = (tile, label, maximum) => {
     row.forEach((pixel, x) => integer2(pixel, `${label} pixel ${x},${y}`, 0, maximum));
   });
 };
-function decodePlanarTiles(bytes, depth) {
+var planeOffsetTable = (depth) => {
+  const table = new Uint8Array(8 * depth);
+  for (let row = 0; row < 8; row++) {
+    for (let plane = 0; plane < depth; plane++) {
+      table[row * depth + plane] = planeOffset(depth, plane, row);
+    }
+  }
+  return table;
+};
+var tilesFromIndexes = (indexes) => {
+  const tiles = [];
+  for (let start = 0; start < indexes.length; start += 64) {
+    const rows2 = [];
+    for (let row = start; row < start + 64; row += 8) {
+      rows2.push([
+        indexes[row],
+        indexes[row + 1],
+        indexes[row + 2],
+        indexes[row + 3],
+        indexes[row + 4],
+        indexes[row + 5],
+        indexes[row + 6],
+        indexes[row + 7]
+      ]);
+    }
+    tiles.push(rows2);
+  }
+  return tiles;
+};
+var indexesFromTiles = (tiles, label, maximum) => {
+  const indexes = new Uint8Array(tiles.length * 64);
+  for (let tileIndex = 0; tileIndex < tiles.length; tileIndex++) {
+    const tile = tiles[tileIndex];
+    validateTile(tile, `${label} ${tileIndex}`, maximum);
+    for (let row = 0; row < 8; row++) {
+      indexes.set(tile[row], tileIndex * 64 + row * 8);
+    }
+  }
+  return indexes;
+};
+function decodePlanarIndexes(bytes, depth) {
   const size = depth * 8;
   const count = unitCount(bytes, size, "Planar tile stream");
-  return Array.from(
-    { length: count },
-    (_, tileIndex) => Array.from(
-      { length: 8 },
-      (_row, row) => Array.from({ length: 8 }, (_column, column) => {
-        let pixel = 0;
-        for (let plane = 0; plane < depth; plane++) {
-          const byte = bytes[tileIndex * size + planeOffset(depth, plane, row)];
-          pixel |= (byte >> 7 - column & 1) << plane;
+  const native = bytes.length >= NATIVE_PLANAR_MIN_BYTES ? nativeCodecs() : void 0;
+  if (native) {
+    return native.planarDecode(bytes, depth);
+  }
+  const offsets = planeOffsetTable(depth);
+  const indexes = new Uint8Array(count * 64);
+  for (let tileIndex = 0; tileIndex < count; tileIndex++) {
+    const source = tileIndex * size;
+    for (let row = 0; row < 8; row++) {
+      const target = tileIndex * 64 + row * 8;
+      for (let plane = 0; plane < depth; plane++) {
+        const byte = bytes[source + offsets[row * depth + plane]];
+        for (let column = 0; column < 8; column++) {
+          indexes[target + column] |= (byte >> 7 - column & 1) << plane;
         }
-        return pixel;
-      })
-    )
-  );
+      }
+    }
+  }
+  return indexes;
+}
+function encodePlanarIndexes(indexes, depth) {
+  const count = unitCount(indexes, 64, "Planar index stream");
+  const maximum = 2 ** depth - 1;
+  const size = depth * 8;
+  const offsets = planeOffsetTable(depth);
+  const bytes = new Uint8Array(count * size);
+  for (let tileIndex = 0; tileIndex < count; tileIndex++) {
+    const target = tileIndex * size;
+    for (let row = 0; row < 8; row++) {
+      const source = tileIndex * 64 + row * 8;
+      for (let column = 0; column < 8; column++) {
+        if (indexes[source + column] > maximum) {
+          integer2(indexes[source + column], `Tile ${tileIndex} pixel ${column},${row}`, 0, maximum);
+        }
+      }
+      for (let plane = 0; plane < depth; plane++) {
+        let byte = 0;
+        for (let column = 0; column < 8; column++) {
+          byte |= (indexes[source + column] >> plane & 1) << 7 - column;
+        }
+        bytes[target + offsets[row * depth + plane]] = byte;
+      }
+    }
+  }
+  return bytes;
+}
+function decodePlanarTiles(bytes, depth) {
+  return tilesFromIndexes(decodePlanarIndexes(bytes, depth));
 }
 function encodePlanarTiles(tiles, depth) {
-  const size = depth * 8;
-  const bytes = new Uint8Array(tiles.length * size);
-  tiles.forEach((tile, tileIndex) => {
-    validateTile(tile, `Tile ${tileIndex}`, 2 ** depth - 1);
-    tile.forEach(
-      (row, y) => row.forEach((pixel, x) => {
-        for (let plane = 0; plane < depth; plane++) {
-          if ((pixel & 1 << plane) !== 0) {
-            bytes[tileIndex * size + planeOffset(depth, plane, y)] |= 1 << 7 - x;
-          }
-        }
-      })
-    );
-  });
-  return bytes;
+  return encodePlanarIndexes(indexesFromTiles(tiles, "Tile", 2 ** depth - 1), depth);
 }
 function decodeMode7Tiles(bytes) {
-  const count = unitCount(bytes, 64, "Mode 7 tile stream");
-  return Array.from(
-    { length: count },
-    (_, tileIndex) => Array.from(
-      { length: 8 },
-      (_row, row) => Array.from({ length: 8 }, (_column, column) => bytes[tileIndex * 64 + row * 8 + column])
-    )
-  );
+  unitCount(bytes, 64, "Mode 7 tile stream");
+  return tilesFromIndexes(bytes);
 }
 function encodeMode7Tiles(tiles) {
-  const bytes = new Uint8Array(tiles.length * 64);
-  tiles.forEach((tile, tileIndex) => {
-    validateTile(tile, `Mode 7 tile ${tileIndex}`, 255);
-    tile.forEach(
-      (row, y) => row.forEach((pixel, x) => {
-        bytes[tileIndex * 64 + y * 8 + x] = pixel;
-      })
-    );
-  });
-  return bytes;
+  return indexesFromTiles(tiles, "Mode 7 tile", 255);
 }
 function decodeBgr555(bytes) {
   const count = unitCount(bytes, 2, "BGR555 palette");
@@ -42175,7 +41520,7 @@ function encodeBgMap(entries3) {
   return bytes;
 }
 function decodeMode7Map(bytes) {
-  return [...bytes];
+  return Array.from(bytes);
 }
 function encodeMode7Map(indexes) {
   return Uint8Array.from(indexes.map((value, index2) => integer2(value, `Index ${index2}`, 0, 255)));
@@ -42424,14 +41769,16 @@ function decodeBrrPcm(bytes, loopOffset, repeatCount = 0) {
   if (loopOffset === void 0 && repeatCount > 0) {
     throw new Error("BRR replay requires a loop offset.");
   }
-  const output = [];
+  const loopBlocks = loopOffset === void 0 ? 0 : blocks.length - loopOffset / 9;
+  const output = new Int16Array((blocks.length + repeatCount * loopBlocks) * 16);
+  let written = 0;
   let state = { previous: 0, previous2: 0 };
   const play = (startBlock) => {
     for (let index2 = startBlock; index2 < blocks.length; index2++) {
       const block = blocks[index2];
       for (const nibble2 of block.nibbles) {
         const sample = decodeNibble(nibble2, block.range, block.filter, state);
-        output.push(sample);
+        output[written++] = sample;
         state = { previous: sample, previous2: state.previous };
       }
     }
@@ -42442,7 +41789,7 @@ function decodeBrrPcm(bytes, loopOffset, repeatCount = 0) {
       play(loopOffset / 9);
     }
   }
-  return Int16Array.from(output);
+  return output;
 }
 function candidateBlock(source, start, range, filter, initial) {
   let state = initial;
@@ -42471,6 +41818,10 @@ function candidateBlock(source, start, range, filter, initial) {
 function encodeBrrPcm(samples, loop) {
   if (samples.length === 0 || samples.length % 16 !== 0) {
     throw new Error("BRR encoding requires at least one whole 16-sample block.");
+  }
+  const native = nativeCodecs();
+  if (native) {
+    return native.brrEncode(samples, loop);
   }
   const bytes = new Uint8Array(samples.length / 16 * 9);
   let state = { previous: 0, previous2: 0 };
@@ -45564,15 +44915,21 @@ function selectPalette(image, options, resources, capacity) {
       }
       const external = externalPalette(resource);
       colors = external.colors;
-      const used = /* @__PURE__ */ new Set();
+      const unused = /* @__PURE__ */ new Map();
+      for (let candidateIndex = colors.length - 1; candidateIndex >= 0; candidateIndex--) {
+        const key = colorKey(colors[candidateIndex]);
+        const candidates = unused.get(key);
+        if (candidates) {
+          candidates.push(candidateIndex);
+        } else {
+          unused.set(key, [candidateIndex]);
+        }
+      }
       sourceToNative = image.palette.map((source, index2) => {
-        const match = colors.findIndex(
-          (candidate, candidateIndex) => !used.has(candidateIndex) && colorKey(candidate) === colorKey(source)
-        );
-        if (match < 0) {
+        const match = unused.get(colorKey(source))?.pop();
+        if (match === void 0) {
           throw new Error(`External palette loses source entry ${index2}.`);
         }
-        used.add(match);
         return match;
       });
       indexes = Uint8Array.from(image.indexes, (index2) => sourceToNative[index2]);
@@ -47124,12 +46481,12 @@ function convertRoomAsset(source, options) {
   for (const section of ["objects", "assembly", "triggers"]) {
     outputs[section] = { bytes: encodeRoomSection(room, section) };
   }
-  const selected = options.section;
+  const selected2 = options.section;
   invariant(
-    typeof selected === "string" && Object.hasOwn(outputs, selected),
+    typeof selected2 === "string" && Object.hasOwn(outputs, selected2),
     "Select a room section."
   );
-  return { primaryOutput: selected, outputs };
+  return { primaryOutput: selected2, outputs };
 }
 function renderRoomAsset(room, preview, { layer, story } = {}) {
   if (layer !== void 0 && layer !== 1 && layer !== 2) {
@@ -51654,21 +51011,22 @@ function encodeBossMask(data) {
   if (!(data instanceof Uint8Array) || !data.length || data.length > 65536) {
     throw new Error("Boss mask needs 1..65536 bytes.");
   }
-  const output = [];
+  const output = new Uint8Array(Math.ceil(data.length / 8) + data.length);
+  let written = 0;
   for (let start = 0; start < data.length; start += 8) {
     let mask = 0;
-    const literals = [];
+    const maskOffset = written++;
     for (let bit2 = 0; bit2 < 8 && start + bit2 < data.length; bit2++) {
       const index2 = start + bit2;
       const previous = index2 >= 2 ? data[index2 - 2] : 0;
       if (data[index2] !== previous) {
         mask |= 1 << 7 - bit2;
-        literals.push(data[index2]);
+        output[written++] = data[index2];
       }
     }
-    output.push(mask, ...literals);
+    output[maskOffset] = mask;
   }
-  const encoded = Uint8Array.from(output);
+  const encoded = output.slice(0, written);
   const decoded2 = expandBossMask(encoded, data.length);
   if (decoded2.consumed !== encoded.length || decoded2.data.some((byte, index2) => byte !== data[index2])) {
     throw new Error("Boss graphics mask inverse failed.");
@@ -51748,16 +51106,20 @@ function compressSomLz(source, options = {}) {
     Object.keys(options).every((key) => ["mode", "unusedHeaderByte"].includes(key)),
     "Unknown LZ option."
   );
-  const selected = options.mode ?? "auto";
+  const selected2 = options.mode ?? "auto";
   const header = options.unusedHeaderByte ?? 0;
-  if (selected !== "auto" && !(typeof selected === "number" && Number.isInteger(selected) && selected >= 0 && selected < DISTANCE_MASKS.length)) {
+  if (selected2 !== "auto" && !(typeof selected2 === "number" && Number.isInteger(selected2) && selected2 >= 0 && selected2 < DISTANCE_MASKS.length)) {
     invariant(false, "Invalid LZ mode.");
   }
   if (typeof header !== "number" || !Number.isInteger(header) || header < 0 || header > 255) {
     invariant(false, "Invalid unused LZ header byte.");
   }
-  const mode3 = selected === "auto" ? "auto" : selected;
+  const mode3 = selected2 === "auto" ? "auto" : selected2;
   const unusedHeaderByte = header;
+  const native = nativeCodecs();
+  if (native) {
+    return native.somLzCompress(source, mode3 === "auto" ? -1 : mode3, unusedHeaderByte);
+  }
   const modes = mode3 === "auto" ? DISTANCE_MASKS.map((_, index2) => index2) : [mode3];
   let best;
   for (const selectedMode of modes) {
@@ -51774,24 +51136,36 @@ function encodeMode(source, mode3, unusedHeaderByte) {
   const maxDistance = (mask + 1) * LZ_DISTANCE_LOW_VALUES;
   const maxLength = Math.floor(LZ_TOKEN_PAYLOAD_MASK / (mask + 1)) + LZ_MIN_COPY_BYTES;
   const seen = /* @__PURE__ */ new Map();
-  const matches = Array.from({ length: source.length }, () => new Uint16Array(maxLength + 1));
+  const stride = maxLength + 1;
+  const matches = new Uint16Array(source.length * stride);
   const add = (position) => {
     if (position + 2 >= source.length) {
       return;
     }
     const key = source[position] << 16 | source[position + 1] << 8 | source[position + 2];
-    const positions = seen.get(key) ?? [];
-    positions.push(position);
-    while (positions.length > MATCH_CANDIDATE_LIMIT || positions.length && position - positions[0] >= maxDistance) {
-      positions.shift();
+    let window2 = seen.get(key);
+    if (!window2) {
+      window2 = { positions: [], head: 0 };
+      seen.set(key, window2);
     }
-    seen.set(key, positions);
+    const { positions } = window2;
+    positions.push(position);
+    while (positions.length - window2.head > MATCH_CANDIDATE_LIMIT || positions.length > window2.head && position - positions[window2.head] >= maxDistance) {
+      window2.head++;
+    }
+    if (window2.head >= MATCH_CANDIDATE_LIMIT) {
+      positions.splice(0, window2.head);
+      window2.head = 0;
+    }
   };
   for (let cursor = 0; cursor < source.length; cursor++) {
     if (cursor + 2 < source.length) {
       const key = source[cursor] << 16 | source[cursor + 1] << 8 | source[cursor + 2];
-      const positions = seen.get(key) ?? [];
-      for (let index2 = positions.length - 1; index2 >= 0; index2--) {
+      const window2 = seen.get(key);
+      const positions = window2?.positions ?? [];
+      const head = window2?.head ?? 0;
+      const row = cursor * stride;
+      for (let index2 = positions.length - 1; index2 >= head; index2--) {
         const candidateDistance = cursor - positions[index2];
         if (candidateDistance > maxDistance) {
           break;
@@ -51801,8 +51175,8 @@ function encodeMode(source, mode3, unusedHeaderByte) {
           candidateLength++;
         }
         for (let length = LZ_MIN_COPY_BYTES; length <= candidateLength; length++) {
-          if (matches[cursor][length] === 0 || candidateDistance < matches[cursor][length]) {
-            matches[cursor][length] = candidateDistance;
+          if (matches[row + length] === 0 || candidateDistance < matches[row + length]) {
+            matches[row + length] = candidateDistance;
           }
         }
       }
@@ -51823,7 +51197,7 @@ function encodeMode(source, mode3, unusedHeaderByte) {
       }
     }
     for (let length = LZ_MIN_COPY_BYTES; length <= maxLength && cursor + length <= source.length; length++) {
-      const matchDistance = matches[cursor][length];
+      const matchDistance = matches[cursor * stride + length];
       if (!matchDistance) {
         continue;
       }
@@ -51837,23 +51211,28 @@ function encodeMode(source, mode3, unusedHeaderByte) {
     cost[cursor] = bestCost;
     choice[cursor] = bestChoice;
   }
-  const output = [mode3, unusedHeaderByte, source.length >>> 8, source.length & 255];
+  const output = new Uint8Array(LZ_HEADER_BYTES + cost[0]);
+  output[0] = mode3;
+  output[1] = unusedHeaderByte;
+  output[2] = source.length >>> 8;
+  output[3] = source.length & 255;
+  let written = LZ_HEADER_BYTES;
   for (let cursor = 0; cursor < source.length; ) {
     const length = choice[cursor];
     if (length > 0) {
-      output.push(length - 1, ...source.subarray(cursor, cursor + length));
+      output[written++] = length - 1;
+      output.set(source.subarray(cursor, cursor + length), written);
+      written += length;
       cursor += length;
     } else {
       const runLength = -length;
       const encodedDistance = distance[cursor] - 1;
-      output.push(
-        LZ_COPY_FLAG | (runLength - LZ_MIN_COPY_BYTES) * (mask + 1) | encodedDistance >>> 8,
-        encodedDistance & 255
-      );
+      output[written++] = LZ_COPY_FLAG | (runLength - LZ_MIN_COPY_BYTES) * (mask + 1) | encodedDistance >>> 8;
+      output[written++] = encodedDistance & 255;
       cursor += runLength;
     }
   }
-  return Uint8Array.from(output);
+  return output;
 }
 
 // packages/assets/src/secret-of-mana/som-boss-image.ts
@@ -53436,7 +52815,8 @@ function encodeWorldRow(bytes) {
   if (bytes.length < 1 || bytes.length > 65536) {
     throw new Error("World row size must be 1..65536 tiles.");
   }
-  const output = [];
+  const output = new Uint8Array(bytes.length * 2);
+  let written = 0;
   for (let index2 = 0; index2 < bytes.length; ) {
     const tile = bytes[index2];
     let count = 1;
@@ -53444,15 +52824,16 @@ function encodeWorldRow(bytes) {
       count++;
     }
     if (count >= 3 || tile >= 192) {
-      output.push(191 + count, tile);
+      output[written++] = 191 + count;
+      output[written++] = tile;
     } else {
       for (let i = 0; i < count; i++) {
-        output.push(tile);
+        output[written++] = tile;
       }
     }
     index2 += count;
   }
-  return Uint8Array.from(output);
+  return output.slice(0, written);
 }
 
 // packages/game-secret-of-mana/src/world-overview.ts
@@ -54120,18 +53501,18 @@ function convertSomBrrPreview(input2) {
   const native = converted.bytes;
   const sourceAudio = readPcmAudio(waveImporter.import(input2.source).value);
   const segment = input2.format === "som.brr.segment";
-  const selected = segment ? sliceBrrSegment(native, input2.options) : native;
+  const selected2 = segment ? sliceBrrSegment(native, input2.options) : native;
   const decoded2 = decodeBrrPcm(native);
   const metadata = { ...converted.metadata, previewScope: "full-stream" };
   if (segment) {
     metadata.segmentStartByte = input2.options.startByte;
-    metadata.segmentByteLength = selected.length;
+    metadata.segmentByteLength = selected2.length;
     metadata.fullStreamBytes = native.length;
   }
   return {
     kind: "audio",
     sourceBytes: input2.source.bytes.length,
-    encodedBytes: selected.length,
+    encodedBytes: selected2.length,
     format: input2.format,
     output: "brr",
     metadata,
@@ -57881,7 +57262,7 @@ var schema = syntaxUnion(
   }),
   syntaxRecord({ operation: operation("error"), message: syntaxString })
 );
-function parse2(id2, { words }) {
+function parse(id2, { words }) {
   const keyword = (words[0] ?? "").replace(/^\./, "").toLowerCase();
   const family2 = id2.slice("65xx.directive.".length);
   if (family2 === "pushcpu" || family2 === "popcpu" || family2 === "pushseg" || family2 === "popseg" || family2 === "endscope") {
@@ -58142,7 +57523,7 @@ function execute(node, { session, state, targetId }, id2) {
   }
 }
 function ca65DirectiveSyntax(id2) {
-  const codec = syntaxCodec("1", (input2) => parse2(id2, input2), schema);
+  const codec = syntaxCodec("1", (input2) => parse(id2, input2), schema);
   return {
     ...codec,
     bind(context) {
@@ -58499,8 +57880,8 @@ function parse65xxOperands(mnemonic, text2) {
   }
   const register5 = text2.trim().toLowerCase();
   const originalRegister = register5 === "a" || register5 === "q" ? register5 : void 0;
-  const selected = operandScalar(first);
-  const scalarDisplay = whole.native || !selected ? whole.display : text2.slice(selected.span.start, selected.span.end);
+  const selected2 = operandScalar(first);
+  const scalarDisplay = whole.native || !selected2 ? whole.display : text2.slice(selected2.span.start, selected2.span.end);
   return {
     ...common,
     policy65xx: {
@@ -58776,11 +58157,11 @@ function selectedScalar(syntax2) {
   if (syntax2.policy65xx.whole.native || syntax2.operands.length >= 2 && syntax2.policy65xx.whole.index && syntax2.policy65xx.whole.scalar.expression.type === "error") {
     return syntax2.policy65xx.whole.scalar;
   }
-  const selected = operandScalar(syntax2.operands[0]);
-  if (selected?.expression.type === "template") {
+  const selected2 = operandScalar(syntax2.operands[0]);
+  if (selected2?.expression.type === "template") {
     return syntax2.policy65xx.inner?.scalar ?? syntax2.policy65xx.whole.scalar;
   }
-  return selected ?? syntax2.policy65xx.whole.scalar;
+  return selected2 ?? syntax2.policy65xx.whole.scalar;
 }
 
 // packages/plugin-65xx/src/typed-architecture.ts
@@ -58832,13 +58213,9 @@ var addressingModes = {
   basePageIndirectIndexedZ: true,
   quadAccumulator: true
 };
+var addressingModeNames = new Set(Object.keys(addressingModes));
 function isAddressingMode(value) {
-  for (const mode3 of Object.keys(addressingModes)) {
-    if (value === mode3) {
-      return true;
-    }
-  }
-  return false;
+  return addressingModeNames.has(value);
 }
 function mappedAddressingMode(table, mode3) {
   if (mode3 === void 0 || !isAddressingMode(mode3)) {
@@ -60121,6 +59498,11 @@ var WorkspaceIndex = class _WorkspaceIndex {
    */
   #coverageByRoot = /* @__PURE__ */ new Map();
   /**
+   * Lazily built name buckets over {@link allSymbols}, keyed by normalizer. Valid only while
+   * `source` is the current symbol list and its length is unchanged.
+   */
+  #symbolBuckets;
+  /**
    * Creates a workspace index.
    * @param [options] Initial index configuration.
    */
@@ -60141,9 +59523,16 @@ var WorkspaceIndex = class _WorkspaceIndex {
     this.logger = options.logger;
     this.cache = options.cacheDir ? new RootAnalysisCache(options.cacheDir) : void 0;
   }
-  /** Capture an owned complete generation; later producer edits cannot mutate a published snapshot. */
-  snapshot() {
-    return structuredClone({
+  /**
+   * Capture a complete generation. By default the result is an owned deep copy, so later producer
+   * edits cannot mutate it.
+   * @param [options] Snapshot ownership options.
+   * @param [options.clone] False returns a view sharing this index's arrays and records. Only use it
+   * when the view is serialized (for example by `postMessage`) before this index changes again.
+   * @returns The analysis snapshot.
+   */
+  snapshot(options = {}) {
+    const snapshot = {
       version: WORKSPACE_ANALYSIS_SNAPSHOT_VERSION,
       ...this.module ? { module: this.module } : {},
       ...Object.keys(this.moduleRoots).length ? { moduleRoots: this.moduleRoots } : {},
@@ -60155,14 +59544,23 @@ var WorkspaceIndex = class _WorkspaceIndex {
       symbols: this.allSymbols,
       references: this.allReferences,
       status: this.getStatus()
-    });
+    };
+    return options.clone === false ? snapshot : structuredClone(snapshot);
   }
   /**
    * Hydrate a new, unpublished index with a worker-owned snapshot. Hosts swap the resulting index
    * as one unit, keeping readers on the previous coherent generation while analysis is running.
    * The environment stays local and must match the worker's target and architecture.
+   * @param options Local environment and configuration for the hydrated index.
+   * @param snapshot Analysis generation to publish.
+   * @param overlays Open-buffer text copied into the hydrated index.
+   * @param [ownership] Snapshot ownership options.
+   * @param [ownership.owned] True transfers the snapshot's records to the index without a defensive
+   * copy. Only pass it for an exclusively owned value, such as one received through `postMessage`;
+   * the caller must not read or mutate the snapshot afterwards.
+   * @returns The hydrated index.
    */
-  static fromSnapshot(options, snapshot, overlays) {
+  static fromSnapshot(options, snapshot, overlays, ownership = {}) {
     const index2 = new _WorkspaceIndex(options);
     if (
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- Snapshots arrive serialized from index workers and may come from another build.
@@ -60170,7 +59568,9 @@ var WorkspaceIndex = class _WorkspaceIndex {
     ) {
       throw new Error("Analysis snapshot belongs to a different environment.");
     }
-    snapshot = structuredClone(snapshot);
+    if (!ownership.owned) {
+      snapshot = structuredClone(snapshot);
+    }
     for (const [file, text2] of overlays) {
       index2.overlay.set(file, text2);
     }
@@ -60337,6 +59737,46 @@ var WorkspaceIndex = class _WorkspaceIndex {
    */
   getAllSymbols() {
     return this.allSymbols;
+  }
+  /**
+   * Returns definitions whose name is exactly `name`, in {@link getAllSymbols} order.
+   * @param name The exact symbol name.
+   * @returns A shared bucket; callers must not mutate it.
+   */
+  getSymbolsNamed(name) {
+    return this.getSymbolsByNormalizedName(exactName, name);
+  }
+  /**
+   * Returns definitions whose `normalize(name)` equals `key`, in {@link getAllSymbols} order.
+   * Buckets are built once per normalizer function identity and reused until the symbol list
+   * changes, so pass a stable module-level function rather than a fresh closure.
+   * @param normalize Pure name normalizer.
+   * @param key Normalized name to look up.
+   * @returns A shared bucket; callers must not mutate it.
+   */
+  getSymbolsByNormalizedName(normalize, key) {
+    if (this.#symbolBuckets?.source !== this.allSymbols || this.#symbolBuckets.length !== this.allSymbols.length) {
+      this.#symbolBuckets = {
+        source: this.allSymbols,
+        length: this.allSymbols.length,
+        byNormalizer: /* @__PURE__ */ new Map()
+      };
+    }
+    let buckets = this.#symbolBuckets.byNormalizer.get(normalize);
+    if (!buckets) {
+      buckets = /* @__PURE__ */ new Map();
+      for (const symbol of this.allSymbols) {
+        const bucketKey = normalize(symbol.name);
+        const bucket = buckets.get(bucketKey);
+        if (bucket) {
+          bucket.push(symbol);
+        } else {
+          buckets.set(bucketKey, [symbol]);
+        }
+      }
+      this.#symbolBuckets.byNormalizer.set(normalize, buckets);
+    }
+    return buckets.get(key) ?? [];
   }
   /**
    * Returns every symbol reference known across the workspace.
@@ -60605,6 +60045,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
     this.fileAnalysis.clear();
     this.includeEdges = [];
     this.allSymbols = [];
+    this.#symbolBuckets = void 0;
     this.allReferences = [];
     const seenEdges = /* @__PURE__ */ new Set();
     const coveredByFullPass = this.#includeTargets;
@@ -60807,6 +60248,9 @@ var WorkspaceIndex = class _WorkspaceIndex {
     this.#coverageByRoot = coverageByRoot;
   }
 };
+function exactName(name) {
+  return name;
+}
 function normalizeModuleRoots(value) {
   return Object.freeze(
     Object.fromEntries(
@@ -61159,6 +60603,13 @@ function lookupNameFor(word2) {
 }
 function namesMatch(stored, word2) {
   return lookupNameFor(stored) === lookupNameFor(word2) || stored === word2;
+}
+function symbolsMatchingWord(index2, word2) {
+  const lookupName = lookupNameFor(word2);
+  if (!lookupName.startsWith("!")) {
+    return index2.getSymbolsByNormalizedName(lookupNameFor, lookupName);
+  }
+  return index2.getAllSymbols().filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word2));
 }
 function rangeForTokenOnLine(rawLine, name, line, fallback) {
   const column = findTokenColumn(rawLine, name);
@@ -61553,14 +61004,8 @@ function semanticTokensFor(index2, file) {
   for (const symbol of index2.getSymbols(file)) {
     push(definitionRange(index2, symbol), symbolTokenType(symbol.kind), definitionTokenModifier);
   }
-  const definitionsByName = /* @__PURE__ */ new Map();
-  for (const symbol of index2.getAllSymbols()) {
-    const definitions = definitionsByName.get(symbol.name) ?? [];
-    definitions.push(symbol);
-    definitionsByName.set(symbol.name, definitions);
-  }
   for (const reference2 of index2.getReferences(file)) {
-    const type = resolvedReferenceTokenType(definitionsByName.get(reference2.name) ?? [], reference2);
+    const type = resolvedReferenceTokenType(index2.getSymbolsNamed(reference2.name), reference2);
     const line = locationRange(reference2.location)?.start.line ?? reference2.location.line;
     const segments = compoundSegmentRanges(index2, file, line, reference2.name);
     if (segments) {
@@ -61678,7 +61123,13 @@ function toDiagnosticSeverity(severity) {
   }
 }
 function diagnosticsFor(index2, file) {
-  const originRange = (location) => sourceOccurrenceRange(location, index2.getFileText(location.file)?.split("\n")[location.line]);
+  const linesByFile = /* @__PURE__ */ new Map();
+  const originRange = (location) => {
+    if (!linesByFile.has(location.file)) {
+      linesByFile.set(location.file, index2.getFileText(location.file)?.split("\n"));
+    }
+    return sourceOccurrenceRange(location, linesByFile.get(location.file)?.[location.line]);
+  };
   return index2.getDiagnostics(file).map((diagnostic) => {
     const origin = diagnostic.location.origin;
     let range = locationRange(diagnostic.location);
@@ -61893,6 +61344,906 @@ function unionRange(left, right) {
 // packages/language-server/src/providers/navigation.ts
 var import_vscode_languageserver6 = __toESM(require_api3(), 1);
 
+// packages/language-server/node_modules/jsonc-parser/lib/esm/impl/scanner.js
+function createScanner(text2, ignoreTrivia = false) {
+  const len = text2.length;
+  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
+  function scanHexDigits(count, exact) {
+    let digits = 0;
+    let value2 = 0;
+    while (digits < count || !exact) {
+      let ch = text2.charCodeAt(pos);
+      if (ch >= 48 && ch <= 57) {
+        value2 = value2 * 16 + ch - 48;
+      } else if (ch >= 65 && ch <= 70) {
+        value2 = value2 * 16 + ch - 65 + 10;
+      } else if (ch >= 97 && ch <= 102) {
+        value2 = value2 * 16 + ch - 97 + 10;
+      } else {
+        break;
+      }
+      pos++;
+      digits++;
+    }
+    if (digits < count) {
+      value2 = -1;
+    }
+    return value2;
+  }
+  function setPosition(newPosition) {
+    pos = newPosition;
+    value = "";
+    tokenOffset = 0;
+    token = 16;
+    scanError = 0;
+  }
+  function scanNumber() {
+    let start = pos;
+    if (text2.charCodeAt(pos) === 48) {
+      pos++;
+    } else {
+      pos++;
+      while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+      }
+    }
+    if (pos < text2.length && text2.charCodeAt(pos) === 46) {
+      pos++;
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+      } else {
+        scanError = 3;
+        return text2.substring(start, pos);
+      }
+    }
+    let end = pos;
+    if (pos < text2.length && (text2.charCodeAt(pos) === 69 || text2.charCodeAt(pos) === 101)) {
+      pos++;
+      if (pos < text2.length && text2.charCodeAt(pos) === 43 || text2.charCodeAt(pos) === 45) {
+        pos++;
+      }
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+        end = pos;
+      } else {
+        scanError = 3;
+      }
+    }
+    return text2.substring(start, end);
+  }
+  function scanString() {
+    let result = "", start = pos;
+    while (true) {
+      if (pos >= len) {
+        result += text2.substring(start, pos);
+        scanError = 2;
+        break;
+      }
+      const ch = text2.charCodeAt(pos);
+      if (ch === 34) {
+        result += text2.substring(start, pos);
+        pos++;
+        break;
+      }
+      if (ch === 92) {
+        result += text2.substring(start, pos);
+        pos++;
+        if (pos >= len) {
+          scanError = 2;
+          break;
+        }
+        const ch2 = text2.charCodeAt(pos++);
+        switch (ch2) {
+          case 34:
+            result += '"';
+            break;
+          case 92:
+            result += "\\";
+            break;
+          case 47:
+            result += "/";
+            break;
+          case 98:
+            result += "\b";
+            break;
+          case 102:
+            result += "\f";
+            break;
+          case 110:
+            result += "\n";
+            break;
+          case 114:
+            result += "\r";
+            break;
+          case 116:
+            result += "	";
+            break;
+          case 117:
+            {
+              const ch3 = scanHexDigits(4, true);
+              if (ch3 >= 0) {
+                result += String.fromCharCode(ch3);
+              } else {
+                scanError = 4;
+              }
+            }
+            break;
+          default:
+            scanError = 5;
+        }
+        start = pos;
+        continue;
+      }
+      if (ch >= 0 && ch <= 31) {
+        if (isLineBreak(ch)) {
+          result += text2.substring(start, pos);
+          scanError = 2;
+          break;
+        } else {
+          scanError = 6;
+        }
+      }
+      pos++;
+    }
+    return result;
+  }
+  function scanNext() {
+    value = "";
+    scanError = 0;
+    tokenOffset = pos;
+    lineStartOffset = lineNumber;
+    prevTokenLineStartOffset = tokenLineStartOffset;
+    if (pos >= len) {
+      tokenOffset = len;
+      return token = 17;
+    }
+    let code = text2.charCodeAt(pos);
+    if (isWhiteSpace(code)) {
+      do {
+        pos++;
+        value += String.fromCharCode(code);
+        code = text2.charCodeAt(pos);
+      } while (isWhiteSpace(code));
+      return token = 15;
+    }
+    if (isLineBreak(code)) {
+      pos++;
+      value += String.fromCharCode(code);
+      if (code === 13 && text2.charCodeAt(pos) === 10) {
+        pos++;
+        value += "\n";
+      }
+      lineNumber++;
+      tokenLineStartOffset = pos;
+      return token = 14;
+    }
+    switch (code) {
+      // tokens: []{}:,
+      case 123:
+        pos++;
+        return token = 1;
+      case 125:
+        pos++;
+        return token = 2;
+      case 91:
+        pos++;
+        return token = 3;
+      case 93:
+        pos++;
+        return token = 4;
+      case 58:
+        pos++;
+        return token = 6;
+      case 44:
+        pos++;
+        return token = 5;
+      // strings
+      case 34:
+        pos++;
+        value = scanString();
+        return token = 10;
+      // comments
+      case 47: {
+        const start = pos - 1;
+        if (text2.charCodeAt(pos + 1) === 47) {
+          pos += 2;
+          while (pos < len) {
+            if (isLineBreak(text2.charCodeAt(pos))) {
+              break;
+            }
+            pos++;
+          }
+          value = text2.substring(start, pos);
+          return token = 12;
+        }
+        if (text2.charCodeAt(pos + 1) === 42) {
+          pos += 2;
+          const safeLength = len - 1;
+          let commentClosed = false;
+          while (pos < safeLength) {
+            const ch = text2.charCodeAt(pos);
+            if (ch === 42 && text2.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              commentClosed = true;
+              break;
+            }
+            pos++;
+            if (isLineBreak(ch)) {
+              if (ch === 13 && text2.charCodeAt(pos) === 10) {
+                pos++;
+              }
+              lineNumber++;
+              tokenLineStartOffset = pos;
+            }
+          }
+          if (!commentClosed) {
+            pos++;
+            scanError = 1;
+          }
+          value = text2.substring(start, pos);
+          return token = 13;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+      }
+      // numbers
+      case 45:
+        value += String.fromCharCode(code);
+        pos++;
+        if (pos === len || !isDigit(text2.charCodeAt(pos))) {
+          return token = 16;
+        }
+      // found a minus, followed by a number so
+      // we fall through to proceed with scanning
+      // numbers
+      // eslint-disable-next-line no-fallthrough
+      case 48:
+      case 49:
+      case 50:
+      case 51:
+      case 52:
+      case 53:
+      case 54:
+      case 55:
+      case 56:
+      case 57:
+        value += scanNumber();
+        return token = 11;
+      // literals and unknown symbols
+      default:
+        while (pos < len && isUnknownContentCharacter(code)) {
+          pos++;
+          code = text2.charCodeAt(pos);
+        }
+        if (tokenOffset !== pos) {
+          value = text2.substring(tokenOffset, pos);
+          switch (value) {
+            case "true":
+              return token = 8;
+            case "false":
+              return token = 9;
+            case "null":
+              return token = 7;
+          }
+          return token = 16;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+    }
+  }
+  function isUnknownContentCharacter(code) {
+    if (isWhiteSpace(code) || isLineBreak(code)) {
+      return false;
+    }
+    switch (code) {
+      case 125:
+      case 93:
+      case 123:
+      case 91:
+      case 34:
+      case 58:
+      case 44:
+      case 47:
+        return false;
+    }
+    return true;
+  }
+  function scanNextNonTrivia() {
+    let result;
+    do {
+      result = scanNext();
+    } while (result >= 12 && result <= 15);
+    return result;
+  }
+  return {
+    setPosition,
+    getPosition: () => pos,
+    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
+    getToken: () => token,
+    getTokenValue: () => value,
+    getTokenOffset: () => tokenOffset,
+    getTokenLength: () => pos - tokenOffset,
+    getTokenStartLine: () => lineStartOffset,
+    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
+    getTokenError: () => scanError
+  };
+}
+function isWhiteSpace(ch) {
+  return ch === 32 || ch === 9;
+}
+function isLineBreak(ch) {
+  return ch === 10 || ch === 13;
+}
+function isDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+var CharacterCodes;
+(function(CharacterCodes2) {
+  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
+  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
+  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
+  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
+  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
+  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
+  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
+  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
+  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
+  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
+  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
+  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
+  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
+  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
+  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
+  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
+  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
+  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
+  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
+  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
+  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
+  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
+  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
+  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
+  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
+  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
+  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
+  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
+  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
+  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
+  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
+  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
+  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
+  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
+  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
+  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
+  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
+  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
+  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
+  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
+  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
+  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
+  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
+  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
+  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
+  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
+  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
+  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
+  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
+  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
+  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
+  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
+  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
+  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
+  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
+  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
+  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
+  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
+  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
+  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
+  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
+  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
+  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
+  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
+  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
+  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
+  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
+  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
+  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
+  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
+  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
+  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
+  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
+  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
+  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
+  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
+  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
+  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
+  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
+  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
+})(CharacterCodes || (CharacterCodes = {}));
+
+// packages/language-server/node_modules/jsonc-parser/lib/esm/impl/string-intern.js
+var cachedSpaces = new Array(20).fill(0).map((_, index2) => {
+  return " ".repeat(index2);
+});
+var maxCachedValues = 200;
+var cachedBreakLinesWithSpaces = {
+  " ": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\n" + " ".repeat(index2);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r" + " ".repeat(index2);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r\n" + " ".repeat(index2);
+    })
+  },
+  "	": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\n" + "	".repeat(index2);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r" + "	".repeat(index2);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index2) => {
+      return "\r\n" + "	".repeat(index2);
+    })
+  }
+};
+
+// packages/language-server/node_modules/jsonc-parser/lib/esm/impl/parser.js
+var ParseOptionsConfigs;
+(function(ParseOptionsConfigs2) {
+  ParseOptionsConfigs2.DEFAULT = {
+    allowTrailingComma: false
+  };
+})(ParseOptionsConfigs || (ParseOptionsConfigs = {}));
+function parseTree(text2, errors = [], options = ParseOptionsConfigs.DEFAULT) {
+  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
+  function ensurePropertyComplete(endOffset) {
+    if (currentParent.type === "property") {
+      currentParent.length = endOffset - currentParent.offset;
+      currentParent = currentParent.parent;
+    }
+  }
+  function onValue(valueNode) {
+    currentParent.children.push(valueNode);
+    return valueNode;
+  }
+  const visitor = {
+    onObjectBegin: (offset) => {
+      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onObjectProperty: (name, offset, length) => {
+      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
+      currentParent.children.push({ type: "string", value: name, offset, length, parent: currentParent });
+    },
+    onObjectEnd: (offset, length) => {
+      ensurePropertyComplete(offset + length);
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onArrayBegin: (offset) => {
+      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onArrayEnd: (offset, length) => {
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onLiteralValue: (value, offset, length) => {
+      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
+      ensurePropertyComplete(offset + length);
+    },
+    onSeparator: (sep, offset) => {
+      if (currentParent.type === "property") {
+        if (sep === ":") {
+          currentParent.colonOffset = offset;
+        } else if (sep === ",") {
+          ensurePropertyComplete(offset);
+        }
+      }
+    },
+    onError: (error, offset, length, startLine, startCharacter) => {
+      errors.push({ error, offset, length, startLine, startCharacter });
+    }
+  };
+  visit(text2, visitor, options);
+  const result = currentParent.children[0];
+  if (result) {
+    delete result.parent;
+  }
+  return result;
+}
+function visit(text2, visitor, options = ParseOptionsConfigs.DEFAULT) {
+  const _scanner = createScanner(text2, false);
+  const _jsonPath = [];
+  let suppressedCallbacks = 0;
+  function toNoArgVisit(visitFunction) {
+    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisit(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisitWithPath(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
+  }
+  function toBeginVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks++;
+      } else {
+        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
+        if (cbReturn === false) {
+          suppressedCallbacks = 1;
+        }
+      }
+    } : () => true;
+  }
+  function toEndVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks--;
+      }
+      if (suppressedCallbacks === 0) {
+        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
+      }
+    } : () => true;
+  }
+  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
+  const disallowComments = options && options.disallowComments;
+  const allowTrailingComma = options && options.allowTrailingComma;
+  function scanNext() {
+    while (true) {
+      const token = _scanner.scan();
+      switch (_scanner.getTokenError()) {
+        case 4:
+          handleError(
+            14
+            /* ParseErrorCode.InvalidUnicode */
+          );
+          break;
+        case 5:
+          handleError(
+            15
+            /* ParseErrorCode.InvalidEscapeCharacter */
+          );
+          break;
+        case 3:
+          handleError(
+            13
+            /* ParseErrorCode.UnexpectedEndOfNumber */
+          );
+          break;
+        case 1:
+          if (!disallowComments) {
+            handleError(
+              11
+              /* ParseErrorCode.UnexpectedEndOfComment */
+            );
+          }
+          break;
+        case 2:
+          handleError(
+            12
+            /* ParseErrorCode.UnexpectedEndOfString */
+          );
+          break;
+        case 6:
+          handleError(
+            16
+            /* ParseErrorCode.InvalidCharacter */
+          );
+          break;
+      }
+      switch (token) {
+        case 12:
+        case 13:
+          if (disallowComments) {
+            handleError(
+              10
+              /* ParseErrorCode.InvalidCommentToken */
+            );
+          } else {
+            onComment();
+          }
+          break;
+        case 16:
+          handleError(
+            1
+            /* ParseErrorCode.InvalidSymbol */
+          );
+          break;
+        case 15:
+        case 14:
+          break;
+        default:
+          return token;
+      }
+    }
+  }
+  function handleError(error, skipUntilAfter = [], skipUntil = []) {
+    onError(error);
+    if (skipUntilAfter.length + skipUntil.length > 0) {
+      let token = _scanner.getToken();
+      while (token !== 17) {
+        if (skipUntilAfter.indexOf(token) !== -1) {
+          scanNext();
+          break;
+        } else if (skipUntil.indexOf(token) !== -1) {
+          break;
+        }
+        token = scanNext();
+      }
+    }
+  }
+  function parseString(isValue) {
+    const value = _scanner.getTokenValue();
+    if (isValue) {
+      onLiteralValue(value);
+    } else {
+      onObjectProperty(value);
+      _jsonPath.push(value);
+    }
+    scanNext();
+    return true;
+  }
+  function parseLiteral() {
+    switch (_scanner.getToken()) {
+      case 11:
+        {
+          const tokenValue = _scanner.getTokenValue();
+          let value = Number(tokenValue);
+          if (isNaN(value)) {
+            handleError(
+              2
+              /* ParseErrorCode.InvalidNumberFormat */
+            );
+            value = 0;
+          }
+          onLiteralValue(value);
+        }
+        break;
+      case 7:
+        onLiteralValue(null);
+        break;
+      case 8:
+        onLiteralValue(true);
+        break;
+      case 9:
+        onLiteralValue(false);
+        break;
+      default:
+        return false;
+    }
+    scanNext();
+    return true;
+  }
+  function parseProperty() {
+    if (_scanner.getToken() !== 10) {
+      handleError(3, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+      return false;
+    }
+    parseString(false);
+    if (_scanner.getToken() === 6) {
+      onSeparator(":");
+      scanNext();
+      if (!parseValue()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+    } else {
+      handleError(5, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+    }
+    _jsonPath.pop();
+    return true;
+  }
+  function parseObject() {
+    onObjectBegin();
+    scanNext();
+    let needsComma = false;
+    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 2 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (!parseProperty()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onObjectEnd();
+    if (_scanner.getToken() !== 2) {
+      handleError(7, [
+        2
+        /* SyntaxKind.CloseBraceToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseArray() {
+    onArrayBegin();
+    scanNext();
+    let isFirstElement = true;
+    let needsComma = false;
+    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 4 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (isFirstElement) {
+        _jsonPath.push(0);
+        isFirstElement = false;
+      } else {
+        _jsonPath[_jsonPath.length - 1]++;
+      }
+      if (!parseValue()) {
+        handleError(4, [], [
+          4,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onArrayEnd();
+    if (!isFirstElement) {
+      _jsonPath.pop();
+    }
+    if (_scanner.getToken() !== 4) {
+      handleError(8, [
+        4
+        /* SyntaxKind.CloseBracketToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseValue() {
+    switch (_scanner.getToken()) {
+      case 3:
+        return parseArray();
+      case 1:
+        return parseObject();
+      case 10:
+        return parseString(true);
+      default:
+        return parseLiteral();
+    }
+  }
+  scanNext();
+  if (_scanner.getToken() === 17) {
+    if (options.allowEmptyContent) {
+      return true;
+    }
+    handleError(4, [], []);
+    return false;
+  }
+  if (!parseValue()) {
+    handleError(4, [], []);
+    return false;
+  }
+  if (_scanner.getToken() !== 17) {
+    handleError(9, [], []);
+  }
+  return true;
+}
+function getNodeType(value) {
+  switch (typeof value) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+    case "object": {
+      if (!value) {
+        return "null";
+      } else if (Array.isArray(value)) {
+        return "array";
+      }
+      return "object";
+    }
+    default:
+      return "null";
+  }
+}
+
+// packages/language-server/node_modules/jsonc-parser/lib/esm/main.js
+var ScanError;
+(function(ScanError2) {
+  ScanError2[ScanError2["None"] = 0] = "None";
+  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
+  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
+  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
+  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
+  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
+  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
+})(ScanError || (ScanError = {}));
+var SyntaxKind;
+(function(SyntaxKind2) {
+  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
+  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
+  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
+  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
+  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
+  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
+  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
+  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
+  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
+  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
+  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
+  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
+  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
+  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
+  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
+  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
+  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
+})(SyntaxKind || (SyntaxKind = {}));
+var parseTree2 = parseTree;
+var ParseErrorCode;
+(function(ParseErrorCode2) {
+  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
+  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
+  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
+  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
+  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
+  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
+  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
+  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
+  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
+  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
+  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
+})(ParseErrorCode || (ParseErrorCode = {}));
+
 // packages/language-server/src/providers/asset-definition.ts
 var import_vscode_languageserver5 = __toESM(require_api3(), 1);
 function member(node, name) {
@@ -62037,7 +62388,7 @@ function definitionFor(index2, file, position) {
         return [import_vscode_languageserver6.Location.create(targetUri, targetRange)];
       }
     }
-    const definitions = resolveDefinition(reference2, index2.getAllSymbols());
+    const definitions = resolveDefinition(reference2, index2.getSymbolsNamed(reference2.name));
     if (definitions.length > 0) {
       return definitions.map((definition) => navigationLocation(index2, definition));
     }
@@ -62047,8 +62398,7 @@ function definitionFor(index2, file, position) {
     return [navigationLocation(index2, symbol)];
   }
   if (word2) {
-    const lookupName = lookupNameFor(word2);
-    const byName = index2.getAllSymbols().filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word2));
+    const byName = symbolsMatchingWord(index2, word2);
     if (byName.length > 0) {
       return byName.map((definition) => navigationLocation(index2, definition));
     }
@@ -62084,8 +62434,8 @@ function referencesFor(index2, file, position, includeDeclaration) {
     );
   }
   if (includeDeclaration) {
-    for (const symbol of index2.getAllSymbols().filter(
-      (entry) => entry.name === target.name && (target.containerName === void 0 || entry.containerName === target.containerName)
+    for (const symbol of index2.getSymbolsNamed(target.name).filter(
+      (entry) => target.containerName === void 0 || entry.containerName === target.containerName
     )) {
       locations.push(definitionToLocation(index2, symbol));
     }
@@ -62117,7 +62467,10 @@ function renameEditsFor(index2, file, position, newName) {
     edits.push(import_vscode_languageserver6.TextEdit.replace(range, effectiveName));
     editsByUri.set(uri, edits);
   };
-  for (const symbol of index2.getAllSymbols().filter((entry) => symbolMatchesRenameTarget(entry, target))) {
+  const targetName = target.symbol?.name ?? target.reference?.name;
+  for (const symbol of (targetName === void 0 ? [] : index2.getSymbolsNamed(targetName)).filter(
+    (entry) => symbolMatchesRenameTarget(entry, target)
+  )) {
     pushEdit(pathToUri(symbol.location.file), bareDefinitionRange(index2, symbol));
   }
   for (const reference2 of index2.getAllReferences().filter((entry) => referenceMatchesRenameTarget(entry, target))) {
@@ -62140,8 +62493,8 @@ function renameStructFieldsFor(index2, oldName, newName, containers) {
     edits.push(import_vscode_languageserver6.TextEdit.replace(range, newName));
     changes[uri] = edits;
   };
-  for (const symbol of index2.getAllSymbols()) {
-    if (symbol.kind === "structMember" && symbol.name === oldName && symbol.containerName && owners.has(symbol.containerName)) {
+  for (const symbol of index2.getSymbolsNamed(oldName)) {
+    if (symbol.kind === "structMember" && symbol.containerName && owners.has(symbol.containerName)) {
       append(symbol.location.file, bareDefinitionRange(index2, symbol));
     }
   }
@@ -62159,7 +62512,7 @@ function renameTargetAt(index2, file, position) {
     if (!isRenameableReference(reference2)) {
       return void 0;
     }
-    const definitions = resolveDefinition(reference2, index2.getAllSymbols());
+    const definitions = resolveDefinition(reference2, index2.getSymbolsNamed(reference2.name));
     return definitions.length === 1 ? { symbol: definitions[0] } : { reference: reference2 };
   }
   const symbol = cursorSymbol(index2, file, position, word2);
@@ -62293,7 +62646,7 @@ function hoverFor(index2, file, position, text2) {
     }
   }
   if (reference2) {
-    const definitions = resolveDefinition(reference2, index2.getAllSymbols());
+    const definitions = resolveDefinition(reference2, index2.getSymbolsNamed(reference2.name));
     if (definitions.length > 0) {
       return markdownHover(renderSymbolDocs(index2, definitions[0]));
     }
@@ -62335,8 +62688,7 @@ function hoverFor(index2, file, position, text2) {
   if (expressionFunction) {
     return markdownHover(renderExpressionFunctionDocs(expressionFunction));
   }
-  const lookupName = lookupNameFor(word2);
-  const byName = index2.getAllSymbols().filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word2));
+  const byName = symbolsMatchingWord(index2, word2);
   if (byName.length > 0) {
     return markdownHover(renderSymbolDocs(index2, byName[0]));
   }
@@ -65582,7 +65934,15 @@ var generic = {
   SEP: 226,
   WDM: 66
 };
-var family = (op3, values) => values.split(" ").includes(op3);
+var families = /* @__PURE__ */ new Map();
+var family = (op3, values) => {
+  let set = families.get(values);
+  if (!set) {
+    set = new Set(values.split(" "));
+    families.set(values, set);
+  }
+  return set.has(op3);
+};
 var modeId = (key) => cpu65816Modes[key]?.id ?? key;
 var Typed65816 = class {
   /**
@@ -65943,7 +66303,7 @@ var Typed65816 = class {
         }
         return output(family(op3, "CPX CPY") ? "immX" : "immM", immediateWidth(), memory);
       }
-      let selected = mode3, width = 1;
+      let selected2 = mode3, width = 1;
       if (forced && !fixed) {
         if (len === 4) {
           if (memory) {
@@ -65952,17 +66312,17 @@ var Typed65816 = class {
           return select("forced-double", memory ? 1 : 0);
         }
         if (x) {
-          selected = len === 1 ? "dpx" : "abx";
+          selected2 = len === 1 ? "dpx" : "abx";
         } else if (y) {
-          selected = "aby";
+          selected2 = "aby";
         } else {
-          selected = len === 1 ? "dp" : "abs";
+          selected2 = len === 1 ? "dp" : "abs";
         }
         if (len === 3 && !y) {
-          selected = x ? "longx" : "long";
+          selected2 = x ? "longx" : "long";
         }
         width = len;
-        if (y && len !== 2 || opcode(selected) === void 0) {
+        if (y && len !== 2 || opcode(selected2) === void 0) {
           const label = x || y ? "indexed" : "non-indexed";
           let message = `Opcode ${op3} not supported in forced ${label} mode.`;
           if (memory) {
@@ -65970,62 +66330,62 @@ var Typed65816 = class {
           }
           throw new Error(message);
         }
-        return output(selected, width, true);
+        return output(selected2, width, true);
       }
       if (mode3 === "abx" || mode3 === "aby" || mode3 === "abs") {
         width = 2;
       } else if (mode3 === "long" || mode3 === "longx") {
         width = 3;
       } else if (mode3 === "unknown" || mode3 === "register") {
-        selected = "abs";
+        selected2 = "abs";
         width = 2;
         if (memory && (this.optimizeDirectPage() || r.explicitDp)) {
-          selected = "dp";
+          selected2 = "dp";
           width = 1;
         }
         if (logic && r.hexDigits === 2) {
-          selected = "dp";
+          selected2 = "dp";
           width = 1;
         } else if (logic) {
           throw invalid();
         }
       } else if (mode3 === "dpx" && memory && !this.optimizeDirectPage() && !r.explicitDp) {
-        selected = "abx";
+        selected2 = "abx";
         width = 2;
       }
-      if (logic && opcode(selected) === void 0) {
-        if (family(selected, "dpx abx aby sr sriy longx")) {
+      if (logic && opcode(selected2) === void 0) {
+        if (family(selected2, "dpx abx aby sr sriy longx")) {
           throw invalid();
         }
         read();
         throw new Error(`Error: Invalid operand format for ${op3}: ${display()} => undefined`);
       }
-      return output(selected, width, memory);
+      return output(selected2, width, memory);
     }
     if (shift) {
-      let selected = "dp", width = 1;
+      let selected2 = "dp", width = 1;
       if (forced) {
-        selected = x ? "dpx" : "dp";
+        selected2 = x ? "dpx" : "dp";
         if (len === 2) {
-          selected = x ? "abx" : "abs";
+          selected2 = x ? "abx" : "abs";
         }
         width = len;
       } else if (mode3 === "dpx") {
-        selected = "dpx";
+        selected2 = "dpx";
       } else if (mode3 === "abx") {
-        selected = "abx";
+        selected2 = "abx";
         width = 2;
       } else if (mode3 === "abs") {
-        selected = "abs";
+        selected2 = "abs";
         width = 2;
       }
       if (forced && len > 2) {
         write(void 0);
         throw new Error("Forced length for arithmetic operations must be 1 or 2 bytes.");
       }
-      write(opcode(selected));
+      write(opcode(selected2));
       write(read(false, !x), width);
-      return select(selected, width + 1);
+      return select(selected2, width + 1);
     }
     if (load) {
       if (!p.hasOperand) {
@@ -66042,57 +66402,57 @@ var Typed65816 = class {
       } else if (r.hexDigits > 2 && r.hexDigits <= 4 || !r.hexDigits && (r.length === 2 || len === 2) || value2 > 255) {
         width = 2;
       }
-      let selected = width === 1 ? "dp" : "abs";
+      let selected2 = width === 1 ? "dp" : "abs";
       if (indexed) {
         if (op3 === "LDX") {
-          selected = width === 1 ? "dpy" : "aby";
+          selected2 = width === 1 ? "dpy" : "aby";
         } else {
-          selected = width === 1 ? "dpx" : "abx";
+          selected2 = width === 1 ? "dpx" : "abx";
         }
       }
       if (forced && len > 2) {
-        write(opcode(selected));
+        write(opcode(selected2));
         throw new Error(`Forced length ${len} not supported for ${op3}`);
       }
-      return output(selected, width, false, value2);
+      return output(selected2, width, false, value2);
     }
     if (store) {
       const indexed = op3 === "STX" ? y : x;
       if (!forced && (p.whole.immediate || index2 && !indexed || fixed)) {
         throw invalid();
       }
-      let width = 1, selected = "dp";
+      let width = 1, selected2 = "dp";
       if (forced) {
         width = len;
         if (len !== 1) {
-          selected = "abs";
+          selected2 = "abs";
         }
       } else if (r.hexDigits >= 3 && r.hexDigits <= 4 || mode3 === "abs" && !indexed) {
         width = 2;
-        selected = "abs";
+        selected2 = "abs";
       } else if (!indexed && r.hexDigits !== 2) {
         throw invalid();
       }
       if (indexed) {
         if (op3 === "STZ") {
-          selected = width === 1 ? "dpx" : "abx";
+          selected2 = width === 1 ? "dpx" : "abx";
         } else if (width === 1 || forced) {
-          selected = op3 === "STX" ? "dpy" : "dpx";
+          selected2 = op3 === "STX" ? "dpy" : "dpx";
         }
       }
       if (forced) {
-        write(opcode(selected));
+        write(opcode(selected2));
         const value2 = read(false, !indexed);
         if (len > 2) {
           throw new Error(`Forced length ${len} not supported for ${op3}`);
         }
         write(value2, width);
-        return select(selected, width + 1);
+        return select(selected2, width + 1);
       }
       if (indexed && (op3 === "STX" || r.hexDigits === 2 || op3 === "STZ" && mode3 === "abx")) {
         read();
       }
-      return output(selected, width, false, read(false, !indexed));
+      return output(selected2, width, false, read(false, !indexed));
     }
     if (bit2) {
       const value2 = read(false, !x && !p.whole.immediate);
@@ -66117,11 +66477,11 @@ var Typed65816 = class {
       if (forced && x && op3 !== "BIT") {
         throw new Error(`Opcode ${op3} does not support indexed addressing in forced mode.`);
       }
-      let selected = width === 1 ? "dp" : "abs";
+      let selected2 = width === 1 ? "dp" : "abs";
       if (x && op3 === "BIT") {
-        selected = width === 1 ? "dpx" : "abx";
+        selected2 = width === 1 ? "dpx" : "abx";
       }
-      return output(selected, width, false, value2);
+      return output(selected2, width, false, value2);
     }
     const value = p.hasOperand ? read(false, true) : 0;
     if (Object.hasOwn(generic, op3)) {
@@ -66373,7 +66733,15 @@ for (const spec of spc700Specifications) {
   forms.set(spec.mode, spec.opcode[0]);
   encodings2.set(spec.mnemonic, forms);
 }
-var families = (value, list2) => list2.split(" ").includes(value);
+var familySets = /* @__PURE__ */ new Map();
+var families2 = (value, list2) => {
+  let set = familySets.get(list2);
+  if (!set) {
+    set = new Set(list2.split(" "));
+    familySets.set(list2, set);
+  }
+  return set.has(value);
+};
 var modulePatterns = spc700Specifications.map((specification2) => ({
   specification: specification2,
   parts: parseSpcOperands(
@@ -66563,33 +66931,33 @@ var TypedSpc700 = class {
       return choose("implied", 1);
     }
     if (!emit) {
-      if (families(op3, "TCALL PUSH POP MUL DIV")) {
+      if (families2(op3, "TCALL PUSH POP MUL DIV")) {
         return choose("fixed", 1);
       }
-      if (code("rel") !== void 0 || families(syntax2.bitFamily ?? "", "SET CLR")) {
+      if (code("rel") !== void 0 || families2(syntax2.bitFamily ?? "", "SET CLR")) {
         return choose("fixed", 2);
       }
-      if (families(syntax2.bitFamily ?? "", "BBS BBC OR AND EOR MOV NOT") || families(op3, "CALL JMP CBNE TSET TCLR")) {
+      if (families2(syntax2.bitFamily ?? "", "BBS BBC OR AND EOR MOV NOT") || families2(op3, "CALL JMP CBNE TSET TCLR")) {
         return choose("fixed", 3);
       }
       if (op3 === "DBNZ") {
         return choose("branch", reg(a, "y") ? 2 : 3);
       }
-      if (op3 === "PCALL" || families(op3, "INCW DECW CMPW ADDW SUBW MOVW")) {
+      if (op3 === "PCALL" || families2(op3, "INCW DECW CMPW ADDW SUBW MOVW")) {
         return choose("fixed", 2);
       }
-      if (families(op3, "ASL LSR ROL ROR INC DEC")) {
+      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
         return choose(
           "shift",
-          a?.mode === "register" && families(a.register, "a x y") ? 1 : 1 + lexicalWidth(a)
+          a?.mode === "register" && families2(a.register, "a x y") ? 1 : 1 + lexicalWidth(a)
         );
       }
       if (op3 === "MOV") {
-        const pair = a && b && (a.mode === "register" && b.mode === "register" && ["x,a", "a,x", "x,sp", "sp,x", "a,y", "y,a"].includes(a.register + "," + b.register) || a.register === "x" && families(a.mode, "post indirectRegister") && reg(b, "a") || b.register === "x" && families(b.mode, "post indirectRegister") && reg(a, "a"));
+        const pair = a && b && (a.mode === "register" && b.mode === "register" && ["x,a", "a,x", "x,sp", "sp,x", "a,y", "y,a"].includes(a.register + "," + b.register) || a.register === "x" && families2(a.mode, "post indirectRegister") && reg(b, "a") || b.register === "x" && families2(b.mode, "post indirectRegister") && reg(a, "a"));
         if (pair) {
           return choose("move", 1);
         }
-        if (a && b && a.mode === "register" && families(a.register, "a x y") && b.mode === "immediate") {
+        if (a && b && a.mode === "register" && families2(a.register, "a x y") && b.mode === "immediate") {
           return choose("move", 2);
         }
         if (a && b && literal2(a) && literal2(b) && plain(a) && plain(b) || a && b && literal2(a) && plain(a) && b.mode === "immediate") {
@@ -66607,7 +66975,7 @@ var TypedSpc700 = class {
           memory && (memory.expanded.generated || memory.part.containsDollar) ? 1 + lexicalWidth(memory) : 2
         );
       }
-      if (families(op3, "ADC SBC AND OR EOR CMP")) {
+      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
         if (reg(a, "x") || reg(a, "y")) {
           return choose("alu", b?.mode === "immediate" ? 2 : 1 + lexicalWidth(b));
         }
@@ -66626,7 +66994,7 @@ var TypedSpc700 = class {
         if (b?.mode === "indirectRegister" && b.register === "x") {
           return choose("alu", 1);
         }
-        if (b && families(b.mode, "immediate indirectX indirectY")) {
+        if (b && families2(b.mode, "immediate indirectX indirectY")) {
           return choose("alu", 2);
         }
         return choose("alu", b?.mode === "indexedY" ? 3 : 1 + (b?.hex ? b.width : lexicalWidth(b)));
@@ -66658,10 +67026,10 @@ var TypedSpc700 = class {
         write(value << 4 | 1);
         return choose("tcall", 1);
       }
-      if (families(op3, "PUSH POP")) {
+      if (families2(op3, "PUSH POP")) {
         return output("reg" + a.register.toUpperCase());
       }
-      if (families(op3, "CALL PCALL JMP")) {
+      if (families2(op3, "CALL PCALL JMP")) {
         let byte = op3 === "CALL" ? 63 : 79;
         if (op3 === "JMP") {
           byte = a.mode === "indirectX" ? 31 : 95;
@@ -66670,7 +67038,7 @@ var TypedSpc700 = class {
         write(numeric(a, op3 !== "JMP" || a.mode !== "indirectX", true), op3 === "PCALL" ? 1 : 2);
         return choose("call", op3 === "PCALL" ? 2 : 3);
       }
-      if (families(op3, "ASL LSR ROL ROR INC DEC")) {
+      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
         if (reg(a, "a") || (op3 === "INC" || op3 === "DEC") && (reg(a, "x") || reg(a, "y"))) {
           return output("reg" + a.register.toUpperCase());
         }
@@ -66686,7 +67054,7 @@ var TypedSpc700 = class {
       if (op3 === "INCW" || op3 === "DECW") {
         return output("dpWord", [{ value: prefix(a) & 255, width: 1 }]);
       }
-      if (families(op3, "DAA DAS XCN") && reg(a, "a")) {
+      if (families2(op3, "DAA DAS XCN") && reg(a, "a")) {
         return output("regA");
       }
       if (op3 === "MUL" && reg(a, "ya")) {
@@ -66753,7 +67121,7 @@ var TypedSpc700 = class {
         write(numeric(b) & 255);
         return choose("register-immediate", 2);
       }
-      if (families(op3, "ADC SBC AND OR EOR CMP") && reg(a, "a")) {
+      if (families2(op3, "ADC SBC AND OR EOR CMP") && reg(a, "a")) {
         if (b.mode === "indirectRegister" && b.register === "x") {
           return output("aIndX");
         }
@@ -66779,7 +67147,7 @@ var TypedSpc700 = class {
         }
         return output(mode3, [{ value, width: w }]);
       }
-      if (families(op3, "ADC SBC AND OR EOR CMP")) {
+      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
         if (a.mode === "indirectRegister" && a.register === "x" && b.mode === "indirectRegister" && b.register === "y") {
           return output("xy");
         }
@@ -66799,7 +67167,7 @@ var TypedSpc700 = class {
       if ((op3 === "TSET" || op3 === "TCLR") && reg(b, "a")) {
         return output("absA", [{ value: prefix(a) & 65535, width: 2 }]);
       }
-      if (families(op3, "CMPW ADDW SUBW MOVW") && reg(a, "ya") && b.hex && b.digits <= 2 && plain(b)) {
+      if (families2(op3, "CMPW ADDW SUBW MOVW") && reg(a, "ya") && b.hex && b.digits <= 2 && plain(b)) {
         return output("yaDp", [{ value: prefix(b) & 255, width: 1 }]);
       }
       if (op3 === "MOVW" && reg(b, "ya") && a.hex && a.digits <= 2 && plain(a)) {
@@ -66847,7 +67215,7 @@ var TypedSpc700 = class {
           ]);
         }
         const load = a.mode === "register", memory = load ? b : a, register5 = load ? a : b;
-        if (register5.mode === "register" && families(register5.register, "a x y")) {
+        if (register5.mode === "register" && families2(register5.register, "a x y")) {
           const m = memory.mode, r = register5.register;
           let mode3 = "", w = width(memory), value = (memory.expanded.generated ? memory.expanded.value : memory.part.baseHex) & 65535;
           if (m === "indirectX" && r === "a" && memory.hex) {
@@ -66896,7 +67264,7 @@ var TypedSpc700 = class {
         }
       }
     }
-    if (syntax2.bitFamily && families(syntax2.bitFamily, "OR AND EOR MOV NOT") && n >= 1 && n <= 3) {
+    if (syntax2.bitFamily && families2(syntax2.bitFamily, "OR AND EOR MOV NOT") && n >= 1 && n <= 3) {
       const family2 = syntax2.bitFamily;
       let mem, toCarry = true, bit2 = syntax2.bit;
       if (family2 === "MOV") {
@@ -69771,28 +70139,53 @@ var bundledProjectOptions = {
 // packages/language-server/src/index-worker-client.ts
 import { Worker as Worker2 } from "node:worker_threads";
 var IndexWorkerClient = class {
-  /** Create a client that launches `index-worker.mjs` unless another worker URL is supplied. */
-  constructor(file = new URL("./index-worker.mjs", import.meta.url)) {
+  /**
+   * Create a client that launches `index-worker.mjs` unless another worker URL is supplied.
+   * @param file Worker module URL.
+   * @param options Worker retention, runtime arguments and timeout.
+   */
+  constructor(file = new URL("./index-worker.mjs", import.meta.url), options = {}) {
     this.file = file;
+    this.options = options;
   }
   file;
+  options;
   #revision = 0;
   #disposed = false;
-  #active;
-  /** Cancel the in-flight worker and bump the revision so its result is ignored. */
+  #worker;
+  #pending;
+  /** Set until a request carrying the reload has been posted to a live worker. */
+  #reload = false;
+  /** Disk changes accumulated until the next request is posted. */
+  #changedFiles = /* @__PURE__ */ new Set();
+  /** Reject the awaited revision as superseded and bump the revision so its result is ignored. */
   invalidate() {
     this.#revision++;
-    const active = this.#active;
-    this.#active = void 0;
-    if (active) {
-      active.reject(new Error("Analysis revision superseded."));
-      void active.worker.terminate();
+    this.#pending?.settle(new Error("Analysis revision superseded."));
+  }
+  /**
+   * Supersede the awaited revision and make the next request load a fresh environment, for
+   * configuration content that may have changed without changing the settings identity.
+   */
+  reloadEnvironment() {
+    this.#reload = true;
+    this.invalidate();
+  }
+  /**
+   * Record disk changes for the retained worker index; the next request marks them dirty.
+   * @param files Absolute changed paths.
+   */
+  invalidateFiles(files) {
+    for (const file of files) {
+      this.#changedFiles.add(file);
     }
   }
   /**
-   * Run workspace analysis in a worker. A later call supersedes any in-flight result.
+   * Run workspace analysis in the worker. A later call supersedes any awaited result.
+   * Calls made in the same tick are coalesced so only the newest revision reaches the worker.
    * @param settings Project environment used to configure the worker.
    * @param overlays Open-buffer text keyed by absolute path.
+   * @returns The complete snapshot, owned by the caller.
    */
   async analyze(settings2, overlays) {
     if (this.#disposed) {
@@ -69800,73 +70193,115 @@ var IndexWorkerClient = class {
     }
     this.invalidate();
     const id2 = this.#revision;
-    const worker = new Worker2(this.file, {
-      execArgv: [],
-      resourceLimits: { maxOldGenerationSizeMb: 4096 }
-    });
+    const timeoutMs = this.options.timeoutMs ?? 12e4;
     return new Promise((resolve, reject) => {
       let settled = false;
-      const finish = (error, snapshot) => {
+      const settle = (error, snapshot) => {
         if (settled) {
           return;
         }
         settled = true;
         clearTimeout(timer);
-        if (this.#active?.worker === worker) {
-          this.#active = void 0;
+        if (this.#pending?.id === id2) {
+          this.#pending = void 0;
+          this.#worker?.unref();
         }
-        void worker.terminate();
         if (error) {
           reject(error);
         } else {
           resolve(snapshot);
         }
       };
-      const timer = setTimeout(
-        () => finish(new Error("Workspace indexing exceeded 120 seconds.")),
-        12e4
-      );
+      const timer = setTimeout(() => {
+        this.#terminate();
+        settle(new Error(`Workspace indexing exceeded ${timeoutMs / 1e3} seconds.`));
+      }, timeoutMs);
       timer.unref();
-      this.#active = { worker, reject: (error) => finish(error) };
-      worker.on(
-        "message",
-        (message) => {
-          if (id2 !== this.#revision || this.#disposed) {
-            return;
-          }
-          if (!message || message.id !== id2) {
-            return finish(new Error("Invalid indexing response identity."));
-          }
-          if (typeof message.error === "string") {
-            return finish(new Error(message.error));
-          }
-          const snapshot = message.snapshot;
-          if (!snapshot || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Worker messages are structured-clone data validated before publication.
-          snapshot.version !== WORKSPACE_ANALYSIS_SNAPSHOT_VERSION || !Array.isArray(snapshot.roots) || !Array.isArray(snapshot.files) || !Array.isArray(snapshot.symbols) || !Array.isArray(snapshot.references)) {
-            return finish(new Error("Invalid indexing snapshot."));
-          }
-          finish(void 0, snapshot);
+      this.#pending = { id: id2, settle };
+      const entries3 = [...overlays];
+      queueMicrotask(() => {
+        if (this.#pending?.id !== id2) {
+          return;
         }
-      );
-      worker.on(
-        "error",
-        (error) => finish(error instanceof Error ? error : new Error(String(error)))
-      );
-      worker.on(
-        "exit",
-        (code) => finish(new Error(`Index worker exited before publication (${code}).`))
-      );
-      try {
-        worker.postMessage({ id: id2, settings: settings2, overlays: [...overlays] });
-      } catch (error) {
-        finish(error instanceof Error ? error : new Error(String(error)));
-      }
+        try {
+          const worker = this.#ensureWorker();
+          const request = {
+            id: id2,
+            settings: settings2,
+            overlays: entries3,
+            changedFiles: [...this.#changedFiles],
+            reload: this.#reload,
+            retain: this.options.retainEnvironment ?? true
+          };
+          worker.postMessage(request);
+          this.#changedFiles.clear();
+          this.#reload = false;
+          worker.ref();
+        } catch (error) {
+          settle(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
     });
   }
-  /** Stop accepting analysis and terminate any in-flight worker. */
+  /** Stop accepting analysis and terminate the worker. */
   dispose() {
     this.#disposed = true;
     this.invalidate();
+    this.#terminate();
+  }
+  /** Return the live worker, starting one with listeners bound to that instance when needed. */
+  #ensureWorker() {
+    if (this.#worker) {
+      return this.#worker;
+    }
+    const worker = new Worker2(this.file, {
+      execArgv: [...this.options.execArgv ?? []],
+      resourceLimits: { maxOldGenerationSizeMb: 4096 }
+    });
+    this.#worker = worker;
+    worker.on("message", (message) => {
+      const pending = this.#pending;
+      if (this.#worker !== worker || !pending) {
+        return;
+      }
+      if (!message || typeof message.id !== "number") {
+        this.#terminate();
+        return pending.settle(new Error("Invalid indexing response identity."));
+      }
+      if (message.id !== pending.id) {
+        return;
+      }
+      if ("error" in message && typeof message.error === "string") {
+        return pending.settle(new Error(message.error));
+      }
+      const snapshot = "snapshot" in message ? message.snapshot : void 0;
+      if (!snapshot || // oxlint-disable-next-line typescript/no-unnecessary-condition -- Worker messages are structured-clone data validated before publication.
+      snapshot.version !== WORKSPACE_ANALYSIS_SNAPSHOT_VERSION || !Array.isArray(snapshot.roots) || !Array.isArray(snapshot.files) || !Array.isArray(snapshot.symbols) || !Array.isArray(snapshot.references)) {
+        return pending.settle(new Error("Invalid indexing snapshot."));
+      }
+      pending.settle(void 0, snapshot);
+    });
+    worker.on("error", (error) => {
+      if (this.#worker !== worker) {
+        return;
+      }
+      this.#terminate();
+      this.#pending?.settle(error instanceof Error ? error : new Error(String(error)));
+    });
+    worker.on("exit", (code) => {
+      if (this.#worker !== worker) {
+        return;
+      }
+      this.#worker = void 0;
+      this.#pending?.settle(new Error(`Index worker exited before publication (${code}).`));
+    });
+    return worker;
+  }
+  /** Terminate the current worker; its retained state is lost and the next request starts fresh. */
+  #terminate() {
+    const worker = this.#worker;
+    this.#worker = void 0;
+    void worker?.terminate();
   }
 };
 
@@ -70090,7 +70525,7 @@ var ProjectEnvironmentController = class {
       if (overlays.size > 0 || (indexOptions.entryPoints?.length ?? 0) > 0) {
         if (this.options.indexer) {
           const snapshot = await this.options.indexer(settings2, overlays);
-          index2 = WorkspaceIndex.fromSnapshot(indexOptions, snapshot, overlays);
+          index2 = WorkspaceIndex.fromSnapshot(indexOptions, snapshot, overlays, { owned: true });
         } else {
           index2.reindex();
         }
@@ -70118,7 +70553,11 @@ var ProjectEnvironmentController = class {
     }
     return next;
   }
-  /** Publish one completed analysis generation while retaining ownership of the active environment. */
+  /**
+   * Publish one completed analysis generation while retaining ownership of the active environment.
+   * The snapshot is transferred to the published index (as when received from a worker), so the
+   * caller must not retain or mutate it afterwards.
+   */
   publishAnalysis(snapshot, overlays) {
     const { loaded, index: previous } = this.current;
     const index2 = WorkspaceIndex.fromSnapshot(
@@ -70133,7 +70572,8 @@ var ProjectEnvironmentController = class {
         includePaths: [...loaded.includePaths]
       },
       snapshot,
-      overlays
+      overlays,
+      { owned: true }
     );
     this.#state = Object.freeze({ ...this.current, index: index2 });
     return index2;
@@ -71498,7 +71938,7 @@ var connection = (0, import_node.createConnection)(import_node.ProposedFeatures.
 var documents = new import_node.TextDocuments(TextDocument);
 var assetPreviews = new AssetPreviewService();
 var reindexWorker = new IndexWorkerClient();
-var configurationIndexer = new IndexWorkerClient();
+var configurationIndexer = new IndexWorkerClient(void 0, { retainEnvironment: false });
 var documentRevision = 0;
 var indexStale = false;
 var configurationRejected = false;
@@ -71646,6 +72086,7 @@ function setConfigurationDiagnostic(next, message, severity = import_node.Diagno
     )
   } : void 0;
   if (previousUri && previousUri !== configurationDiagnostic?.uri) {
+    publishedDiagnostics.delete(previousUri);
     void connection.sendDiagnostics({ uri: previousUri, diagnostics: [] });
   }
 }
@@ -71690,7 +72131,7 @@ async function applyQueuedEnvironment(previous, next, revision) {
 }
 function enqueueProjectEnvironment(next) {
   configurationIndexer.invalidate();
-  reindexWorker.invalidate();
+  reindexWorker.reloadEnvironment();
   indexStale = true;
   configurationQueue = applyQueuedEnvironment(configurationQueue, next, ++configurationRevision);
 }
@@ -71739,17 +72180,20 @@ function publishAllDiagnostics() {
   }
   for (const document2 of documents.all()) {
     const file = uriToPath(document2.uri);
-    void connection.sendDiagnostics({
-      uri: document2.uri,
-      diagnostics: diagnosticsFor(index, file)
-    });
+    sendDiagnosticsIfChanged(document2.uri, diagnosticsFor(index, file));
   }
   if (configurationDiagnostic) {
-    void connection.sendDiagnostics({
-      uri: configurationDiagnostic.uri,
-      diagnostics: [configurationDiagnostic.diagnostic]
-    });
+    sendDiagnosticsIfChanged(configurationDiagnostic.uri, [configurationDiagnostic.diagnostic]);
   }
+}
+var publishedDiagnostics = /* @__PURE__ */ new Map();
+function sendDiagnosticsIfChanged(uri, diagnostics) {
+  const fingerprint = JSON.stringify(diagnostics);
+  if (publishedDiagnostics.get(uri) === fingerprint) {
+    return;
+  }
+  publishedDiagnostics.set(uri, fingerprint);
+  void connection.sendDiagnostics({ uri, diagnostics });
 }
 function notifyIndexUpdated() {
   if (!index || !clientInitialized) {
@@ -72094,14 +72538,17 @@ connection.onDidChangeWatchedFiles((params) => {
   assetPreviews.clear();
   const active = requireIndex();
   let reload = false;
+  const changed = [];
   for (const change of params.changes) {
     const file = uriToPath(change.uri);
     if (isProjectConfigFile(file)) {
       reload = true;
     } else {
       active.invalidateFile(file);
+      changed.push(file);
     }
   }
+  reindexWorker.invalidateFiles(changed);
   if (reload) {
     enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
   } else {
@@ -72112,6 +72559,7 @@ documents.onDidOpen(() => scheduleReindex());
 documents.onDidChangeContent(() => scheduleReindex());
 documents.onDidClose((event) => {
   scheduleReindex();
+  publishedDiagnostics.delete(event.document.uri);
   void connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
 });
 connection.onCompletion((params) => {
@@ -72164,20 +72612,27 @@ connection.onDocumentSymbol(async (params, token) => {
   await flushCurrentIndex(token, true);
   return documentSymbolsFor(requireIndex(), uriToPath(params.textDocument.uri));
 });
+var workspaceSymbolCache = /* @__PURE__ */ new WeakMap();
 connection.onWorkspaceSymbol((params) => {
   const active = requireIndex();
   const query = params.query.toLowerCase();
-  return active.getAnalyzedFiles().flatMap(
-    (file) => documentSymbolsFor(active, file).filter((symbol) => !query || symbol.name.toLowerCase().includes(query)).map(
-      (symbol) => import_node.SymbolInformation.create(
-        symbol.name,
-        symbol.kind,
-        symbol.selectionRange,
-        pathToUri(file),
-        symbol.detail
-      )
-    )
-  );
+  let entries3 = workspaceSymbolCache.get(active);
+  if (!entries3) {
+    entries3 = active.getAnalyzedFiles().flatMap(
+      (file) => documentSymbolsFor(active, file).map((symbol) => ({
+        match: symbol.name.toLowerCase(),
+        symbol: import_node.SymbolInformation.create(
+          symbol.name,
+          symbol.kind,
+          symbol.selectionRange,
+          pathToUri(file),
+          symbol.detail
+        )
+      }))
+    );
+    workspaceSymbolCache.set(active, entries3);
+  }
+  return entries3.filter((entry) => !query || entry.match.includes(query)).map((entry) => entry.symbol);
 });
 connection.onSignatureHelp((params) => {
   const document2 = documents.get(params.textDocument.uri);

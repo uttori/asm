@@ -443,6 +443,7 @@ export class AresRspDebugBackend {
             return { address: checked, bytes: new Uint8Array(), unreadableBytes: 0 };
         }
         const bytes = new Uint8Array(count);
+        const destination = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let offset = 0;
         const client = this.#requireStopped();
         while (offset < count) {
@@ -454,10 +455,9 @@ export class AresRspDebugBackend {
             if (!isEvenHex(response) || response.length > requested * 2) {
                 throw new Error("ares RSP named memory response is malformed or exceeds the requested count.");
             }
-            const available = Buffer.from(response, "hex");
-            bytes.set(available, offset);
-            offset += available.length;
-            if (available.length < requested) {
+            const available = destination.write(response, offset, "hex");
+            offset += available;
+            if (available < requested) {
                 break;
             }
         }
@@ -951,12 +951,11 @@ export class AresRspDebugBackend {
         if (!isEvenHex(response) || response.length > count * 2) {
             throw new Error("ares RSP CPU-bus disassembly response is malformed or exceeds the requested count.");
         }
-        const available = Buffer.from(response, "hex");
-        if (available.length === 0) {
+        if (response.length === 0) {
             return undefined;
         }
         const bytes = new Uint8Array(count);
-        bytes.set(available);
+        Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).write(response, "hex");
         return bytes;
     }
     async #readTargetDescription(client) {

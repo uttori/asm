@@ -3,7 +3,7 @@ import { type SnesMovableObject, type SnesRelocationReference } from "./relocate
 /** A source-linked build failure. Offsets refer to headerless ROM bytes. */
 export interface SnesLayoutDiagnostic {
     /** Stable category for grouping related layout failures. */
-    readonly code: "overlap" | "output-size" | "bank-crossing" | "instruction-width" | "unknown-cpu-state" | "control-flow" | "expansion" | "missing-size" | "fixed-extent" | "raw-consumption" | "placement" | "reference";
+    readonly code: "overlap" | "output-size" | "bank-crossing" | "instruction-width" | "unknown-cpu-state" | "control-flow" | "expansion" | "truncation" | "missing-size" | "fixed-extent" | "raw-consumption" | "placement" | "reference";
     /** Human-readable explanation tied to the failing contract. */
     readonly message: string;
     /** Source file path when the failure maps to authored text. */

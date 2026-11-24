@@ -55,18 +55,14 @@ const addressingModes = {
     basePageIndirectIndexedZ: true,
     quadAccumulator: true,
 };
+const addressingModeNames = new Set(Object.keys(addressingModes));
 /**
  * Accepts a classified 65xx addressing mode.
  * @param value Operand mode string.
  * @returns True when `value` is a known mode.
  */
 function isAddressingMode(value) {
-    for (const mode of Object.keys(addressingModes)) {
-        if (value === mode) {
-            return true;
-        }
-    }
-    return false;
+    return addressingModeNames.has(value);
 }
 /**
  * Looks up a zp/absolute twin. Unknown mode strings have no twin.

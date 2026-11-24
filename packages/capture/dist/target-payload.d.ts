@@ -25,13 +25,31 @@ export interface SnesInstructionState {
 export interface Sa1InstructionState extends SnesInstructionState {
     /** Ordered fetch origins. Unused slots are 0xffffffff. */
     readonly origin0: number;
+    /**
+     *
+     */
     readonly origin1: number;
+    /**
+     *
+     */
     readonly origin2: number;
+    /**
+     *
+     */
     readonly origin3: number;
     /** Raw C/D/E/F window latches, including each LoROM remap-enable bit. */
     readonly cxb: number;
+    /**
+     *
+     */
     readonly dxb: number;
+    /**
+     *
+     */
     readonly exb: number;
+    /**
+     *
+     */
     readonly fxb: number;
     /** BMAPS for S-CPU or BMAP for SA-1, including its bitmap-window selector. */
     readonly bwbank: number;
@@ -125,11 +143,29 @@ export type CaptureTargetPayload = {
 };
 /** Each origin is a ROM offset, a RAM offset with bit 31 set, or 0xffffffff for an unknown backing. */
 export interface SuperFxInstructionState {
+    /**
+     *
+     */
     readonly sfr: number;
+    /**
+     *
+     */
     readonly sourceRegister: number;
+    /**
+     *
+     */
     readonly destinationRegister: number;
+    /**
+     *
+     */
     readonly origin0: number;
+    /**
+     *
+     */
     readonly origin1: number;
+    /**
+     *
+     */
     readonly origin2: number;
 }
 /** Validate and copy at the transport boundary; callers never retain an untrusted mutable input. */

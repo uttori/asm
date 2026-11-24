@@ -36,19 +36,22 @@ const nesLimits = {
     r7: 255,
     prg0: 0xffffffff,
 };
+/** Accept only a non-negative integer no greater than `max`. */
+const bounded = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
 /** Validate and copy at the transport boundary; callers never retain an untrusted mutable input. */
 export function readCaptureTargetPayload(codec, version, state) {
     if ((codec === "snes.sa1" && version === 1) || (codec === "snes.65816" && version === 2)) {
-        if (!isSa1State(state, codec === "snes.65816"))
+        if (!isSa1State(state, codec === "snes.65816")) {
             throw new Error("Invalid SA-1 mapped instruction state.");
+        }
         const snapshot = Object.freeze({ ...state });
-        if (codec === "snes.sa1")
+        if (codec === "snes.sa1") {
             return Object.freeze({ codec, version: 1, state: snapshot });
+        }
         return Object.freeze({ codec, version: 2, state: snapshot });
     }
     if (version === 1 && codec === "snes.superfx") {
         const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
-        const bounded = (v, max) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
         const origin = (v) => bounded(v, 0xffffff) ||
             (bounded(v, 0xffffffff) && (v === 0xffffffff || (v >= 0x80000000 && v <= 0x80ffffff)));
         if (Object.keys(state).length !== 6 ||
@@ -123,20 +126,23 @@ function isNesState(state) {
 }
 /** Check complete per-fetch provenance and the exact register layout before retaining mapped code. */
 function isSa1State(state, host) {
-    const bounded = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
     if (Object.keys(state).length !== 21 ||
-        !Object.entries(snesLimits).every(([key, max]) => bounded(state[key], max)))
+        !Object.entries(snesLimits).every(([key, max]) => bounded(state[key], max))) {
         return false;
-    if (!["cxb", "dxb", "exb", "fxb"].every((key) => bounded(state[key], 0x87) && (Number(state[key]) & 0x78) === 0))
+    }
+    if (!["cxb", "dxb", "exb", "fxb"].every((key) => bounded(state[key], 0x87) && (state[key] & 0x78) === 0)) {
         return false;
+    }
     if (!bounded(state.bwbank, host ? 31 : 255) ||
         !bounded(state.bitmap2bpp, 1) ||
-        !bounded(state.vectorEntry, host ? 0 : 3))
+        !bounded(state.vectorEntry, host ? 0 : 3)) {
         return false;
+    }
     return ["origin0", "origin1", "origin2", "origin3"].every((key) => {
         const origin = state[key];
-        if (!bounded(origin, 0xffffffff))
+        if (!bounded(origin, 0xffffffff)) {
             return false;
+        }
         return (origin <= 0xffffff ||
             origin === 0xffffffff ||
             (origin >= 0x80000000 && origin <= 0x800007ff) ||

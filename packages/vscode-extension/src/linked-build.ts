@@ -17,6 +17,7 @@ import {
   workspace,
   type Disposable,
   type ExtensionContext,
+  type FileSystemWatcher,
   type LogOutputChannel,
 } from "vscode";
 
@@ -32,6 +33,7 @@ export class LinkedBuildController implements Disposable {
   readonly #changed = new EventEmitter<Uri>();
   /** Fired when a linked assembly input file changes on disk. */
   readonly onDidChangeInput = this.#changed.event;
+  #files?: FileSystemWatcher;
   #busy = false;
 
   constructor(
@@ -43,18 +45,8 @@ export class LinkedBuildController implements Disposable {
       context.asAbsolutePath("out/source-process.mjs"),
       (message) => output.info(message),
     );
-    const files = workspace.createFileSystemWatcher("**/*");
-    const changed = (uri: Uri): void => {
-      if (this.tracks(uri.fsPath)) {
-        this.#changed.fire(uri);
-      }
-    };
     this.#commands = [
-      files,
-      files.onDidChange(changed),
-      files.onDidCreate(changed),
-      files.onDidDelete(changed),
-      binaryDrafts.onDidChange(changed),
+      binaryDrafts.onDidChange((uri) => this.#inputChanged(uri)),
       commands.registerCommand("asm.object.assemble", (uri?: Uri) =>
         this.guard(() => this.assemble(uri)),
       ),
@@ -73,6 +65,31 @@ export class LinkedBuildController implements Disposable {
     return this.#inputs.has(path.resolve(file));
   }
 
+  #inputChanged(uri: Uri): void {
+    if (this.tracks(uri.fsPath)) {
+      this.#changed.fire(uri);
+    }
+  }
+
+  /**
+   * Record a consumed input. The workspace-wide watcher starts with the first input, so
+   * workspaces that never use linked builds receive no filesystem events here.
+   * @param file Absolute input path.
+   */
+  #track(file: string): void {
+    this.#inputs.add(file);
+    if (this.#files) {
+      return;
+    }
+    this.#files = workspace.createFileSystemWatcher("**/*");
+    this.#commands.push(
+      this.#files,
+      this.#files.onDidChange((uri) => this.#inputChanged(uri)),
+      this.#files.onDidCreate((uri) => this.#inputChanged(uri)),
+      this.#files.onDidDelete((uri) => this.#inputChanged(uri)),
+    );
+  }
+
   /** An absent manifest preserves the existing build route; an invalid opted-in build fails without falling back. */
   async buildConfigured(uri?: Uri): Promise<AssemblyLinkedResult | undefined> {
     const folder = uri ? workspace.getWorkspaceFolder(uri) : workspace.workspaceFolders?.[0];
@@ -87,12 +104,12 @@ export class LinkedBuildController implements Disposable {
     );
     const manifest = selection.manifest;
     if (selection.configurationFile) {
-      this.#inputs.add(selection.configurationFile);
+      this.#track(selection.configurationFile);
     }
     if (!manifest) {
       return undefined;
     }
-    this.#inputs.add(manifest);
+    this.#track(manifest);
     const result = await this.run({
       action: "build-linked",
       directory: path.dirname(manifest),
@@ -117,7 +134,7 @@ export class LinkedBuildController implements Disposable {
     this.#builds.set(manifest, build);
     this.#inputs.clear();
     for (const input of result.inputs) {
-      this.#inputs.add(input.path);
+      this.#track(input.path);
     }
     return build;
   }
@@ -156,7 +173,7 @@ export class LinkedBuildController implements Disposable {
                 // Keep the previous dependency set until the next complete check, so a failed
                 // rebuild can still be retried by saving the input that broke it.
                 for (const file of consumed) {
-                  this.#inputs.add(file);
+                  this.#track(file);
                 }
                 for (const document of workspace.textDocuments) {
                   if (

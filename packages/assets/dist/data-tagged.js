@@ -139,7 +139,7 @@ function validateRecords(records) {
     for (const entry of array(records, "Tagged records")) {
         const record = object(entry, "Tagged record");
         if (record.id !== undefined) {
-            invariant(typeof record.id === "string" && /^[A-Za-z_]\w*$/.test(record.id) && !ids.has(record.id), "Duplicate or invalid tagged record ID.");
+            invariant(typeof record.id === "string" && /^[A-Z_a-z]\w*$/.test(record.id) && !ids.has(record.id), "Duplicate or invalid tagged record ID.");
             ids.add(record.id);
         }
         number(record.tag, "Tag");
@@ -273,7 +273,7 @@ export function decodeTaggedRecordViews(bytes, layout, owner, roots) {
             }
         }
     }
-    const records = [...physical.values()].sort((left, right) => left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
+    const records = [...physical.values()].toSorted((left, right) => left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
     const overlaps = [];
     let farthest;
     for (const current of records) {
@@ -418,7 +418,7 @@ export const taggedRecordEncoder = {
         const opaque = Uint8Array.from(tail, (byte) => integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255));
         validateRecords(data.records);
         const owner = data.id;
-        invariant(owner === undefined || (typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner)), "Invalid tagged record owner ID.");
+        invariant(owner === undefined || (typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner)), "Invalid tagged record owner ID.");
         const metadata = {
             fields: [],
             regions: [],

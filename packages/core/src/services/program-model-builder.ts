@@ -168,14 +168,34 @@ export class ProgramModelBuilder {
     const commands = this.host.splitSourcedInlineCommands(
       this.host.preprocessSourcedBlockCommands(source),
     );
-    const lines = source.split("\n");
-    let nextLine = lines.length;
+    // Start offsets of each "\n"-separated line; line `n` spans to lineStarts[n + 1] - 1.
+    const lineStarts = [0];
+    for (
+      let offset = source.indexOf("\n");
+      offset !== -1;
+      offset = source.indexOf("\n", offset + 1)
+    ) {
+      lineStarts.push(offset + 1);
+    }
+    let nextLine = lineStarts.length;
     for (let index = commands.length - 1; index >= 0; index--) {
       const current = commands[index];
       if (commands[index + 1]?.line > current.line) {
         nextLine = commands[index + 1].line;
       }
-      current.physical = lines.slice(Math.max(0, current.line), nextLine).join("\n");
+      const first = Math.max(0, current.line);
+      // Array#slice semantics: a negative end counts back from the last line.
+      const end =
+        nextLine < 0
+          ? Math.max(0, lineStarts.length + nextLine)
+          : Math.min(nextLine, lineStarts.length);
+      current.physical =
+        first < end
+          ? source.slice(
+              lineStarts[first],
+              end < lineStarts.length ? lineStarts[end] - 1 : source.length,
+            )
+          : "";
     }
     return {
       sourceFile,
@@ -217,15 +237,19 @@ export class ProgramModelBuilder {
     startLine = this.host.currentLine,
     sourceKind: "physical" | "generated" = "physical",
   ): ExecutableNode[] {
-    // Structured encoding distinguishes sourced commands, physical spelling and embedded separators.
-    // Most complete-source calls use the original source string directly and never build this key.
-    const stream = JSON.stringify(
-      commands.map((command) =>
-        typeof command === "string"
-          ? [command]
-          : [command.line, command.text, command.physical ?? null],
-      ),
-    );
+    // Tagged, length-prefixed encoding distinguishes sourced commands, physical spelling and
+    // embedded separators. Most complete-source calls use the original source string directly
+    // and never build this key.
+    let stream = "";
+    for (const command of commands) {
+      if (typeof command === "string") {
+        stream += `s${command.length}:${command}`;
+        continue;
+      }
+      stream += `c${command.line}:${command.text.length}:${command.text}`;
+      stream +=
+        command.physical === undefined ? "n" : `p${command.physical.length}:${command.physical}`;
+    }
     return this.getOrBuildCachedProgram(
       stream,
       `commands:${sourceKind}`,

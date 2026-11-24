@@ -332,6 +332,58 @@ test("distinct read admission is bounded, duplicate requests share capacity, and
   await t.throwsAsync(client.request("ready", "manifest"), { message: /disposed/ });
 });
 
+test("invalidation keeps the process, drops late replies and clears caches before newer work", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-worker-soft-"));
+  const file = path.join(directory, "seen.cjs");
+  fs.writeFileSync(
+    file,
+    `const seen = [];
+  process.on('message', (message) => {
+    seen.push(message.operation);
+    if(message.directory === 'busy') { const start = Date.now(); while(Date.now() - start < 300) {} }
+    process.send({ id: message.id, value: { pid: process.pid, operation: message.operation, seen: [...seen] } });
+  });
+  process.on('disconnect', () => process.exit(0));`,
+  );
+  const client = new AnalysisWorkerClient(file, { timeoutMs: 5000 });
+  t.teardown(() => {
+    client.dispose();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  const first = await pidOf(client.request("ready", "manifest"));
+  const stale = client.request("busy", "evidenceChoices");
+  const queued = client.request("ready", "explainEvidence");
+  client.invalidate();
+  await t.throwsAsync(stale, { message: /invalidated/ });
+  await t.throwsAsync(queued, { message: /invalidated/ });
+  const next = await client.request("ready", "evidenceChoices");
+  if (!isRecord(next)) {
+    throw new Error("expected worker reply");
+  }
+  t.is(next.pid, first.pid, "invalidation reuses the running process");
+  t.is(next.operation, "evidenceChoices", "the stale reply is not delivered to newer work");
+  t.deepEqual(
+    next.seen,
+    ["manifest", "evidenceChoices", "clear", "evidenceChoices"],
+    "the cache clear precedes newer requests and the cancelled queue never reaches the process",
+  );
+});
+
+test("stale work that outlives its timeout restarts the process without failing newer requests", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-worker-stall-"));
+  const client = new AnalysisWorkerClient(fakeProcess(directory), { timeoutMs: 1000 });
+  t.teardown(() => {
+    client.dispose();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+  const first = await pidOf(client.request("ready", "manifest"));
+  const stalled = client.request("timeout", "evidenceChoices");
+  client.invalidate();
+  await t.throwsAsync(stalled, { message: /invalidated/ });
+  const next = await pidOf(client.request("ready", "manifest"));
+  t.not(next.pid, first.pid);
+});
+
 test("new viewport reads replace queued stale ranges without replacing the active result", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-worker-view-"));
   const client = new AnalysisWorkerClient(fakeProcess(directory), { maxPending: 2 });

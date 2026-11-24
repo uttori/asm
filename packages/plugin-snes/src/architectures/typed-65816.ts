@@ -29,8 +29,17 @@ const generic: Readonly<Record<string, number>> = {
   SEP: 0xe2,
   WDM: 0x42,
 };
+/** Token sets for the fixed family literals, built once per distinct `values` string. */
+const families = new Map<string, ReadonlySet<string>>();
 /** True when `op` appears as a whitespace-separated token in `values`. */
-const family = (op: string, values: string): boolean => values.split(" ").includes(op);
+const family = (op: string, values: string): boolean => {
+  let set = families.get(values);
+  if (!set) {
+    set = new Set(values.split(" "));
+    families.set(values, set);
+  }
+  return set.has(op);
+};
 /** Resolves a mode map key to its stable mode id string. */
 const modeId = (key: string): string =>
   (cpu65816Modes as Record<string, { id: string } | undefined>)[key]?.id ?? key;

@@ -46,7 +46,9 @@ export function encodeWorldRow(bytes: Uint8Array) {
   if (bytes.length < 1 || bytes.length > 65536) {
     throw new Error("World row size must be 1..65536 tiles.");
   }
-  const output = [];
+  // No token emits more than two bytes per tile it covers.
+  const output = new Uint8Array(bytes.length * 2);
+  let written = 0;
   for (let index = 0; index < bytes.length;) {
     const tile = bytes[index];
     let count = 1;
@@ -55,15 +57,16 @@ export function encodeWorldRow(bytes: Uint8Array) {
     }
     // High tile values always need an escape, even for a single occurrence.
     if (count >= 3 || tile >= 0xc0) {
-      output.push(0xbf + count, tile);
+      output[written++] = 0xbf + count;
+      output[written++] = tile;
     } else {
       for (let i = 0; i < count; i++) {
-        output.push(tile);
+        output[written++] = tile;
       }
     }
     index += count;
   }
-  return Uint8Array.from(output);
+  return output.slice(0, written);
 }
 
 /**

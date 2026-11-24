@@ -147,6 +147,19 @@ test("PNG indexed edits save atomically and undo after Save restores exact origi
   t.true(f.document.dirty);
 });
 
+test("PNG paint strokes publish their changed positions; undo and redo request full refreshes", async (t) => {
+  const f = await fixture();
+  t.teardown(f.cleanup);
+  const changes: unknown[] = [];
+  f.document.onDidChange((change) => changes.push(change));
+  f.document.paint({ version: 1, pixels: [3, 0, 3, 1], index: 1 });
+  t.deepEqual(changes, [{ baseVersion: 1, positions: [3, 0] }]);
+  t.is(f.document.version, 2);
+  await f.edits[0].undo();
+  await f.edits[0].redo();
+  t.deepEqual(changes.slice(1), [undefined, undefined]);
+});
+
 test("PNG backup restores the unsaved version and refuses to overwrite external edits", async (t) => {
   const f = await fixture();
   t.teardown(f.cleanup);

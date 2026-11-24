@@ -380,16 +380,21 @@ export class MathCore {
                 // Old numeric argument slots expose an unbound define as source data; expansion owns activation.
                 return argument.braced ? `!{${argument.content ?? ""}}` : `!${argument.name ?? ""}`;
             }
-            try {
+            if (argument.type !== "identifier") {
                 return this.evaluateReferenceExpressionNode(argument);
             }
-            catch (error) {
-                // Numeric identifier arguments historically remain strings on lookup failure.
-                if (argument.type === "identifier") {
-                    return argument.name;
-                }
-                throw error;
+            // Numeric identifier arguments historically remain strings on lookup failure.
+            let result;
+            try {
+                result = this.getHost().resolveReference(argument);
             }
+            catch {
+                return argument.name;
+            }
+            if (result.kind === "resolved") {
+                return result.value;
+            }
+            return result.kind === "missing" && result.deferred ? 0 : argument.name;
         }
         return this.evaluateExpressionNode(argument);
     }

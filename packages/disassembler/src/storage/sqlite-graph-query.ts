@@ -220,15 +220,47 @@ export const prepareGraph = (db: DatabaseSync): AnalysisCallGraph => {
   const ownersQuery =
     db.prepare(`SELECT f.id FROM query_graph_nodes n JOIN query_graph_nodes e ON e.id=n.owner
     JOIN analysis f ON f.kind='function' AND f.address_space=e.address_space AND f.address=e.address WHERE n.id=?`);
-  const owners = (id: string): string[] => unique(ownersQuery.all(id).map((row) => String(row.id)));
+  // Many edges share endpoints. Per-call caches avoid repeated probes within this read snapshot;
+  // callers receive fresh arrays so no result aliases another.
+  const ownerCache = new Map<string, readonly string[]>();
+  const owners = (id: string): string[] => {
+    let cached = ownerCache.get(id);
+    if (!cached) {
+      cached = unique(ownersQuery.all(id).map((row) => String(row.id)));
+      ownerCache.set(id, cached);
+    }
+    return [...cached];
+  };
   const offsetQuery = db.prepare(
     "SELECT file_offset FROM query_graph_nodes WHERE id=? AND file_offset IS NOT NULL",
   );
+  const offsetCache = new Map<string, readonly number[]>();
   const offsets = (ids: readonly string[]): number[] =>
-    numbers(ids.flatMap((id) => offsetQuery.all(id).map((row) => Number(row.file_offset))));
-  const functionsAt = db.prepare(
+    numbers(
+      ids.flatMap((id) => {
+        let cached = offsetCache.get(id);
+        if (!cached) {
+          cached = offsetQuery.all(id).map((row) => Number(row.file_offset));
+          offsetCache.set(id, cached);
+        }
+        return cached;
+      }),
+    );
+  const functionsAtQuery = db.prepare(
     "SELECT id FROM analysis WHERE kind='function' AND address_space=? AND address=?",
   );
+  const functionsAtCache = new Map<string, readonly string[]>();
+  const functionsAt = (addressSpace: string, address: number): string[] => {
+    const key = `${addressSpace}\0${address}`;
+    let cached = functionsAtCache.get(key);
+    if (!cached) {
+      cached = unique(
+        functionsAtQuery.all(addressSpace, address).map((functionRow) => String(functionRow.id)),
+      );
+      functionsAtCache.set(key, cached);
+    }
+    return [...cached];
+  };
   const calls: AnalysisCallGraphEdge[] = [];
   for (const row of db
     .prepare("SELECT payload FROM query_graph_edges WHERE kind IN ('call','interrupt')")
@@ -243,11 +275,7 @@ export const prepareGraph = (db: DatabaseSync): AnalysisCallGraph => {
       fromNodeId: edge.from,
       ...(edge.to ? { toNodeId: edge.to } : {}),
       callerFunctionIds: owners(edge.from),
-      calleeFunctionIds: unique(
-        functionsAt
-          .all(edge.addressSpace, edge.toAddress!)
-          .map((functionRow) => String(functionRow.id)),
-      ),
+      calleeFunctionIds: functionsAt(edge.addressSpace, edge.toAddress!),
       fromOutputOffsets: offsets([edge.from]),
       toOutputOffsets: offsets(edge.to ? [edge.to] : []),
       indirect: edge.indirect,

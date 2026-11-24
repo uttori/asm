@@ -66,6 +66,13 @@ function matchesRawBlob(
   }
 }
 
+/** Record every ancestor directory of an index path, which a pathspec would match by prefix. */
+function addParentDirectories(directories: Set<string>, file: string): void {
+  for (let slash = file.indexOf("/"); slash !== -1; slash = file.indexOf("/", slash + 1)) {
+    directories.add(file.slice(0, slash));
+  }
+}
+
 /**
  * One operation owns this scratch index and immutable HEAD inventory; dispose it in finally.
  * Current bytes are hashed on every snapshot, including same-size edits with restored timestamps.
@@ -193,6 +200,79 @@ export class SourceSnapshotIndex {
     }
     const paths = new Set<string>();
     let total = 0;
+    // Exact, non-glob replacements of indexed files or new paths share one blob write and one
+    // update-index invocation. Pathspec wildcards and directory prefixes need Git's own ls-files
+    // matching, so those overlays run sequentially after flushing every earlier replacement.
+    const indexed = new Map<string, string>();
+    const indexedDirectories = new Set<string>();
+    let exactInventory = false;
+    if (overlays.length) {
+      const listed = (await sourceGit(root, ["ls-files", "--stage", "-z"], { indexFile })).stdout;
+      exactInventory = Buffer.from(listed.toString("utf8"), "utf8").equals(listed);
+      for (const record of listed.toString("utf8").split("\0").filter(Boolean)) {
+        const match = /^(\d+) [\da-f]+ \d\t([\S\s]+)$/.exec(record);
+        if (!match) {
+          throw new Error("Invalid private snapshot index entry.");
+        }
+        indexed.set(match[2], match[1]);
+        addParentDirectories(indexedDirectories, match[2]);
+      }
+    }
+    const pending: { readonly path: string; readonly mode: string; readonly bytes: Uint8Array }[] =
+      [];
+    const flush = async (): Promise<void> => {
+      if (!pending.length) {
+        return;
+      }
+      const blobsDirectory = path.join(this.#scratch.directory, "overlay-blobs");
+      fs.rmSync(blobsDirectory, { recursive: true, force: true });
+      fs.mkdirSync(blobsDirectory, { recursive: true });
+      try {
+        for (const [index, overlay] of pending.entries()) {
+          fs.writeFileSync(path.join(blobsDirectory, String(index)), overlay.bytes);
+        }
+        const blobs = (
+          await sourceGit(
+            blobsDirectory,
+            [
+              `--git-dir=${this.repository.gitDirectory}`,
+              "hash-object",
+              "-w",
+              "--no-filters",
+              "--stdin-paths",
+            ],
+            { input: pending.map((_, index) => `${index}\n`).join("") },
+          )
+        ).stdout
+          .toString("utf8")
+          .trim()
+          .split("\n");
+        if (blobs.length !== pending.length) {
+          throw new Error("Git returned an incomplete preview blob inventory.");
+        }
+        // Repeated --cacheinfo options apply in order exactly like separate invocations,
+        // including directory/file conflict rejection. Chunk them below argv limits.
+        let args: string[] = [];
+        let argBytes = 0;
+        for (const [index, overlay] of pending.entries()) {
+          assertSourceObjectId(blobs[index]);
+          const info = `${overlay.mode},${blobs[index]},${overlay.path}`;
+          args.push("--cacheinfo", info);
+          argBytes += Buffer.byteLength(info) + 16;
+          if (argBytes >= 128 * 1024) {
+            await sourceGit(root, ["update-index", "--add", ...args], { indexFile });
+            args = [];
+            argBytes = 0;
+          }
+        }
+        if (args.length) {
+          await sourceGit(root, ["update-index", "--add", ...args], { indexFile });
+        }
+      } finally {
+        fs.rmSync(blobsDirectory, { recursive: true, force: true });
+      }
+      pending.length = 0;
+    };
     for (const overlay of overlays) {
       assertSourcePath(overlay.path);
       const identity = overlay.path.normalize("NFC").toLowerCase();
@@ -201,6 +281,22 @@ export class SourceSnapshotIndex {
         throw new Error("Preview buffers contain duplicate paths or exceed the snapshot budget.");
       }
       paths.add(identity);
+      // Git may precompose argv paths, so only NFC paths are compared directly with the inventory.
+      if (
+        exactInventory &&
+        overlay.path.normalize("NFC") === overlay.path &&
+        !/[*?[]/.test(overlay.path) &&
+        !indexedDirectories.has(overlay.path)
+      ) {
+        const mode = indexed.get(overlay.path);
+        if (mode !== undefined && mode !== "100644" && mode !== "100755") {
+          throw new Error(`Preview cannot replace a symlink or submodule buffer: ${overlay.path}`);
+        }
+        pending.push({ path: overlay.path, mode: mode ?? "100644", bytes: overlay.bytes });
+        addParentDirectories(indexedDirectories, overlay.path);
+        continue;
+      }
+      await flush();
       const blob = (
         await sourceGit(root, ["hash-object", "-w", "--no-filters", "--stdin"], {
           input: overlay.bytes,
@@ -218,7 +314,9 @@ export class SourceSnapshotIndex {
       await sourceGit(root, ["update-index", "--add", "--cacheinfo", mode, blob, overlay.path], {
         indexFile,
       });
+      addParentDirectories(indexedDirectories, overlay.path);
     }
+    await flush();
     const tree = (await sourceGit(root, ["write-tree"], { indexFile })).stdout
       .toString("utf8")
       .trim();

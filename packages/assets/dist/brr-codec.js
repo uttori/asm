@@ -1,3 +1,4 @@
+import { nativeCodecs } from "./native/index.js";
 import { decodeBrrBlocks } from "./snes.js";
 /**
  * SNES BRR integer predictor, matching the truncation order in the SoM reference decoder.
@@ -52,14 +53,17 @@ export function decodeBrrPcm(bytes, loopOffset, repeatCount = 0) {
     if (loopOffset === undefined && repeatCount > 0) {
         throw new Error("BRR replay requires a loop offset.");
     }
-    const output = [];
+    // Every nine-byte block decodes to sixteen samples.
+    const loopBlocks = loopOffset === undefined ? 0 : blocks.length - loopOffset / 9;
+    const output = new Int16Array((blocks.length + repeatCount * loopBlocks) * 16);
+    let written = 0;
     let state = { previous: 0, previous2: 0 };
     const play = (startBlock) => {
         for (let index = startBlock; index < blocks.length; index++) {
             const block = blocks[index];
             for (const nibble of block.nibbles) {
                 const sample = decodeNibble(nibble, block.range, block.filter, state);
-                output.push(sample);
+                output[written++] = sample;
                 state = { previous: sample, previous2: state.previous };
             }
         }
@@ -70,7 +74,7 @@ export function decodeBrrPcm(bytes, loopOffset, repeatCount = 0) {
             play(loopOffset / 9);
         }
     }
-    return Int16Array.from(output);
+    return output;
 }
 /**
  * Evaluate one filter/range with exact integer decoding and stable nibble tie-breaking.
@@ -114,6 +118,10 @@ function candidateBlock(source, start, range, filter, initial) {
 export function encodeBrrPcm(samples, loop) {
     if (samples.length === 0 || samples.length % 16 !== 0) {
         throw new Error("BRR encoding requires at least one whole 16-sample block.");
+    }
+    const native = nativeCodecs();
+    if (native) {
+        return native.brrEncode(samples, loop);
     }
     const bytes = new Uint8Array((samples.length / 16) * 9);
     let state = { previous: 0, previous2: 0 };

@@ -1,3 +1,4 @@
+import { nativeCodecs } from "./native/index.js";
 import { decodeBrrBlocks } from "./snes.js";
 
 /** Decoder state is carried across blocks and loop jumps by the SNES DSP. */
@@ -67,14 +68,17 @@ export function decodeBrrPcm(bytes: Uint8Array, loopOffset?: number, repeatCount
   if (loopOffset === undefined && repeatCount > 0) {
     throw new Error("BRR replay requires a loop offset.");
   }
-  const output: number[] = [];
+  // Every nine-byte block decodes to sixteen samples.
+  const loopBlocks = loopOffset === undefined ? 0 : blocks.length - loopOffset / 9;
+  const output = new Int16Array((blocks.length + repeatCount * loopBlocks) * 16);
+  let written = 0;
   let state: PredictorState = { previous: 0, previous2: 0 };
   const play = (startBlock: number): void => {
     for (let index = startBlock; index < blocks.length; index++) {
       const block = blocks[index];
       for (const nibble of block.nibbles) {
         const sample = decodeNibble(nibble, block.range, block.filter, state);
-        output.push(sample);
+        output[written++] = sample;
         state = { previous: sample, previous2: state.previous };
       }
     }
@@ -85,7 +89,7 @@ export function decodeBrrPcm(bytes: Uint8Array, loopOffset?: number, repeatCount
       play(loopOffset / 9);
     }
   }
-  return Int16Array.from(output);
+  return output;
 }
 
 /** One candidate BRR block during encoder search. */
@@ -146,6 +150,10 @@ function candidateBlock(
 export function encodeBrrPcm(samples: Int16Array, loop: boolean): Uint8Array {
   if (samples.length === 0 || samples.length % 16 !== 0) {
     throw new Error("BRR encoding requires at least one whole 16-sample block.");
+  }
+  const native = nativeCodecs();
+  if (native) {
+    return native.brrEncode(samples, loop);
   }
   const bytes = new Uint8Array((samples.length / 16) * 9);
   let state: PredictorState = { previous: 0, previous2: 0 };

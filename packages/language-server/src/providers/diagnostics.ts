@@ -45,8 +45,14 @@ export function toDiagnosticSeverity(severity: AssemblyDiagnosticSeverity): Diag
  * @see https://microsoft.github.io/language-server-protocol/specifications/lsp/3.18/specification/#publishdiagnostics-notification-arrow_left
  */
 export function diagnosticsFor(index: WorkspaceIndex, file: string): Diagnostic[] {
-  const originRange = (location: SourceOccurrence) =>
-    sourceOccurrenceRange(location, index.getFileText(location.file)?.split("\n")[location.line]);
+  // Split each file once per call; macro-heavy files can attach origins to many diagnostics.
+  const linesByFile = new Map<string, string[] | undefined>();
+  const originRange = (location: SourceOccurrence) => {
+    if (!linesByFile.has(location.file)) {
+      linesByFile.set(location.file, index.getFileText(location.file)?.split("\n"));
+    }
+    return sourceOccurrenceRange(location, linesByFile.get(location.file)?.[location.line]);
+  };
   return index.getDiagnostics(file).map((diagnostic: AssemblyDiagnostic) => {
     const origin = diagnostic.location.origin;
     let range = locationRange(diagnostic.location);

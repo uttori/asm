@@ -497,7 +497,7 @@ function findMatchingBracket(input, start) {
  */
 function skipWhitespace(input, index) {
     let current = index;
-    while (current < input.length && /\s/.test(input[current])) {
+    while (current < input.length && isWhitespaceAt(input, current)) {
         current++;
     }
     return current;
@@ -538,6 +538,57 @@ const binaryOperators = [
     "<",
     ">",
 ];
+/** Binary operators grouped by first character, preserving {@link binaryOperators} priority order. */
+const binaryOperatorsByFirstChar = new Map();
+for (const operator of binaryOperators) {
+    const group = binaryOperatorsByFirstChar.get(operator[0]);
+    if (group) {
+        group.push(operator);
+    }
+    else {
+        binaryOperatorsByFirstChar.set(operator[0], [operator]);
+    }
+}
+/** Sticky lexer patterns; callers set `lastIndex` immediately before each synchronous `exec`. */
+const relativePattern = /([:?]?)(\++|-+)/y;
+const relativeFollowPattern = /\s*$|\s*[&)*,/<=>\]^|]/y;
+const placeholderPattern = /<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/y;
+const binaryLiteralPattern = /%[01]+/y;
+const hexLiteralPattern = /\$[\dA-Fa-f]+/y;
+// oxlint-disable-next-line security/detect-unsafe-regex -- The sticky match is anchored at the lexer cursor.
+const decimalLiteralPattern = /0x[\da-f]+|-?\d+(?:\.\d+)?/iy;
+const whitespacePattern = /\s/;
+/**
+ * Runs a sticky pattern at one input offset.
+ * @param pattern Sticky (`y`) regular expression.
+ * @param input Source text.
+ * @param index Offset the match must start at.
+ * @returns The match, or null when the pattern does not match at `index`.
+ */
+function matchAt(pattern, input, index) {
+    pattern.lastIndex = index;
+    return pattern.exec(input);
+}
+/** Equivalent to `/\s/.test(input[index])`, with an ASCII fast path. */
+function isWhitespaceAt(input, index) {
+    const code = input.charCodeAt(index);
+    if (code < 0x80) {
+        return code === 0x20 || (code >= 0x09 && code <= 0x0d);
+    }
+    return whitespacePattern.test(input[index]);
+}
+/** Equivalent to `/\d/` for one UTF-16 code unit. */
+function isDigitCode(code) {
+    return code >= 0x30 && code <= 0x39;
+}
+/** Equivalent to `/[A-Z_a-z]/` for one UTF-16 code unit. */
+function isIdentifierStartCode(code) {
+    return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x5f;
+}
+/** Equivalent to `/\w/` for one UTF-16 code unit. */
+function isWordCode(code) {
+    return isIdentifierStartCode(code) || isDigitCode(code);
+}
 /**
  * Tokenizes an expression string into a list of tokens.
  * @param input The expression source text.
@@ -560,17 +611,23 @@ function tokenizeExpression(input, source, site = "public") {
     };
     while (index < input.length) {
         const char = input[index];
-        if (/\s/.test(char)) {
+        if (isWhitespaceAt(input, index)) {
             index++;
             continue;
         }
         const previousToken = tokens.at(-1);
-        const startsOperand = !previousToken || ["operator", "lparen", "lbracket", "comma"].includes(previousToken.type);
-        const relative = input.slice(index).match(/^([:?]?)(\++|-+)/);
+        const startsOperand = !previousToken ||
+            previousToken.type === "operator" ||
+            previousToken.type === "lparen" ||
+            previousToken.type === "lbracket" ||
+            previousToken.type === "comma";
+        const relative = char === ":" || char === "?" || char === "+" || char === "-"
+            ? matchAt(relativePattern, input, index)
+            : null;
         if (relative &&
             (relative[1] ||
                 (startsOperand &&
-                    /^(?:\s*$|\s*[&)*,/<=>\]^|])/.test(input.slice(index + relative[0].length))))) {
+                    matchAt(relativeFollowPattern, input, index + relative[0].length) !== null))) {
             let stream = "relative";
             if (relative[1] === ":") {
                 stream = "unnamed";
@@ -594,9 +651,7 @@ function tokenizeExpression(input, source, site = "public") {
             index += text.length;
             continue;
         }
-        const placeholder = startsOperand
-            ? input.slice(index).match(/^<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/)
-            : null;
+        const placeholder = startsOperand && char === "<" ? matchAt(placeholderPattern, input, index) : null;
         if (placeholder) {
             const text = placeholder[0];
             const node = {
@@ -658,19 +713,21 @@ function tokenizeExpression(input, source, site = "public") {
             previous.type === "lparen" ||
             previous.type === "lbracket" ||
             previous.type === "comma";
-        if (operandExpected && char === "%" && !/[01]/.test(input[index + 1] ?? "")) {
+        const nextChar = input[index + 1];
+        if (operandExpected && char === "%" && nextChar !== "0" && nextChar !== "1") {
             throw new ExpressionSyntaxError({ kind: "invalid", reason: "literal" }, { message: "Invalid number: NaN" });
         }
-        if (char === "%" && operandExpected && /[01]/.test(input[index + 1] ?? "")) {
-            const literal = input.slice(index).match(/^%[01]+/)[0];
+        if (char === "%" && operandExpected) {
+            const literal = matchAt(binaryLiteralPattern, input, index)[0];
             tokens.push({ type: "literal", value: literal, ...provenance(index + literal.length) });
             index += literal.length;
             continue;
         }
         // Define names retain '!'; numeric/group prefixes use the native bitwise-not operator.
         if (char === "!" &&
-            !input.startsWith("!=", index) &&
-            !/[A-Z_a-z{]/.test(input[index + 1] ?? "")) {
+            nextChar !== "=" &&
+            nextChar !== "{" &&
+            !isIdentifierStartCode(input.charCodeAt(index + 1))) {
             tokens.push({ type: "operator", value: "~", offset: index });
             index++;
             continue;
@@ -680,8 +737,11 @@ function tokenizeExpression(input, source, site = "public") {
             index++;
             continue;
         }
-        const operator = (input.startsWith("<:", index) ? "<:" : undefined) ??
-            binaryOperators.find((candidate) => input.startsWith(candidate, index));
+        const operator = char === "<" && nextChar === ":"
+            ? "<:"
+            : binaryOperatorsByFirstChar
+                .get(char)
+                ?.find((candidate) => candidate.length === 1 || nextChar === candidate[1]);
         if (operator) {
             tokens.push({ type: "operator", value: operator, offset: index });
             index += operator.length;
@@ -697,8 +757,8 @@ function tokenizeExpression(input, source, site = "public") {
         // identifier after a dot; decimal literals consume their fraction within the numeric token.
         if (char === "@" ||
             char === "?" ||
-            /[A-Z_a-z]/.test(char) ||
-            (previousToken?.type === "dot" && /\d/.test(char))) {
+            isIdentifierStartCode(input.charCodeAt(index)) ||
+            (previousToken?.type === "dot" && isDigitCode(input.charCodeAt(index)))) {
             const { value, nextIndex } = readIdentifier(input, index);
             if (nextIndex === index + 1 && (char === "?" || char === "@")) {
                 throw new ExpressionSyntaxError({ kind: "unsupported", reason: "token" });
@@ -724,7 +784,7 @@ function tokenizeExpression(input, source, site = "public") {
             continue;
         }
         if (char === "$") {
-            const match = input.slice(index).match(/^\$[\dA-Fa-f]+/);
+            const match = matchAt(hexLiteralPattern, input, index);
             if (!match) {
                 throw new ExpressionSyntaxError({ kind: "invalid", reason: "literal" }, { message: "Invalid number: NaN" });
             }
@@ -733,7 +793,7 @@ function tokenizeExpression(input, source, site = "public") {
             continue;
         }
         if (char === "%") {
-            const match = input.slice(index).match(/^%[01]+/);
+            const match = matchAt(binaryLiteralPattern, input, index);
             if (!match) {
                 throw new ExpressionSyntaxError({ kind: "invalid", reason: "literal" }, { message: "Invalid number: NaN" });
             }
@@ -741,12 +801,13 @@ function tokenizeExpression(input, source, site = "public") {
             index += match[0].length;
             continue;
         }
-        if (/\d/.test(char)) {
-            if (/^0x/i.test(input.slice(index)) && !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
+        if (isDigitCode(input.charCodeAt(index))) {
+            if (char === "0" &&
+                (nextChar === "x" || nextChar === "X") &&
+                !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
                 throw new ExpressionSyntaxError({ kind: "invalid", reason: "literal" }, { message: "Invalid number: NaN" });
             }
-            // oxlint-disable-next-line security/detect-unsafe-regex -- The match is anchored at the lexer cursor.
-            const match = input.slice(index).match(/^(?:0x[\da-f]+|-?\d+(?:\.\d+)?)/i);
+            const match = matchAt(decimalLiteralPattern, input, index);
             if (!match) {
                 throw new ExpressionSyntaxError({ kind: "invalid", reason: "literal" }, { message: "Invalid number: NaN" });
             }
@@ -881,7 +942,7 @@ function readIdentifier(input, start) {
     if (input[index] === "@" || input[index] === "?") {
         index++;
     }
-    while (index < input.length && /\w/.test(input[index])) {
+    while (index < input.length && isWordCode(input.charCodeAt(index))) {
         index++;
     }
     return { value: input.slice(start, index), nextIndex: index };

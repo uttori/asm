@@ -294,6 +294,8 @@ export const encodeDebugSidecarMessage = (
 export class DebugSidecarMessageParser {
   readonly #limits: DebugSidecarProtocolLimits;
   #buffer = Buffer.alloc(0);
+  #start = 0;
+  #end = 0;
   #lastSequence = 0;
 
   /**
@@ -311,24 +313,24 @@ export class DebugSidecarMessageParser {
    * @returns Complete messages decoded from the stream.
    */
   push(chunk: Uint8Array): DebugSidecarMessage[] {
-    if (this.#buffer.length + chunk.length > this.#limits.maxBufferedBytes) {
+    if (this.#end - this.#start + chunk.length > this.#limits.maxBufferedBytes) {
       throw new Error(`Sidecar receive buffer exceeds ${this.#limits.maxBufferedBytes} bytes.`);
     }
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
+    this.#append(chunk);
     const messages: DebugSidecarMessage[] = [];
-    while (this.#buffer.length >= 4) {
-      const length = this.#buffer.readUInt32BE(0);
+    while (this.#end - this.#start >= 4) {
+      const length = this.#buffer.readUInt32BE(this.#start);
       if (length === 0) {
         throw new Error("Sidecar frame body cannot be empty.");
       }
       if (length > this.#limits.maxFrameBytes) {
         throw new Error(`Sidecar frame declares ${length} bytes, above the configured limit.`);
       }
-      if (this.#buffer.length < length + 4) {
+      if (this.#end - this.#start < length + 4) {
         break;
       }
-      const body = this.#buffer.subarray(4, length + 4);
-      this.#buffer = this.#buffer.subarray(length + 4);
+      const body = this.#buffer.subarray(this.#start + 4, this.#start + length + 4);
+      this.#start += length + 4;
       let decoded: unknown;
       try {
         decoded = JSON.parse(body.toString("utf8"));
@@ -345,6 +347,36 @@ export class DebugSidecarMessageParser {
       messages.push(decoded);
     }
     return messages;
+  }
+
+  /**
+   * Appends transport bytes after the unread region without recopying the accumulated prefix.
+   * @param chunk Incoming bytes; copied, so the transport may reuse them afterwards.
+   */
+  #append(chunk: Uint8Array): void {
+    if (this.#start === this.#end) {
+      this.#start = this.#end = 0;
+    }
+    if (this.#end + chunk.length > this.#buffer.length) {
+      const used = this.#end - this.#start;
+      const required = used + chunk.length;
+      if (required > this.#buffer.length || this.#start < this.#buffer.length / 2) {
+        const next = Buffer.allocUnsafe(
+          Math.min(
+            this.#limits.maxBufferedBytes,
+            Math.max(required, 4096, this.#buffer.length * 2),
+          ),
+        );
+        this.#buffer.copy(next, 0, this.#start, this.#end);
+        this.#buffer = next;
+      } else {
+        this.#buffer.copy(this.#buffer, 0, this.#start, this.#end);
+      }
+      this.#start = 0;
+      this.#end = used;
+    }
+    this.#buffer.set(chunk, this.#end);
+    this.#end += chunk.length;
   }
 }
 

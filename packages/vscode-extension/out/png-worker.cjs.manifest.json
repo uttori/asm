@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/assets/png-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/png-worker.cjs.licenses.txt",
-  "sha256": "b4e54b3b575868a2be3020541d0dcb017841bd207f1cc41a8e168dd2cb38e571",
+  "sha256": "0874779a1ba2d0eb1bdbed579e86addd13e949896fd8fb3c3c00db31adeb9caa",
   "noticesSha256": "7b8f30493d45e9bb5f5d79f49dbb463feb84785a0d6a1187045a44f821f7ee54",
   "inputs": [
     {
@@ -41,7 +41,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
+      "sha256": "96cf78a601aa6bf605aa93bfba637796d74fdfa411dba535c928382d52a5cd67"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
@@ -49,7 +49,7 @@
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "a4233fc15e093d57a5aca738b3c4006d34dc87361dcb7dfbaf6942b8d19aed6f"
+      "sha256": "96de7356ff7695710659547fbbe011c771d3a94171b40de5ea73c0b2e80e1fc1"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -68,6 +68,14 @@
       "sha256": "ee2bf2076712aaa044219f32595eb0d04abd306e6343ab5293f1005d7b245f06"
     },
     {
+      "file": "packages/assets/src/native/index.ts",
+      "sha256": "1a036003976cd1e789bf3a0942ccf63b654af24d9844bfac966f50de863df512"
+    },
+    {
+      "file": "packages/assets/src/native/wasm-binary.ts",
+      "sha256": "34d304f386a189cc58e8934279bdd75d736ece9f7444b648f79c2c501a0ab356"
+    },
+    {
       "file": "packages/assets/src/png-edit.ts",
       "sha256": "65409ee094d656af02068f8b5af9c3e1fbe8c03466773ae855da0f2cafea0061"
     },
@@ -77,7 +85,7 @@
     },
     {
       "file": "packages/assets/src/snes.ts",
-      "sha256": "541ac70b52268175866ac20d5077e4e14e4ec251d0bcc8875ce4beaf5352d82b"
+      "sha256": "98eb98fba1f9bfb76365f034a2a52c345f95b032b28b7581227c7ae94fca0ce3"
     },
     {
       "file": "packages/assets/src/validation.ts",
@@ -89,7 +97,7 @@
     },
     {
       "file": "packages/vscode-extension/src/assets/png-worker.ts",
-      "sha256": "c8f11bb54da2fcc9560c7765756388c25e5963f058f4966b65c076653049ddd0"
+      "sha256": "03006bcf20323c2c6b95698a669d0e88e8fb1582c99eafdb1bd6aa5db4dee1f5"
     },
     {
       "file": "scripts/bundle-notices.mjs",

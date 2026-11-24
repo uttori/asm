@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { applyEdits, modify, parse } from "jsonc-parser/lib/esm/main.js";
+import { applyEdits, modify, parse } from "jsonc-parser";
 import { assertNoSourceOperation, sourceGit, sourceRepository, } from "./git.js";
 /** Defaults are root-scoped for temporary inputs so editable ROM assets stay trackable. */
 const ignoreDefaults = [

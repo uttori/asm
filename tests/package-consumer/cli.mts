@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -191,15 +192,62 @@ try {
     assert.deepEqual(fs.readFileSync(build.outputFile), fs.readFileSync(rom).subarray(headerSize));
     const entry = path.join(exported, "source/main.asm");
     fs.appendFileSync(entry, "; keep my local edit\n");
+    // Regeneration is deterministic: unchanged inputs reproduce the accepted generation, and
+    // applying it again leaves both HEAD and the uncommitted edit untouched.
+    const reproduced = JSON.parse(String(invoke(["source", "prepare", exported]).stdout));
+    assert.equal(reproduced.unchanged, true);
+    const initialHead = (await sourceGit(exported, ["rev-parse", "HEAD"])).stdout.toString();
+    invoke(["source", "apply", exported, reproduced.generation.commit]);
+    assert.equal((await sourceGit(exported, ["rev-parse", "HEAD"])).stdout.toString(), initialHead);
+    assert.ok(fs.readFileSync(entry, "utf8").endsWith("; keep my local edit\n"));
+    // A committed research label changes the generation; Apply integrates the previewed edit.
+    const projectId = JSON.parse(
+      fs.readFileSync(path.join(exported, ".uttori/project.json"), "utf8"),
+    ).id;
+    const labelId = "fixture.label.ResetEntry";
+    fs.mkdirSync(path.join(exported, ".uttori/research"), { recursive: true });
+    fs.writeFileSync(
+      path.join(exported, ".uttori/research/labels.json"),
+      JSON.stringify({
+        format: "uttori-research",
+        version: 1,
+        project: projectId,
+        romSha256: createHash("sha256")
+          .update(fs.readFileSync(rom).subarray(headerSize))
+          .digest("hex"),
+        decisions: [
+          {
+            collection: "labels",
+            id: labelId,
+            value: {
+              id: labelId,
+              name: "ResetEntry",
+              sourceName: "ResetEntry",
+              addressSpace: "snes.cpu",
+              address: 0x8000,
+              analysisEntryPoint: false,
+              evidence: [],
+            },
+          },
+        ],
+      }),
+    );
+    await sourceGit(exported, ["add", ".uttori/research/labels.json"]);
+    await sourceGit(exported, ["commit", "-m", "Name the reset entry"]);
     const prepared = JSON.parse(String(invoke(["source", "prepare", exported]).stdout));
-    invoke(["source", "preview", exported, prepared.generation.commit]);
+    assert.equal(prepared.unchanged, false);
     invoke(["source", "apply", exported, prepared.generation.commit], 1);
-    assert.ok(fs.readFileSync(entry, "utf8").endsWith("; keep my local edit\n"));
-    await sourceGit(exported, ["add", "source/main.asm"]);
-    await sourceGit(exported, ["commit", "-m", "Checkpoint direct source edit"]);
+    invoke(["source", "preview", exported, prepared.generation.commit]);
+    // The CLI finishes a conflict-free merge as part of Apply.
     invoke(["source", "apply", exported, prepared.generation.commit]);
-    invoke(["source", "finish", exported]);
+    const applied = JSON.parse(String(invoke(["source", "status", exported]).stdout));
+    assert.equal(applied.phase, "verified");
     assert.ok(fs.readFileSync(entry, "utf8").endsWith("; keep my local edit\n"));
+    assert.equal((await sourceGit(exported, ["status", "--porcelain"])).stdout.toString(), "");
+    assert.match(
+      fs.readFileSync(path.join(exported, "source/banks/bank-000.asm"), "utf8"),
+      /^ResetEntry:/m,
+    );
     const rebuilt = JSON.parse(String(invoke(["source", "build", exported]).stdout));
     assert.deepEqual(
       fs.readFileSync(rebuilt.outputFile),

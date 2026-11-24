@@ -167,6 +167,25 @@ test("build snapshots supply bytes and the actual masked encoder value without a
   await provider.lines(file, [{ start: 5, end: 5 }], requirements, new Set());
   t.is(discovered, 1);
   t.is(requests, 0);
+  const replaced = Uint8Array.from(output);
+  replaced[0] ^= 0xff;
+  fs.writeFileSync(mapFile.replace(/\.debug\.json$/, ""), replaced);
+  t.is(
+    (await provider.lines(file, [{ start: 4, end: 4 }], requirements, new Set())).size,
+    0,
+    "bytes are read on demand and never from a replaced output",
+  );
+  t.true((await provider.diagnostics(file, new Set())).some((reason) => /Output differs/.test(reason)));
+  t.is(discovered, 2);
+  fs.writeFileSync(mapFile.replace(/\.debug\.json$/, ""), output);
+  provider.invalidate();
+  t.is(
+    informationField(
+      "output_bytes",
+      (await provider.lines(file, [{ start: 4, end: 4 }], requirements, new Set())).get(4)![0],
+    ),
+    "BD 2B 00",
+  );
   t.is((await provider.lines(file, [{ start: 4, end: 4 }], requirements, new Set([file]))).size, 0);
   fs.appendFileSync(file, "; edit\n");
   provider.invalidate();

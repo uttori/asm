@@ -3857,14 +3857,14 @@ var init_sqlite_graph_query = __esm({
       for (const row of db.prepare("SELECT kind,payload FROM analysis WHERE kind IN ('cfg-node','cfg-edge')").iterate()) {
         if (row.kind === "cfg-node") {
           const node = requireNode(row.payload);
-          const path51 = node.evidencePath.length ? node.evidencePath : [node.id];
+          const path52 = node.evidencePath.length ? node.evidencePath : [node.id];
           let owner2 = node.functionEntry;
-          for (let i = path51.length - 1; i >= 0; i--) {
+          for (let i = path52.length - 1; i >= 0; i--) {
             if (owner2) {
               break;
             }
-            if (entries.has(path51[i])) {
-              owner2 = path51[i];
+            if (entries.has(path52[i])) {
+              owner2 = path52[i];
               break;
             }
           }
@@ -3885,14 +3885,44 @@ var init_sqlite_graph_query = __esm({
       }
       const ownersQuery = db.prepare(`SELECT f.id FROM query_graph_nodes n JOIN query_graph_nodes e ON e.id=n.owner
     JOIN analysis f ON f.kind='function' AND f.address_space=e.address_space AND f.address=e.address WHERE n.id=?`);
-      const owners = (id) => unique(ownersQuery.all(id).map((row) => String(row.id)));
+      const ownerCache = /* @__PURE__ */ new Map();
+      const owners = (id) => {
+        let cached = ownerCache.get(id);
+        if (!cached) {
+          cached = unique(ownersQuery.all(id).map((row) => String(row.id)));
+          ownerCache.set(id, cached);
+        }
+        return [...cached];
+      };
       const offsetQuery = db.prepare(
         "SELECT file_offset FROM query_graph_nodes WHERE id=? AND file_offset IS NOT NULL"
       );
-      const offsets = (ids) => numbers(ids.flatMap((id) => offsetQuery.all(id).map((row) => Number(row.file_offset))));
-      const functionsAt = db.prepare(
+      const offsetCache = /* @__PURE__ */ new Map();
+      const offsets = (ids) => numbers(
+        ids.flatMap((id) => {
+          let cached = offsetCache.get(id);
+          if (!cached) {
+            cached = offsetQuery.all(id).map((row) => Number(row.file_offset));
+            offsetCache.set(id, cached);
+          }
+          return cached;
+        })
+      );
+      const functionsAtQuery = db.prepare(
         "SELECT id FROM analysis WHERE kind='function' AND address_space=? AND address=?"
       );
+      const functionsAtCache = /* @__PURE__ */ new Map();
+      const functionsAt = (addressSpace, address3) => {
+        const key3 = `${addressSpace}\0${address3}`;
+        let cached = functionsAtCache.get(key3);
+        if (!cached) {
+          cached = unique(
+            functionsAtQuery.all(addressSpace, address3).map((functionRow) => String(functionRow.id))
+          );
+          functionsAtCache.set(key3, cached);
+        }
+        return [...cached];
+      };
       const calls = [];
       for (const row of db.prepare("SELECT payload FROM query_graph_edges WHERE kind IN ('call','interrupt')").iterate()) {
         const edge = requireEdge(row.payload);
@@ -3905,9 +3935,7 @@ var init_sqlite_graph_query = __esm({
           fromNodeId: edge.from,
           ...edge.to ? { toNodeId: edge.to } : {},
           callerFunctionIds: owners(edge.from),
-          calleeFunctionIds: unique(
-            functionsAt.all(edge.addressSpace, edge.toAddress).map((functionRow) => String(functionRow.id))
-          ),
+          calleeFunctionIds: functionsAt(edge.addressSpace, edge.toAddress),
           fromOutputOffsets: offsets([edge.from]),
           toOutputOffsets: offsets(edge.to ? [edge.to] : []),
           indirect: edge.indirect,
@@ -7489,7 +7517,9 @@ PRAGMA user_version=4;
         const spaces = new Map(
           this.manifest().addressSpaces.map((space) => [space.id, 2 ** space.addressBits])
         );
-        const evidence = new Set(this.loadTable("evidence").map(({ id }) => id));
+        const evidence = new Set(
+          this.#database.prepare("SELECT id FROM evidence").all().map((row) => String(row.id))
+        );
         let previous;
         let group = [];
         const records3 = sourceExportCacheReady(this.#database) ? sourceExportCacheRecords(this.#database) : uncachedSourceExportRecords(this.#database);
@@ -8167,8 +8197,8 @@ var require_is = __commonJS({
       if (value instanceof Promise) {
         return value;
       } else if (thenable(value)) {
-        return new Promise((resolve9, reject2) => {
-          value.then((resolved) => resolve9(resolved), (error2) => reject2(error2));
+        return new Promise((resolve10, reject2) => {
+          value.then((resolved) => resolve10(resolved), (error2) => reject2(error2));
         });
       } else {
         return Promise.resolve(value);
@@ -9393,8 +9423,8 @@ var require_semaphore = __commonJS({
         this._waiting = [];
       }
       lock(thunk) {
-        return new Promise((resolve9, reject2) => {
-          this._waiting.push({ thunk, resolve: resolve9, reject: reject2 });
+        return new Promise((resolve10, reject2) => {
+          this._waiting.push({ thunk, resolve: resolve10, reject: reject2 });
           this.runNext();
         });
       }
@@ -11021,9 +11051,9 @@ ${JSON.stringify(message, null, 4)}`);
           if (typeof cancellationStrategy.sender.enableCancellation === "function") {
             cancellationStrategy.sender.enableCancellation(requestMessage);
           }
-          return new Promise(async (resolve9, reject2) => {
+          return new Promise(async (resolve10, reject2) => {
             const resolveWithCleanup = (r) => {
-              resolve9(r);
+              resolve10(r);
               cancellationStrategy.sender.cleanup(id);
               disposable?.dispose();
             };
@@ -14772,8 +14802,8 @@ var require_async = __commonJS({
           this.cancelTimeout();
         }
         if (!this.completionPromise) {
-          this.completionPromise = new Promise((resolve9) => {
-            this.onSuccess = resolve9;
+          this.completionPromise = new Promise((resolve10) => {
+            this.onSuccess = resolve10;
           }).then(() => {
             this.completionPromise = void 0;
             this.onSuccess = void 0;
@@ -14829,8 +14859,8 @@ var require_async = __commonJS({
         this._waiting = [];
       }
       lock(thunk) {
-        return new Promise((resolve9, reject2) => {
-          this._waiting.push({ thunk, resolve: resolve9, reject: reject2 });
+        return new Promise((resolve10, reject2) => {
+          this._waiting.push({ thunk, resolve: resolve10, reject: reject2 });
           this.runNext();
         });
       }
@@ -14948,12 +14978,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve9) => {
+        index = await new Promise((resolve10) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve9(-1);
+              resolve10(-1);
             } else {
-              resolve9(convertBatch(index));
+              resolve10(convertBatch(index));
             }
           });
         });
@@ -14982,12 +15012,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve9) => {
+        index = await new Promise((resolve10) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve9(-1);
+              resolve10(-1);
             } else {
-              resolve9(convertBatch(index));
+              resolve10(convertBatch(index));
             }
           });
         });
@@ -15015,12 +15045,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve9) => {
+        index = await new Promise((resolve10) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve9(-1);
+              resolve10(-1);
             } else {
-              resolve9(runBatch(index));
+              resolve10(runBatch(index));
             }
           });
         });
@@ -17736,8 +17766,8 @@ var require_progressPart = __commonJS({
             this._client.sendNotification(vscode_languageserver_protocol_1.WorkDoneProgressCancelNotification.type, { token: this._token });
           });
           this.report(params);
-          return new Promise((resolve9, reject2) => {
-            this._resolve = resolve9;
+          return new Promise((resolve10, reject2) => {
+            this._resolve = resolve10;
             this._reject = reject2;
           });
         });
@@ -19440,11 +19470,11 @@ var require_commonjs3 = __commonJS({
       return (f) => f.length === len && f !== "." && f !== "..";
     };
     var defaultPlatform = typeof process === "object" && process ? typeof process.env === "object" && process.env && process.env.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-    var path51 = {
+    var path52 = {
       win32: { sep: "\\" },
       posix: { sep: "/" }
     };
-    exports2.sep = defaultPlatform === "win32" ? path51.win32.sep : path51.posix.sep;
+    exports2.sep = defaultPlatform === "win32" ? path52.win32.sep : path52.posix.sep;
     exports2.minimatch.sep = exports2.sep;
     exports2.GLOBSTAR = /* @__PURE__ */ Symbol("globstar **");
     exports2.minimatch.GLOBSTAR = exports2.GLOBSTAR;
@@ -22301,13 +22331,13 @@ var require_configuration = __commonJS({
         });
       }
       extractSettingsInformation(keys) {
-        function ensurePath(config, path51) {
+        function ensurePath(config, path52) {
           let current = config;
-          for (let i = 0; i < path51.length - 1; i++) {
-            let obj = current[path51[i]];
+          for (let i = 0; i < path52.length - 1; i++) {
+            let obj = current[path52[i]];
             if (!obj) {
               obj = /* @__PURE__ */ Object.create(null);
-              current[path51[i]] = obj;
+              current[path52[i]] = obj;
             }
             current = obj;
           }
@@ -22325,8 +22355,8 @@ var require_configuration = __commonJS({
             config = vscode_1.workspace.getConfiguration(void 0, resource).get(key3);
           }
           if (config) {
-            const path51 = keys[i].split(".");
-            ensurePath(result, path51)[path51[path51.length - 1]] = toJSONObject(config);
+            const path52 = keys[i].split(".");
+            ensurePath(result, path52)[path52[path52.length - 1]] = toJSONObject(config);
           }
         }
         return result;
@@ -22903,7 +22933,7 @@ var require_textSynchronization = __commonJS({
         }
         const uri = event.document.uri;
         const version = event.document.version;
-        const promises2 = [];
+        const promises3 = [];
         for (const changeData of this._changeData.values()) {
           if (vscode_1.languages.match(changeData.documentSelector, event.document) > 0 && !this._client.hasDedicatedTextSynchronizationFeature(event.document)) {
             const middleware = this._client.middleware;
@@ -22914,18 +22944,18 @@ var require_textSynchronization = __commonJS({
                 await this._client.sendNotification(vscode_languageserver_protocol_1.DidChangeTextDocumentNotification.type, params);
                 this.notificationSent(event2.document, vscode_languageserver_protocol_1.DidChangeTextDocumentNotification.type, params);
               };
-              promises2.push(middleware.didChange ? middleware.didChange(event, (event2) => didChange(event2)) : didChange(event));
+              promises3.push(middleware.didChange ? middleware.didChange(event, (event2) => didChange(event2)) : didChange(event));
             } else if (changeData.syncKind === vscode_languageserver_protocol_1.TextDocumentSyncKind.Full) {
               const didChange = async (event2) => {
                 const eventUri = event2.document.uri.toString();
                 this._pendingTextDocumentChanges.set(eventUri, event2.document);
                 this._onPendingChangeAdded.fire();
               };
-              promises2.push(middleware.didChange ? middleware.didChange(event, (event2) => didChange(event2)) : didChange(event));
+              promises3.push(middleware.didChange ? middleware.didChange(event, (event2) => didChange(event2)) : didChange(event));
             }
           }
         }
-        return Promise.all(promises2).then(void 0, (error) => {
+        return Promise.all(promises3).then(void 0, (error) => {
           this._client.error(`Sending document notification ${vscode_languageserver_protocol_1.DidChangeTextDocumentNotification.type.method} failed`, error);
           throw error;
         });
@@ -25775,13 +25805,13 @@ var require_fileOperations = __commonJS({
       async filter(event, prop) {
         const fileMatches = await Promise.all(event.files.map(async (item) => {
           const uri = prop(item);
-          const path51 = uri.fsPath.replace(/\\/g, "/");
+          const path52 = uri.fsPath.replace(/\\/g, "/");
           for (const filters of this._filters.values()) {
             for (const filter of filters) {
               if (filter.scheme !== void 0 && filter.scheme !== uri.scheme) {
                 continue;
               }
-              if (filter.matcher.match(path51)) {
+              if (filter.matcher.match(path52)) {
                 if (filter.kind === void 0) {
                   return true;
                 }
@@ -25795,7 +25825,7 @@ var require_fileOperations = __commonJS({
                 }
               } else if (filter.kind === proto.FileOperationPatternKind.folder) {
                 const fileType = await _FileOperationFeature.getFileType(uri);
-                if (fileType === code.FileType.Directory && filter.matcher.match(`${path51}/`)) {
+                if (fileType === code.FileType.Directory && filter.matcher.match(`${path52}/`)) {
                   return true;
                 }
               }
@@ -27162,7 +27192,7 @@ ${this.data2String(data)}` : message;
         if (this._onStart !== void 0) {
           return this._onStart;
         }
-        const [promise, resolve9, reject2] = this.createOnStartPromise();
+        const [promise, resolve10, reject2] = this.createOnStartPromise();
         this._onStart = promise;
         this._diagnostics = void 0;
         for (const [method, handler] of this._notificationHandlers) {
@@ -27270,7 +27300,7 @@ ${this.data2String(data)}` : message;
           });
           connection.listen();
           await this.initialize(connection);
-          resolve9();
+          resolve10();
         } catch (error) {
           this.$state = ClientState.StartFailed;
           this.error(`${this._name} client: couldn't create connection to server.`, error, "force");
@@ -27279,13 +27309,13 @@ ${this.data2String(data)}` : message;
         return promise;
       }
       createOnStartPromise() {
-        let resolve9;
+        let resolve10;
         let reject2;
         const promise = new Promise((_resolve, _reject) => {
-          resolve9 = _resolve;
+          resolve10 = _resolve;
           reject2 = _reject;
         });
-        return [promise, resolve9, reject2];
+        return [promise, resolve10, reject2];
       }
       async initialize(connection) {
         this.refreshTrace(connection, false);
@@ -28301,10 +28331,10 @@ var require_ril = __commonJS({
         return api_1.Disposable.create(() => this.stream.off("end", listener));
       }
       write(data, encoding) {
-        return new Promise((resolve9, reject2) => {
+        return new Promise((resolve10, reject2) => {
           const callback = (error) => {
             if (error === void 0 || error === null) {
-              resolve9();
+              resolve10();
             } else {
               reject2(error);
             }
@@ -28443,9 +28473,9 @@ var require_main3 = __commonJS({
     exports2.createMessageConnection = createMessageConnection;
     var ril_1 = __importDefault(require_ril());
     ril_1.default.install();
-    var path51 = __importStar(require("path"));
+    var path52 = __importStar(require("path"));
     var os3 = __importStar(require("os"));
-    var fs29 = __importStar(require("fs"));
+    var fs30 = __importStar(require("fs"));
     var crypto_1 = require("crypto");
     var net_1 = require("net");
     var api_1 = require_api();
@@ -28586,7 +28616,7 @@ var require_main3 = __commonJS({
       }
       let randomLength = 32;
       const fixedLength = "/lsp-.sock".length;
-      const tmpDir = fs29.realpathSync(XDG_RUNTIME_DIR ?? os3.tmpdir());
+      const tmpDir = fs30.realpathSync(XDG_RUNTIME_DIR ?? os3.tmpdir());
       const limit = safeIpcPathLengths.get(process.platform);
       if (limit !== void 0) {
         randomLength = Math.min(limit - tmpDir.length - fixedLength, randomLength);
@@ -28595,14 +28625,14 @@ var require_main3 = __commonJS({
         throw new Error(`Unable to generate a random pipe name with ${randomLength} characters.`);
       }
       const randomSuffix = (0, crypto_1.randomBytes)(Math.floor(randomLength / 2)).toString("hex");
-      return path51.join(tmpDir, `lsp-${randomSuffix}.sock`);
+      return path52.join(tmpDir, `lsp-${randomSuffix}.sock`);
     }
     function createClientPipeTransport(pipeName, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve9, _reject) => {
-        connectResolve = resolve9;
+      const connected = new Promise((resolve10, _reject) => {
+        connectResolve = resolve10;
       });
-      return new Promise((resolve9, reject2) => {
+      return new Promise((resolve10, reject2) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -28613,7 +28643,7 @@ var require_main3 = __commonJS({
         server.on("error", reject2);
         server.listen(pipeName, () => {
           server.removeListener("error", reject2);
-          resolve9({
+          resolve10({
             onConnected: () => {
               return connected;
             },
@@ -28633,10 +28663,10 @@ var require_main3 = __commonJS({
     }
     function createClientSocketTransport(port, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve9, _reject) => {
-        connectResolve = resolve9;
+      const connected = new Promise((resolve10, _reject) => {
+        connectResolve = resolve10;
       });
-      return new Promise((resolve9, reject2) => {
+      return new Promise((resolve10, reject2) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -28653,7 +28683,7 @@ var require_main3 = __commonJS({
             return;
           }
           const boundPort = address3.port;
-          resolve9({
+          resolve10({
             port: () => boundPort,
             onConnected: () => {
               return connected;
@@ -30187,8 +30217,8 @@ var require_main5 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SettingMonitor = exports2.LanguageClient = exports2.TransportKind = void 0;
     var cp = __importStar(require("child_process"));
-    var fs29 = __importStar(require("fs"));
-    var path51 = __importStar(require("path"));
+    var fs30 = __importStar(require("fs"));
+    var path52 = __importStar(require("path"));
     var readline = __importStar(require("readline"));
     var vscode_1 = require("vscode");
     var Is2 = __importStar(require_is());
@@ -30326,7 +30356,7 @@ var require_main5 = __commonJS({
       async restart() {
         await this.stop();
         if (this.isInDebugMode) {
-          await new Promise((resolve9) => setTimeout(resolve9, 1e3));
+          await new Promise((resolve10) => setTimeout(resolve10, 1e3));
           await this.start();
         } else {
           await this.start();
@@ -30508,7 +30538,7 @@ var require_main5 = __commonJS({
               }
             } else {
               let pipeName = void 0;
-              return new Promise((resolve9, reject2) => {
+              return new Promise((resolve10, reject2) => {
                 const args = (node.args && node.args.slice()) ?? [];
                 if (transport === TransportKind2.ipc) {
                   args.push("--node-ipc");
@@ -30531,9 +30561,9 @@ var require_main5 = __commonJS({
                   pipeStderr(sp.stderr, this.outputChannel);
                   if (transport === TransportKind2.ipc) {
                     pipeStdout(sp.stdout, this.outputChannel);
-                    resolve9({ reader: new node_1.IPCMessageReader(this._serverProcess), writer: new node_1.IPCMessageWriter(this._serverProcess) });
+                    resolve10({ reader: new node_1.IPCMessageReader(this._serverProcess), writer: new node_1.IPCMessageWriter(this._serverProcess) });
                   } else {
-                    resolve9({ reader: new node_1.StreamMessageReader(sp.stdout), writer: new node_1.StreamMessageWriter(sp.stdin) });
+                    resolve10({ reader: new node_1.StreamMessageReader(sp.stdout), writer: new node_1.StreamMessageWriter(sp.stdin) });
                   }
                 } else if (transport === TransportKind2.pipe) {
                   (0, node_1.createClientPipeTransport)(pipeName).then((transport2) => {
@@ -30542,7 +30572,7 @@ var require_main5 = __commonJS({
                     this._serverProcess = sp;
                     pipeStderr(sp.stderr, this.outputChannel);
                     pipeStdout(sp.stdout, this.outputChannel);
-                    waitForConnection(sp, transport2).then(resolve9, reject2);
+                    waitForConnection(sp, transport2).then(resolve10, reject2);
                   }, reject2);
                 } else if (Transport.isSocket(transport)) {
                   (0, node_1.createClientSocketTransport)(transport.port).then((transport2) => {
@@ -30552,7 +30582,7 @@ var require_main5 = __commonJS({
                     this._serverProcess = sp;
                     pipeStderr(sp.stderr, this.outputChannel);
                     pipeStdout(sp.stdout, this.outputChannel);
-                    waitForConnection(sp, transport2).then(resolve9, reject2);
+                    waitForConnection(sp, transport2).then(resolve10, reject2);
                   }, reject2);
                 }
               });
@@ -30630,19 +30660,19 @@ var require_main5 = __commonJS({
         }
       }
       _getRuntimePath(runtime, serverWorkingDirectory) {
-        if (path51.isAbsolute(runtime)) {
+        if (path52.isAbsolute(runtime)) {
           return runtime;
         }
         const mainRootPath = this._mainGetRootPath();
         if (mainRootPath !== void 0) {
-          const result = path51.join(mainRootPath, runtime);
-          if (fs29.existsSync(result)) {
+          const result = path52.join(mainRootPath, runtime);
+          if (fs30.existsSync(result)) {
             return result;
           }
         }
         if (serverWorkingDirectory !== void 0) {
-          const result = path51.join(serverWorkingDirectory, runtime);
-          if (fs29.existsSync(result)) {
+          const result = path52.join(serverWorkingDirectory, runtime);
+          if (fs30.existsSync(result)) {
             return result;
           }
         }
@@ -30666,7 +30696,7 @@ var require_main5 = __commonJS({
         }
         if (cwd) {
           return new Promise((s) => {
-            fs29.lstat(cwd, (err2, stats) => {
+            fs30.lstat(cwd, (err2, stats) => {
               s(!err2 && stats.isDirectory() ? cwd : void 0);
             });
           });
@@ -30707,7 +30737,7 @@ var require_main5 = __commonJS({
     };
     exports2.SettingMonitor = SettingMonitor;
     function waitForConnection(childProcess, transport) {
-      return new Promise((resolve9, reject2) => {
+      return new Promise((resolve10, reject2) => {
         const removeListeners = () => {
           childProcess.removeListener("exit", onExit);
           childProcess.removeListener("error", onError);
@@ -30726,7 +30756,7 @@ var require_main5 = __commonJS({
         childProcess.once("error", onError);
         transport.onConnected().then((protocol) => {
           removeListeners();
-          resolve9({ reader: protocol[0], writer: protocol[1] });
+          resolve10({ reader: protocol[0], writer: protocol[1] });
         }, (error) => {
           removeListeners();
           reject2(error);
@@ -30818,7 +30848,7 @@ var init_rom_image = __esm({
         if (contentStart > this.#fileBytes.length) {
           throw new Error(`Header size ${contentStart} exceeds ROM size ${this.#fileBytes.length}.`);
         }
-        this.#contentBytes = this.#fileBytes.slice(contentStart);
+        this.#contentBytes = this.#fileBytes.subarray(contentStart);
         this.sourcePath = options.sourcePath;
         this.identity = Object.freeze({
           sha256: sha2562(this.#fileBytes),
@@ -30972,8 +31002,15 @@ var init_instruction_annotations = __esm({
         }
         return instruction2;
       };
+      const annotationStateKeys = /* @__PURE__ */ new WeakMap();
       const addStateObservation = (instruction2, source, architecture, state, recordId, evidence, count3) => {
-        const stateKey = canonicalJsonCompact(state);
+        let stateKey = source === "project" ? annotationStateKeys.get(state) : void 0;
+        if (stateKey === void 0) {
+          stateKey = canonicalJsonCompact(state);
+          if (source === "project") {
+            annotationStateKeys.set(state, stateKey);
+          }
+        }
         const key3 = `${source}:${architecture}:${stateKey}`;
         const observations = instruction2.stateObservations ??= /* @__PURE__ */ new Map();
         let observation = observations.get(key3);
@@ -31286,7 +31323,7 @@ var init_instruction_annotations = __esm({
 function readEvidencePath() {
   return materializeEvidencePath(evidencePaths.get(this));
 }
-var import_node_crypto11, DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH, materializeEvidencePath, evidencePaths, withEvidencePath, hexAddress, callContexts, emptyCallContext, describeCallContext, contextKey, compactContextKeys, compactContextKey, nodeIdFor, sortWork, StaticWorkQueue, edgeIdFor, conflictKindFor, overriddenTargetKind, analyzeStaticControlFlow;
+var import_node_crypto11, DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH, materializeEvidencePath, evidencePaths, withEvidencePath, hexAddress, compareText, callContexts, emptyCallContext, describeCallContext, contextKey, compactContextKeys, compactContextKey, nodeIdFor, sortWork, StaticWorkQueue, edgeIdFor, conflictKindFor, overriddenTargetKind, analyzeStaticControlFlow;
 var init_static_analysis = __esm({
   "packages/disassembler/src/analysis/static-analysis.ts"() {
     "use strict";
@@ -31296,21 +31333,22 @@ var init_static_analysis = __esm({
     init_research_mapping();
     DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS = 1e6;
     DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH = 16;
-    materializeEvidencePath = (path51) => {
+    materializeEvidencePath = (path52) => {
       const values = [];
-      values.length = path51?.length ?? 0;
-      for (let current = path51; current; current = current.parent) {
+      values.length = path52?.length ?? 0;
+      for (let current = path52; current; current = current.parent) {
         values[current.length - 1] = current.id;
       }
       return values;
     };
     evidencePaths = /* @__PURE__ */ new WeakMap();
-    withEvidencePath = (record8, path51) => {
-      evidencePaths.set(record8, path51);
+    withEvidencePath = (record8, path52) => {
+      evidencePaths.set(record8, path52);
       Object.defineProperty(record8, "evidencePath", { enumerable: true, get: readEvidencePath });
       return record8;
     };
     hexAddress = (address3) => address3.toString(16).padStart(6, "0");
+    compareText = (left, right) => left === right ? 0 : left.localeCompare(right);
     callContexts = /* @__PURE__ */ new WeakMap();
     emptyCallContext = { key: "", sites: [] };
     describeCallContext = (context) => {
@@ -31340,7 +31378,7 @@ var init_static_analysis = __esm({
       return key3;
     };
     nodeIdFor = (address3, context) => `cfg:${hexAddress(address3)}${context.length === 0 ? "" : `:${contextKey(context)}`}`;
-    sortWork = (left, right) => left.address - right.address || contextKey(left.context).localeCompare(contextKey(right.context)) || left.entryPoint.localeCompare(right.entryPoint) || (left.predecessor ?? "").localeCompare(right.predecessor ?? "");
+    sortWork = (left, right) => left.address - right.address || (left.context === right.context ? 0 : compareText(contextKey(left.context), contextKey(right.context))) || compareText(left.entryPoint, right.entryPoint) || compareText(left.predecessor ?? "", right.predecessor ?? "");
     StaticWorkQueue = class {
       #values = [];
       #nextSequence = 0;
@@ -31445,7 +31483,7 @@ var init_static_analysis = __esm({
       };
       const overrides = /* @__PURE__ */ new Map();
       for (const override of [...options.targetOverrides ?? []].toSorted(
-        (left, right) => left.address - right.address || left.id.localeCompare(right.id)
+        (left, right) => left.address - right.address || compareText(left.id, right.id)
       )) {
         const previous = overrides.get(override.address) ?? [];
         if (previous.some(
@@ -31456,7 +31494,7 @@ var init_static_analysis = __esm({
         overrides.set(override.address, [...previous, override]);
       }
       const queue = new StaticWorkQueue(
-        [...seeds].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id)).map((seed) => ({
+        [...seeds].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id)).map((seed) => ({
           address: seed.address,
           state: seed.state,
           context: [],
@@ -31549,9 +31587,13 @@ var init_static_analysis = __esm({
         const previousOwned = ownedByNode.get(nodeId) ?? [];
         for (const offset of previousOwned) {
           const owners = ownership.get(offset);
-          owners?.delete(nodeId);
-          if (owners?.size === 0) {
+          if (owners === nodeId) {
             ownership.delete(offset);
+          } else if (typeof owners === "object") {
+            owners.delete(nodeId);
+            if (owners.size === 0) {
+              ownership.delete(offset);
+            }
           }
         }
         nodes.delete(nodeId);
@@ -31595,7 +31637,8 @@ var init_static_analysis = __esm({
         );
         const overlapping = /* @__PURE__ */ new Set();
         for (const offset of byteOffsets) {
-          for (const owner2 of ownership.get(offset) ?? []) {
+          const owners = ownership.get(offset);
+          for (const owner2 of typeof owners === "string" ? [owners] : owners ?? []) {
             const existing = nodes.get(owner2);
             const compatibleBoundary = existing?.fileOffset === instruction2.fileOffset && existing.size === instruction2.size;
             if (owner2 !== nodeId && !compatibleBoundary) {
@@ -31615,13 +31658,20 @@ var init_static_analysis = __esm({
           });
         }
         for (const offset of byteOffsets) {
-          const owners = ownership.get(offset) ?? /* @__PURE__ */ new Set();
-          owners.add(nodeId);
-          ownership.set(offset, owners);
+          const owners = ownership.get(offset);
+          if (owners === void 0) {
+            ownership.set(offset, nodeId);
+          } else if (typeof owners === "string") {
+            if (owners !== nodeId) {
+              ownership.set(offset, /* @__PURE__ */ new Set([owners, nodeId]));
+            }
+          } else {
+            owners.add(nodeId);
+          }
         }
         ownedByNode.set(nodeId, byteOffsets);
         const outgoingState = adapter.transfer(instruction2, incomingState);
-        const path51 = {
+        const path52 = {
           id: nodeId,
           parent: item.path,
           length: (item.path?.length ?? 0) + 1
@@ -31645,7 +31695,7 @@ var init_static_analysis = __esm({
               entryPoint: item.entryPoint,
               evidence: nodeEvidence
             },
-            path51
+            path52
           )
         );
         if (item.predecessor && item.edgeKind) {
@@ -31714,7 +31764,7 @@ var init_static_analysis = __esm({
             context,
             entryPoint: item.entryPoint,
             evidence: targetEvidence,
-            path: path51,
+            path: path52,
             edgeKind: kind,
             predecessor: nodeId,
             indirect: target.indirect,
@@ -31734,7 +31784,7 @@ var init_static_analysis = __esm({
                     evidence: targetEvidence,
                     evidencePredecessor: nodeId
                   },
-                  path51
+                  path52
                 )
               );
             }
@@ -31774,7 +31824,7 @@ var init_static_analysis = __esm({
               context: item.context.slice(0, -1),
               entryPoint: item.entryPoint,
               evidence: nodeEvidence,
-              path: path51,
+              path: path52,
               edgeKind: "return",
               predecessor: nodeId
             });
@@ -31786,7 +31836,7 @@ var init_static_analysis = __esm({
             context: item.context,
             entryPoint: item.entryPoint,
             evidence: nodeEvidence,
-            path: path51,
+            path: path52,
             edgeKind: "fallthrough",
             predecessor: nodeId
           });
@@ -31804,23 +31854,23 @@ var init_static_analysis = __esm({
         }
       }
       const sortedNodes = [...nodes.values()].toSorted(
-        (left, right) => left.address - right.address || left.id.localeCompare(right.id)
+        (left, right) => left.address - right.address || compareText(left.id, right.id)
       );
       const sortedFunctions = [...functions.values()].toSorted(
-        (left, right) => left.address - right.address || left.id.localeCompare(right.id)
+        (left, right) => left.address - right.address || compareText(left.id, right.id)
       );
       const result = {
         status: incompleteReasons.size === 0 ? "complete" : "incomplete",
         nodes: sortedNodes,
         edges: [...edges.values()].toSorted(
-          (left, right) => left.fromAddress - right.fromAddress || left.id.localeCompare(right.id)
+          (left, right) => left.fromAddress - right.fromAddress || compareText(left.id, right.id)
         ),
         functions: sortedFunctions,
         conflicts: [...conflicts.values()].toSorted(
-          (left, right) => left.address - right.address || left.id.localeCompare(right.id)
+          (left, right) => left.address - right.address || compareText(left.id, right.id)
         ),
         unresolved: [...unresolved.values()].toSorted(
-          (left, right) => left.address - right.address || left.id.localeCompare(right.id)
+          (left, right) => left.address - right.address || compareText(left.id, right.id)
         ),
         coverage: {
           instructionCount: sortedNodes.length,
@@ -31830,7 +31880,7 @@ var init_static_analysis = __esm({
           reachedPercent: adapter.backingSize === 0 ? 0 : Number((reachedOffsets.size / adapter.backingSize * 100).toFixed(6))
         },
         incompleteReasons: [...incompleteReasons.values()].toSorted(
-          (left, right) => left.address - right.address || left.kind.localeCompare(right.kind)
+          (left, right) => left.address - right.address || compareText(left.kind, right.kind)
         ),
         processedWorkItems
       };
@@ -32111,6 +32161,7 @@ var init_runtime_trace = __esm({
       const validateChunk = createRuntimeTraceChunkValidator();
       const index = storage?.index ?? createMemoryFactIndex();
       const instructionIdentities = new TraceCache();
+      const memoryIdentities = new TraceCache();
       const chunkFormatter = new TraceChunkFormatter();
       let sealed = storage?.checkpoint;
       let executionRecords = sealed?.executionRecords ?? 0;
@@ -32207,11 +32258,19 @@ var init_runtime_trace = __esm({
             }
             const accessKind = access.access;
             const accessKey = canonicalJson({ instructionAddress: address3, ...access });
-            if (index.add(`memory:${sha2563(accessKey)}`, () => ({
+            const accessCacheable = accessKey.length <= 1024;
+            let memoryId = accessCacheable ? memoryIdentities.get(accessKey) : void 0;
+            if (memoryId === void 0) {
+              memoryId = `memory:${sha2563(accessKey)}`;
+              if (accessCacheable) {
+                memoryIdentities.insert(accessKey, memoryId);
+              }
+            }
+            if (index.add(memoryId, () => ({
               kind: "memory",
               record: {
                 ...base,
-                id: `memory:${sha2563(accessKey)}`,
+                id: memoryId,
                 kind: "runtime-memory-access",
                 instructionAddressSpace: addressSpace,
                 instructionAddress: address3,
@@ -33880,7 +33939,9 @@ function decodeCaptureChunkBytes(bytes) {
   if (payload.length !== decodedLength) {
     throw new Error("Capture decoded payload length disagrees.");
   }
-  const raw = Buffer.concat([stored.subarray(0, 64), payload]);
+  const raw = Buffer.allocUnsafe(64 + decodedLength);
+  stored.copy(raw, 0, 0, 64);
+  raw.set(payload, 64);
   raw.writeUInt16LE(0, 6);
   raw.writeUInt32LE(decodedLength, 48);
   raw.writeUInt32LE(crc32cBytes(raw, true), 56);
@@ -34411,7 +34472,11 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
   captureSession(session);
   captureScope(scope);
   const b = decodeCaptureChunkBytes(bytes);
-  if (b.toString("hex", 8, 24) !== session) {
+  if (lastSession !== session) {
+    lastSessionBytes = Buffer.from(session, "hex");
+    lastSession = session;
+  }
+  if (b.compare(lastSessionBytes, 0, 16, 8, 24) !== 0) {
     throw new Error("Capture chunk belongs to another session.");
   }
   const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count3 = b.readUInt32LE(40);
@@ -34564,7 +34629,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
       ordinal: String(ordinal),
       cycle: String(cycle),
       address: Number(address3),
-      detail: { bytes: [...b.subarray(offset + 51, r)], state },
+      detail: { bytes: byteList(b, offset + 51, r), state },
       target: readCaptureTargetPayload(codec, version, state)
     });
     offset += length;
@@ -34578,7 +34643,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     instructions
   };
 }
-var maxU64, captureScope, captureU64, captureSession, bounded2, validateCaptureCapabilities, validateCapturePosition, captureCrc32c, captureChunkRecords, decodeBusAccesses, decodeTransfer, decodePPUEffect;
+var maxU64, captureScope, captureU64, captureSession, bounded2, validateCaptureCapabilities, validateCapturePosition, captureCrc32c, captureChunkRecords, lastSession, lastSessionBytes, byteList, decodeBusAccesses, decodeTransfer, decodePPUEffect;
 var init_capture_v2 = __esm({
   "packages/capture/src/capture-v2.ts"() {
     "use strict";
@@ -34655,6 +34720,15 @@ var init_capture_v2 = __esm({
         return chunk.accesses;
       }
       return chunk.events;
+    };
+    lastSession = "";
+    lastSessionBytes = Buffer.alloc(16);
+    byteList = (bytes, start, end) => {
+      const list2 = [];
+      for (let index = start; index < end; index++) {
+        list2.push(bytes[index]);
+      }
+      return list2;
     };
     decodeBusAccesses = (b, first, count3, transfers = false, ppu = false) => {
       if (!transfers && b.length !== 64 + count3 * 64) {
@@ -37068,7 +37142,7 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var path50 = __toESM(require("node:path"), 1);
+var path51 = __toESM(require("node:path"), 1);
 
 // packages/disassembler/src/source-project/git.ts
 var import_node_child_process = require("node:child_process");
@@ -37109,7 +37183,7 @@ function sourceGit(root, args, options = {}) {
   if (options.indexFile) {
     env2.GIT_INDEX_FILE = options.indexFile;
   }
-  return new Promise((resolve9, reject2) => {
+  return new Promise((resolve10, reject2) => {
     const child = (0, import_node_child_process.spawn)("git", [...args], {
       cwd: root,
       env: env2,
@@ -37152,7 +37226,7 @@ function sourceGit(root, args, options = {}) {
       if (!(options.acceptedCodes ?? [0]).includes(result.code)) {
         reject2(new SourceGitError(args, result));
       } else {
-        resolve9(result);
+        resolve10(result);
       }
     });
     child.stdin.end(options.input);
@@ -38184,7 +38258,7 @@ function findTopLevelRange(input) {
 }
 function skipWhitespace(input, index) {
   let current = index;
-  while (current < input.length && /\s/.test(input[current])) {
+  while (current < input.length && isWhitespaceAt(input, current)) {
     current++;
   }
   return current;
@@ -38217,6 +38291,42 @@ var binaryOperators2 = [
   "<",
   ">"
 ];
+var binaryOperatorsByFirstChar = /* @__PURE__ */ new Map();
+for (const operator of binaryOperators2) {
+  const group = binaryOperatorsByFirstChar.get(operator[0]);
+  if (group) {
+    group.push(operator);
+  } else {
+    binaryOperatorsByFirstChar.set(operator[0], [operator]);
+  }
+}
+var relativePattern = /([:?]?)(\++|-+)/y;
+var relativeFollowPattern = /\s*$|\s*[&)*,/<=>\]^|]/y;
+var placeholderPattern = /<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/y;
+var binaryLiteralPattern = /%[01]+/y;
+var hexLiteralPattern = /\$[\dA-Fa-f]+/y;
+var decimalLiteralPattern = /0x[\da-f]+|-?\d+(?:\.\d+)?/iy;
+var whitespacePattern = /\s/;
+function matchAt(pattern, input, index) {
+  pattern.lastIndex = index;
+  return pattern.exec(input);
+}
+function isWhitespaceAt(input, index) {
+  const code = input.charCodeAt(index);
+  if (code < 128) {
+    return code === 32 || code >= 9 && code <= 13;
+  }
+  return whitespacePattern.test(input[index]);
+}
+function isDigitCode(code) {
+  return code >= 48 && code <= 57;
+}
+function isIdentifierStartCode(code) {
+  return code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
+}
+function isWordCode(code) {
+  return isIdentifierStartCode(code) || isDigitCode(code);
+}
 function tokenizeExpression(input, source, site = "public") {
   const tokens = [];
   let index = 0;
@@ -38236,14 +38346,14 @@ function tokenizeExpression(input, source, site = "public") {
   };
   while (index < input.length) {
     const char = input[index];
-    if (/\s/.test(char)) {
+    if (isWhitespaceAt(input, index)) {
       index++;
       continue;
     }
     const previousToken = tokens.at(-1);
-    const startsOperand = !previousToken || ["operator", "lparen", "lbracket", "comma"].includes(previousToken.type);
-    const relative4 = input.slice(index).match(/^([:?]?)(\++|-+)/);
-    if (relative4 && (relative4[1] || startsOperand && /^(?:\s*$|\s*[&)*,/<=>\]^|])/.test(input.slice(index + relative4[0].length)))) {
+    const startsOperand = !previousToken || previousToken.type === "operator" || previousToken.type === "lparen" || previousToken.type === "lbracket" || previousToken.type === "comma";
+    const relative4 = char === ":" || char === "?" || char === "+" || char === "-" ? matchAt(relativePattern, input, index) : null;
+    if (relative4 && (relative4[1] || startsOperand && matchAt(relativeFollowPattern, input, index + relative4[0].length) !== null)) {
       let stream = "relative";
       if (relative4[1] === ":") {
         stream = "unnamed";
@@ -38267,7 +38377,7 @@ function tokenizeExpression(input, source, site = "public") {
       index += text2.length;
       continue;
     }
-    const placeholder = startsOperand ? input.slice(index).match(/^<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/) : null;
+    const placeholder = startsOperand && char === "<" ? matchAt(placeholderPattern, input, index) : null;
     if (placeholder) {
       const text2 = placeholder[0];
       const node = {
@@ -38323,19 +38433,20 @@ function tokenizeExpression(input, source, site = "public") {
     }
     const previous = tokens.at(-1);
     const operandExpected = !previous || previous.type === "operator" || previous.type === "lparen" || previous.type === "lbracket" || previous.type === "comma";
-    if (operandExpected && char === "%" && !/[01]/.test(input[index + 1] ?? "")) {
+    const nextChar = input[index + 1];
+    if (operandExpected && char === "%" && nextChar !== "0" && nextChar !== "1") {
       throw new ExpressionSyntaxError(
         { kind: "invalid", reason: "literal" },
         { message: "Invalid number: NaN" }
       );
     }
-    if (char === "%" && operandExpected && /[01]/.test(input[index + 1] ?? "")) {
-      const literal = input.slice(index).match(/^%[01]+/)[0];
+    if (char === "%" && operandExpected) {
+      const literal = matchAt(binaryLiteralPattern, input, index)[0];
       tokens.push({ type: "literal", value: literal, ...provenance(index + literal.length) });
       index += literal.length;
       continue;
     }
-    if (char === "!" && !input.startsWith("!=", index) && !/[A-Z_a-z{]/.test(input[index + 1] ?? "")) {
+    if (char === "!" && nextChar !== "=" && nextChar !== "{" && !isIdentifierStartCode(input.charCodeAt(index + 1))) {
       tokens.push({ type: "operator", value: "~", offset: index });
       index++;
       continue;
@@ -38345,7 +38456,7 @@ function tokenizeExpression(input, source, site = "public") {
       index++;
       continue;
     }
-    const operator = (input.startsWith("<:", index) ? "<:" : void 0) ?? binaryOperators2.find((candidate) => input.startsWith(candidate, index));
+    const operator = char === "<" && nextChar === ":" ? "<:" : binaryOperatorsByFirstChar.get(char)?.find((candidate) => candidate.length === 1 || nextChar === candidate[1]);
     if (operator) {
       tokens.push({ type: "operator", value: operator, offset: index });
       index += operator.length;
@@ -38357,7 +38468,7 @@ function tokenizeExpression(input, source, site = "public") {
       index = nextIndex;
       continue;
     }
-    if (char === "@" || char === "?" || /[A-Z_a-z]/.test(char) || previousToken?.type === "dot" && /\d/.test(char)) {
+    if (char === "@" || char === "?" || isIdentifierStartCode(input.charCodeAt(index)) || previousToken?.type === "dot" && isDigitCode(input.charCodeAt(index))) {
       const { value, nextIndex } = readIdentifier(input, index);
       if (nextIndex === index + 1 && (char === "?" || char === "@")) {
         throw new ExpressionSyntaxError({ kind: "unsupported", reason: "token" });
@@ -38383,7 +38494,7 @@ function tokenizeExpression(input, source, site = "public") {
       continue;
     }
     if (char === "$") {
-      const match = input.slice(index).match(/^\$[\dA-Fa-f]+/);
+      const match = matchAt(hexLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -38395,7 +38506,7 @@ function tokenizeExpression(input, source, site = "public") {
       continue;
     }
     if (char === "%") {
-      const match = input.slice(index).match(/^%[01]+/);
+      const match = matchAt(binaryLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -38406,14 +38517,14 @@ function tokenizeExpression(input, source, site = "public") {
       index += match[0].length;
       continue;
     }
-    if (/\d/.test(char)) {
-      if (/^0x/i.test(input.slice(index)) && !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
+    if (isDigitCode(input.charCodeAt(index))) {
+      if (char === "0" && (nextChar === "x" || nextChar === "X") && !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
           { message: "Invalid number: NaN" }
         );
       }
-      const match = input.slice(index).match(/^(?:0x[\da-f]+|-?\d+(?:\.\d+)?)/i);
+      const match = matchAt(decimalLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -38539,7 +38650,7 @@ function readIdentifier(input, start) {
   if (input[index] === "@" || input[index] === "?") {
     index++;
   }
-  while (index < input.length && /\w/.test(input[index])) {
+  while (index < input.length && isWordCode(input.charCodeAt(index))) {
     index++;
   }
   return { value: input.slice(start, index), nextIndex: index };
@@ -39592,932 +39703,6 @@ function isSourceBuildCoverage(value) {
   ) && Number(record8.remainingBytes) + Number(record8.convertedBytes) === record8.totalBytes;
 }
 
-// node_modules/jsonc-parser/lib/esm/impl/scanner.js
-function createScanner(text2, ignoreTrivia = false) {
-  const len = text2.length;
-  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
-  function scanHexDigits(count3, exact) {
-    let digits = 0;
-    let value2 = 0;
-    while (digits < count3 || !exact) {
-      let ch = text2.charCodeAt(pos);
-      if (ch >= 48 && ch <= 57) {
-        value2 = value2 * 16 + ch - 48;
-      } else if (ch >= 65 && ch <= 70) {
-        value2 = value2 * 16 + ch - 65 + 10;
-      } else if (ch >= 97 && ch <= 102) {
-        value2 = value2 * 16 + ch - 97 + 10;
-      } else {
-        break;
-      }
-      pos++;
-      digits++;
-    }
-    if (digits < count3) {
-      value2 = -1;
-    }
-    return value2;
-  }
-  function setPosition(newPosition) {
-    pos = newPosition;
-    value = "";
-    tokenOffset = 0;
-    token = 16;
-    scanError = 0;
-  }
-  function scanNumber() {
-    let start = pos;
-    if (text2.charCodeAt(pos) === 48) {
-      pos++;
-    } else {
-      pos++;
-      while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-      }
-    }
-    if (pos < text2.length && text2.charCodeAt(pos) === 46) {
-      pos++;
-      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-          pos++;
-        }
-      } else {
-        scanError = 3;
-        return text2.substring(start, pos);
-      }
-    }
-    let end = pos;
-    if (pos < text2.length && (text2.charCodeAt(pos) === 69 || text2.charCodeAt(pos) === 101)) {
-      pos++;
-      if (pos < text2.length && text2.charCodeAt(pos) === 43 || text2.charCodeAt(pos) === 45) {
-        pos++;
-      }
-      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-        pos++;
-        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
-          pos++;
-        }
-        end = pos;
-      } else {
-        scanError = 3;
-      }
-    }
-    return text2.substring(start, end);
-  }
-  function scanString() {
-    let result = "", start = pos;
-    while (true) {
-      if (pos >= len) {
-        result += text2.substring(start, pos);
-        scanError = 2;
-        break;
-      }
-      const ch = text2.charCodeAt(pos);
-      if (ch === 34) {
-        result += text2.substring(start, pos);
-        pos++;
-        break;
-      }
-      if (ch === 92) {
-        result += text2.substring(start, pos);
-        pos++;
-        if (pos >= len) {
-          scanError = 2;
-          break;
-        }
-        const ch2 = text2.charCodeAt(pos++);
-        switch (ch2) {
-          case 34:
-            result += '"';
-            break;
-          case 92:
-            result += "\\";
-            break;
-          case 47:
-            result += "/";
-            break;
-          case 98:
-            result += "\b";
-            break;
-          case 102:
-            result += "\f";
-            break;
-          case 110:
-            result += "\n";
-            break;
-          case 114:
-            result += "\r";
-            break;
-          case 116:
-            result += "	";
-            break;
-          case 117:
-            const ch3 = scanHexDigits(4, true);
-            if (ch3 >= 0) {
-              result += String.fromCharCode(ch3);
-            } else {
-              scanError = 4;
-            }
-            break;
-          default:
-            scanError = 5;
-        }
-        start = pos;
-        continue;
-      }
-      if (ch >= 0 && ch <= 31) {
-        if (isLineBreak(ch)) {
-          result += text2.substring(start, pos);
-          scanError = 2;
-          break;
-        } else {
-          scanError = 6;
-        }
-      }
-      pos++;
-    }
-    return result;
-  }
-  function scanNext() {
-    value = "";
-    scanError = 0;
-    tokenOffset = pos;
-    lineStartOffset = lineNumber;
-    prevTokenLineStartOffset = tokenLineStartOffset;
-    if (pos >= len) {
-      tokenOffset = len;
-      return token = 17;
-    }
-    let code = text2.charCodeAt(pos);
-    if (isWhiteSpace(code)) {
-      do {
-        pos++;
-        value += String.fromCharCode(code);
-        code = text2.charCodeAt(pos);
-      } while (isWhiteSpace(code));
-      return token = 15;
-    }
-    if (isLineBreak(code)) {
-      pos++;
-      value += String.fromCharCode(code);
-      if (code === 13 && text2.charCodeAt(pos) === 10) {
-        pos++;
-        value += "\n";
-      }
-      lineNumber++;
-      tokenLineStartOffset = pos;
-      return token = 14;
-    }
-    switch (code) {
-      // tokens: []{}:,
-      case 123:
-        pos++;
-        return token = 1;
-      case 125:
-        pos++;
-        return token = 2;
-      case 91:
-        pos++;
-        return token = 3;
-      case 93:
-        pos++;
-        return token = 4;
-      case 58:
-        pos++;
-        return token = 6;
-      case 44:
-        pos++;
-        return token = 5;
-      // strings
-      case 34:
-        pos++;
-        value = scanString();
-        return token = 10;
-      // comments
-      case 47:
-        const start = pos - 1;
-        if (text2.charCodeAt(pos + 1) === 47) {
-          pos += 2;
-          while (pos < len) {
-            if (isLineBreak(text2.charCodeAt(pos))) {
-              break;
-            }
-            pos++;
-          }
-          value = text2.substring(start, pos);
-          return token = 12;
-        }
-        if (text2.charCodeAt(pos + 1) === 42) {
-          pos += 2;
-          const safeLength = len - 1;
-          let commentClosed = false;
-          while (pos < safeLength) {
-            const ch = text2.charCodeAt(pos);
-            if (ch === 42 && text2.charCodeAt(pos + 1) === 47) {
-              pos += 2;
-              commentClosed = true;
-              break;
-            }
-            pos++;
-            if (isLineBreak(ch)) {
-              if (ch === 13 && text2.charCodeAt(pos) === 10) {
-                pos++;
-              }
-              lineNumber++;
-              tokenLineStartOffset = pos;
-            }
-          }
-          if (!commentClosed) {
-            pos++;
-            scanError = 1;
-          }
-          value = text2.substring(start, pos);
-          return token = 13;
-        }
-        value += String.fromCharCode(code);
-        pos++;
-        return token = 16;
-      // numbers
-      case 45:
-        value += String.fromCharCode(code);
-        pos++;
-        if (pos === len || !isDigit(text2.charCodeAt(pos))) {
-          return token = 16;
-        }
-      // found a minus, followed by a number so
-      // we fall through to proceed with scanning
-      // numbers
-      case 48:
-      case 49:
-      case 50:
-      case 51:
-      case 52:
-      case 53:
-      case 54:
-      case 55:
-      case 56:
-      case 57:
-        value += scanNumber();
-        return token = 11;
-      // literals and unknown symbols
-      default:
-        while (pos < len && isUnknownContentCharacter(code)) {
-          pos++;
-          code = text2.charCodeAt(pos);
-        }
-        if (tokenOffset !== pos) {
-          value = text2.substring(tokenOffset, pos);
-          switch (value) {
-            case "true":
-              return token = 8;
-            case "false":
-              return token = 9;
-            case "null":
-              return token = 7;
-          }
-          return token = 16;
-        }
-        value += String.fromCharCode(code);
-        pos++;
-        return token = 16;
-    }
-  }
-  function isUnknownContentCharacter(code) {
-    if (isWhiteSpace(code) || isLineBreak(code)) {
-      return false;
-    }
-    switch (code) {
-      case 125:
-      case 93:
-      case 123:
-      case 91:
-      case 34:
-      case 58:
-      case 44:
-      case 47:
-        return false;
-    }
-    return true;
-  }
-  function scanNextNonTrivia() {
-    let result;
-    do {
-      result = scanNext();
-    } while (result >= 12 && result <= 15);
-    return result;
-  }
-  return {
-    setPosition,
-    getPosition: () => pos,
-    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
-    getToken: () => token,
-    getTokenValue: () => value,
-    getTokenOffset: () => tokenOffset,
-    getTokenLength: () => pos - tokenOffset,
-    getTokenStartLine: () => lineStartOffset,
-    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
-    getTokenError: () => scanError
-  };
-}
-function isWhiteSpace(ch) {
-  return ch === 32 || ch === 9;
-}
-function isLineBreak(ch) {
-  return ch === 10 || ch === 13;
-}
-function isDigit(ch) {
-  return ch >= 48 && ch <= 57;
-}
-var CharacterCodes;
-(function(CharacterCodes2) {
-  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
-  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
-  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
-  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
-  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
-  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
-  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
-  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
-  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
-  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
-  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
-  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
-  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
-  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
-  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
-  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
-  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
-  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
-  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
-  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
-  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
-  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
-  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
-  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
-  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
-  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
-  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
-  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
-  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
-  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
-  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
-  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
-  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
-  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
-  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
-  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
-  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
-  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
-  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
-  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
-  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
-  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
-  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
-  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
-  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
-  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
-  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
-  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
-  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
-  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
-  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
-  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
-  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
-  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
-  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
-  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
-  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
-  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
-  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
-  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
-  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
-  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
-  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
-  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
-  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
-  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
-  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
-  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
-  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
-  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
-  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
-  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
-  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
-  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
-  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
-  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
-  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
-  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
-  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
-  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
-})(CharacterCodes || (CharacterCodes = {}));
-
-// node_modules/jsonc-parser/lib/esm/impl/string-intern.js
-var cachedSpaces = new Array(20).fill(0).map((_, index) => {
-  return " ".repeat(index);
-});
-var maxCachedValues = 200;
-var cachedBreakLinesWithSpaces = {
-  " ": {
-    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\n" + " ".repeat(index);
-    }),
-    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\r" + " ".repeat(index);
-    }),
-    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\r\n" + " ".repeat(index);
-    })
-  },
-  "	": {
-    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\n" + "	".repeat(index);
-    }),
-    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\r" + "	".repeat(index);
-    }),
-    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
-      return "\r\n" + "	".repeat(index);
-    })
-  }
-};
-
-// node_modules/jsonc-parser/lib/esm/impl/parser.js
-var ParseOptions;
-(function(ParseOptions2) {
-  ParseOptions2.DEFAULT = {
-    allowTrailingComma: false
-  };
-})(ParseOptions || (ParseOptions = {}));
-function parseTree(text2, errors = [], options = ParseOptions.DEFAULT) {
-  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
-  function ensurePropertyComplete(endOffset) {
-    if (currentParent.type === "property") {
-      currentParent.length = endOffset - currentParent.offset;
-      currentParent = currentParent.parent;
-    }
-  }
-  function onValue(valueNode) {
-    currentParent.children.push(valueNode);
-    return valueNode;
-  }
-  const visitor = {
-    onObjectBegin: (offset) => {
-      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
-    },
-    onObjectProperty: (name2, offset, length) => {
-      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
-      currentParent.children.push({ type: "string", value: name2, offset, length, parent: currentParent });
-    },
-    onObjectEnd: (offset, length) => {
-      ensurePropertyComplete(offset + length);
-      currentParent.length = offset + length - currentParent.offset;
-      currentParent = currentParent.parent;
-      ensurePropertyComplete(offset + length);
-    },
-    onArrayBegin: (offset, length) => {
-      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
-    },
-    onArrayEnd: (offset, length) => {
-      currentParent.length = offset + length - currentParent.offset;
-      currentParent = currentParent.parent;
-      ensurePropertyComplete(offset + length);
-    },
-    onLiteralValue: (value, offset, length) => {
-      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
-      ensurePropertyComplete(offset + length);
-    },
-    onSeparator: (sep5, offset, length) => {
-      if (currentParent.type === "property") {
-        if (sep5 === ":") {
-          currentParent.colonOffset = offset;
-        } else if (sep5 === ",") {
-          ensurePropertyComplete(offset);
-        }
-      }
-    },
-    onError: (error, offset, length) => {
-      errors.push({ error, offset, length });
-    }
-  };
-  visit(text2, visitor, options);
-  const result = currentParent.children[0];
-  if (result) {
-    delete result.parent;
-  }
-  return result;
-}
-function findNodeAtLocation(root, path51) {
-  if (!root) {
-    return void 0;
-  }
-  let node = root;
-  for (let segment of path51) {
-    if (typeof segment === "string") {
-      if (node.type !== "object" || !Array.isArray(node.children)) {
-        return void 0;
-      }
-      let found = false;
-      for (const propertyNode of node.children) {
-        if (Array.isArray(propertyNode.children) && propertyNode.children[0].value === segment && propertyNode.children.length === 2) {
-          node = propertyNode.children[1];
-          found = true;
-          break;
-        }
-      }
-      if (!found) {
-        return void 0;
-      }
-    } else {
-      const index = segment;
-      if (node.type !== "array" || index < 0 || !Array.isArray(node.children) || index >= node.children.length) {
-        return void 0;
-      }
-      node = node.children[index];
-    }
-  }
-  return node;
-}
-function visit(text2, visitor, options = ParseOptions.DEFAULT) {
-  const _scanner = createScanner(text2, false);
-  const _jsonPath = [];
-  let suppressedCallbacks = 0;
-  function toNoArgVisit(visitFunction) {
-    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
-  }
-  function toOneArgVisit(visitFunction) {
-    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
-  }
-  function toOneArgVisitWithPath(visitFunction) {
-    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
-  }
-  function toBeginVisit(visitFunction) {
-    return visitFunction ? () => {
-      if (suppressedCallbacks > 0) {
-        suppressedCallbacks++;
-      } else {
-        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
-        if (cbReturn === false) {
-          suppressedCallbacks = 1;
-        }
-      }
-    } : () => true;
-  }
-  function toEndVisit(visitFunction) {
-    return visitFunction ? () => {
-      if (suppressedCallbacks > 0) {
-        suppressedCallbacks--;
-      }
-      if (suppressedCallbacks === 0) {
-        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
-      }
-    } : () => true;
-  }
-  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
-  const disallowComments = options && options.disallowComments;
-  const allowTrailingComma = options && options.allowTrailingComma;
-  function scanNext() {
-    while (true) {
-      const token = _scanner.scan();
-      switch (_scanner.getTokenError()) {
-        case 4:
-          handleError(
-            14
-            /* ParseErrorCode.InvalidUnicode */
-          );
-          break;
-        case 5:
-          handleError(
-            15
-            /* ParseErrorCode.InvalidEscapeCharacter */
-          );
-          break;
-        case 3:
-          handleError(
-            13
-            /* ParseErrorCode.UnexpectedEndOfNumber */
-          );
-          break;
-        case 1:
-          if (!disallowComments) {
-            handleError(
-              11
-              /* ParseErrorCode.UnexpectedEndOfComment */
-            );
-          }
-          break;
-        case 2:
-          handleError(
-            12
-            /* ParseErrorCode.UnexpectedEndOfString */
-          );
-          break;
-        case 6:
-          handleError(
-            16
-            /* ParseErrorCode.InvalidCharacter */
-          );
-          break;
-      }
-      switch (token) {
-        case 12:
-        case 13:
-          if (disallowComments) {
-            handleError(
-              10
-              /* ParseErrorCode.InvalidCommentToken */
-            );
-          } else {
-            onComment();
-          }
-          break;
-        case 16:
-          handleError(
-            1
-            /* ParseErrorCode.InvalidSymbol */
-          );
-          break;
-        case 15:
-        case 14:
-          break;
-        default:
-          return token;
-      }
-    }
-  }
-  function handleError(error, skipUntilAfter = [], skipUntil = []) {
-    onError(error);
-    if (skipUntilAfter.length + skipUntil.length > 0) {
-      let token = _scanner.getToken();
-      while (token !== 17) {
-        if (skipUntilAfter.indexOf(token) !== -1) {
-          scanNext();
-          break;
-        } else if (skipUntil.indexOf(token) !== -1) {
-          break;
-        }
-        token = scanNext();
-      }
-    }
-  }
-  function parseString(isValue) {
-    const value = _scanner.getTokenValue();
-    if (isValue) {
-      onLiteralValue(value);
-    } else {
-      onObjectProperty(value);
-      _jsonPath.push(value);
-    }
-    scanNext();
-    return true;
-  }
-  function parseLiteral() {
-    switch (_scanner.getToken()) {
-      case 11:
-        const tokenValue = _scanner.getTokenValue();
-        let value = Number(tokenValue);
-        if (isNaN(value)) {
-          handleError(
-            2
-            /* ParseErrorCode.InvalidNumberFormat */
-          );
-          value = 0;
-        }
-        onLiteralValue(value);
-        break;
-      case 7:
-        onLiteralValue(null);
-        break;
-      case 8:
-        onLiteralValue(true);
-        break;
-      case 9:
-        onLiteralValue(false);
-        break;
-      default:
-        return false;
-    }
-    scanNext();
-    return true;
-  }
-  function parseProperty() {
-    if (_scanner.getToken() !== 10) {
-      handleError(3, [], [
-        2,
-        5
-        /* SyntaxKind.CommaToken */
-      ]);
-      return false;
-    }
-    parseString(false);
-    if (_scanner.getToken() === 6) {
-      onSeparator(":");
-      scanNext();
-      if (!parseValue()) {
-        handleError(4, [], [
-          2,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-    } else {
-      handleError(5, [], [
-        2,
-        5
-        /* SyntaxKind.CommaToken */
-      ]);
-    }
-    _jsonPath.pop();
-    return true;
-  }
-  function parseObject() {
-    onObjectBegin();
-    scanNext();
-    let needsComma = false;
-    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
-      if (_scanner.getToken() === 5) {
-        if (!needsComma) {
-          handleError(4, [], []);
-        }
-        onSeparator(",");
-        scanNext();
-        if (_scanner.getToken() === 2 && allowTrailingComma) {
-          break;
-        }
-      } else if (needsComma) {
-        handleError(6, [], []);
-      }
-      if (!parseProperty()) {
-        handleError(4, [], [
-          2,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-      needsComma = true;
-    }
-    onObjectEnd();
-    if (_scanner.getToken() !== 2) {
-      handleError(7, [
-        2
-        /* SyntaxKind.CloseBraceToken */
-      ], []);
-    } else {
-      scanNext();
-    }
-    return true;
-  }
-  function parseArray() {
-    onArrayBegin();
-    scanNext();
-    let isFirstElement = true;
-    let needsComma = false;
-    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
-      if (_scanner.getToken() === 5) {
-        if (!needsComma) {
-          handleError(4, [], []);
-        }
-        onSeparator(",");
-        scanNext();
-        if (_scanner.getToken() === 4 && allowTrailingComma) {
-          break;
-        }
-      } else if (needsComma) {
-        handleError(6, [], []);
-      }
-      if (isFirstElement) {
-        _jsonPath.push(0);
-        isFirstElement = false;
-      } else {
-        _jsonPath[_jsonPath.length - 1]++;
-      }
-      if (!parseValue()) {
-        handleError(4, [], [
-          4,
-          5
-          /* SyntaxKind.CommaToken */
-        ]);
-      }
-      needsComma = true;
-    }
-    onArrayEnd();
-    if (!isFirstElement) {
-      _jsonPath.pop();
-    }
-    if (_scanner.getToken() !== 4) {
-      handleError(8, [
-        4
-        /* SyntaxKind.CloseBracketToken */
-      ], []);
-    } else {
-      scanNext();
-    }
-    return true;
-  }
-  function parseValue() {
-    switch (_scanner.getToken()) {
-      case 3:
-        return parseArray();
-      case 1:
-        return parseObject();
-      case 10:
-        return parseString(true);
-      default:
-        return parseLiteral();
-    }
-  }
-  scanNext();
-  if (_scanner.getToken() === 17) {
-    if (options.allowEmptyContent) {
-      return true;
-    }
-    handleError(4, [], []);
-    return false;
-  }
-  if (!parseValue()) {
-    handleError(4, [], []);
-    return false;
-  }
-  if (_scanner.getToken() !== 17) {
-    handleError(9, [], []);
-  }
-  return true;
-}
-function getNodeType(value) {
-  switch (typeof value) {
-    case "boolean":
-      return "boolean";
-    case "number":
-      return "number";
-    case "string":
-      return "string";
-    case "object": {
-      if (!value) {
-        return "null";
-      } else if (Array.isArray(value)) {
-        return "array";
-      }
-      return "object";
-    }
-    default:
-      return "null";
-  }
-}
-
-// node_modules/jsonc-parser/lib/esm/main.js
-var ScanError;
-(function(ScanError2) {
-  ScanError2[ScanError2["None"] = 0] = "None";
-  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
-  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
-  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
-  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
-  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
-  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
-})(ScanError || (ScanError = {}));
-var SyntaxKind;
-(function(SyntaxKind2) {
-  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
-  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
-  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
-  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
-  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
-  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
-  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
-  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
-  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
-  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
-  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
-  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
-  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
-  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
-  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
-  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
-  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
-})(SyntaxKind || (SyntaxKind = {}));
-var parseTree2 = parseTree;
-var findNodeAtLocation2 = findNodeAtLocation;
-var ParseErrorCode;
-(function(ParseErrorCode2) {
-  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
-  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
-  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
-  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
-  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
-  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
-  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
-  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
-  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
-  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
-  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
-  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
-  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
-  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
-})(ParseErrorCode || (ParseErrorCode = {}));
-
 // packages/vscode-extension/src/extension.ts
 var import_vscode32 = require("vscode");
 var import_node = __toESM(require_main5(), 1);
@@ -41038,6 +40223,44 @@ function isAnnotationRow(value) {
 }
 var hash = (bytes) => (0, import_node_crypto8.createHash)("sha256").update(bytes).digest("hex");
 var rangeKey = (range) => JSON.stringify(range);
+var SNIPPET_BYTES = 8;
+async function readOutputSnippets(output, ranges) {
+  const spans = /* @__PURE__ */ new Map();
+  for (const range of ranges) {
+    if (range.outputStart !== void 0 && range.outputEnd !== void 0) {
+      spans.set(`${range.outputStart}:${range.outputEnd}`, {
+        start: range.outputStart,
+        end: range.outputEnd
+      });
+    }
+  }
+  let handle;
+  try {
+    handle = await (0, import_promises.open)(output.file, import_promises.constants.O_RDONLY);
+  } catch {
+    return void 0;
+  }
+  try {
+    const metadata = await handle.stat();
+    if (metadata.size !== output.size || metadata.dev !== output.dev || metadata.ino !== output.ino || metadata.mtimeMs !== output.mtimeMs) {
+      return void 0;
+    }
+    const snippets = /* @__PURE__ */ new Map();
+    for (const [key3, { start, end }] of spans) {
+      const length = Math.min(end, output.size, start + SNIPPET_BYTES) - start;
+      if (start < 0 || length <= 0) {
+        snippets.set(key3, new Uint8Array());
+        continue;
+      }
+      const buffer = new Uint8Array(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, start);
+      snippets.set(key3, buffer.subarray(0, bytesRead));
+    }
+    return snippets;
+  } finally {
+    await handle.close();
+  }
+}
 var EditorInformationProvider = class {
   constructor(host) {
     this.host = host;
@@ -41237,9 +40460,23 @@ var EditorInformationProvider = class {
         if (outputFile !== file) {
           tracked.add(outputFile);
           try {
-            const bytes = await (0, import_promises.readFile)(outputFile);
+            const handle = await (0, import_promises.open)(outputFile, import_promises.constants.O_RDONLY);
+            let metadata;
+            let bytes;
+            try {
+              metadata = await handle.stat();
+              bytes = await handle.readFile();
+            } finally {
+              await handle.close();
+            }
             if (bytes.length === map.output.size && hash(bytes) === map.output.sha256) {
-              output = bytes;
+              output = {
+                file: outputFile,
+                size: bytes.length,
+                dev: metadata.dev,
+                ino: metadata.ino,
+                mtimeMs: metadata.mtimeMs
+              };
             } else {
               reject2(
                 `Output differs from build map: ${outputFile}. Run Build Binary to publish a matching output and map.`
@@ -41393,6 +40630,17 @@ var EditorInformationProvider = class {
       if (!artifact.output && !matching.length) {
         continue;
       }
+      let snippets;
+      if (requirements.bytes && artifact.output) {
+        snippets = await readOutputSnippets(artifact.output, ranges);
+        if (epoch !== this.#epoch) {
+          return /* @__PURE__ */ new Map();
+        }
+        if (!snippets) {
+          this.invalidate();
+          return /* @__PURE__ */ new Map();
+        }
+      }
       const contexts = matching.length ? matching : [void 0];
       for (const project of contexts) {
         const identity2 = `${project?.directory ?? "build"}:${artifact.file}:${artifact.map.fingerprint.value}`;
@@ -41492,10 +40740,11 @@ var EditorInformationProvider = class {
           const bytes = [];
           for (const span of spans.values()) {
             outputSize += span.end - span.start;
-            if (requirements.bytes && artifact.output && bytes.length < 8) {
-              for (let index = span.start; index < Math.min(span.end, artifact.output.length) && bytes.length < 8; index++) {
-                bytes.push(artifact.output[index]);
+            for (const value of snippets?.get(`${span.start}:${span.end}`) ?? []) {
+              if (bytes.length >= SNIPPET_BYTES) {
+                break;
               }
+              bytes.push(value);
             }
           }
           const instructions = entries.flatMap(
@@ -41758,13 +41007,13 @@ var EditorInformationWorker = class {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    return new Promise((resolve9, reject2) => {
+    return new Promise((resolve10, reject2) => {
       const timer = setTimeout(
         () => this.#fail(new Error("Source information request timed out.")),
         this.#timeout
       );
       timer.unref();
-      this.#pending.set(id, { resolve: resolve9, reject: reject2, timer });
+      this.#pending.set(id, { resolve: resolve10, reject: reject2, timer });
       try {
         this.#worker.postMessage({ type: "query", id, method, args });
       } catch (error) {
@@ -41850,7 +41099,47 @@ function isIdentityList(value) {
   return Array.isArray(value);
 }
 var resolvedConfigurationPath = (value, root) => path12.isAbsolute(value) ? value : path12.resolve(root ?? process.cwd(), value);
-var analysisSourceSha256 = (file) => (0, import_node_crypto9.createHash)("sha256").update(fs8.readFileSync(file)).digest("hex");
+var FILE_CACHE_LIMIT = 64;
+var FileDerivationCache = class {
+  constructor(derive) {
+    this.derive = derive;
+  }
+  derive;
+  #entries = /* @__PURE__ */ new Map();
+  /**
+   * Return the cached value for an unchanged regular file, deriving it again when stale.
+   * @param file Absolute filename.
+   * @param stats Current stat result for the file.
+   * @returns Derived value for the file's current contents.
+   */
+  async get(file, stats) {
+    const cached = this.#entries.get(file);
+    if (cached) {
+      this.#entries.delete(file);
+      if (cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+        this.#entries.set(file, cached);
+        return cached.value;
+      }
+    }
+    const value = await this.derive(file);
+    this.#entries.set(file, { mtimeMs: stats.mtimeMs, size: stats.size, value });
+    while (this.#entries.size > FILE_CACHE_LIMIT) {
+      const oldest = this.#entries.keys().next();
+      if (oldest.done) {
+        break;
+      }
+      this.#entries.delete(oldest.value);
+    }
+    return value;
+  }
+};
+var sourceHashCache = new FileDerivationCache(
+  async (file) => (0, import_node_crypto9.createHash)("sha256").update(await fs8.promises.readFile(file)).digest("hex")
+);
+var acceptedMapCache = new FileDerivationCache(async (file) => {
+  const parsed = JSON.parse(await fs8.promises.readFile(file, "utf8"));
+  return isStoredDebugMap2(parsed) && validateDebugMap(parsed).length === 0 && isAcceptedDebugMap2(parsed) ? parsed : void 0;
+});
 var sourcePaths = (source, candidate) => {
   if (path12.isAbsolute(source.path)) {
     return [source.path];
@@ -41861,26 +41150,31 @@ var sourcePaths = (source, candidate) => {
     ...(import_vscode.workspace.workspaceFolders ?? []).map(({ uri }) => path12.resolve(uri.fsPath, source.path))
   ]);
 };
-var currentAnalysisSourcePath = (source, candidate, expectedFile) => sourcePaths(source, candidate).find((file) => {
-  if (expectedFile !== void 0 && path12.resolve(file) !== expectedFile) {
-    return false;
+var currentAnalysisSourcePath = async (source, candidate, expectedFile) => {
+  for (const file of sourcePaths(source, candidate)) {
+    if (expectedFile !== void 0 && path12.resolve(file) !== expectedFile) {
+      continue;
+    }
+    try {
+      const stats = await fs8.promises.stat(file);
+      if (stats.isFile() && await sourceHashCache.get(file, stats) === source.sha256) {
+        return file;
+      }
+    } catch {
+    }
   }
-  try {
-    return fs8.statSync(file).isFile() && analysisSourceSha256(file) === source.sha256;
-  } catch {
-    return false;
-  }
-});
+  return void 0;
+};
 var findAnalysisDebugMapCandidates = async (identity2) => {
   const identities = isIdentityList(identity2) ? identity2 : [identity2];
   const candidates = [];
   for (const descriptor2 of await discoverAnalysisDebugMapFiles()) {
     try {
-      const parsed = JSON.parse(fs8.readFileSync(descriptor2.file, "utf8"));
-      if (!isStoredDebugMap2(parsed)) {
-        continue;
-      }
-      if (validateDebugMap(parsed).length > 0 || !isAcceptedDebugMap2(parsed) || !identities.some(
+      const parsed = await acceptedMapCache.get(
+        descriptor2.file,
+        await fs8.promises.stat(descriptor2.file)
+      );
+      if (!parsed || !identities.some(
         (candidate) => parsed.target === candidate.target && parsed.output.sha256 === candidate.romContentSha256 && parsed.output.size === candidate.romContentSize
       )) {
         continue;
@@ -42026,6 +41320,8 @@ var findAnalysisProjectDirectories = async () => {
 // packages/vscode-extension/src/analysis/worker-client.ts
 var import_node_child_process2 = require("node:child_process");
 var path20 = __toESM(require("node:path"), 1);
+var ignore = () => {
+};
 var AnalysisRequestCancelled = class extends Error {
 };
 var interactiveOperations = /* @__PURE__ */ new Set([
@@ -42048,6 +41344,7 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
   #previews;
   #worker;
   #memoryMiB = 0;
+  #generation = 0;
   #slots;
   #timeoutMs;
   #active;
@@ -42100,12 +41397,13 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    const promise = new Promise((resolve9, reject2) => {
+    const promise = new Promise((resolve10, reject2) => {
       this.#queue.push({
         message: { id, directory, operation: operation2, sourceRoot, ...options },
-        resolve: resolve9,
+        resolve: resolve10,
         reject: reject2,
-        coalesceKey
+        coalesceKey,
+        generation: this.#generation
       });
     });
     this.#inflight.set(key3, promise);
@@ -42132,6 +41430,12 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
     if (!pending) {
       return;
     }
+    if (pending.message.operation === "clear" && !this.#worker) {
+      this.#slots.release(pending.message.id);
+      pending.resolve(void 0);
+      this.#dispatch();
+      return;
+    }
     this.#active = pending;
     try {
       if (pending.message.operation !== "clear") {
@@ -42153,14 +41457,17 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
         this.#start(maxMemoryMiB);
       }
       const timeoutMs = this.#timeoutMs;
-      pending.timer = setTimeout(
-        () => this.#fail(
+      pending.timer = setTimeout(() => {
+        if (pending.generation !== this.#generation) {
+          this.#restart();
+          return;
+        }
+        this.#fail(
           new Error(
             `Analysis ${pending.message.operation} process exceeded ${timeoutMs / 1e3} seconds. Memory budget: ${maxMemoryMiB} MiB (asm.analysis.maxMemoryMiB). Retry the query after checking its resource limits.`
           )
-        ),
-        timeoutMs
-      );
+        );
+      }, timeoutMs);
       this.#worker.send(pending.message, (error) => {
         if (error && this.#active === pending) {
           this.#fail(error);
@@ -42201,14 +41508,16 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
       clearTimeout(pending.timer);
       this.#slots.release(pending.message.id);
       this.#active = void 0;
-      if (message.error) {
-        const error = new Error(message.error);
-        if (message.stack) {
-          error.stack = message.stack;
+      if (pending.generation === this.#generation) {
+        if (message.error) {
+          const error = new Error(message.error);
+          if (message.stack) {
+            error.stack = message.stack;
+          }
+          pending.reject(error);
+        } else {
+          pending.resolve(message.value);
         }
-        pending.reject(error);
-      } else {
-        pending.resolve(message.value);
       }
       this.#dispatch();
     });
@@ -42228,11 +41537,60 @@ ${stderr}` : ""}`
       }
     });
   }
-  /** Terminate in-flight work after project or evidence invalidation. */
+  /**
+   * Cancel in-flight work after project or evidence invalidation while keeping the process.
+   * Stale results must never publish after a project switch: every pending caller is rejected,
+   * the generation bump drops the active request's late reply, and a clear runs before any newer
+   * request so the child closes its SQLite/cache handles first. A stale request that outlives its
+   * timeout restarts the process without failing newer requests.
+   */
   invalidate() {
     this.#manifests?.invalidate();
     this.#previews?.invalidate();
-    this.#fail(new AnalysisRequestCancelled("Analysis project invalidated."));
+    if (this.disposed) {
+      return;
+    }
+    this.#generation++;
+    const error = new AnalysisRequestCancelled("Analysis project invalidated.");
+    const pendingRequests = this.#active ? [this.#active, ...this.#queue] : [...this.#queue];
+    this.#queue.length = 0;
+    this.#inflight.clear();
+    for (const pending of pendingRequests) {
+      if (pending !== this.#active) {
+        clearTimeout(pending.timer);
+      }
+      this.#slots.release(pending.message.id);
+      pending.reject(error);
+    }
+    if (!this.#worker) {
+      return;
+    }
+    let id;
+    try {
+      id = this.#slots.acquire();
+    } catch {
+      this.#restart();
+      return;
+    }
+    this.#queue.push({
+      message: { id, directory: "", operation: "clear" },
+      resolve: ignore,
+      reject: ignore,
+      generation: this.#generation
+    });
+    this.#dispatch();
+  }
+  /** Replace the process after stale work stalls; requests of the current generation stay queued. */
+  #restart() {
+    const worker = this.#worker;
+    this.#worker = void 0;
+    worker?.kill();
+    if (this.#active) {
+      clearTimeout(this.#active.timer);
+      this.#slots.release(this.#active.message.id);
+      this.#active = void 0;
+    }
+    this.#dispatch();
   }
   /** Dispose slot tracking and terminate owned worker processes. */
   dispose() {
@@ -42297,6 +41655,11 @@ function documentDirty(document) {
   return document.isDirty;
 }
 var TOGGLE_ANALYSIS_ANNOTATIONS_COMMAND = "asm.analysis.toggleAnnotations";
+var ASSEMBLY_LANGUAGES = /* @__PURE__ */ new Set(["uttori-snes", "uttori-65xx"]);
+var MANIFEST_CONCURRENCY = 4;
+var WATCHER_INVALIDATE_DELAY_MS = 100;
+var VIEWPORT_REFRESH_DELAY_MS = 150;
+var REFRESH_DELAY_MS = 75;
 var configurationTarget = (uri) => uri && import_vscode3.workspace.getWorkspaceFolder(uri) ? import_vscode3.ConfigurationTarget.WorkspaceFolder : import_vscode3.ConfigurationTarget.Global;
 var AnalysisAnnotationController = class {
   /** Snapshot-backed information service feeding decorations and hovers. */
@@ -42309,6 +41672,12 @@ var AnalysisAnnotationController = class {
   #status;
   /** Per-editor explanations prevent a background split's result from replacing active status. */
   #explanations = /* @__PURE__ */ new WeakMap();
+  /** Last viewport queried per editor; scroll events that settle on it do no provider work. */
+  #viewports = /* @__PURE__ */ new WeakMap();
+  /** Unsaved files as of the last invalidation; facts depend on this set, not buffer contents. */
+  #knownDirty = /* @__PURE__ */ new Set();
+  #invalidateTimer;
+  #inlineContext;
   #disposed = false;
   /** Disposal can win the race against an in-flight diagnostics query. */
   #isDisposed() {
@@ -42318,21 +41687,28 @@ var AnalysisAnnotationController = class {
     const host = {
       discoverMaps: discoverAnalysisDebugMapFiles,
       projects: async () => {
-        const projects = [];
-        for (const directory of await findAnalysisProjectDirectories()) {
-          try {
-            const manifest = await analysisWorker().request(directory, "manifest");
-            if (!isEditorProjectManifest(manifest)) {
-              throw new Error("Analysis manifest is unavailable.");
+        const directories = await findAnalysisProjectDirectories();
+        const manifests = [];
+        let next = 0;
+        const load = async () => {
+          while (next < directories.length) {
+            const index = next++;
+            try {
+              const manifest = await analysisWorker().request(directories[index], "manifest");
+              if (isEditorProjectManifest(manifest)) {
+                manifests[index] = manifest;
+              }
+            } catch {
             }
-            projects.push({
-              directory,
-              manifest
-            });
-          } catch {
           }
-        }
-        return projects;
+        };
+        await Promise.all(
+          Array.from({ length: Math.min(MANIFEST_CONCURRENCY, directories.length) }, load)
+        );
+        return directories.flatMap((directory, index) => {
+          const manifest = manifests[index];
+          return manifest ? [{ directory, manifest }] : [];
+        });
       },
       request: (directory, operation2, options) => analysisWorker().request(directory, operation2, options)
     };
@@ -42352,9 +41728,11 @@ var AnalysisAnnotationController = class {
     );
     const watcher = import_vscode3.workspace.createFileSystemWatcher("**/*");
     const changed2 = (uri) => {
-      if (this.provider.tracks(uri.fsPath)) {
-        this.invalidate();
+      if (this.#disposed || !this.provider.tracks(uri.fsPath)) {
+        return;
       }
+      clearTimeout(this.#invalidateTimer);
+      this.#invalidateTimer = setTimeout(() => this.invalidate(), WATCHER_INVALIDATE_DELAY_MS);
     };
     this.#disposables.push(
       watcher,
@@ -42424,6 +41802,9 @@ Click for source information diagnostics.`;
   }
   /** Invalidate data only when inputs change; display-only refreshes reuse the same cached facts. */
   invalidate() {
+    clearTimeout(this.#invalidateTimer);
+    this.#invalidateTimer = void 0;
+    this.#knownDirty = this.#dirtyFiles();
     this.provider.invalidate();
     for (const editor of import_vscode3.window.visibleTextEditors) {
       this.#generations.set(editor, (this.#generations.get(editor) ?? 0) + 1);
@@ -42450,29 +41831,47 @@ Click for source information diagnostics.`;
    * @param editor Optional editor; omission refreshes all visible editors.
    */
   refresh(editor) {
+    this.#refresh(editor ? [editor] : import_vscode3.window.visibleTextEditors, REFRESH_DELAY_MS);
+  }
+  /**
+   * Scroll-driven refresh: waits for the viewport to settle and skips a viewport identical to the
+   * one already queried under the current generation.
+   * @param editor Editor whose visible ranges changed.
+   */
+  viewportChanged(editor) {
+    if (this.#viewports.get(editor) === this.#viewportKey(editor)) {
+      return;
+    }
+    this.#refresh([editor], VIEWPORT_REFRESH_DELAY_MS);
+  }
+  #viewportKey(editor) {
+    return `${this.#generations.get(editor) ?? 0}:${editor.document.version}:${editor.visibleRanges.map((range) => `${range.start.line}-${range.end.line}`).join(",")}`;
+  }
+  #refresh(editors, delay2) {
     if (this.#disposed) {
       return;
     }
-    if (!import_vscode3.window.activeTextEditor || !["uttori-snes", "uttori-65xx"].includes(import_vscode3.window.activeTextEditor.document.languageId)) {
+    if (!import_vscode3.window.activeTextEditor || !ASSEMBLY_LANGUAGES.has(import_vscode3.window.activeTextEditor.document.languageId)) {
       this.#status.hide();
     }
-    const editors = editor ? [editor] : import_vscode3.window.visibleTextEditors;
     for (const current of editors) {
       const generation = (this.#generations.get(current) ?? 0) + 1;
       this.#generations.set(current, generation);
+      this.#viewports.set(current, this.#viewportKey(current));
       clearTimeout(this.#timers.get(current));
       this.#timers.delete(current);
       const config = this.#configuration(current.document.uri);
-      if (current === import_vscode3.window.activeTextEditor) {
+      if (current === import_vscode3.window.activeTextEditor && this.#inlineContext !== config.inlineEnabled) {
+        this.#inlineContext = config.inlineEnabled;
         void import_vscode3.commands.executeCommand(
           "setContext",
           "asm.editorInfo.inlineEnabled",
           config.inlineEnabled
         );
       }
-      if (!config.inlineEnabled || !config.parts.length || current.document.isDirty || current.document.uri.scheme !== "file" || !["uttori-snes", "uttori-65xx"].includes(current.document.languageId)) {
+      if (!config.inlineEnabled || !config.parts.length || current.document.isDirty || current.document.uri.scheme !== "file" || !ASSEMBLY_LANGUAGES.has(current.document.languageId)) {
         current.setDecorations(this.#decoration, []);
-        if (["uttori-snes", "uttori-65xx"].includes(current.document.languageId)) {
+        if (ASSEMBLY_LANGUAGES.has(current.document.languageId)) {
           let reason = "Inline source information requires a saved local file.";
           let label = "Unavailable";
           if (!config.inlineEnabled) {
@@ -42508,7 +41907,7 @@ Click for source information diagnostics.`;
               );
             }
           });
-        }, 75)
+        }, delay2)
       );
     }
   }
@@ -42532,13 +41931,29 @@ Click for source information diagnostics.`;
     this.refresh();
   }
   /**
-   * Includes can change another open file's layout; clear all affected work immediately.
+   * Includes can change another open file's layout; clear all affected work immediately when a
+   * build dependency or assembly buffer enters or leaves the unsaved state. Facts come only from
+   * saved bytes plus the unsaved-file set, so further edits to an already unsaved buffer change
+   * nothing and do no work.
    * @param document Changed document, including unsaved buffers.
    */
   documentChanged(document) {
-    if (document.uri.scheme === "file") {
+    if (this.#knownDirty.has(path21.resolve(document.uri.fsPath)) !== document.isDirty && this.#affectsInformation(document)) {
       this.invalidate();
     }
+  }
+  /**
+   * Saving publishes new dependency bytes and clears the unsaved state of that document.
+   * @param document Saved document.
+   */
+  documentSaved(document) {
+    if (this.#affectsInformation(document)) {
+      this.invalidate();
+    }
+  }
+  /** Untracked non-assembly local files cannot change any loaded or discoverable build map. */
+  #affectsInformation(document) {
+    return document.uri.scheme === "file" && (ASSEMBLY_LANGUAGES.has(document.languageId) || this.provider.tracks(document.uri.fsPath));
   }
   async #decorate(editor, generation, config) {
     const version = editor.document.version;
@@ -42744,6 +42159,7 @@ ${content.slice(start, start + 120).join("\n")}`
   /** Cancel timers, invalidate information caches, and dispose editor subscriptions. */
   dispose() {
     this.#disposed = true;
+    clearTimeout(this.#invalidateTimer);
     for (const timer of this.#timers.values()) {
       clearTimeout(timer);
     }
@@ -42866,11 +42282,13 @@ async function checkBuildCoverageFreshness(root, summary) {
         reason: "Build Current Source to record complete saved-input identities."
       };
     }
+    const inputs = receipt.inputs.map((input) => input.path);
     const changed2 = await changedBuildInputs(root, receipt.inputs);
     if (changed2.length) {
       return {
         status: "stale",
-        reason: `Saved inputs changed: ${changed2.slice(0, 5).join(", ")}. Build Current Source to update coverage.`
+        reason: `Saved inputs changed: ${changed2.slice(0, 5).join(", ")}. Build Current Source to update coverage.`,
+        inputs
       };
     }
     const current = await readJson(file, 16 * 1024 * 1024);
@@ -42882,7 +42300,8 @@ async function checkBuildCoverageFreshness(root, summary) {
     }
     return {
       status: "current",
-      reason: "Saved source and assets match the last successful build."
+      reason: "Saved source and assets match the last successful build.",
+      inputs
     };
   } catch (error) {
     return { status: "unknown", reason: `Could not verify saved inputs: ${String(error)}` };
@@ -42915,6 +42334,11 @@ var AnalysisCoverageProvider = class {
   #revision = 0;
   #disposed = false;
   #sourceRoots = /* @__PURE__ */ new Set();
+  /**
+   * Absolute saved inputs and their ancestor directories per root, from the latest completed
+   * freshness check of this revision.
+   */
+  #inputs = /* @__PURE__ */ new Map();
   #inputTimer;
   /** Stop timers and dispose change events when the provider is torn down. */
   dispose() {
@@ -42943,6 +42367,10 @@ var AnalysisCoverageProvider = class {
       if (first === ".git" || first === ".uttori-local") {
         continue;
       }
+      const inputs = this.#inputs.get(root);
+      if (inputs ? !inputs.has(path24.resolve(uri.fsPath)) : first === "node_modules") {
+        continue;
+      }
       clearTimeout(this.#inputTimer);
       this.#inputTimer = setTimeout(() => this.refresh(), 150);
       break;
@@ -42952,6 +42380,7 @@ var AnalysisCoverageProvider = class {
   refresh() {
     this.#revision++;
     this.#freshness.clear();
+    this.#inputs.clear();
     this.#onDidChangeTreeData.fire();
   }
   /** Map a coverage node into VS Code tree presentation state. */
@@ -43001,6 +42430,20 @@ var AnalysisCoverageProvider = class {
           void checkBuildCoverageFreshness(root, summary).then((checked2) => {
             if (!this.#disposed && revision === this.#revision) {
               this.#freshness.set(key3, checked2);
+              if (checked2.inputs) {
+                const affecting = /* @__PURE__ */ new Set();
+                for (const input of checked2.inputs) {
+                  for (let file = path24.resolve(root, input); file !== root && !affecting.has(file); file = path24.dirname(file)) {
+                    affecting.add(file);
+                    if (path24.dirname(file) === file) {
+                      break;
+                    }
+                  }
+                }
+                this.#inputs.set(root, affecting);
+              } else {
+                this.#inputs.delete(root);
+              }
               this.#onDidChangeTreeData.fire();
             }
             return void 0;
@@ -43798,7 +43241,7 @@ var DebugAdapterSession = class {
     if (!this.#configurationHandshake) {
       return;
     }
-    const configured = new Promise((resolve9, reject2) => {
+    const configured = new Promise((resolve10, reject2) => {
       const timer = setTimeout(() => {
         this.#configurationDone = void 0;
         this.#cancelConfiguration = void 0;
@@ -43808,7 +43251,7 @@ var DebugAdapterSession = class {
         clearTimeout(timer);
         this.#configurationDone = void 0;
         this.#cancelConfiguration = void 0;
-        resolve9();
+        resolve10();
       };
       this.#cancelConfiguration = () => {
         clearTimeout(timer);
@@ -44589,8 +44032,8 @@ var DebugAdapterSession = class {
     let resolvePause;
     let rejectPause;
     const stopped = new Promise(
-      (resolve9, reject2) => {
-        resolvePause = resolve9;
+      (resolve10, reject2) => {
+        resolvePause = resolve10;
         rejectPause = reject2;
       }
     );
@@ -45008,6 +44451,8 @@ var encodeDebugSidecarMessage = (message, limits = DEFAULT_DEBUG_SIDECAR_LIMITS)
 var DebugSidecarMessageParser = class {
   #limits;
   #buffer = Buffer.alloc(0);
+  #start = 0;
+  #end = 0;
   #lastSequence = 0;
   /**
    * Creates one directional stream parser.
@@ -45023,24 +44468,24 @@ var DebugSidecarMessageParser = class {
    * @returns Complete messages decoded from the stream.
    */
   push(chunk) {
-    if (this.#buffer.length + chunk.length > this.#limits.maxBufferedBytes) {
+    if (this.#end - this.#start + chunk.length > this.#limits.maxBufferedBytes) {
       throw new Error(`Sidecar receive buffer exceeds ${this.#limits.maxBufferedBytes} bytes.`);
     }
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
+    this.#append(chunk);
     const messages = [];
-    while (this.#buffer.length >= 4) {
-      const length = this.#buffer.readUInt32BE(0);
+    while (this.#end - this.#start >= 4) {
+      const length = this.#buffer.readUInt32BE(this.#start);
       if (length === 0) {
         throw new Error("Sidecar frame body cannot be empty.");
       }
       if (length > this.#limits.maxFrameBytes) {
         throw new Error(`Sidecar frame declares ${length} bytes, above the configured limit.`);
       }
-      if (this.#buffer.length < length + 4) {
+      if (this.#end - this.#start < length + 4) {
         break;
       }
-      const body = this.#buffer.subarray(4, length + 4);
-      this.#buffer = this.#buffer.subarray(length + 4);
+      const body = this.#buffer.subarray(this.#start + 4, this.#start + length + 4);
+      this.#start += length + 4;
       let decoded2;
       try {
         decoded2 = JSON.parse(body.toString("utf8"));
@@ -45057,6 +44502,35 @@ var DebugSidecarMessageParser = class {
       messages.push(decoded2);
     }
     return messages;
+  }
+  /**
+   * Appends transport bytes after the unread region without recopying the accumulated prefix.
+   * @param chunk Incoming bytes; copied, so the transport may reuse them afterwards.
+   */
+  #append(chunk) {
+    if (this.#start === this.#end) {
+      this.#start = this.#end = 0;
+    }
+    if (this.#end + chunk.length > this.#buffer.length) {
+      const used = this.#end - this.#start;
+      const required = used + chunk.length;
+      if (required > this.#buffer.length || this.#start < this.#buffer.length / 2) {
+        const next = Buffer.allocUnsafe(
+          Math.min(
+            this.#limits.maxBufferedBytes,
+            Math.max(required, 4096, this.#buffer.length * 2)
+          )
+        );
+        this.#buffer.copy(next, 0, this.#start, this.#end);
+        this.#buffer = next;
+      } else {
+        this.#buffer.copy(this.#buffer, 0, this.#start, this.#end);
+      }
+      this.#start = 0;
+      this.#end = used;
+    }
+    this.#buffer.set(chunk, this.#end);
+    this.#end += chunk.length;
   }
 };
 
@@ -45079,7 +44553,8 @@ var NodeStdioSidecarTransport = class {
   #resolveExit = () => void 0;
   #terminalError;
   #notified = false;
-  #stderr = Buffer.alloc(0);
+  #stderrParts = [];
+  #stderrBytes = 0;
   #exited = false;
   #closePromise;
   /**
@@ -45097,8 +44572,8 @@ var NodeStdioSidecarTransport = class {
     positiveInteger2(this.#shutdownTimeoutMs, "Sidecar shutdown timeout");
     positiveInteger2(this.#maxStderrBytes, "Sidecar stderr limit");
     this.#onStderr = options.onStderr;
-    this.#exit = new Promise((resolve9) => {
-      this.#resolveExit = resolve9;
+    this.#exit = new Promise((resolve10) => {
+      this.#resolveExit = resolve10;
     });
     this.#child = (0, import_node_child_process3.spawn)(options.command, [...options.args ?? []], {
       cwd: options.cwd,
@@ -45135,7 +44610,7 @@ var NodeStdioSidecarTransport = class {
    * @returns Accumulated stderr text capped by maxStderrBytes.
    */
   get stderr() {
-    return this.#stderr.toString("utf8");
+    return this.#compactStderr().toString("utf8");
   }
   /**
    * Writes one complete or partial frame, resolving only after Node flushes it from its buffer.
@@ -45146,13 +44621,13 @@ var NodeStdioSidecarTransport = class {
     if (this.#notified || this.#exited) {
       return Promise.reject(this.#terminalError ?? new Error("Sidecar process has exited."));
     }
-    return new Promise((resolve9, reject2) => {
+    return new Promise((resolve10, reject2) => {
       try {
         this.#child.stdin.write(Buffer.from(data), (error) => {
           if (error) {
             reject2(error);
           } else {
-            resolve9();
+            resolve10();
           }
         });
       } catch (error) {
@@ -45186,8 +44661,23 @@ var NodeStdioSidecarTransport = class {
   #captureStderr(data) {
     const text2 = data.toString("utf8").replaceAll(this.#session, "[redacted]");
     this.#onStderr?.(text2);
-    const combined = Buffer.concat([this.#stderr, Buffer.from(text2, "utf8")]);
-    this.#stderr = combined.subarray(Math.max(0, combined.length - this.#maxStderrBytes));
+    const bytes = Buffer.from(text2, "utf8");
+    this.#stderrParts.push(bytes);
+    this.#stderrBytes += bytes.length;
+    if (this.#stderrBytes > this.#maxStderrBytes * 2) {
+      this.#compactStderr();
+    }
+  }
+  /**
+   * Collapses retained stderr fragments to the newest `maxStderrBytes` bytes.
+   * @returns The bounded stderr tail; fragments are only joined when read or when retention doubles the limit.
+   */
+  #compactStderr() {
+    const combined = Buffer.concat(this.#stderrParts, this.#stderrBytes);
+    const tail = combined.subarray(Math.max(0, combined.length - this.#maxStderrBytes));
+    this.#stderrParts = [tail];
+    this.#stderrBytes = tail.length;
+    return tail;
   }
   #handleExit(code, signal) {
     this.#exited = true;
@@ -45232,12 +44722,12 @@ var NodeStdioSidecarTransport = class {
     if (this.#exited) {
       return true;
     }
-    return new Promise((resolve9) => {
-      const timer = setTimeout(() => resolve9(false), timeoutMs);
+    return new Promise((resolve10) => {
+      const timer = setTimeout(() => resolve10(false), timeoutMs);
       timer.unref();
       void this.#exit.then(() => {
         clearTimeout(timer);
-        return resolve9(true);
+        return resolve10(true);
       });
     });
   }
@@ -46581,12 +46071,12 @@ var DebugSidecarClient = class {
       );
     }
     this.#queuedWriteBytes += frame.length;
-    return new Promise((resolve9, reject2) => {
+    return new Promise((resolve10, reject2) => {
       const timer = setTimeout(
         () => this.#fail(new Error(`Sidecar request '${command}' timed out.`)),
         this.#requestTimeoutMs
       );
-      this.#pending.set(sequence, { resolve: resolve9, reject: reject2, timer });
+      this.#pending.set(sequence, { resolve: resolve10, reject: reject2, timer });
       const write = this.#writeTail.then(() => {
         if (this.#closed) {
           throw new Error("Sidecar client is closed.");
@@ -46760,7 +46250,7 @@ var CaptureContextRecorder = class {
           if (result.contextState !== "draining") {
             throw new Error(`Capture context stop failed: ${result.contextState}.`);
           }
-          await new Promise((resolve9) => setTimeout(resolve9, 10));
+          await new Promise((resolve10) => setTimeout(resolve10, 10));
         }
       }
       if (request.operation === "abort" || request.operation === "file-abort") {
@@ -46913,7 +46403,7 @@ var CaptureContextRecorder = class {
 };
 
 // packages/debug-adapter/src/capture-file.ts
-var pause = () => new Promise((resolve9) => setTimeout(resolve9, 10));
+var pause = () => new Promise((resolve10) => setTimeout(resolve10, 10));
 function captureOutputFormat(value) {
   const format2 = value ?? "json";
   if (format2 !== "json" && format2 !== "act2") {
@@ -47407,7 +46897,7 @@ var NativeCaptureFileRecorder = class _NativeCaptureFileRecorder {
           await this.#context?.finish(summary);
           return summary;
         }
-        await new Promise((resolve9) => setTimeout(resolve9, 50));
+        await new Promise((resolve10) => setTimeout(resolve10, 50));
       }
       throw new Error("Native capture cancelled. The partial archive remains incomplete.");
     } catch (error) {
@@ -47442,7 +46932,7 @@ var findDebugMapSources = async (target) => {
       if (!source) {
         continue;
       }
-      const file = currentAnalysisSourcePath(source, candidate);
+      const file = await currentAnalysisSourcePath(source, candidate);
       if (!file) {
         staleSources++;
         continue;
@@ -47889,7 +47379,53 @@ ${String(error)}`
 };
 
 // packages/vscode-extension/src/asset-preview-controller.ts
+var import_node_crypto20 = require("node:crypto");
+var import_promises13 = __toESM(require("node:fs/promises"), 1);
+var import_node_path21 = __toESM(require("node:path"), 1);
 var import_vscode8 = require("vscode");
+var HOVER_INLINE_BYTES = 256 * 1024;
+var MEDIA_CACHE_BYTES = 64 * 1024 * 1024;
+var base64Bytes2 = (base64) => Math.floor((base64.length - (/=*$/.exec(base64)?.[0].length ?? 0)) * 3 / 4);
+async function cacheMedia(directory, base64, extension) {
+  const bytes = Buffer.from(base64, "base64");
+  const name2 = `${(0, import_node_crypto20.createHash)("sha256").update(bytes).digest("hex")}.${extension}`;
+  const file = import_node_path21.default.join(directory, name2);
+  try {
+    const now = /* @__PURE__ */ new Date();
+    await import_promises13.default.utimes(file, now, now);
+    return name2;
+  } catch {
+  }
+  await import_promises13.default.mkdir(directory, { recursive: true });
+  const temporary = `${file}.${(0, import_node_crypto20.randomUUID)()}.tmp`;
+  try {
+    await import_promises13.default.writeFile(temporary, bytes);
+    await import_promises13.default.rename(temporary, file);
+  } finally {
+    await import_promises13.default.rm(temporary, { force: true });
+  }
+  return name2;
+}
+async function evictMedia(directory, retained) {
+  const entries = await Promise.all(
+    (await import_promises13.default.readdir(directory)).filter((name2) => !name2.endsWith(".tmp")).map(async (name2) => {
+      const stats = await import_promises13.default.stat(import_node_path21.default.join(directory, name2)).catch(() => void 0);
+      return stats?.isFile() ? { name: name2, size: stats.size, mtimeMs: stats.mtimeMs } : void 0;
+    })
+  );
+  const files = entries.filter((entry) => entry !== void 0).toSorted((left, right) => left.mtimeMs - right.mtimeMs);
+  let total = files.reduce((sum, entry) => sum + entry.size, 0);
+  for (const entry of files) {
+    if (total <= MEDIA_CACHE_BYTES) {
+      break;
+    }
+    if (retained.has(entry.name)) {
+      continue;
+    }
+    await import_promises13.default.rm(import_node_path21.default.join(directory, entry.name), { force: true });
+    total -= entry.size;
+  }
+}
 function escapeHtml(value) {
   return value.replace(/["&'<>]/g, (character) => {
     const replacements = {
@@ -47941,11 +47477,20 @@ function audioDetails(metadata) {
   return details.join(" \xB7 ");
 }
 var AssetPreviewController = class {
-  constructor(client2) {
+  /**
+   * Serve previews through the owning client, caching webview media under global storage.
+   * @param client Language client owning a source document.
+   * @param [storage] Extension global storage; webview media falls back to inline data URIs
+   * without a local storage directory or when it cannot be written.
+   */
+  constructor(client2, storage) {
     this.client = client2;
+    this.#mediaDirectory = storage?.scheme === "file" ? import_node_path21.default.join(storage.fsPath, "asset-preview") : void 0;
   }
   client;
   #panel;
+  /** Extension-host directory holding content-addressed webview media. */
+  #mediaDirectory;
   /**
    * Return media only while the same text revision remains open.
    * @param document Open assembly source.
@@ -48012,10 +47557,12 @@ var AssetPreviewController = class {
       }
     }
     const thumbnail = preview.thumbnailPngBase64 ?? preview.waveformPngBase64;
-    if (thumbnail) {
+    if (thumbnail && base64Bytes2(thumbnail) <= HOVER_INLINE_BYTES) {
       markdown.appendMarkdown(`![Asset preview](data:image/png;base64,${thumbnail})
 
 `);
+    } else if (thumbnail) {
+      markdown.appendMarkdown("_Preview image is too large for a hover._\n\n");
     }
     if (preview.kind === "image" || preview.kind === "audio") {
       const label = preview.kind === "image" ? "Open full asset preview" : "Play source PCM and decoded BRR";
@@ -48059,7 +47606,11 @@ var AssetPreviewController = class {
         viewColumn: import_vscode8.window.activeTextEditor?.viewColumn ?? import_vscode8.ViewColumn.Active,
         preserveFocus: false
       },
-      { enableScripts: false, retainContextWhenHidden: false }
+      {
+        enableScripts: false,
+        retainContextWhenHidden: false,
+        ...this.#mediaDirectory ? { localResourceRoots: [import_vscode8.Uri.file(this.#mediaDirectory)] } : {}
+      }
     );
     this.#panel = panel;
     panel.onDidDispose(() => {
@@ -48075,6 +47626,8 @@ var AssetPreviewController = class {
         event.webviewPanel.dispose();
       }
     });
+    const retained = /* @__PURE__ */ new Set();
+    const source = (base64, mediaType) => this.#mediaSource(panel.webview, base64, mediaType, retained);
     const description = `${escapeHtml(media.format)} \xB7 ${media.encodedBytes} ${escapeHtml(media.output)} bytes`;
     let body = `<h1>${description}</h1>`;
     if (media.kind === "image") {
@@ -48092,26 +47645,58 @@ var AssetPreviewController = class {
             paletteStyle = ` style="image-rendering:pixelated;width:${width * 8}px;height:auto"`;
           }
         }
-        body += `<h2>Composed image</h2><img alt="Composed asset"${paletteStyle} src="data:image/png;base64,${media.composedPngBase64}">`;
+        body += `<h2>Composed image</h2><img alt="Composed asset"${paletteStyle} src="${await source(media.composedPngBase64, "image/png")}">`;
       }
       if (media.storagePngBase64) {
-        body += `<h2>Native storage order</h2><img alt="Native storage order" src="data:image/png;base64,${media.storagePngBase64}">`;
+        body += `<h2>Native storage order</h2><img alt="Native storage order" src="${await source(media.storagePngBase64, "image/png")}">`;
       }
     } else {
       if (media.format === "som.brr.segment") {
         body += "<p>This ROM bank contains a slice of the BRR stream. Playback uses the complete source because the split may fall inside a BRR block.</p>";
       }
       if (media.waveformPngBase64) {
-        body += `<img alt="Source waveform" src="data:image/png;base64,${media.waveformPngBase64}">`;
+        body += `<img alt="Source waveform" src="${await source(media.waveformPngBase64, "image/png")}">`;
       }
       if (media.sourceWavBase64) {
-        body += `<h2>Source PCM</h2><audio aria-label="Source PCM" controls preload="none" src="data:audio/wav;base64,${media.sourceWavBase64}"></audio>`;
+        body += `<h2>Source PCM</h2><audio aria-label="Source PCM" controls preload="none" src="${await source(media.sourceWavBase64, "audio/wav")}"></audio>`;
       }
       if (media.decodedWavBase64) {
-        body += `<h2>Decoded BRR</h2><audio aria-label="Decoded BRR" controls preload="none" src="data:audio/wav;base64,${media.decodedWavBase64}"></audio>`;
+        body += `<h2>Decoded BRR</h2><audio aria-label="Decoded BRR" controls preload="none" src="${await source(media.decodedWavBase64, "audio/wav")}"></audio>`;
       }
     }
-    panel.webview.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Asset Preview</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'"><style>body{font:13px sans-serif;padding:16px}img{max-width:none;image-rendering:pixelated}audio{display:block;width:100%}</style></head><body><main>${body}</main></body></html>`;
+    if (this.#panel !== panel) {
+      return;
+    }
+    if (this.#mediaDirectory && retained.size > 0) {
+      void evictMedia(this.#mediaDirectory, retained).catch(() => void 0);
+    }
+    const mediaSources = retained.size > 0 ? `${panel.webview.cspSource} data:` : "data:";
+    panel.webview.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Asset Preview</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${mediaSources}; media-src ${mediaSources}; style-src 'unsafe-inline'"><style>body{font:13px sans-serif;padding:16px}img{max-width:none;image-rendering:pixelated}audio{display:block;width:100%}</style></head><body><main>${body}</main></body></html>`;
+  }
+  /**
+   * Reference media through the cache directory, falling back to an inline data URI.
+   * @param webview Panel webview resolving local resources.
+   * @param base64 Encoded media payload.
+   * @param mediaType Payload media type.
+   * @param retained Collects cached filenames the panel references.
+   * @returns HTML-safe source attribute value.
+   */
+  async #mediaSource(webview, base64, mediaType, retained) {
+    if (this.#mediaDirectory) {
+      try {
+        const name2 = await cacheMedia(
+          this.#mediaDirectory,
+          base64,
+          mediaType === "image/png" ? "png" : "wav"
+        );
+        retained.add(name2);
+        return escapeHtml(
+          webview.asWebviewUri(import_vscode8.Uri.file(import_node_path21.default.join(this.#mediaDirectory, name2))).toString()
+        );
+      } catch {
+      }
+    }
+    return `data:${mediaType};base64,${base64}`;
   }
   /** Dispose the panel to stop any active audio element. */
   dispose() {
@@ -48143,7 +47728,7 @@ var BinaryDrafts = class {
 var import_vscode11 = require("vscode");
 
 // packages/vscode-extension/src/webview-template.ts
-var import_node_crypto20 = require("node:crypto");
+var import_node_crypto21 = require("node:crypto");
 var import_node_fs13 = require("node:fs");
 var import_vscode10 = require("vscode");
 var htmlCache = /* @__PURE__ */ new Map();
@@ -48161,7 +47746,7 @@ var renderWebviewTemplate = (webview, extensionUri, name2) => {
   const asset = (file) => import_vscode10.Uri.joinPath(extensionUri, "media", file);
   const values = {
     cspSource: escapeAttribute(webview.cspSource),
-    nonce: escapeAttribute((0, import_node_crypto20.randomBytes)(18).toString("base64")),
+    nonce: escapeAttribute((0, import_node_crypto21.randomBytes)(18).toString("base64")),
     styleUri: escapeAttribute(webview.asWebviewUri(asset(`${name2}.css`)).toString()),
     scriptUri: escapeAttribute(webview.asWebviewUri(asset(`${name2}.js`)).toString())
   };
@@ -48209,6 +47794,938 @@ function spritePaletteBytes(catalog, id, { wordOffset = 0, wordCount } = {}) {
   }
   return bytes;
 }
+
+// packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/scanner.js
+function createScanner(text2, ignoreTrivia = false) {
+  const len = text2.length;
+  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
+  function scanHexDigits(count3, exact) {
+    let digits = 0;
+    let value2 = 0;
+    while (digits < count3 || !exact) {
+      let ch = text2.charCodeAt(pos);
+      if (ch >= 48 && ch <= 57) {
+        value2 = value2 * 16 + ch - 48;
+      } else if (ch >= 65 && ch <= 70) {
+        value2 = value2 * 16 + ch - 65 + 10;
+      } else if (ch >= 97 && ch <= 102) {
+        value2 = value2 * 16 + ch - 97 + 10;
+      } else {
+        break;
+      }
+      pos++;
+      digits++;
+    }
+    if (digits < count3) {
+      value2 = -1;
+    }
+    return value2;
+  }
+  function setPosition(newPosition) {
+    pos = newPosition;
+    value = "";
+    tokenOffset = 0;
+    token = 16;
+    scanError = 0;
+  }
+  function scanNumber() {
+    let start = pos;
+    if (text2.charCodeAt(pos) === 48) {
+      pos++;
+    } else {
+      pos++;
+      while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+      }
+    }
+    if (pos < text2.length && text2.charCodeAt(pos) === 46) {
+      pos++;
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+      } else {
+        scanError = 3;
+        return text2.substring(start, pos);
+      }
+    }
+    let end = pos;
+    if (pos < text2.length && (text2.charCodeAt(pos) === 69 || text2.charCodeAt(pos) === 101)) {
+      pos++;
+      if (pos < text2.length && text2.charCodeAt(pos) === 43 || text2.charCodeAt(pos) === 45) {
+        pos++;
+      }
+      if (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+        pos++;
+        while (pos < text2.length && isDigit(text2.charCodeAt(pos))) {
+          pos++;
+        }
+        end = pos;
+      } else {
+        scanError = 3;
+      }
+    }
+    return text2.substring(start, end);
+  }
+  function scanString() {
+    let result = "", start = pos;
+    while (true) {
+      if (pos >= len) {
+        result += text2.substring(start, pos);
+        scanError = 2;
+        break;
+      }
+      const ch = text2.charCodeAt(pos);
+      if (ch === 34) {
+        result += text2.substring(start, pos);
+        pos++;
+        break;
+      }
+      if (ch === 92) {
+        result += text2.substring(start, pos);
+        pos++;
+        if (pos >= len) {
+          scanError = 2;
+          break;
+        }
+        const ch2 = text2.charCodeAt(pos++);
+        switch (ch2) {
+          case 34:
+            result += '"';
+            break;
+          case 92:
+            result += "\\";
+            break;
+          case 47:
+            result += "/";
+            break;
+          case 98:
+            result += "\b";
+            break;
+          case 102:
+            result += "\f";
+            break;
+          case 110:
+            result += "\n";
+            break;
+          case 114:
+            result += "\r";
+            break;
+          case 116:
+            result += "	";
+            break;
+          case 117:
+            {
+              const ch3 = scanHexDigits(4, true);
+              if (ch3 >= 0) {
+                result += String.fromCharCode(ch3);
+              } else {
+                scanError = 4;
+              }
+            }
+            break;
+          default:
+            scanError = 5;
+        }
+        start = pos;
+        continue;
+      }
+      if (ch >= 0 && ch <= 31) {
+        if (isLineBreak(ch)) {
+          result += text2.substring(start, pos);
+          scanError = 2;
+          break;
+        } else {
+          scanError = 6;
+        }
+      }
+      pos++;
+    }
+    return result;
+  }
+  function scanNext() {
+    value = "";
+    scanError = 0;
+    tokenOffset = pos;
+    lineStartOffset = lineNumber;
+    prevTokenLineStartOffset = tokenLineStartOffset;
+    if (pos >= len) {
+      tokenOffset = len;
+      return token = 17;
+    }
+    let code = text2.charCodeAt(pos);
+    if (isWhiteSpace(code)) {
+      do {
+        pos++;
+        value += String.fromCharCode(code);
+        code = text2.charCodeAt(pos);
+      } while (isWhiteSpace(code));
+      return token = 15;
+    }
+    if (isLineBreak(code)) {
+      pos++;
+      value += String.fromCharCode(code);
+      if (code === 13 && text2.charCodeAt(pos) === 10) {
+        pos++;
+        value += "\n";
+      }
+      lineNumber++;
+      tokenLineStartOffset = pos;
+      return token = 14;
+    }
+    switch (code) {
+      // tokens: []{}:,
+      case 123:
+        pos++;
+        return token = 1;
+      case 125:
+        pos++;
+        return token = 2;
+      case 91:
+        pos++;
+        return token = 3;
+      case 93:
+        pos++;
+        return token = 4;
+      case 58:
+        pos++;
+        return token = 6;
+      case 44:
+        pos++;
+        return token = 5;
+      // strings
+      case 34:
+        pos++;
+        value = scanString();
+        return token = 10;
+      // comments
+      case 47: {
+        const start = pos - 1;
+        if (text2.charCodeAt(pos + 1) === 47) {
+          pos += 2;
+          while (pos < len) {
+            if (isLineBreak(text2.charCodeAt(pos))) {
+              break;
+            }
+            pos++;
+          }
+          value = text2.substring(start, pos);
+          return token = 12;
+        }
+        if (text2.charCodeAt(pos + 1) === 42) {
+          pos += 2;
+          const safeLength = len - 1;
+          let commentClosed = false;
+          while (pos < safeLength) {
+            const ch = text2.charCodeAt(pos);
+            if (ch === 42 && text2.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              commentClosed = true;
+              break;
+            }
+            pos++;
+            if (isLineBreak(ch)) {
+              if (ch === 13 && text2.charCodeAt(pos) === 10) {
+                pos++;
+              }
+              lineNumber++;
+              tokenLineStartOffset = pos;
+            }
+          }
+          if (!commentClosed) {
+            pos++;
+            scanError = 1;
+          }
+          value = text2.substring(start, pos);
+          return token = 13;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+      }
+      // numbers
+      case 45:
+        value += String.fromCharCode(code);
+        pos++;
+        if (pos === len || !isDigit(text2.charCodeAt(pos))) {
+          return token = 16;
+        }
+      // found a minus, followed by a number so
+      // we fall through to proceed with scanning
+      // numbers
+      // eslint-disable-next-line no-fallthrough
+      case 48:
+      case 49:
+      case 50:
+      case 51:
+      case 52:
+      case 53:
+      case 54:
+      case 55:
+      case 56:
+      case 57:
+        value += scanNumber();
+        return token = 11;
+      // literals and unknown symbols
+      default:
+        while (pos < len && isUnknownContentCharacter(code)) {
+          pos++;
+          code = text2.charCodeAt(pos);
+        }
+        if (tokenOffset !== pos) {
+          value = text2.substring(tokenOffset, pos);
+          switch (value) {
+            case "true":
+              return token = 8;
+            case "false":
+              return token = 9;
+            case "null":
+              return token = 7;
+          }
+          return token = 16;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+    }
+  }
+  function isUnknownContentCharacter(code) {
+    if (isWhiteSpace(code) || isLineBreak(code)) {
+      return false;
+    }
+    switch (code) {
+      case 125:
+      case 93:
+      case 123:
+      case 91:
+      case 34:
+      case 58:
+      case 44:
+      case 47:
+        return false;
+    }
+    return true;
+  }
+  function scanNextNonTrivia() {
+    let result;
+    do {
+      result = scanNext();
+    } while (result >= 12 && result <= 15);
+    return result;
+  }
+  return {
+    setPosition,
+    getPosition: () => pos,
+    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
+    getToken: () => token,
+    getTokenValue: () => value,
+    getTokenOffset: () => tokenOffset,
+    getTokenLength: () => pos - tokenOffset,
+    getTokenStartLine: () => lineStartOffset,
+    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
+    getTokenError: () => scanError
+  };
+}
+function isWhiteSpace(ch) {
+  return ch === 32 || ch === 9;
+}
+function isLineBreak(ch) {
+  return ch === 10 || ch === 13;
+}
+function isDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+var CharacterCodes;
+(function(CharacterCodes2) {
+  CharacterCodes2[CharacterCodes2["lineFeed"] = 10] = "lineFeed";
+  CharacterCodes2[CharacterCodes2["carriageReturn"] = 13] = "carriageReturn";
+  CharacterCodes2[CharacterCodes2["space"] = 32] = "space";
+  CharacterCodes2[CharacterCodes2["_0"] = 48] = "_0";
+  CharacterCodes2[CharacterCodes2["_1"] = 49] = "_1";
+  CharacterCodes2[CharacterCodes2["_2"] = 50] = "_2";
+  CharacterCodes2[CharacterCodes2["_3"] = 51] = "_3";
+  CharacterCodes2[CharacterCodes2["_4"] = 52] = "_4";
+  CharacterCodes2[CharacterCodes2["_5"] = 53] = "_5";
+  CharacterCodes2[CharacterCodes2["_6"] = 54] = "_6";
+  CharacterCodes2[CharacterCodes2["_7"] = 55] = "_7";
+  CharacterCodes2[CharacterCodes2["_8"] = 56] = "_8";
+  CharacterCodes2[CharacterCodes2["_9"] = 57] = "_9";
+  CharacterCodes2[CharacterCodes2["a"] = 97] = "a";
+  CharacterCodes2[CharacterCodes2["b"] = 98] = "b";
+  CharacterCodes2[CharacterCodes2["c"] = 99] = "c";
+  CharacterCodes2[CharacterCodes2["d"] = 100] = "d";
+  CharacterCodes2[CharacterCodes2["e"] = 101] = "e";
+  CharacterCodes2[CharacterCodes2["f"] = 102] = "f";
+  CharacterCodes2[CharacterCodes2["g"] = 103] = "g";
+  CharacterCodes2[CharacterCodes2["h"] = 104] = "h";
+  CharacterCodes2[CharacterCodes2["i"] = 105] = "i";
+  CharacterCodes2[CharacterCodes2["j"] = 106] = "j";
+  CharacterCodes2[CharacterCodes2["k"] = 107] = "k";
+  CharacterCodes2[CharacterCodes2["l"] = 108] = "l";
+  CharacterCodes2[CharacterCodes2["m"] = 109] = "m";
+  CharacterCodes2[CharacterCodes2["n"] = 110] = "n";
+  CharacterCodes2[CharacterCodes2["o"] = 111] = "o";
+  CharacterCodes2[CharacterCodes2["p"] = 112] = "p";
+  CharacterCodes2[CharacterCodes2["q"] = 113] = "q";
+  CharacterCodes2[CharacterCodes2["r"] = 114] = "r";
+  CharacterCodes2[CharacterCodes2["s"] = 115] = "s";
+  CharacterCodes2[CharacterCodes2["t"] = 116] = "t";
+  CharacterCodes2[CharacterCodes2["u"] = 117] = "u";
+  CharacterCodes2[CharacterCodes2["v"] = 118] = "v";
+  CharacterCodes2[CharacterCodes2["w"] = 119] = "w";
+  CharacterCodes2[CharacterCodes2["x"] = 120] = "x";
+  CharacterCodes2[CharacterCodes2["y"] = 121] = "y";
+  CharacterCodes2[CharacterCodes2["z"] = 122] = "z";
+  CharacterCodes2[CharacterCodes2["A"] = 65] = "A";
+  CharacterCodes2[CharacterCodes2["B"] = 66] = "B";
+  CharacterCodes2[CharacterCodes2["C"] = 67] = "C";
+  CharacterCodes2[CharacterCodes2["D"] = 68] = "D";
+  CharacterCodes2[CharacterCodes2["E"] = 69] = "E";
+  CharacterCodes2[CharacterCodes2["F"] = 70] = "F";
+  CharacterCodes2[CharacterCodes2["G"] = 71] = "G";
+  CharacterCodes2[CharacterCodes2["H"] = 72] = "H";
+  CharacterCodes2[CharacterCodes2["I"] = 73] = "I";
+  CharacterCodes2[CharacterCodes2["J"] = 74] = "J";
+  CharacterCodes2[CharacterCodes2["K"] = 75] = "K";
+  CharacterCodes2[CharacterCodes2["L"] = 76] = "L";
+  CharacterCodes2[CharacterCodes2["M"] = 77] = "M";
+  CharacterCodes2[CharacterCodes2["N"] = 78] = "N";
+  CharacterCodes2[CharacterCodes2["O"] = 79] = "O";
+  CharacterCodes2[CharacterCodes2["P"] = 80] = "P";
+  CharacterCodes2[CharacterCodes2["Q"] = 81] = "Q";
+  CharacterCodes2[CharacterCodes2["R"] = 82] = "R";
+  CharacterCodes2[CharacterCodes2["S"] = 83] = "S";
+  CharacterCodes2[CharacterCodes2["T"] = 84] = "T";
+  CharacterCodes2[CharacterCodes2["U"] = 85] = "U";
+  CharacterCodes2[CharacterCodes2["V"] = 86] = "V";
+  CharacterCodes2[CharacterCodes2["W"] = 87] = "W";
+  CharacterCodes2[CharacterCodes2["X"] = 88] = "X";
+  CharacterCodes2[CharacterCodes2["Y"] = 89] = "Y";
+  CharacterCodes2[CharacterCodes2["Z"] = 90] = "Z";
+  CharacterCodes2[CharacterCodes2["asterisk"] = 42] = "asterisk";
+  CharacterCodes2[CharacterCodes2["backslash"] = 92] = "backslash";
+  CharacterCodes2[CharacterCodes2["closeBrace"] = 125] = "closeBrace";
+  CharacterCodes2[CharacterCodes2["closeBracket"] = 93] = "closeBracket";
+  CharacterCodes2[CharacterCodes2["colon"] = 58] = "colon";
+  CharacterCodes2[CharacterCodes2["comma"] = 44] = "comma";
+  CharacterCodes2[CharacterCodes2["dot"] = 46] = "dot";
+  CharacterCodes2[CharacterCodes2["doubleQuote"] = 34] = "doubleQuote";
+  CharacterCodes2[CharacterCodes2["minus"] = 45] = "minus";
+  CharacterCodes2[CharacterCodes2["openBrace"] = 123] = "openBrace";
+  CharacterCodes2[CharacterCodes2["openBracket"] = 91] = "openBracket";
+  CharacterCodes2[CharacterCodes2["plus"] = 43] = "plus";
+  CharacterCodes2[CharacterCodes2["slash"] = 47] = "slash";
+  CharacterCodes2[CharacterCodes2["formFeed"] = 12] = "formFeed";
+  CharacterCodes2[CharacterCodes2["tab"] = 9] = "tab";
+})(CharacterCodes || (CharacterCodes = {}));
+
+// packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/string-intern.js
+var cachedSpaces = new Array(20).fill(0).map((_, index) => {
+  return " ".repeat(index);
+});
+var maxCachedValues = 200;
+var cachedBreakLinesWithSpaces = {
+  " ": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\n" + " ".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + " ".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r\n" + " ".repeat(index);
+    })
+  },
+  "	": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\n" + "	".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + "	".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r\n" + "	".repeat(index);
+    })
+  }
+};
+
+// packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/parser.js
+var ParseOptionsConfigs;
+(function(ParseOptionsConfigs2) {
+  ParseOptionsConfigs2.DEFAULT = {
+    allowTrailingComma: false
+  };
+})(ParseOptionsConfigs || (ParseOptionsConfigs = {}));
+function parseTree(text2, errors = [], options = ParseOptionsConfigs.DEFAULT) {
+  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: void 0 };
+  function ensurePropertyComplete(endOffset) {
+    if (currentParent.type === "property") {
+      currentParent.length = endOffset - currentParent.offset;
+      currentParent = currentParent.parent;
+    }
+  }
+  function onValue(valueNode) {
+    currentParent.children.push(valueNode);
+    return valueNode;
+  }
+  const visitor = {
+    onObjectBegin: (offset) => {
+      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onObjectProperty: (name2, offset, length) => {
+      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
+      currentParent.children.push({ type: "string", value: name2, offset, length, parent: currentParent });
+    },
+    onObjectEnd: (offset, length) => {
+      ensurePropertyComplete(offset + length);
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onArrayBegin: (offset) => {
+      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onArrayEnd: (offset, length) => {
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onLiteralValue: (value, offset, length) => {
+      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
+      ensurePropertyComplete(offset + length);
+    },
+    onSeparator: (sep5, offset) => {
+      if (currentParent.type === "property") {
+        if (sep5 === ":") {
+          currentParent.colonOffset = offset;
+        } else if (sep5 === ",") {
+          ensurePropertyComplete(offset);
+        }
+      }
+    },
+    onError: (error, offset, length, startLine, startCharacter) => {
+      errors.push({ error, offset, length, startLine, startCharacter });
+    }
+  };
+  visit(text2, visitor, options);
+  const result = currentParent.children[0];
+  if (result) {
+    delete result.parent;
+  }
+  return result;
+}
+function findNodeAtLocation(root, path52) {
+  if (!root) {
+    return void 0;
+  }
+  let node = root;
+  for (let segment of path52) {
+    if (typeof segment === "string") {
+      if (node.type !== "object" || !Array.isArray(node.children)) {
+        return void 0;
+      }
+      let found = false;
+      for (const propertyNode of node.children) {
+        if (Array.isArray(propertyNode.children) && propertyNode.children[0].value === segment && propertyNode.children.length === 2) {
+          node = propertyNode.children[1];
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        return void 0;
+      }
+    } else {
+      const index = segment;
+      if (node.type !== "array" || index < 0 || !Array.isArray(node.children) || index >= node.children.length) {
+        return void 0;
+      }
+      node = node.children[index];
+    }
+  }
+  return node;
+}
+function visit(text2, visitor, options = ParseOptionsConfigs.DEFAULT) {
+  const _scanner = createScanner(text2, false);
+  const _jsonPath = [];
+  let suppressedCallbacks = 0;
+  function toNoArgVisit(visitFunction) {
+    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisit(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisitWithPath(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
+  }
+  function toBeginVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks++;
+      } else {
+        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
+        if (cbReturn === false) {
+          suppressedCallbacks = 1;
+        }
+      }
+    } : () => true;
+  }
+  function toEndVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks--;
+      }
+      if (suppressedCallbacks === 0) {
+        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
+      }
+    } : () => true;
+  }
+  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
+  const disallowComments = options && options.disallowComments;
+  const allowTrailingComma = options && options.allowTrailingComma;
+  function scanNext() {
+    while (true) {
+      const token = _scanner.scan();
+      switch (_scanner.getTokenError()) {
+        case 4:
+          handleError(
+            14
+            /* ParseErrorCode.InvalidUnicode */
+          );
+          break;
+        case 5:
+          handleError(
+            15
+            /* ParseErrorCode.InvalidEscapeCharacter */
+          );
+          break;
+        case 3:
+          handleError(
+            13
+            /* ParseErrorCode.UnexpectedEndOfNumber */
+          );
+          break;
+        case 1:
+          if (!disallowComments) {
+            handleError(
+              11
+              /* ParseErrorCode.UnexpectedEndOfComment */
+            );
+          }
+          break;
+        case 2:
+          handleError(
+            12
+            /* ParseErrorCode.UnexpectedEndOfString */
+          );
+          break;
+        case 6:
+          handleError(
+            16
+            /* ParseErrorCode.InvalidCharacter */
+          );
+          break;
+      }
+      switch (token) {
+        case 12:
+        case 13:
+          if (disallowComments) {
+            handleError(
+              10
+              /* ParseErrorCode.InvalidCommentToken */
+            );
+          } else {
+            onComment();
+          }
+          break;
+        case 16:
+          handleError(
+            1
+            /* ParseErrorCode.InvalidSymbol */
+          );
+          break;
+        case 15:
+        case 14:
+          break;
+        default:
+          return token;
+      }
+    }
+  }
+  function handleError(error, skipUntilAfter = [], skipUntil = []) {
+    onError(error);
+    if (skipUntilAfter.length + skipUntil.length > 0) {
+      let token = _scanner.getToken();
+      while (token !== 17) {
+        if (skipUntilAfter.indexOf(token) !== -1) {
+          scanNext();
+          break;
+        } else if (skipUntil.indexOf(token) !== -1) {
+          break;
+        }
+        token = scanNext();
+      }
+    }
+  }
+  function parseString(isValue) {
+    const value = _scanner.getTokenValue();
+    if (isValue) {
+      onLiteralValue(value);
+    } else {
+      onObjectProperty(value);
+      _jsonPath.push(value);
+    }
+    scanNext();
+    return true;
+  }
+  function parseLiteral() {
+    switch (_scanner.getToken()) {
+      case 11:
+        {
+          const tokenValue = _scanner.getTokenValue();
+          let value = Number(tokenValue);
+          if (isNaN(value)) {
+            handleError(
+              2
+              /* ParseErrorCode.InvalidNumberFormat */
+            );
+            value = 0;
+          }
+          onLiteralValue(value);
+        }
+        break;
+      case 7:
+        onLiteralValue(null);
+        break;
+      case 8:
+        onLiteralValue(true);
+        break;
+      case 9:
+        onLiteralValue(false);
+        break;
+      default:
+        return false;
+    }
+    scanNext();
+    return true;
+  }
+  function parseProperty() {
+    if (_scanner.getToken() !== 10) {
+      handleError(3, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+      return false;
+    }
+    parseString(false);
+    if (_scanner.getToken() === 6) {
+      onSeparator(":");
+      scanNext();
+      if (!parseValue()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+    } else {
+      handleError(5, [], [
+        2,
+        5
+        /* SyntaxKind.CommaToken */
+      ]);
+    }
+    _jsonPath.pop();
+    return true;
+  }
+  function parseObject() {
+    onObjectBegin();
+    scanNext();
+    let needsComma = false;
+    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 2 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (!parseProperty()) {
+        handleError(4, [], [
+          2,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onObjectEnd();
+    if (_scanner.getToken() !== 2) {
+      handleError(7, [
+        2
+        /* SyntaxKind.CloseBraceToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseArray() {
+    onArrayBegin();
+    scanNext();
+    let isFirstElement = true;
+    let needsComma = false;
+    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 4 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (isFirstElement) {
+        _jsonPath.push(0);
+        isFirstElement = false;
+      } else {
+        _jsonPath[_jsonPath.length - 1]++;
+      }
+      if (!parseValue()) {
+        handleError(4, [], [
+          4,
+          5
+          /* SyntaxKind.CommaToken */
+        ]);
+      }
+      needsComma = true;
+    }
+    onArrayEnd();
+    if (!isFirstElement) {
+      _jsonPath.pop();
+    }
+    if (_scanner.getToken() !== 4) {
+      handleError(8, [
+        4
+        /* SyntaxKind.CloseBracketToken */
+      ], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseValue() {
+    switch (_scanner.getToken()) {
+      case 3:
+        return parseArray();
+      case 1:
+        return parseObject();
+      case 10:
+        return parseString(true);
+      default:
+        return parseLiteral();
+    }
+  }
+  scanNext();
+  if (_scanner.getToken() === 17) {
+    if (options.allowEmptyContent) {
+      return true;
+    }
+    handleError(4, [], []);
+    return false;
+  }
+  if (!parseValue()) {
+    handleError(4, [], []);
+    return false;
+  }
+  if (_scanner.getToken() !== 17) {
+    handleError(9, [], []);
+  }
+  return true;
+}
+function getNodeType(value) {
+  switch (typeof value) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+    case "object": {
+      if (!value) {
+        return "null";
+      } else if (Array.isArray(value)) {
+        return "array";
+      }
+      return "object";
+    }
+    default:
+      return "null";
+  }
+}
+
+// packages/vscode-extension/node_modules/jsonc-parser/lib/esm/main.js
+var ScanError;
+(function(ScanError2) {
+  ScanError2[ScanError2["None"] = 0] = "None";
+  ScanError2[ScanError2["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
+  ScanError2[ScanError2["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
+  ScanError2[ScanError2["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
+  ScanError2[ScanError2["InvalidUnicode"] = 4] = "InvalidUnicode";
+  ScanError2[ScanError2["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
+  ScanError2[ScanError2["InvalidCharacter"] = 6] = "InvalidCharacter";
+})(ScanError || (ScanError = {}));
+var SyntaxKind;
+(function(SyntaxKind2) {
+  SyntaxKind2[SyntaxKind2["OpenBraceToken"] = 1] = "OpenBraceToken";
+  SyntaxKind2[SyntaxKind2["CloseBraceToken"] = 2] = "CloseBraceToken";
+  SyntaxKind2[SyntaxKind2["OpenBracketToken"] = 3] = "OpenBracketToken";
+  SyntaxKind2[SyntaxKind2["CloseBracketToken"] = 4] = "CloseBracketToken";
+  SyntaxKind2[SyntaxKind2["CommaToken"] = 5] = "CommaToken";
+  SyntaxKind2[SyntaxKind2["ColonToken"] = 6] = "ColonToken";
+  SyntaxKind2[SyntaxKind2["NullKeyword"] = 7] = "NullKeyword";
+  SyntaxKind2[SyntaxKind2["TrueKeyword"] = 8] = "TrueKeyword";
+  SyntaxKind2[SyntaxKind2["FalseKeyword"] = 9] = "FalseKeyword";
+  SyntaxKind2[SyntaxKind2["StringLiteral"] = 10] = "StringLiteral";
+  SyntaxKind2[SyntaxKind2["NumericLiteral"] = 11] = "NumericLiteral";
+  SyntaxKind2[SyntaxKind2["LineCommentTrivia"] = 12] = "LineCommentTrivia";
+  SyntaxKind2[SyntaxKind2["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
+  SyntaxKind2[SyntaxKind2["LineBreakTrivia"] = 14] = "LineBreakTrivia";
+  SyntaxKind2[SyntaxKind2["Trivia"] = 15] = "Trivia";
+  SyntaxKind2[SyntaxKind2["Unknown"] = 16] = "Unknown";
+  SyntaxKind2[SyntaxKind2["EOF"] = 17] = "EOF";
+})(SyntaxKind || (SyntaxKind = {}));
+var parseTree2 = parseTree;
+var findNodeAtLocation2 = findNodeAtLocation;
+var ParseErrorCode;
+(function(ParseErrorCode2) {
+  ParseErrorCode2[ParseErrorCode2["InvalidSymbol"] = 1] = "InvalidSymbol";
+  ParseErrorCode2[ParseErrorCode2["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
+  ParseErrorCode2[ParseErrorCode2["PropertyNameExpected"] = 3] = "PropertyNameExpected";
+  ParseErrorCode2[ParseErrorCode2["ValueExpected"] = 4] = "ValueExpected";
+  ParseErrorCode2[ParseErrorCode2["ColonExpected"] = 5] = "ColonExpected";
+  ParseErrorCode2[ParseErrorCode2["CommaExpected"] = 6] = "CommaExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBraceExpected"] = 7] = "CloseBraceExpected";
+  ParseErrorCode2[ParseErrorCode2["CloseBracketExpected"] = 8] = "CloseBracketExpected";
+  ParseErrorCode2[ParseErrorCode2["EndOfFileExpected"] = 9] = "EndOfFileExpected";
+  ParseErrorCode2[ParseErrorCode2["InvalidCommentToken"] = 10] = "InvalidCommentToken";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
+  ParseErrorCode2[ParseErrorCode2["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
+  ParseErrorCode2[ParseErrorCode2["InvalidUnicode"] = 14] = "InvalidUnicode";
+  ParseErrorCode2[ParseErrorCode2["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
+  ParseErrorCode2[ParseErrorCode2["InvalidCharacter"] = 16] = "InvalidCharacter";
+})(ParseErrorCode || (ParseErrorCode = {}));
 
 // packages/vscode-extension/src/assets/palette-model.ts
 function isSpritePaletteCatalog2(value) {
@@ -48399,69 +48916,189 @@ var import_vscode13 = require("vscode");
 
 // packages/vscode-extension/src/assets/png-codec.ts
 var import_node_worker_threads2 = require("node:worker_threads");
+var REQUEST_TIMEOUT_MS = 15e3;
+var IDLE_TIMEOUT_MS = 3e4;
+function isRecord34(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isIndexedImage(value) {
+  return isRecord34(value) && value.kind === "indexed-image" && typeof value.width === "number" && typeof value.height === "number" && value.indexes instanceof Uint8Array && (value.sourceBitDepth === 1 || value.sourceBitDepth === 2 || value.sourceBitDepth === 4 || value.sourceBitDepth === 8) && Array.isArray(value.palette) && value.palette.every(
+    (slot) => Array.isArray(slot) && slot.length === 4 && slot.every((channel) => typeof channel === "number")
+  );
+}
+function isBytes(value) {
+  return value instanceof Uint8Array;
+}
 var PngCodec = class {
   constructor(workerFile) {
     this.workerFile = workerFile;
   }
   workerFile;
-  #workers = /* @__PURE__ */ new Set();
+  #worker;
+  #active;
+  #queue = [];
+  #nextId = 1;
+  #requestTimer;
+  #idleTimer;
   #disposed = false;
-  run(bytes, indexes) {
+  run(accept, bytes, indexes) {
     if (this.#disposed) {
       return Promise.reject(new Error("PNG editor closed."));
     }
-    return new Promise((resolve9, reject2) => {
-      const worker = new import_node_worker_threads2.Worker(this.workerFile, {
-        workerData: { bytes, indexes },
-        resourceLimits: { maxOldGenerationSizeMb: 256 }
+    return new Promise((resolve10, reject2) => {
+      this.#queue.push({
+        id: this.#nextId++,
+        bytes,
+        ...indexes ? { indexes } : {},
+        resolve: (value) => {
+          if (accept(value)) {
+            resolve10(value);
+          } else {
+            reject2(new Error("PNG conversion worker returned an invalid result."));
+          }
+        },
+        reject: reject2
       });
-      this.#workers.add(worker);
-      const timer = setTimeout(() => {
-        reject2(new Error("PNG conversion exceeded 15 seconds."));
-        void worker.terminate();
-      }, 15e3);
-      worker.once("message", (message) => {
-        if (message.error) {
-          reject2(new Error(message.error));
-        } else {
-          resolve9(message.value);
-        }
-        void worker.terminate();
-      });
-      worker.once("error", reject2);
-      worker.once("exit", () => {
-        clearTimeout(timer);
-        this.#workers.delete(worker);
-        reject2(new Error("PNG conversion worker exited before returning a result."));
-      });
+      this.#pump();
     });
   }
-  /** Decode PNG bytes into an indexed image in a short-lived worker. */
-  decode(bytes) {
-    return this.run(bytes);
+  /** Start the next queued request when the worker is free. */
+  #pump() {
+    if (this.#active || this.#disposed) {
+      return;
+    }
+    const request = this.#queue.shift();
+    if (!request) {
+      this.#scheduleIdle();
+      return;
+    }
+    clearTimeout(this.#idleTimer);
+    this.#idleTimer = void 0;
+    const worker = this.#ensureWorker();
+    this.#active = request;
+    worker.ref();
+    this.#requestTimer = setTimeout(() => {
+      this.#terminate();
+      this.#finish(request, void 0, new Error("PNG conversion exceeded 15 seconds."));
+    }, REQUEST_TIMEOUT_MS);
+    worker.postMessage({ id: request.id, bytes: request.bytes, indexes: request.indexes });
   }
-  /** Rewrite palette indexes into PNG bytes in a short-lived worker. */
-  encode(bytes, indexes) {
-    return this.run(bytes, indexes);
+  #ensureWorker() {
+    if (this.#worker) {
+      return this.#worker;
+    }
+    const worker = new import_node_worker_threads2.Worker(this.workerFile, {
+      resourceLimits: { maxOldGenerationSizeMb: 256 }
+    });
+    worker.on("message", (message) => {
+      const request = this.#active;
+      if (!request || !isRecord34(message) || message.id !== request.id) {
+        return;
+      }
+      if (typeof message.error === "string") {
+        this.#finish(request, void 0, new Error(message.error));
+      } else {
+        this.#finish(request, message.value);
+      }
+    });
+    worker.on("error", (error) => {
+      if (this.#worker !== worker) {
+        return;
+      }
+      this.#terminate();
+      if (this.#active) {
+        this.#finish(
+          this.#active,
+          void 0,
+          error instanceof Error ? error : new Error(String(error))
+        );
+      }
+    });
+    worker.on("exit", () => {
+      if (this.#worker !== worker) {
+        return;
+      }
+      this.#worker = void 0;
+      if (this.#active) {
+        this.#finish(
+          this.#active,
+          void 0,
+          new Error("PNG conversion worker exited before returning a result.")
+        );
+      }
+    });
+    this.#worker = worker;
+    return worker;
   }
-  /** Terminate outstanding conversion workers when the editor closes. */
-  dispose() {
-    this.#disposed = true;
-    for (const worker of this.#workers) {
+  /** Settle the active request once and advance the queue. */
+  #finish(request, value, error) {
+    if (this.#active !== request) {
+      return;
+    }
+    clearTimeout(this.#requestTimer);
+    this.#requestTimer = void 0;
+    this.#active = void 0;
+    if (error) {
+      request.reject(error);
+    } else {
+      request.resolve(value);
+    }
+    this.#worker?.unref();
+    this.#pump();
+  }
+  #scheduleIdle() {
+    if (!this.#worker || this.#idleTimer) {
+      return;
+    }
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = void 0;
+      if (!this.#active) {
+        this.#terminate();
+      }
+    }, IDLE_TIMEOUT_MS);
+    this.#idleTimer.unref();
+  }
+  /** Stop the current worker; its exit handler is detached so a replacement can start at once. */
+  #terminate() {
+    const worker = this.#worker;
+    this.#worker = void 0;
+    if (worker) {
       void worker.terminate();
     }
+  }
+  /** Decode PNG bytes into an indexed image in the shared conversion worker. */
+  decode(bytes) {
+    return this.run(isIndexedImage, bytes);
+  }
+  /** Rewrite palette indexes into PNG bytes in the shared conversion worker. */
+  encode(bytes, indexes) {
+    return this.run(isBytes, bytes, indexes);
+  }
+  /** Terminate the conversion worker and reject outstanding requests when the editor closes. */
+  dispose() {
+    this.#disposed = true;
+    clearTimeout(this.#idleTimer);
+    this.#idleTimer = void 0;
+    const exited = new Error("PNG conversion worker exited before returning a result.");
+    if (this.#active) {
+      this.#finish(this.#active, void 0, exited);
+    }
+    for (const request of this.#queue.splice(0)) {
+      request.reject(exited);
+    }
+    this.#terminate();
   }
 };
 
 // packages/vscode-extension/src/assets/png-document.ts
-var import_node_crypto22 = require("node:crypto");
-var import_promises14 = __toESM(require("node:fs/promises"), 1);
-var import_node_path21 = __toESM(require("node:path"), 1);
+var import_node_crypto23 = require("node:crypto");
+var import_promises15 = __toESM(require("node:fs/promises"), 1);
+var import_node_path22 = __toESM(require("node:path"), 1);
 var import_vscode12 = require("vscode");
 
 // packages/vscode-extension/src/assets/png-guidance.ts
-var import_node_crypto21 = require("node:crypto");
-var import_promises13 = __toESM(require("node:fs/promises"), 1);
+var import_node_crypto22 = require("node:crypto");
+var import_promises14 = __toESM(require("node:fs/promises"), 1);
 
 // node_modules/@uttori/data-tools/node_modules/pako/dist/pako.mjs
 var Z_FIXED = 4;
@@ -55669,7 +56306,7 @@ function deriveFramePlacements(layout2, frame) {
     }
     external.set(e.romAddress, e);
   }
-  const resolve9 = (ref) => {
+  const resolve10 = (ref) => {
     if (isUnknownArray6(ref)) {
       const segmentName = ref[0];
       const tile = ref[1];
@@ -55711,7 +56348,7 @@ function deriveFramePlacements(layout2, frame) {
       }
       display.paletteGroup = block.paletteGroup;
     }
-    const references = block.tiles.map(resolve9);
+    const references = block.tiles.map(resolve10);
     return expandIndexedGrid({
       ...block,
       columns: block.size / 8,
@@ -55959,7 +56596,7 @@ function validateFrameLayout(layout2, { segmentName, whole = false } = {}) {
 }
 
 // packages/vscode-extension/src/assets/png-guidance.ts
-var hash2 = (bytes) => (0, import_node_crypto21.createHash)("sha256").update(bytes).digest("hex");
+var hash2 = (bytes) => (0, import_node_crypto22.createHash)("sha256").update(bytes).digest("hex");
 function errorCode3(error) {
   return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : void 0;
 }
@@ -55967,11 +56604,11 @@ function isFrameLayout(value) {
   return typeof value === "object" && value !== null && "segments" in value && "paletteRefs" in value;
 }
 async function read(file) {
-  const stat3 = await import_promises13.default.lstat(file);
+  const stat3 = await import_promises14.default.lstat(file);
   if (!stat3.isFile() || stat3.size > 2 * 1024 * 1024) {
     throw new Error("PNG layout must be a regular file of at most 2 MiB.");
   }
-  return import_promises13.default.readFile(file);
+  return import_promises14.default.readFile(file);
 }
 async function readPngGuidance(file, image) {
   const sidecar = file.replace(/\.png$/i, ".layout.json");
@@ -56046,8 +56683,8 @@ async function assertPngGuidanceCurrent(guidance) {
 }
 
 // packages/vscode-extension/src/assets/png-document.ts
-var hash3 = (bytes) => (0, import_node_crypto22.createHash)("sha256").update(bytes).digest("hex");
-function isRecord34(value) {
+var hash3 = (bytes) => (0, import_node_crypto23.createHash)("sha256").update(bytes).digest("hex");
+function isRecord35(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var PngDocument = class _PngDocument {
@@ -56069,7 +56706,10 @@ var PngDocument = class _PngDocument {
   drafts;
   guidance;
   #changed = new import_vscode12.EventEmitter();
-  /** Fired when pixel or disk state changes require UI refresh. */
+  /**
+   * Fired when pixel or disk state changes require UI refresh. A new paint stroke carries the
+   * positions it rewrote; every other change requires a complete refresh.
+   */
   onDidChange = this.#changed.event;
   #edited = new import_vscode12.EventEmitter();
   /** Fired when a paint stroke creates a new undo element. */
@@ -56106,7 +56746,7 @@ var PngDocument = class _PngDocument {
         throw new Error("PNG backup exceeds its size budget.");
       }
       const value = JSON.parse(Buffer.from(backup).toString("utf8"));
-      if (!isRecord34(value) || value.version !== 1 || value.uri !== uri.toString() || typeof value.bytes !== "string" || typeof value.indexes !== "string" || typeof value.saved !== "string" || typeof value.diskHash !== "string" || !/^[\da-f]{64}$/.test(value.diskHash)) {
+      if (!isRecord35(value) || value.version !== 1 || value.uri !== uri.toString() || typeof value.bytes !== "string" || typeof value.indexes !== "string" || typeof value.saved !== "string" || typeof value.diskHash !== "string" || !/^[\da-f]{64}$/.test(value.diskHash)) {
         throw new Error("Invalid PNG editor backup.");
       }
       bytes = Buffer.from(value.bytes, "base64");
@@ -56151,11 +56791,11 @@ var PngDocument = class _PngDocument {
   }
   /** Stat before reading prevents unbounded allocation even for malformed containers or external replacements. */
   static async read(uri) {
-    const stat3 = await import_promises14.default.lstat(uri.fsPath);
+    const stat3 = await import_promises15.default.lstat(uri.fsPath);
     if (!stat3.isFile() || stat3.size > ASSET_LIMITS.pngBytes) {
       throw new Error("PNG editing requires a regular file of at most 32 MiB.");
     }
-    return import_promises14.default.readFile(uri.fsPath);
+    return import_promises15.default.readFile(uri.fsPath);
   }
   /** Monotonic revision bumped on each successful pixel mutation. */
   get version() {
@@ -56165,9 +56805,9 @@ var PngDocument = class _PngDocument {
   get dirty() {
     return !this.image.indexes.every((value, index) => value === this.#savedIndexes[index]);
   }
-  changed() {
+  changed(change) {
     this.#version++;
-    this.#changed.fire();
+    this.#changed.fire(change);
     this.drafts.changed(this.uri);
   }
   /** One stroke is one undo element. Validate the whole patch before mutating any pixel. */
@@ -56193,7 +56833,7 @@ var PngDocument = class _PngDocument {
     }
     const previous = positions.map((pixel) => this.image.indexes[pixel]);
     const revision = this.#revision;
-    const apply = (undo) => {
+    const apply = (undo, delta = false) => {
       if (this.#revision !== revision) {
         throw new Error(
           "This image was reloaded from disk. Its earlier pixel edits cannot be replayed."
@@ -56205,9 +56845,9 @@ var PngDocument = class _PngDocument {
       for (const [index, pixel] of positions.entries()) {
         this.image.indexes[pixel] = undo ? previous[index] : stroke.index;
       }
-      this.changed();
+      this.changed(delta ? { baseVersion: this.version, positions } : void 0);
     };
-    apply(false);
+    apply(false, true);
     this.#edited.fire({
       document: this,
       label: "Paint indexed pixels",
@@ -56241,7 +56881,7 @@ var PngDocument = class _PngDocument {
     } catch (error) {
       this.guidanceIssue = String(error);
     }
-    this.#changed.fire();
+    this.#changed.fire(void 0);
   }
   /** Publish via a sibling temporary file; an encoding/write failure leaves the destination intact. */
   async save(destination = this.uri, cancelled = () => false) {
@@ -56264,8 +56904,8 @@ var PngDocument = class _PngDocument {
           "PNG changed on disk. Revert to review the external version, or use Save As to retain this draft."
         );
       }
-      temporary = import_node_path21.default.join(import_node_path21.default.dirname(file), `.${import_node_path21.default.basename(file)}.${(0, import_node_crypto22.randomUUID)()}.tmp`);
-      const handle = await import_promises14.default.open(temporary, "wx", 384);
+      temporary = import_node_path22.default.join(import_node_path22.default.dirname(file), `.${import_node_path22.default.basename(file)}.${(0, import_node_crypto23.randomUUID)()}.tmp`);
+      const handle = await import_promises15.default.open(temporary, "wx", 384);
       try {
         await handle.writeFile(encoded);
         await handle.sync();
@@ -56283,20 +56923,20 @@ var PngDocument = class _PngDocument {
       }
       if (same) {
         await assertPngGuidanceCurrent(this.guidance);
-        await import_promises14.default.chmod(temporary, (await import_promises14.default.stat(file)).mode & 511);
+        await import_promises15.default.chmod(temporary, (await import_promises15.default.stat(file)).mode & 511);
       }
-      await import_promises14.default.rename(temporary, file);
+      await import_promises15.default.rename(temporary, file);
       temporary = void 0;
       if (same) {
         this.#diskHash = hash3(encoded);
         this.#savedIndexes = this.image.indexes.slice();
         this.diskIssue = void 0;
-        this.#changed.fire();
+        this.#changed.fire(void 0);
       }
     } finally {
       this.#saving = false;
       if (temporary) {
-        await import_promises14.default.rm(temporary, { force: true });
+        await import_promises15.default.rm(temporary, { force: true });
       }
       if (this.#externalPending) {
         this.#externalPending = false;
@@ -56346,7 +56986,7 @@ var PngDocument = class _PngDocument {
     } catch (error) {
       this.diskIssue = `Cannot reload the PNG from disk: ${String(error)}`;
     }
-    this.#changed.fire();
+    this.#changed.fire(void 0);
     this.drafts.changed(this.uri);
   }
   /** Serialize draft bytes, indexes, and guidance identity for VS Code backup. */
@@ -56383,11 +57023,27 @@ var PngDocument = class _PngDocument {
 };
 
 // packages/vscode-extension/src/assets/png-editor.ts
-function isRecord35(value) {
+function isRecord36(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isPixelStroke(value) {
-  return isRecord35(value) && value.type === "paint" && typeof value.version === "number" && typeof value.index === "number" && Array.isArray(value.pixels) && value.pixels.every((pixel) => typeof pixel === "number");
+  return isRecord36(value) && value.type === "paint" && typeof value.version === "number" && typeof value.index === "number" && Array.isArray(value.pixels) && value.pixels.every((pixel) => typeof pixel === "number");
+}
+function pixelRuns(indexes, positions) {
+  const sorted2 = positions.toSorted((left, right) => left - right);
+  const runs = [];
+  for (let start = 0; start < sorted2.length; ) {
+    let end = start + 1;
+    while (end < sorted2.length && sorted2[end] === sorted2[end - 1] + 1) {
+      end++;
+    }
+    runs.push({
+      offset: sorted2[start],
+      bytes: Buffer.from(indexes.subarray(sorted2[start], sorted2[end - 1] + 1)).toString("base64")
+    });
+    start = end;
+  }
+  return runs;
 }
 function cancellationRequested2(token) {
   return token.isCancellationRequested;
@@ -56451,7 +57107,17 @@ var PngEditor = class {
       enableScripts: true,
       localResourceRoots: [import_vscode13.Uri.joinPath(this.extensionUri, "media")]
     };
-    const update = () => {
+    const update = (change) => {
+      if (change) {
+        void panel.webview.postMessage({
+          type: "pixels",
+          baseVersion: change.baseVersion,
+          version: document.version,
+          runs: pixelRuns(document.image.indexes, change.positions),
+          diskIssue: document.diskIssue ?? document.guidanceIssue
+        });
+        return;
+      }
       void panel.webview.postMessage({
         type: "image",
         version: document.version,
@@ -56465,15 +57131,18 @@ var PngEditor = class {
     };
     const changed2 = document.onDidChange(update);
     const received = panel.webview.onDidReceiveMessage((value) => {
-      if (!isRecord35(value)) {
+      if (!isRecord36(value)) {
         return;
       }
       if (value.type === "ready") {
         update();
       } else if (isPixelStroke(value)) {
+        const version = document.version;
         try {
           document.paint(value);
-          update();
+          if (document.version === version) {
+            update();
+          }
         } catch (error) {
           update();
           void panel.webview.postMessage({ type: "error", text: String(error) });
@@ -56539,9 +57208,9 @@ function registerPngEditor(context, drafts) {
 }
 
 // packages/vscode-extension/src/debug/session.ts
-var import_node_crypto25 = require("node:crypto");
-var fs20 = __toESM(require("node:fs"), 1);
-var path36 = __toESM(require("node:path"), 1);
+var import_node_crypto26 = require("node:crypto");
+var fs21 = __toESM(require("node:fs"), 1);
+var path37 = __toESM(require("node:path"), 1);
 init_src();
 
 // packages/debug-sidecar-ares/src/profile.ts
@@ -56670,10 +57339,10 @@ var ARES_NES_CAPABILITIES = Object.freeze({
 
 // packages/debug-sidecar-ares/src/ares-process-host.ts
 var import_node_child_process4 = require("node:child_process");
-var import_node_crypto23 = require("node:crypto");
+var import_node_crypto24 = require("node:crypto");
 var import_node_fs14 = require("node:fs");
 var import_node_net2 = __toESM(require("node:net"), 1);
-var import_node_path22 = __toESM(require("node:path"), 1);
+var import_node_path23 = __toESM(require("node:path"), 1);
 
 // packages/debug-sidecar-ares/src/node-tcp-gdb-rsp-transport.ts
 var import_node_net = __toESM(require("node:net"), 1);
@@ -56724,7 +57393,7 @@ var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
       }
     }
     const socket = new import_node_net.default.Socket();
-    await new Promise((resolve9, reject2) => {
+    await new Promise((resolve10, reject2) => {
       const timeout = setTimeout(() => {
         cleanup();
         socket.destroy();
@@ -56737,7 +57406,7 @@ var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
       };
       const connected = () => {
         cleanup();
-        resolve9();
+        resolve10();
       };
       const failed = (error) => {
         cleanup();
@@ -56755,12 +57424,12 @@ var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
     if (this.#closed) {
       return Promise.reject(new Error("RSP TCP transport is closed."));
     }
-    return new Promise((resolve9, reject2) => {
+    return new Promise((resolve10, reject2) => {
       this.#socket.write(data, (error) => {
         if (error) {
           reject2(error);
         } else {
-          resolve9();
+          resolve10();
         }
       });
     });
@@ -56789,14 +57458,14 @@ var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
       this.#notifyClosed(this.#terminalError);
       return;
     }
-    await new Promise((resolve9) => {
+    await new Promise((resolve10) => {
       const timeout = setTimeout(() => {
         this.#socket.destroy();
-        resolve9();
+        resolve10();
       }, this.#shutdownTimeoutMs);
       this.#socket.once("close", () => {
         clearTimeout(timeout);
-        resolve9();
+        resolve10();
       });
       this.#socket.end();
     });
@@ -56832,7 +57501,7 @@ var checkedRevision = (value, name2) => {
   return value.toLowerCase();
 };
 var checkedResourcePath = (value) => {
-  if (value === "." || value.includes("\\") || import_node_path22.default.posix.isAbsolute(value) || import_node_path22.default.posix.normalize(value) !== value || value.split("/").includes("..")) {
+  if (value === "." || value.includes("\\") || import_node_path23.default.posix.isAbsolute(value) || import_node_path23.default.posix.normalize(value) !== value || value.split("/").includes("..")) {
     throw new Error(`Ares resource path '${value}' must be normalized and relative.`);
   }
   return value;
@@ -56859,10 +57528,10 @@ var NodeAresProcessHandle = class {
     this.#child.once("error", (error) => {
       spawnError = error;
     });
-    this.#exit = new Promise((resolve9) => {
+    this.#exit = new Promise((resolve10) => {
       this.#child.once("close", (code, signal) => {
         this.#exited = true;
-        resolve9({ code, signal, ...spawnError ? { error: spawnError } : {} });
+        resolve10({ code, signal, ...spawnError ? { error: spawnError } : {} });
       });
     });
   }
@@ -56892,7 +57561,7 @@ var NodeAresProcessHandle = class {
   }
 };
 var nodeSha256 = async (file) => {
-  const digest2 = (0, import_node_crypto23.createHash)("sha256");
+  const digest2 = (0, import_node_crypto24.createHash)("sha256");
   for await (const chunk of (0, import_node_fs14.createReadStream)(file)) {
     if (!Buffer.isBuffer(chunk)) {
       throw new Error(`Expected binary bytes while hashing ${file}.`);
@@ -56903,9 +57572,9 @@ var nodeSha256 = async (file) => {
 };
 var reserveLoopbackPort = async () => {
   const server = import_node_net2.default.createServer();
-  await new Promise((resolve9, reject2) => {
+  await new Promise((resolve10, reject2) => {
     server.once("error", reject2);
-    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, resolve9);
+    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, resolve10);
   });
   const address3 = server.address();
   if (!address3 || typeof address3 === "string") {
@@ -56913,11 +57582,11 @@ var reserveLoopbackPort = async () => {
     throw new Error("Unable to reserve an IPv4 loopback port for ares.");
   }
   await new Promise(
-    (resolve9, reject2) => server.close((error) => {
+    (resolve10, reject2) => server.close((error) => {
       if (error) {
         reject2(error);
       } else {
-        resolve9();
+        resolve10();
       }
     })
   );
@@ -56934,14 +57603,14 @@ var nodeAresProcessRuntime = Object.freeze({
     port,
     connectTimeoutMs: timeoutMs
   }),
-  delay: (milliseconds) => new Promise((resolve9) => {
-    const timer = setTimeout(resolve9, milliseconds);
+  delay: (milliseconds) => new Promise((resolve10) => {
+    const timer = setTimeout(resolve10, milliseconds);
     timer.unref();
   })
 });
-var isRecord36 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord37 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var manifestRecord = (value) => {
-  if (!isRecord36(value)) {
+  if (!isRecord37(value)) {
     throw new Error("Ares runtime manifest must be an object.");
   }
   return value;
@@ -57049,37 +57718,37 @@ init_src2();
 var import_vscode17 = require("vscode");
 
 // packages/vscode-extension/src/runtime/binding.ts
-var fs18 = __toESM(require("node:fs"), 1);
-var path32 = __toESM(require("node:path"), 1);
+var fs19 = __toESM(require("node:fs"), 1);
+var path33 = __toESM(require("node:path"), 1);
 function missingRuntimePath(binding) {
   return [binding.runtimeManifest, binding.emulator, binding.runtimeDirectory].find(
-    (file) => !fs18.existsSync(file)
+    (file) => !fs19.existsSync(file)
   );
 }
-function isRecord37(value) {
+function isRecord38(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var runtimeBindingFromLaunch = (configurations, root) => {
   const bindings = /* @__PURE__ */ new Map();
   for (const configuration of configurations) {
-    if (!isRecord37(configuration)) {
+    if (!isRecord38(configuration)) {
       continue;
     }
     const config = configuration;
     if (config.type !== "uttori-asm" || config.request !== "launch" || config.backend !== "ares") {
       continue;
     }
-    const resolve9 = (value) => {
+    const resolve10 = (value) => {
       if (typeof value !== "string" || !value.trim()) {
         return void 0;
       }
       const expanded = value.replaceAll("${workspaceFolder}", root);
-      return expanded.includes("${") ? void 0 : path32.resolve(root, expanded);
+      return expanded.includes("${") ? void 0 : path33.resolve(root, expanded);
     };
-    const runtimeManifest = resolve9(config.runtimeManifest);
-    const emulator = resolve9(config.emulator);
-    const runtimeDirectory = resolve9(config.runtimeDirectory);
-    const saveDirectory = resolve9(config.saveDirectory);
+    const runtimeManifest = resolve10(config.runtimeManifest);
+    const emulator = resolve10(config.emulator);
+    const runtimeDirectory = resolve10(config.runtimeDirectory);
+    const saveDirectory = resolve10(config.saveDirectory);
     if (!runtimeManifest || !emulator || !runtimeDirectory) {
       continue;
     }
@@ -57133,7 +57802,7 @@ var LiveBusAnalysis = class {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["ignore", "ignore", "pipe", "ipc"]
     });
-    this.completion = new Promise((resolve9, reject2) => {
+    this.completion = new Promise((resolve10, reject2) => {
       this.#reject = reject2;
       this.#worker.on(
         "message",
@@ -57155,7 +57824,7 @@ var LiveBusAnalysis = class {
           } else if (message.type === "result" && message.value) {
             this.#settled = true;
             clearTimeout(this.#cancelTimer);
-            resolve9(message.value);
+            resolve10(message.value);
           } else if (message.type === "error") {
             this.#fail(new Error(message.error));
           }
@@ -57242,7 +57911,7 @@ var acquireTraceLease = () => {
 };
 
 // packages/vscode-extension/src/runtime/trace-recorder.ts
-var import_promises15 = require("node:fs/promises");
+var import_promises16 = require("node:fs/promises");
 var resolveEditorTraceDetail = (requested, instructionDetails) => {
   if (requested === "full" && !instructionDetails) {
     throw new Error(
@@ -57251,7 +57920,7 @@ var resolveEditorTraceDetail = (requested, instructionDetails) => {
   }
   return requested;
 };
-var delay = (milliseconds) => new Promise((resolve9) => setTimeout(resolve9, milliseconds));
+var delay = (milliseconds) => new Promise((resolve10) => setTimeout(resolve10, milliseconds));
 var assertIdentity = (value, name2) => {
   if (!value) {
     throw new Error(`${name2} must not be empty.`);
@@ -57300,7 +57969,7 @@ var RuntimeTraceFileRecorder = class _RuntimeTraceFileRecorder {
     if (!Number.isSafeInteger(options.maxBatchEvents) || options.maxBatchEvents < 1) {
       throw new Error("Trace batch maximum must be a positive safe integer.");
     }
-    const handle = await (0, import_promises15.open)(options.file, "w");
+    const handle = await (0, import_promises16.open)(options.file, "w");
     const header = {
       format: "uttori-asm-instruction-trace",
       schemaVersion: 1,
@@ -57439,13 +58108,13 @@ var RuntimeTraceFileRecorder = class _RuntimeTraceFileRecorder {
 };
 
 // packages/vscode-extension/src/source/evidence-selection.ts
-var import_node_path23 = __toESM(require("node:path"), 1);
+var import_node_path24 = __toESM(require("node:path"), 1);
 var import_vscode15 = require("vscode");
-function isRecord38(value) {
+function isRecord39(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isRomManifest(value) {
-  return isRecord38(value) && isRecord38(value.rom) && typeof value.rom.contentSha256 === "string";
+  return isRecord39(value) && isRecord39(value.rom) && typeof value.rom.contentSha256 === "string";
 }
 async function chooseLiveBusProject(romContentSha256) {
   if (!import_vscode15.workspace.isTrusted) {
@@ -57458,7 +58127,7 @@ async function chooseLiveBusProject(romContentSha256) {
       throw new Error("Analysis manifest is unavailable.");
     }
     if (manifest.rom.contentSha256 === romContentSha256) {
-      choices.push({ label: import_node_path23.default.basename(directory), description: directory, directory });
+      choices.push({ label: import_node_path24.default.basename(directory), description: directory, directory });
     }
   }
   if (choices.length === 1) {
@@ -57472,14 +58141,14 @@ async function chooseLiveBusProject(romContentSha256) {
 
 // packages/vscode-extension/src/debug/analysis-annotations.ts
 var locationKey2 = (addressSpace, address3) => `${addressSpace}:${address3}`;
-function isRecord39(value) {
+function isRecord40(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isDebugManifest(value) {
-  return isRecord39(value) && typeof value.target === "string" && isRecord39(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number";
+  return isRecord40(value) && typeof value.target === "string" && isRecord40(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number";
 }
 function isDebugAnnotation(value) {
-  return isRecord39(value) && typeof value.addressSpace === "string" && typeof value.address === "number" && typeof value.text === "string" && Array.isArray(value.outputOffsets) && value.outputOffsets.every((offset) => typeof offset === "number") && Array.isArray(value.architectures) && value.architectures.every((architecture) => typeof architecture === "string");
+  return isRecord40(value) && typeof value.addressSpace === "string" && typeof value.address === "number" && typeof value.text === "string" && Array.isArray(value.outputOffsets) && value.outputOffsets.every((offset) => typeof offset === "number") && Array.isArray(value.architectures) && value.architectures.every((architecture) => typeof architecture === "string");
 }
 var append2 = (map, key3, value) => {
   const entries = map.get(key3);
@@ -57541,7 +58210,7 @@ var createDebugInstructionAnnotation = async (map) => {
         } catch {
         }
       }
-      for (const { address: address3, resolve: resolve9 } of page) {
+      for (const { address: address3, resolve: resolve10 } of page) {
         const candidates = [
           ...byAddress.get(locationKey2(address3.addressSpace, address3.address)) ?? [],
           ...address3.outputOffset === void 0 ? [] : byOutputOffset.get(address3.outputOffset) ?? []
@@ -57553,7 +58222,7 @@ var createDebugInstructionAnnotation = async (map) => {
             ).map((entry) => entry.text).filter(Boolean)
           )
         ];
-        resolve9(joinInformation(summaries2, " | ", 220) || void 0);
+        resolve10(joinInformation(summaries2, " | ", 220) || void 0);
       }
     }
   };
@@ -57566,9 +58235,9 @@ var createDebugInstructionAnnotation = async (map) => {
     if (cached.size >= 4096) {
       cached.clear();
     }
-    const promise = new Promise((resolve9) => {
+    const promise = new Promise((resolve10) => {
       const schedule = pending.length === 0;
-      pending.push({ address: address3, resolve: resolve9 });
+      pending.push({ address: address3, resolve: resolve10 });
       if (schedule) {
         queueMicrotask(() => {
           void flush();
@@ -57581,9 +58250,9 @@ var createDebugInstructionAnnotation = async (map) => {
 };
 
 // packages/vscode-extension/src/debug/nes-ppu.ts
-var import_node_crypto24 = require("node:crypto");
-var import_promises16 = require("node:fs/promises");
-var import_node_path24 = __toESM(require("node:path"), 1);
+var import_node_crypto25 = require("node:crypto");
+var import_promises17 = require("node:fs/promises");
+var import_node_path25 = __toESM(require("node:path"), 1);
 
 // packages/plugin-65xx/src/instructions/schema.ts
 function matchesFeatures(expression, features) {
@@ -60350,25 +61019,25 @@ async function saveNesPPUSnapshot(session, metadata, root) {
   const snapshot = decodeNesPPUSnapshot(bytes);
   const identity2 = {
     ...metadata,
-    snapshotSha256: (0, import_node_crypto24.createHash)("sha256").update(bytes).digest("hex")
+    snapshotSha256: (0, import_node_crypto25.createHash)("sha256").update(bytes).digest("hex")
   };
-  const directory = import_node_path24.default.join(root, ".uttori-local", "graphics", "snapshots");
-  await (0, import_promises16.mkdir)(directory, { recursive: true });
-  const staging = await (0, import_promises16.mkdtemp)(import_node_path24.default.join(directory, ".pending-"));
-  const destination = import_node_path24.default.join(
+  const directory = import_node_path25.default.join(root, ".uttori-local", "graphics", "snapshots");
+  await (0, import_promises17.mkdir)(directory, { recursive: true });
+  const staging = await (0, import_promises17.mkdtemp)(import_node_path25.default.join(directory, ".pending-"));
+  const destination = import_node_path25.default.join(
     directory,
-    import_node_path24.default.basename(staging).replace(".pending-", `ppu-${Date.now()}-`)
+    import_node_path25.default.basename(staging).replace(".pending-", `ppu-${Date.now()}-`)
   );
   const html = nesPPUHtml(snapshot, identity2);
   try {
-    await (0, import_promises16.writeFile)(import_node_path24.default.join(staging, "ppu.bin"), bytes, { flag: "wx" });
-    await (0, import_promises16.writeFile)(import_node_path24.default.join(staging, "identity.json"), JSON.stringify(identity2, null, 2) + "\n", {
+    await (0, import_promises17.writeFile)(import_node_path25.default.join(staging, "ppu.bin"), bytes, { flag: "wx" });
+    await (0, import_promises17.writeFile)(import_node_path25.default.join(staging, "identity.json"), JSON.stringify(identity2, null, 2) + "\n", {
       flag: "wx"
     });
-    await (0, import_promises16.writeFile)(import_node_path24.default.join(staging, "index.html"), html, { flag: "wx" });
-    await (0, import_promises16.rename)(staging, destination);
+    await (0, import_promises17.writeFile)(import_node_path25.default.join(staging, "index.html"), html, { flag: "wx" });
+    await (0, import_promises17.rename)(staging, destination);
   } catch (error) {
-    await (0, import_promises16.rm)(staging, { recursive: true, force: true });
+    await (0, import_promises17.rm)(staging, { recursive: true, force: true });
     throw error;
   }
   const panel = import_vscode16.window.createWebviewPanel("uttori.nes.ppu", "NES PPU evidence", import_vscode16.ViewColumn.Beside, {
@@ -61029,11 +61698,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord40(value) {
+function isRecord41(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord40(configured) ? configured : {};
+  const value = isRecord41(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -62111,13 +62780,9 @@ var addressingModes = {
   basePageIndirectIndexedZ: true,
   quadAccumulator: true
 };
+var addressingModeNames = new Set(Object.keys(addressingModes));
 function isAddressingMode(value) {
-  for (const mode of Object.keys(addressingModes)) {
-    if (value === mode) {
-      return true;
-    }
-  }
-  return false;
+  return addressingModeNames.has(value);
 }
 function mappedAddressingMode(table, mode) {
   if (mode === void 0 || !isAddressingMode(mode)) {
@@ -63724,14 +64389,14 @@ var createSnesDebugAddressResolvers = (map, output) => {
 
 // packages/vscode-extension/src/debug/source-root.ts
 var import_node_fs15 = __toESM(require("node:fs"), 1);
-var import_node_path25 = __toESM(require("node:path"), 1);
+var import_node_path26 = __toESM(require("node:path"), 1);
 var sourceMatches = (root, source) => {
-  if (import_node_path25.default.isAbsolute(source.path)) {
+  if (import_node_path26.default.isAbsolute(source.path)) {
     return false;
   }
-  const resolved = import_node_path25.default.resolve(root, source.path);
-  const relative4 = import_node_path25.default.relative(root, resolved);
-  if (!relative4 || relative4.startsWith(`..${import_node_path25.default.sep}`) || import_node_path25.default.isAbsolute(relative4)) {
+  const resolved = import_node_path26.default.resolve(root, source.path);
+  const relative4 = import_node_path26.default.relative(root, resolved);
+  if (!relative4 || relative4.startsWith(`..${import_node_path26.default.sep}`) || import_node_path26.default.isAbsolute(relative4)) {
     return false;
   }
   try {
@@ -63742,18 +64407,18 @@ var sourceMatches = (root, source) => {
   }
 };
 var resolveDebugSourceRoot = (options) => {
-  const configuredRoot = import_node_path25.default.resolve(options.configuredRoot);
+  const configuredRoot = import_node_path26.default.resolve(options.configuredRoot);
   const candidates = [
     configuredRoot,
-    ...options.workspaceRoot ? [import_node_path25.default.resolve(options.workspaceRoot)] : [],
-    import_node_path25.default.dirname(import_node_path25.default.resolve(options.debugMapFile)),
+    ...options.workspaceRoot ? [import_node_path26.default.resolve(options.workspaceRoot)] : [],
+    import_node_path26.default.dirname(import_node_path26.default.resolve(options.debugMapFile)),
     // Generated ROMs/maps commonly live in build/, with mapped sources in its parent.
-    import_node_path25.default.dirname(import_node_path25.default.dirname(import_node_path25.default.resolve(options.debugMapFile))),
-    import_node_path25.default.dirname(import_node_path25.default.resolve(options.programFile)),
-    import_node_path25.default.dirname(import_node_path25.default.dirname(import_node_path25.default.resolve(options.programFile)))
+    import_node_path26.default.dirname(import_node_path26.default.dirname(import_node_path26.default.resolve(options.debugMapFile))),
+    import_node_path26.default.dirname(import_node_path26.default.resolve(options.programFile)),
+    import_node_path26.default.dirname(import_node_path26.default.dirname(import_node_path26.default.resolve(options.programFile)))
   ];
   const unique2 = [...new Set(candidates)];
-  const relativeSources = options.map.sources.filter((source) => !import_node_path25.default.isAbsolute(source.path)).slice(0, 128);
+  const relativeSources = options.map.sources.filter((source) => !import_node_path26.default.isAbsolute(source.path)).slice(0, 128);
   if (relativeSources.length === 0) {
     return configuredRoot;
   }
@@ -63855,7 +64520,7 @@ var configureEmulatorRuntime = async (context, resource) => {
   if (!runtimeDirectory) {
     return void 0;
   }
-  const manifest = JSON.parse(fs20.readFileSync(runtimeManifest, "utf8"));
+  const manifest = JSON.parse(fs21.readFileSync(runtimeManifest, "utf8"));
   parseAresRuntimeManifest(manifest);
   const saveDirectory = configuredEmulatorRuntime(context, folder.uri)?.saveDirectory;
   const binding = {
@@ -63889,7 +64554,7 @@ var liveDebugConfiguration = (binding, artifacts, folder) => ({
   debugMap: artifacts.debugMapPath,
   ...artifacts.outputSha256 ? { outputSha256: artifacts.outputSha256 } : {},
   ...artifacts.debugMapFingerprint ? { debugMapFingerprint: artifacts.debugMapFingerprint } : {},
-  sourceRoot: folder?.uri.fsPath ?? path36.dirname(artifacts.outputPath),
+  sourceRoot: folder?.uri.fsPath ?? path37.dirname(artifacts.outputPath),
   runtimeManifest: binding.runtimeManifest,
   emulator: binding.emulator,
   runtimeDirectory: binding.runtimeDirectory,
@@ -63901,7 +64566,7 @@ var activeTraceRecording;
 var debuggingExtensionRoot = "";
 var liveAnalyses = /* @__PURE__ */ new Set();
 var sessionContexts = /* @__PURE__ */ new Map();
-var resolvedPath = (value, folder) => path36.isAbsolute(value) ? value : path36.resolve(folder?.uri.fsPath ?? process.cwd(), value);
+var resolvedPath = (value, folder) => path37.isAbsolute(value) ? value : path37.resolve(folder?.uri.fsPath ?? process.cwd(), value);
 var requiredLivePath = (value, name2, folder) => {
   if (!value) {
     throw new Error(`Live Uttori ASM debugging requires '${name2}'.`);
@@ -63914,7 +64579,7 @@ var stringField = (value, name2) => {
   }
   return value;
 };
-function isRecord41(value) {
+function isRecord42(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function optionalString2(value) {
@@ -63941,23 +64606,23 @@ function parsedReplayScript(text2) {
   return value;
 }
 function isTraceCapability(value) {
-  return isRecord41(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.maxBufferedEvents === "number" && typeof value.maxBatchEvents === "number" && (value.instructionDetails === void 0 || typeof value.instructionDetails === "boolean");
+  return isRecord42(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.maxBufferedEvents === "number" && typeof value.maxBatchEvents === "number" && (value.instructionDetails === void 0 || typeof value.instructionDetails === "boolean");
 }
 function isNativeFilePosition(value) {
-  return isRecord41(value) && (value.fileState === "preparing" || value.fileState === "writing" || value.fileState === "complete" || value.fileState === "incomplete") && typeof value.fileBytes === "string" && typeof value.fileBatches === "string";
+  return isRecord42(value) && (value.fileState === "preparing" || value.fileState === "writing" || value.fileState === "complete" || value.fileState === "incomplete") && typeof value.fileBytes === "string" && typeof value.fileBatches === "string";
 }
 function isEditorTraceBatch(value) {
-  return isRecord41(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.sequenceStart === "number" && Array.isArray(value.addresses) && value.addresses.every((address3) => typeof address3 === "number") && typeof value.droppedEvents === "number" && typeof value.active === "boolean" && (value.details === void 0 || Array.isArray(value.details)) && (value.unattributedMemoryAccesses === void 0 || typeof value.unattributedMemoryAccesses === "number");
+  return isRecord42(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.sequenceStart === "number" && Array.isArray(value.addresses) && value.addresses.every((address3) => typeof address3 === "number") && typeof value.droppedEvents === "number" && typeof value.active === "boolean" && (value.details === void 0 || Array.isArray(value.details)) && (value.unattributedMemoryAccesses === void 0 || typeof value.unattributedMemoryAccesses === "number");
 }
 function isReplayScript(value) {
-  if (!isRecord41(value) || !Array.isArray(value.snapshots)) {
+  if (!isRecord42(value) || !Array.isArray(value.snapshots)) {
     return false;
   }
   if (value.architectures !== void 0 && !Array.isArray(value.architectures)) {
     return false;
   }
   return value.snapshots.every(
-    (snapshot) => isRecord41(snapshot) && Array.isArray(snapshot.threads) && Array.isArray(snapshot.frames) && isRecord41(snapshot.registers) && Array.isArray(snapshot.memory)
+    (snapshot) => isRecord42(snapshot) && Array.isArray(snapshot.threads) && Array.isArray(snapshot.frames) && isRecord42(snapshot.registers) && Array.isArray(snapshot.memory)
   );
 }
 var traceMetadata = (session, trace) => {
@@ -63988,8 +64653,8 @@ var traceProducer = (session, map) => {
     };
   }
   const manifestFile = requiredLivePath(configuration.runtimeManifest, "runtimeManifest", folder);
-  const parsed = JSON.parse(fs20.readFileSync(manifestFile, "utf8"));
-  const manifest = isRecord41(parsed) ? parsed : {};
+  const parsed = JSON.parse(fs21.readFileSync(manifestFile, "utf8"));
+  const manifest = isRecord42(parsed) ? parsed : {};
   const patch = stringField(manifest.patchSha256, "runtimeManifest.patchSha256");
   const revision = stringField(manifest.forkRevision, "runtimeManifest.forkRevision");
   const executable = stringField(manifest.executableSha256, "runtimeManifest.executableSha256");
@@ -63997,7 +64662,7 @@ var traceProducer = (session, map) => {
 };
 var chooseTrace = async (session) => {
   const result = await session.customRequest("uttori/traceCapabilities");
-  const traces = isRecord41(result) && Array.isArray(result.traces) ? result.traces : [];
+  const traces = isRecord42(result) && Array.isArray(result.traces) ? result.traces : [];
   if (!traces.every(isTraceCapability) || traces.length === 0) {
     throw new Error("The active backend has no instruction trace stream.");
   }
@@ -64021,7 +64686,7 @@ var defaultTraceUri = (session, extension, bus) => {
   }
   const timestamp = (/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-");
   const prefix = bus ? "bus-trace" : "instruction-trace";
-  return import_vscode17.Uri.file(path36.join(root, `${prefix}-${timestamp}.${extension}`));
+  return import_vscode17.Uri.file(path37.join(root, `${prefix}-${timestamp}.${extension}`));
 };
 var startRuntimeTraceWithLease = async () => {
   if (activeTraceRecording) {
@@ -64103,7 +64768,7 @@ var startRuntimeTraceWithLease = async () => {
       status.show();
       try {
         live = new LiveBusAnalysis(
-          path36.join(debuggingExtensionRoot, "out", "live-bus-analysis-process.cjs"),
+          path37.join(debuggingExtensionRoot, "out", "live-bus-analysis-process.cjs"),
           {
             file: destination.fsPath,
             projectDirectory: liveProject,
@@ -64391,7 +65056,7 @@ var createLiveBackend = (configuration, folder, extensionRoot, program, romSha25
     "runtimeDirectory",
     folder
   );
-  const bundledSidecar = path36.join(extensionRoot, "sidecars", "ares.mjs");
+  const bundledSidecar = path37.join(extensionRoot, "sidecars", "ares.mjs");
   const sidecar = configuration.sidecar ? resolvedPath(configuration.sidecar, folder) : bundledSidecar;
   return new SidecarDebugBackend({
     backend: ARES_RSP_BACKEND_ID,
@@ -64440,13 +65105,16 @@ var createLiveBackend = (configuration, folder, extensionRoot, program, romSha25
     }
   });
 };
-var loadConfiguration = (session, extensionRoot, log) => {
+var loadConfiguration = async (session, extensionRoot, log) => {
   const configuration = debugConfiguration(session);
   const folder = session.workspaceFolder;
   const program = resolvedPath(configuration.program, folder);
   const mapFile = resolvedPath(configuration.debugMap, folder);
-  const file = fs20.readFileSync(program);
-  const parsedMap = JSON.parse(fs20.readFileSync(mapFile, "utf8"));
+  const [file, mapText] = await Promise.all([
+    fs21.promises.readFile(program),
+    fs21.promises.readFile(mapFile, "utf8")
+  ]);
+  const parsedMap = JSON.parse(mapText);
   if (!isStoredDebugMap2(parsedMap)) {
     throw new Error("Invalid debug map.");
   }
@@ -64462,23 +65130,24 @@ var loadConfiguration = (session, extensionRoot, log) => {
     throw new Error(issues.join(" ") || "Invalid debug map.");
   }
   const map = parsedMap;
+  const romContent = map.target === "65xx.nes" ? output.subarray(16) : output;
+  const romContentSha256 = (0, import_node_crypto26.createHash)("sha256").update(romContent).digest("hex");
   const kind = configuration.backend ?? "replay";
-  const backend = (() => {
-    if (kind !== "replay") {
-      return createLiveBackend(
-        configuration,
-        folder,
-        extensionRoot,
-        program,
-        (0, import_node_crypto25.createHash)("sha256").update(file).digest("hex"),
-        map.target === "snes.sfc" && output.length !== file.length ? map.output.sha256 : void 0,
-        map.target,
-        log
-      );
-    }
-    const script = configuration.replay ? parsedReplayScript(fs20.readFileSync(resolvedPath(configuration.replay, folder), "utf8")) : createDebugMapReplayScript(map, output);
-    return new ReplayDebugBackend(script);
-  })();
+  const backend = kind === "replay" ? new ReplayDebugBackend(
+    configuration.replay ? parsedReplayScript(
+      await fs21.promises.readFile(resolvedPath(configuration.replay, folder), "utf8")
+    ) : createDebugMapReplayScript(map, output)
+  ) : createLiveBackend(
+    configuration,
+    folder,
+    extensionRoot,
+    program,
+    // The hashed ROM content is the complete file unless a header or NES container was removed.
+    romContent.length === file.length ? romContentSha256 : (0, import_node_crypto26.createHash)("sha256").update(file).digest("hex"),
+    map.target === "snes.sfc" && output.length !== file.length ? map.output.sha256 : void 0,
+    map.target,
+    log
+  );
   const configuredSourceRoot = resolvedPath(configuration.sourceRoot ?? ".", folder);
   const sourceRoot = resolveDebugSourceRoot({
     map,
@@ -64494,7 +65163,8 @@ var loadConfiguration = (session, extensionRoot, log) => {
     backend,
     map,
     output,
-    sourceRoot
+    sourceRoot,
+    romContentSha256
   };
 };
 var InlineDebugAdapter = class {
@@ -64571,25 +65241,30 @@ var UttoriDebugConfigurationProvider = class {
           throw new Error("Open the Git source project folder before launching its original ROM.");
         }
         const project = parseSourceProject(
-          JSON.parse(fs20.readFileSync(path36.join(root2, ".uttori/project.json"), "utf8"))
+          JSON.parse(await fs21.promises.readFile(path37.join(root2, ".uttori/project.json"), "utf8"))
         );
         const { rom, romFileSha256, originalDebugMapSha256 } = readSourceProjectLocalInputs(root2);
-        const debugMapPath = path36.join(root2, ".uttori-local/original.debug.json");
-        if (!fs20.existsSync(debugMapPath)) {
+        const debugMapPath = path37.join(root2, ".uttori-local/original.debug.json");
+        const debugMapExists = await fs21.promises.access(debugMapPath).then(
+          () => true,
+          () => false
+        );
+        if (!debugMapExists) {
           throw new Error(
             `The original ROM debug map is missing at ${debugMapPath}. Restore it from the initial import.`
           );
         }
-        const file = fs20.readFileSync(rom);
-        const fullHash = (0, import_node_crypto25.createHash)("sha256").update(file).digest("hex");
+        const file = await fs21.promises.readFile(rom);
+        const image = project.target === "snes.sfc" ? new RomImage(file) : void 0;
+        const fullHash = image?.identity.sha256 ?? (0, import_node_crypto26.createHash)("sha256").update(file).digest("hex");
         if (romFileSha256 && fullHash !== romFileSha256) {
           throw new Error(`The original ROM file changed after import: ${rom}`);
         }
-        if (originalDebugMapSha256 && (0, import_node_crypto25.createHash)("sha256").update(fs20.readFileSync(debugMapPath)).digest("hex") !== originalDebugMapSha256) {
+        if (originalDebugMapSha256 && (0, import_node_crypto26.createHash)("sha256").update(await fs21.promises.readFile(debugMapPath)).digest("hex") !== originalDebugMapSha256) {
           throw new Error(`The original debug map changed after import: ${debugMapPath}`);
         }
-        const content = project.target === "snes.sfc" ? new RomImage(file).bytes() : file.subarray(16);
-        if ((0, import_node_crypto25.createHash)("sha256").update(content).digest("hex") !== project.romSha256) {
+        const contentHash = image?.identity.contentSha256 ?? (0, import_node_crypto26.createHash)("sha256").update(file.subarray(16)).digest("hex");
+        if (contentHash !== project.romSha256) {
           throw new Error(`The original ROM binding does not match this project: ${rom}`);
         }
         artifacts = {
@@ -64634,7 +65309,7 @@ var UttoriDebugConfigurationProvider = class {
         live = liveDebugConfiguration(
           {
             ...binding,
-            saveDirectory: binding.saveDirectory ?? path36.join(root2, ".uttori-local/saves")
+            saveDirectory: binding.saveDirectory ?? path37.join(root2, ".uttori-local/saves")
           },
           artifacts,
           folder
@@ -64656,7 +65331,7 @@ var UttoriDebugConfigurationProvider = class {
     const configuredProgram = typeof configuration.program === "string" ? configuration.program : void 0;
     const configuredMap = typeof configuration.debugMap === "string" ? configuration.debugMap : void 0;
     const configuredSourceRoot = typeof configuration.sourceRoot === "string" ? configuration.sourceRoot : void 0;
-    const program = configuredProgram ?? path36.join(root, "build", "rebuilt-content.sfc");
+    const program = configuredProgram ?? path37.join(root, "build", "rebuilt-content.sfc");
     return {
       ...configuration,
       type: typeof configuration.type === "string" ? configuration.type : UTTORI_ASM_DEBUG_TYPE,
@@ -64681,7 +65356,7 @@ var UttoriDebugAdapterFactory = class {
    * @param _executable Ignored external adapter descriptor.
    * @returns Inline adapter descriptor.
    */
-  createDebugAdapterDescriptor(session, _executable) {
+  async createDebugAdapterDescriptor(session, _executable) {
     this.output.show(true);
     const log = (message) => this.output.appendLine(`[${session.name}] ${message}`);
     log("Reading and validating ROM/debug map\u2026");
@@ -64689,7 +65364,7 @@ var UttoriDebugAdapterFactory = class {
     try {
       if (session.configuration.backend === "ares") {
         const runtimeManifest = typeof session.configuration.runtimeManifest === "string" ? session.configuration.runtimeManifest : void 0;
-        const manifestText = fs20.readFileSync(
+        const manifestText = await fs21.promises.readFile(
           requiredLivePath(runtimeManifest, "runtimeManifest", session.workspaceFolder),
           "utf8"
         );
@@ -64699,7 +65374,7 @@ var UttoriDebugAdapterFactory = class {
           manifest.frontend === "desktop" ? "ares desktop: a game window will open with video, audio, and controller input. Launch pauses at entry. Continue (F5) starts the game. Configure controls in ares Settings \u2192 Input." : "ares headless: no game window, video, or controller input. Choose a desktop runtime manifest for interactive play."
         );
       }
-      loaded = loadConfiguration(session, this.#extensionRoot, log);
+      loaded = await loadConfiguration(session, this.#extensionRoot, log);
     } catch (error) {
       log(`Launch failed: ${String(error)}`);
       void import_vscode17.window.showErrorMessage(
@@ -64709,7 +65384,7 @@ var UttoriDebugAdapterFactory = class {
     }
     sessionContexts.set(session.id, {
       map: loaded.map,
-      romContentSha256: (0, import_node_crypto25.createHash)("sha256").update(loaded.map.target === "65xx.nes" ? loaded.output.subarray(16) : loaded.output).digest("hex"),
+      romContentSha256: loaded.romContentSha256,
       producer: traceProducer(session, loaded.map)
     });
     let instructionAnnotation;
@@ -64796,11 +65471,11 @@ var registerDebugging = (extensionRoot, context) => {
 };
 
 // packages/vscode-extension/src/linked-build.ts
-var import_node_path28 = __toESM(require("node:path"), 1);
+var import_node_path29 = __toESM(require("node:path"), 1);
 
 // packages/plugin-loader-node/src/configuration.ts
 var import_node_fs16 = require("node:fs");
-var import_node_path26 = __toESM(require("node:path"), 1);
+var import_node_path27 = __toESM(require("node:path"), 1);
 var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
 var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "$schema",
@@ -64814,7 +65489,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord42 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord43 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -64840,7 +65515,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord42(value)) {
+  if (!isRecord43(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
@@ -64852,7 +65527,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord42(value.options)) {
+  if (value.options !== void 0 && !isRecord43(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -64861,7 +65536,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord42(value)) {
+  if (!isRecord43(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
@@ -64893,15 +65568,15 @@ var validateProjectConfiguration = (value) => {
 };
 var discoverProjectConfigurationPath = (cwd, configuredPath) => {
   if (configuredPath) {
-    return import_node_path26.default.resolve(cwd, configuredPath);
+    return import_node_path27.default.resolve(cwd, configuredPath);
   }
-  const candidate = import_node_path26.default.resolve(cwd, PROJECT_CONFIG_FILENAME);
+  const candidate = import_node_path27.default.resolve(cwd, PROJECT_CONFIG_FILENAME);
   return (0, import_node_fs16.existsSync)(candidate) ? candidate : void 0;
 };
 
 // packages/workflows/src/build-contracts.ts
 function assertBuildResult(value) {
-  if (!isRecord43(value) || !isText(value.outputFile)) {
+  if (!isRecord44(value) || !isText(value.outputFile)) {
     throw new Error("Invalid assembly build receipt.");
   }
   if (value.kind === "object" || value.kind === "library") {
@@ -64914,7 +65589,7 @@ function assertBuildResult(value) {
   } else if (value.kind === "linked") {
     const strings3 = ["debugMapFile", "symbolsFile", "allocationFile", "target", "architecture"];
     if (strings3.every((key3) => isText(value[key3])) && (value.recipeFile === void 0 || isText(value.recipeFile)) && [value.inputSha256, value.outputSha256, value.debugMapFingerprint].every(isHash) && typeof value.outputSize === "number" && Number.isSafeInteger(value.outputSize) && value.outputSize > 0 && typeof value.outputChanged === "boolean" && typeof value.debugMapChanged === "boolean" && Array.isArray(value.inputs) && value.inputs.length <= 65536 && value.inputs.every(
-      (input) => isRecord43(input) && isText(input.path) && isHash(input.sha256)
+      (input) => isRecord44(input) && isText(input.path) && isHash(input.sha256)
     )) {
       return;
     }
@@ -64925,16 +65600,16 @@ function readAssemblyBuildResult(value) {
   assertBuildResult(value);
   return structuredClone(value);
 }
-var isRecord43 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord44 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isHash = (value) => typeof value === "string" && /^[\da-f]{64}$/.test(value);
 
 // packages/workflows/src/build-selection.ts
 var import_node_fs17 = __toESM(require("node:fs"), 1);
-var import_node_path27 = __toESM(require("node:path"), 1);
+var import_node_path28 = __toESM(require("node:path"), 1);
 async function resolveAssemblyBuildSelection(directory, configFile, override) {
   if (override) {
-    return { manifest: import_node_path27.default.resolve(directory, override) };
+    return { manifest: import_node_path28.default.resolve(directory, override) };
   }
   const file = discoverProjectConfigurationPath(directory, configFile);
   if (!file) {
@@ -64952,7 +65627,7 @@ async function resolveAssemblyBuildSelection(directory, configFile, override) {
   return {
     configurationFile: file,
     configurationSha256: artifactHash(bytes),
-    ...manifest ? { manifest: import_node_path27.default.resolve(import_node_path27.default.dirname(file), manifest) } : {}
+    ...manifest ? { manifest: import_node_path28.default.resolve(import_node_path28.default.dirname(file), manifest) } : {}
   };
 }
 
@@ -64989,7 +65664,7 @@ var SourceProcessClient = class {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    return new Promise((resolve9, reject2) => {
+    return new Promise((resolve10, reject2) => {
       const started = Date.now();
       let lastUpdate = started;
       let lastStage = "Waiting for worker startup.";
@@ -65055,7 +65730,7 @@ var SourceProcessClient = class {
           reject2(error);
         } else {
           this.log(`${label}: completed in ${seconds}s. Last stage: ${lastStage}`);
-          resolve9(value);
+          resolve10(value);
         }
       };
       const cancel = () => {
@@ -65231,18 +65906,8 @@ var LinkedBuildController = class {
       context.asAbsolutePath("out/source-process.mjs"),
       (message) => output.info(message)
     );
-    const files = import_vscode18.workspace.createFileSystemWatcher("**/*");
-    const changed2 = (uri) => {
-      if (this.tracks(uri.fsPath)) {
-        this.#changed.fire(uri);
-      }
-    };
     this.#commands = [
-      files,
-      files.onDidChange(changed2),
-      files.onDidCreate(changed2),
-      files.onDidDelete(changed2),
-      binaryDrafts.onDidChange(changed2),
+      binaryDrafts.onDidChange((uri) => this.#inputChanged(uri)),
       import_vscode18.commands.registerCommand(
         "asm.object.assemble",
         (uri) => this.guard(() => this.assemble(uri))
@@ -65267,10 +65932,34 @@ var LinkedBuildController = class {
   #changed = new import_vscode18.EventEmitter();
   /** Fired when a linked assembly input file changes on disk. */
   onDidChangeInput = this.#changed.event;
+  #files;
   #busy = false;
   /** Watch reacts to consumed sources, resources, recipes, configuration and serialized inputs. */
   tracks(file) {
-    return this.#inputs.has(import_node_path28.default.resolve(file));
+    return this.#inputs.has(import_node_path29.default.resolve(file));
+  }
+  #inputChanged(uri) {
+    if (this.tracks(uri.fsPath)) {
+      this.#changed.fire(uri);
+    }
+  }
+  /**
+   * Record a consumed input. The workspace-wide watcher starts with the first input, so
+   * workspaces that never use linked builds receive no filesystem events here.
+   * @param file Absolute input path.
+   */
+  #track(file) {
+    this.#inputs.add(file);
+    if (this.#files) {
+      return;
+    }
+    this.#files = import_vscode18.workspace.createFileSystemWatcher("**/*");
+    this.#commands.push(
+      this.#files,
+      this.#files.onDidChange((uri) => this.#inputChanged(uri)),
+      this.#files.onDidCreate((uri) => this.#inputChanged(uri)),
+      this.#files.onDidDelete((uri) => this.#inputChanged(uri))
+    );
   }
   /** An absent manifest preserves the existing build route; an invalid opted-in build fails without falling back. */
   async buildConfigured(uri) {
@@ -65286,15 +65975,15 @@ var LinkedBuildController = class {
     );
     const manifest = selection.manifest;
     if (selection.configurationFile) {
-      this.#inputs.add(selection.configurationFile);
+      this.#track(selection.configurationFile);
     }
     if (!manifest) {
       return void 0;
     }
-    this.#inputs.add(manifest);
+    this.#track(manifest);
     const result = await this.run({
       action: "build-linked",
-      directory: import_node_path28.default.dirname(manifest),
+      directory: import_node_path29.default.dirname(manifest),
       manifest,
       ...selection.configurationFile && selection.configurationSha256 ? {
         selection: { file: selection.configurationFile, sha256: selection.configurationSha256 }
@@ -65312,7 +66001,7 @@ var LinkedBuildController = class {
     this.#builds.set(manifest, build);
     this.#inputs.clear();
     for (const input of result.inputs) {
-      this.#inputs.add(input.path);
+      this.#track(input.path);
     }
     return build;
   }
@@ -65344,9 +66033,9 @@ var LinkedBuildController = class {
               onProgress: (message) => progress.report({ message }),
               readResult: readAssemblyBuildResult,
               onBeforePublish: (paths) => {
-                const consumed = new Set(paths.map((file) => import_node_path28.default.resolve(file)));
+                const consumed = new Set(paths.map((file) => import_node_path29.default.resolve(file)));
                 for (const file of consumed) {
-                  this.#inputs.add(file);
+                  this.#track(file);
                 }
                 for (const document of import_vscode18.workspace.textDocuments) {
                   if (consumed.has(document.uri.fsPath) && (document.isDirty || versions.has(document.uri.fsPath) && versions.get(document.uri.fsPath) !== document.version)) {
@@ -65383,10 +66072,10 @@ var LinkedBuildController = class {
     if (!source || source.scheme !== "file") {
       throw new Error("Open a saved assembly source file first.");
     }
-    const root = import_vscode18.workspace.getWorkspaceFolder(source)?.uri.fsPath ?? import_node_path28.default.dirname(source.fsPath);
+    const root = import_vscode18.workspace.getWorkspaceFolder(source)?.uri.fsPath ?? import_node_path29.default.dirname(source.fsPath);
     const module2 = await import_vscode18.window.showInputBox({
       title: "Stable module ID",
-      value: import_node_path28.default.relative(root, source.fsPath).replace(/\.[^.]+$/, "")
+      value: import_node_path29.default.relative(root, source.fsPath).replace(/\.[^.]+$/, "")
     });
     if (!module2) {
       return;
@@ -65443,7 +66132,7 @@ var LinkedBuildController = class {
       return;
     }
     const output = await import_vscode18.window.showSaveDialog({
-      defaultUri: import_vscode18.Uri.file(import_node_path28.default.join(import_node_path28.default.dirname(inputs[0].fsPath), "library.ulib")),
+      defaultUri: import_vscode18.Uri.file(import_node_path29.default.join(import_node_path29.default.dirname(inputs[0].fsPath), "library.ulib")),
       filters: { "Uttori library": ["ulib"] }
     });
     if (!output) {
@@ -65451,7 +66140,7 @@ var LinkedBuildController = class {
     }
     await this.run({
       action: "library",
-      directory: import_node_path28.default.dirname(output.fsPath),
+      directory: import_node_path29.default.dirname(output.fsPath),
       output: output.fsPath,
       objects: inputs.map((input) => input.fsPath)
     });
@@ -65467,7 +66156,7 @@ var LinkedBuildController = class {
     }
     const result = await this.run({
       action,
-      directory: import_node_path28.default.dirname(selected.fsPath),
+      directory: import_node_path29.default.dirname(selected.fsPath),
       manifest: selected.fsPath
     });
     void import_vscode18.window.showInformationMessage(`Assembly: built ${result.outputFile}.`);
@@ -66937,7 +67626,7 @@ function iconForSymbolKind(kind) {
 }
 
 // packages/vscode-extension/src/project/panel.ts
-var path40 = __toESM(require("node:path"), 1);
+var path41 = __toESM(require("node:path"), 1);
 var import_vscode20 = require("vscode");
 
 // packages/vscode-extension/src/source/workflow.ts
@@ -67604,12 +68293,12 @@ var HomeProvider = class {
     const snapshot = await this.snapshot();
     const source = this.options.getSource?.();
     if (snapshot.mode === "source" && source?.root) {
-      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path40.join(source.root, ".uttori/project.json")));
+      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path41.join(source.root, ".uttori/project.json")));
       return;
     }
     const root = import_vscode20.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (root && snapshot.status.configFile) {
-      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path40.resolve(root, snapshot.status.configFile)));
+      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path41.resolve(root, snapshot.status.configFile)));
       return;
     }
     if (!snapshot.status.configFile) {
@@ -67678,7 +68367,7 @@ var HomeProvider = class {
     });
     return {
       root,
-      name: source.session.configuration?.id || path40.basename(root),
+      name: source.session.configuration?.id || path41.basename(root),
       branch: source.session.branch,
       dirty: (source.session.status?.dirty ?? false) || unsaved,
       target: source.session.configuration?.target ?? "",
@@ -67735,7 +68424,7 @@ var HomeProvider = class {
     const next = [...current];
     for (const uri of picked) {
       const folder = import_vscode20.workspace.workspaceFolders?.[0];
-      const relative4 = folder ? path40.relative(folder.uri.fsPath, uri.fsPath) : void 0;
+      const relative4 = folder ? path41.relative(folder.uri.fsPath, uri.fsPath) : void 0;
       const value = relative4 && !relative4.startsWith("..") ? relative4 : uri.fsPath;
       if (!next.includes(value)) {
         next.push(value);
@@ -67870,17 +68559,17 @@ function asString(value) {
 }
 
 // packages/vscode-extension/src/source/controller.ts
-var import_promises20 = __toESM(require("node:fs/promises"), 1);
-var import_node_path37 = __toESM(require("node:path"), 1);
+var import_promises21 = __toESM(require("node:fs/promises"), 1);
+var import_node_path38 = __toESM(require("node:path"), 1);
 var import_vscode31 = require("vscode");
 
 // packages/vscode-extension/src/source/analysis-editor.ts
-var import_node_path30 = __toESM(require("node:path"), 1);
+var import_node_path31 = __toESM(require("node:path"), 1);
 init_src2();
 var import_vscode22 = require("vscode");
 
 // packages/vscode-extension/src/source/research-editor.ts
-var import_node_path29 = __toESM(require("node:path"), 1);
+var import_node_path30 = __toESM(require("node:path"), 1);
 var import_vscode21 = require("vscode");
 
 // packages/vscode-extension/src/source/result-readers.ts
@@ -68082,12 +68771,12 @@ async function editSourceResearch(worker, context, request) {
         "vscode.executeWorkspaceSymbolProvider",
         symbol.name
       ) ?? []).filter(
-        (item) => item.name === symbol.name && item.location.uri.scheme === "file" && item.location.uri.fsPath.startsWith(initial.root + import_node_path29.default.sep)
+        (item) => item.name === symbol.name && item.location.uri.scheme === "file" && item.location.uri.fsPath.startsWith(initial.root + import_node_path30.default.sep)
       );
       const selected = matches.length === 1 ? matches[0] : (await import_vscode21.window.showQuickPick(
         matches.map((item) => ({
           label: item.name,
-          description: import_node_path29.default.relative(initial.root, item.location.uri.fsPath),
+          description: import_node_path30.default.relative(initial.root, item.location.uri.fsPath),
           item
         })),
         { title: "Source declaration to rename" }
@@ -68127,7 +68816,7 @@ async function editSourceResearch(worker, context, request) {
       return result2;
     }
     if (action.action === "open") {
-      await import_vscode21.window.showTextDocument(import_vscode21.Uri.file(import_node_path29.default.join(initial.root, symbol.path)));
+      await import_vscode21.window.showTextDocument(import_vscode21.Uri.file(import_node_path30.default.join(initial.root, symbol.path)));
       return result2;
     }
     if (action.action === "aliases") {
@@ -68162,7 +68851,7 @@ async function editSourceResearch(worker, context, request) {
   if (result.kind !== "edit") {
     throw new Error("Research service did not produce an edit.");
   }
-  const document = await import_vscode21.workspace.openTextDocument(import_vscode21.Uri.file(import_node_path29.default.join(initial.root, result.path)));
+  const document = await import_vscode21.workspace.openTextDocument(import_vscode21.Uri.file(import_node_path30.default.join(initial.root, result.path)));
   if (context()?.root !== initial.root || sourceContentHash(document.getText()) !== result.beforeSha256) {
     throw new Error("The selected project or research changed. Prepare the edit again.");
   }
@@ -68517,7 +69206,7 @@ async function editAnalysisResearch(worker, context, change, hint) {
     action = picked.action;
   }
   if (action === "open") {
-    await import_vscode22.window.showTextDocument(import_vscode22.Uri.file(import_node_path30.default.join(initial.root, selected.path)));
+    await import_vscode22.window.showTextDocument(import_vscode22.Uri.file(import_node_path31.default.join(initial.root, selected.path)));
     return selection;
   }
   if (action === "remove") {
@@ -68590,8 +69279,8 @@ async function editAnalysisResearch(worker, context, change, hint) {
 }
 
 // packages/vscode-extension/src/source/asset-coordinator.ts
-var import_promises18 = __toESM(require("node:fs/promises"), 1);
-var import_node_path34 = __toESM(require("node:path"), 1);
+var import_promises19 = __toESM(require("node:fs/promises"), 1);
+var import_node_path35 = __toESM(require("node:path"), 1);
 
 // packages/workflows/src/asset-interchange/public-records.ts
 function isObject2(value) {
@@ -68745,13 +69434,13 @@ var import_vscode25 = require("vscode");
 
 // packages/workflows/src/asset-interchange/paths.ts
 var import_node_fs18 = __toESM(require("node:fs"), 1);
-var import_node_path31 = __toESM(require("node:path"), 1);
+var import_node_path32 = __toESM(require("node:path"), 1);
 function assetPath(file) {
-  const absolute = import_node_path31.default.resolve(file);
+  const absolute = import_node_path32.default.resolve(file);
   if (process.platform === "darwin") {
     for (const alias of ["/var", "/tmp"]) {
       if (absolute === alias || absolute.startsWith(alias + "/")) {
-        return import_node_path31.default.join(import_node_fs18.default.realpathSync(alias), import_node_path31.default.relative(alias, absolute));
+        return import_node_path32.default.join(import_node_fs18.default.realpathSync(alias), import_node_path32.default.relative(alias, absolute));
       }
     }
   }
@@ -68776,16 +69465,16 @@ function assertAssetEditorVersions(before, current, relevant) {
 }
 
 // packages/vscode-extension/src/source/conversion-editor.ts
-var import_promises17 = __toESM(require("node:fs/promises"), 1);
-var import_node_path33 = __toESM(require("node:path"), 1);
+var import_promises18 = __toESM(require("node:fs/promises"), 1);
+var import_node_path34 = __toESM(require("node:path"), 1);
 
 // packages/workflows/src/asset-source-inventory.ts
 var import_node_fs19 = __toESM(require("node:fs"), 1);
-var import_node_path32 = __toESM(require("node:path"), 1);
+var import_node_path33 = __toESM(require("node:path"), 1);
 function assetSourceAssemblyInventory(root) {
   const absoluteRoot = import_node_fs19.default.realpathSync(root);
   const project = parseSourceProject(
-    JSON.parse(import_node_fs19.default.readFileSync(import_node_path32.default.join(absoluteRoot, ".uttori/project.json"), "utf8"))
+    JSON.parse(import_node_fs19.default.readFileSync(import_node_path33.default.join(absoluteRoot, ".uttori/project.json"), "utf8"))
   );
   const files = [];
   let visited = 0;
@@ -68797,7 +69486,7 @@ function assetSourceAssemblyInventory(root) {
       if (++visited > 65536) {
         throw new Error("Source conversion assembly discovery exceeds its file budget.");
       }
-      const file = import_node_path32.default.join(directory, entry.name);
+      const file = import_node_path33.default.join(directory, entry.name);
       if (entry.isSymbolicLink()) {
         files.push(file);
       } else if (entry.isDirectory()) {
@@ -68808,7 +69497,7 @@ function assetSourceAssemblyInventory(root) {
     }
   };
   for (const sourceRoot of project.sourceRoots) {
-    visit2(import_node_path32.default.resolve(absoluteRoot, sourceRoot));
+    visit2(import_node_path33.default.resolve(absoluteRoot, sourceRoot));
   }
   return files.toSorted();
 }
@@ -68817,23 +69506,23 @@ function assetSourceAssemblyInventory(root) {
 var import_vscode23 = require("vscode");
 async function applyAssetSourceEdit(root, plan2, validateEditors) {
   const paths = [
-    ...plan2.snapshots.map((item) => import_node_path33.default.resolve(root, item.path)),
-    ...plan2.changes.map((item) => import_node_path33.default.resolve(root, item.path))
+    ...plan2.snapshots.map((item) => import_node_path34.default.resolve(root, item.path)),
+    ...plan2.changes.map((item) => import_node_path34.default.resolve(root, item.path))
   ];
   const edit = new import_vscode23.WorkspaceEdit();
   const documents = [];
   for (const snapshot of plan2.snapshots) {
-    if (sourceContentHash(await import_promises17.default.readFile(import_node_path33.default.resolve(root, snapshot.path))) !== snapshot.sha256) {
+    if (sourceContentHash(await import_promises18.default.readFile(import_node_path34.default.resolve(root, snapshot.path))) !== snapshot.sha256) {
       throw new Error(
         `Source changed before editor publication: ${snapshot.path}. Recover the staged conversion.`
       );
     }
   }
   for (const change of plan2.changes) {
-    const uri = import_vscode23.Uri.file(import_node_path33.default.resolve(root, change.path));
+    const uri = import_vscode23.Uri.file(import_node_path34.default.resolve(root, change.path));
     let current = null;
     try {
-      current = await import_promises17.default.readFile(uri.fsPath);
+      current = await import_promises18.default.readFile(uri.fsPath);
     } catch (error) {
       if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
         throw error;
@@ -68880,31 +69569,31 @@ async function applyAssetSourceEdit(root, plan2, validateEditors) {
 
 // packages/vscode-extension/src/source/ui-contracts.ts
 var import_vscode24 = require("vscode");
-function isRecord44(value) {
+function isRecord45(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isSnesMapper2(value) {
   return value === "lorom" || value === "hirom" || value === "exlorom" || value === "exhirom" || value === "sfxrom" || value === "sa1rom" || value === "bigsa1rom" || value === "norom";
 }
 function isLayoutObject(value) {
-  return isRecord44(value) && typeof value.id === "string" && typeof value.kind === "string";
+  return isRecord45(value) && typeof value.id === "string" && typeof value.kind === "string";
 }
 function isSnesSourceBuild(value) {
-  return isRecord44(value) && typeof value.outputFile === "string" && typeof value.debugMapFile === "string" && typeof value.inputSha256 === "string" && Array.isArray(value.inputs) && value.inputs.every(
-    (input) => isRecord44(input) && typeof input.path === "string" && typeof input.sha256 === "string"
-  ) && typeof value.outputSize === "number" && typeof value.debugMapFingerprint === "string" && isRecord44(value.verification) && typeof value.verification.outputSha256 === "string" && typeof value.verification.debugMapSha256 === "string" && typeof value.verification.toolchainSha256 === "string" && Array.isArray(value.verification.checks) && value.verification.checks.every((check) => typeof check === "string") && isRecord44(value.contracts) && typeof value.contracts.cpuStates === "number" && typeof value.contracts.fixedExtents === "number" && (value.cacheWarnings === void 0 || Array.isArray(value.cacheWarnings) && value.cacheWarnings.every((warning) => typeof warning === "string"));
+  return isRecord45(value) && typeof value.outputFile === "string" && typeof value.debugMapFile === "string" && typeof value.inputSha256 === "string" && Array.isArray(value.inputs) && value.inputs.every(
+    (input) => isRecord45(input) && typeof input.path === "string" && typeof input.sha256 === "string"
+  ) && typeof value.outputSize === "number" && typeof value.debugMapFingerprint === "string" && isRecord45(value.verification) && typeof value.verification.outputSha256 === "string" && typeof value.verification.debugMapSha256 === "string" && typeof value.verification.toolchainSha256 === "string" && Array.isArray(value.verification.checks) && value.verification.checks.every((check) => typeof check === "string") && isRecord45(value.contracts) && typeof value.contracts.cpuStates === "number" && typeof value.contracts.fixedExtents === "number" && (value.cacheWarnings === void 0 || Array.isArray(value.cacheWarnings) && value.cacheWarnings.every((warning) => typeof warning === "string"));
 }
 function isSourceMergePreview(value) {
-  return isRecord44(value) && typeof value.head === "string" && typeof value.sourceTree === "string" && typeof value.candidate === "string" && typeof value.base === "string" && typeof value.resultTree === "string" && typeof value.messages === "string" && Array.isArray(value.conflicts) && value.conflicts.every((conflict) => typeof conflict === "string") && (value.ref === void 0 || typeof value.ref === "string");
+  return isRecord45(value) && typeof value.head === "string" && typeof value.sourceTree === "string" && typeof value.candidate === "string" && typeof value.base === "string" && typeof value.resultTree === "string" && typeof value.messages === "string" && Array.isArray(value.conflicts) && value.conflicts.every((conflict) => typeof conflict === "string") && (value.ref === void 0 || typeof value.ref === "string");
 }
 function isGenerationCommit(value) {
-  return isRecord44(value) && isRecord44(value.generation) && typeof value.generation.commit === "string" && value.generation.commit.length > 0;
+  return isRecord45(value) && isRecord45(value.generation) && typeof value.generation.commit === "string" && value.generation.commit.length > 0;
 }
 function isRelocationEdit(value) {
-  return isRecord44(value) && typeof value.path === "string" && typeof value.beforeSha256 === "string" && typeof value.before === "string" && typeof value.after === "string";
+  return isRecord45(value) && typeof value.path === "string" && typeof value.beforeSha256 === "string" && typeof value.before === "string" && typeof value.after === "string";
 }
 function relocationEdits(value) {
-  if (!isRecord44(value) || !Array.isArray(value.edits) || !value.edits.every(isRelocationEdit)) {
+  if (!isRecord45(value) || !Array.isArray(value.edits) || !value.edits.every(isRelocationEdit)) {
     throw new Error("Invalid source relocation.");
   }
   return value.edits;
@@ -68978,7 +69667,7 @@ var SourceAssetCoordinator = class {
         const abort = new AbortController();
         this.session.assetContextAbort = abort;
         try {
-          const worker = sourceContentHash(await import_promises18.default.readFile(this.session.worker.file));
+          const worker = sourceContentHash(await import_promises19.default.readFile(this.session.worker.file));
           let cached = this.#menuResults.get(key3);
           const index = this.#menuIndex;
           if (!cached && index?.root === root && index.epoch === this.session.epoch && index.selection === this.session.selectionRevision) {
@@ -68988,7 +69677,7 @@ var SourceAssetCoordinator = class {
             if (version === this.session.assetContextVersion && !abort.signal.aborted) {
               let representation = cached.representation;
               if (cached.menus) {
-                const relative4 = import_node_path34.default.relative(root, editor.document.uri.fsPath).split(import_node_path34.default.sep).join("/");
+                const relative4 = import_node_path35.default.relative(root, editor.document.uri.fsPath).split(import_node_path35.default.sep).join("/");
                 const line = editor.selection.active.line + 1;
                 const matches = cached.menus.filter(
                   (row) => row.file === relative4 && row.line <= line && row.endLine >= line
@@ -69015,7 +69704,7 @@ var SourceAssetCoordinator = class {
           );
           if (version === this.session.assetContextVersion && !editor.document.isDirty) {
             if (result?.inputs) {
-              if (worker !== sourceContentHash(await import_promises18.default.readFile(this.session.worker.file)) || (await changedBuildInputs(root, result.inputs)).length) {
+              if (worker !== sourceContentHash(await import_promises19.default.readFile(this.session.worker.file)) || (await changedBuildInputs(root, result.inputs)).length) {
                 return;
               }
               const checked2 = {
@@ -69073,7 +69762,7 @@ var SourceAssetCoordinator = class {
           "The selected editor changed before conversion. Invoke the command on the intended include again."
         );
       }
-    } else if (isRecord44(request)) {
+    } else if (isRecord45(request)) {
       if (typeof request.file !== "string" || !Number.isSafeInteger(request.line) || Number(request.line) < 1 || request.destination !== void 0 && typeof request.destination !== "string") {
         throw new Error("Conversion needs a file and one-based cursor line.");
       }
@@ -69145,7 +69834,7 @@ var SourceAssetCoordinator = class {
         selection: new import_vscode25.Range(line - 1, 0, line - 1, 0),
         preview: false
       });
-      const destinationUri = import_vscode25.Uri.file(import_node_path34.default.resolve(root, result.destination));
+      const destinationUri = import_vscode25.Uri.file(import_node_path35.default.resolve(root, result.destination));
       await import_vscode25.commands.executeCommand("revealInExplorer", destinationUri);
       const retained = result.retained.length ? ` Retained other source references: ${result.retained.join(", ")}.` : "";
       const unresolved = result.unresolvedDeclarations.length ? ` ${result.unresolvedDeclarations.length} declarations are outside the current build.` : "";
@@ -69186,13 +69875,13 @@ var SourceAssetCoordinator = class {
     let operation2;
     if (request !== void 0) {
       const selected = readAssetOperation(request);
-      if (selected.action !== `asset-${action}` || import_node_path34.default.resolve(selected.directory) !== root || selected.action === "asset-cleanup" || selected.action === "asset-recover") {
+      if (selected.action !== `asset-${action}` || import_node_path35.default.resolve(selected.directory) !== root || selected.action === "asset-cleanup" || selected.action === "asset-recover") {
         throw new Error(
           "Asset command request does not match the selected source project and action."
         );
       }
       operation2 = selected;
-      if (selected.action === "asset-apply" && (!this.session.assetReview || selected.review !== this.session.assetReview.summary.id || import_node_path34.default.resolve(selected.document) !== import_node_path34.default.resolve(this.session.assetReview.document) || import_node_path34.default.resolve(selected.manifest) !== import_node_path34.default.resolve(this.session.assetReview.manifest))) {
+      if (selected.action === "asset-apply" && (!this.session.assetReview || selected.review !== this.session.assetReview.summary.id || import_node_path35.default.resolve(selected.document) !== import_node_path35.default.resolve(this.session.assetReview.document) || import_node_path35.default.resolve(selected.manifest) !== import_node_path35.default.resolve(this.session.assetReview.manifest))) {
         throw new Error("Apply the saved asset review shown in this editor.");
       }
     } else if (action === "export") {
@@ -69302,7 +69991,7 @@ var SourceAssetCoordinator = class {
         }
         const summary = readAssetImportReview(result);
         assertAssetEditorVersions(versions, this.host.assetEditorVersions(), [
-          ...summary.files.map((file) => import_node_path34.default.resolve(root, file.path)),
+          ...summary.files.map((file) => import_node_path35.default.resolve(root, file.path)),
           operation2.document
         ]);
         this.session.assetReview = {
@@ -69322,7 +70011,7 @@ var SourceAssetCoordinator = class {
           `Asset review: ${summary.files.length} source files. Apply Reviewed Asset uses this exact plan.`
         );
       } else if (action === "apply") {
-        if (!isRecord44(result) || !isRecord44(result.review)) {
+        if (!isRecord45(result) || !isRecord45(result.review)) {
           throw new Error("Invalid asset publication result.");
         }
         readAssetImportReview(result.review);
@@ -69367,7 +70056,7 @@ var SourceAssetCoordinator = class {
             onProgress: (message) => reporter.report({ message }),
             onBeforePublish: (paths) => {
               if (this.session.root !== root || operation2.action !== "asset-convert" && operation2.action !== "asset-conversion-finish" && this.session.epoch !== epoch) {
-                const input = this.session.epochInput ? ` (${import_node_path34.default.relative(root, this.session.epochInput)}; ${this.session.epochEvent} event)` : "";
+                const input = this.session.epochInput ? ` (${import_node_path35.default.relative(root, this.session.epochInput)}; ${this.session.epochEvent} event)` : "";
                 throw new Error(
                   `Source/editor state changed during asset validation${input}. Review again.`
                 );
@@ -69425,7 +70114,7 @@ var SourceAssetCoordinator = class {
         epoch,
         versions
       );
-      recovered = isRecord44(result) && result.state === "completed";
+      recovered = isRecord45(result) && result.state === "completed";
       this.session.assetReview = void 0;
       void import_vscode25.window.showInformationMessage(
         recovered ? "Asset publication recovered. Re-export before editing again." : "No interrupted asset publication to recover."
@@ -69444,8 +70133,8 @@ var SourceAssetCoordinator = class {
 };
 
 // packages/vscode-extension/src/source/build-coordinator.ts
-var import_promises19 = __toESM(require("node:fs/promises"), 1);
-var import_node_path35 = __toESM(require("node:path"), 1);
+var import_promises20 = __toESM(require("node:fs/promises"), 1);
+var import_node_path36 = __toESM(require("node:path"), 1);
 
 // packages/workflows/src/source-requests.ts
 var fields = {
@@ -69468,11 +70157,11 @@ var fields = {
   research: ["research"],
   import: ["capture", "captures", "recoverPartial"]
 };
-var isRecord45 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord46 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isAction = (value) => typeof value === "string" && Object.hasOwn(fields, value);
 var isText2 = (value) => typeof value === "string" && value.length > 0 && !value.includes("\0");
 function assertRequest(value) {
-  if (!isRecord45(value) || !isAction(value.action) || !isText2(value.directory)) {
+  if (!isRecord46(value) || !isAction(value.action) || !isText2(value.directory)) {
     throw new Error("Source operation requires a known action and project directory.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -69511,7 +70200,7 @@ function assertRequest(value) {
     throw new Error("Invalid source progress callback.");
   }
   if (value.overlays !== void 0 && (!Array.isArray(value.overlays) || value.overlays.length > 65536 || !value.overlays.every(
-    (item) => isRecord45(item) && isText2(item.path) && item.bytes instanceof Uint8Array
+    (item) => isRecord46(item) && isText2(item.path) && item.bytes instanceof Uint8Array
   ))) {
     throw new Error("Invalid source overlays.");
   }
@@ -69542,7 +70231,7 @@ function assertRequest(value) {
   }
   if (value.graphicsQuery !== void 0) {
     const query = value.graphicsQuery;
-    if (!isRecord45(query) || !isText2(query.captureSha256)) {
+    if (!isRecord46(query) || !isText2(query.captureSha256)) {
       throw new Error("Invalid source graphics selection.");
     }
     for (const key3 of ["pc", "physicalOffset", "limit"]) {
@@ -69553,12 +70242,12 @@ function assertRequest(value) {
   }
   if (value.research !== void 0) {
     const request = value.research;
-    if (!isRecord45(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText2(request.symbolId)) {
+    if (!isRecord46(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText2(request.symbolId)) {
       throw new Error("Invalid research request.");
     }
     const change = request.change;
     if (change !== void 0) {
-      if (!isRecord45(change)) {
+      if (!isRecord46(change)) {
         throw new Error("Invalid research change.");
       }
       if (request.kind === "analysis") {
@@ -69569,7 +70258,7 @@ function assertRequest(value) {
           if (!isText2(change.id)) {
             throw new Error("Research removal requires a record ID.");
           }
-        } else if (change.kind !== "put" || !isText2(change.path) || !isText2(change.reason) || !isRecord45(change.value)) {
+        } else if (change.kind !== "put" || !isText2(change.path) || !isText2(change.reason) || !isRecord46(change.value)) {
           throw new Error("Invalid research analysis edit.");
         }
       } else if (change.kind === "aliases") {
@@ -69848,8 +70537,8 @@ var SourceBuildCoordinator = class {
     if (action === "build" && (buffers.length || binaryBuffers.length || opaqueBuffers.length)) {
       const files = [
         ...buffers.map((buffer) => buffer.path),
-        ...binaryBuffers.map((document) => import_node_path35.default.relative(root, document.uri.fsPath)),
-        ...opaqueBuffers.map((file) => import_node_path35.default.relative(root, file))
+        ...binaryBuffers.map((document) => import_node_path36.default.relative(root, document.uri.fsPath)),
+        ...opaqueBuffers.map((file) => import_node_path36.default.relative(root, file))
       ];
       throw this.host.changedBuildError(files);
     }
@@ -69870,12 +70559,12 @@ var SourceBuildCoordinator = class {
     let objectId;
     let expansionSize;
     if (action === "expand") {
-      const layoutText = await import_promises19.default.readFile(
-        import_node_path35.default.join(root, this.session.configuration.layout),
+      const layoutText = await import_promises20.default.readFile(
+        import_node_path36.default.join(root, this.session.configuration.layout),
         "utf8"
       );
       const layoutValue = JSON.parse(layoutText);
-      if (!isRecord44(layoutValue)) {
+      if (!isRecord45(layoutValue)) {
         throw new Error("Layout contract is missing a numeric ROM size.");
       }
       const romSize = layoutValue.size;
@@ -69899,13 +70588,13 @@ var SourceBuildCoordinator = class {
       }
     }
     if (action === "relocate") {
-      const file = import_node_path35.default.join(root, this.session.configuration.layout);
-      if ((await import_promises19.default.stat(file)).size > 8 * 1024 * 1024) {
+      const file = import_node_path36.default.join(root, this.session.configuration.layout);
+      if ((await import_promises20.default.stat(file)).size > 8 * 1024 * 1024) {
         throw new Error("Layout contract exceeds its size budget.");
       }
-      const layoutText = await import_promises19.default.readFile(file, "utf8");
+      const layoutText = await import_promises20.default.readFile(file, "utf8");
       const layoutValue = JSON.parse(layoutText);
-      const objects = isRecord44(layoutValue) && Array.isArray(layoutValue.objects) ? layoutValue.objects.filter(isLayoutObject) : [];
+      const objects = isRecord45(layoutValue) && Array.isArray(layoutValue.objects) ? layoutValue.objects.filter(isLayoutObject) : [];
       const choices = objects.map((object2) => ({
         label: object2.id,
         description: object2.kind
@@ -69943,7 +70632,7 @@ var SourceBuildCoordinator = class {
       if (action === "preview" || action === "prepare") {
         for (const document of binaryBuffers) {
           overlays.push({
-            path: import_node_path35.default.relative(root, document.uri.fsPath).split(import_node_path35.default.sep).join("/"),
+            path: import_node_path36.default.relative(root, document.uri.fsPath).split(import_node_path36.default.sep).join("/"),
             bytes: Buffer.from(await document.snapshot())
           });
         }
@@ -70057,8 +70746,8 @@ var SourceBuildCoordinator = class {
         const changed2 = await changedBuildInputs(root, [...buildControls, ...result.inputs]);
         const unsaved = [
           ...this.host.buffers().map((buffer) => buffer.path),
-          ...this.host.binaryBuffers().map((document) => import_node_path35.default.relative(root, document.uri.fsPath)),
-          ...this.host.opaqueBinaryBuffers().map((file) => import_node_path35.default.relative(root, file))
+          ...this.host.binaryBuffers().map((document) => import_node_path36.default.relative(root, document.uri.fsPath)),
+          ...this.host.opaqueBinaryBuffers().map((file) => import_node_path36.default.relative(root, file))
         ];
         if (this.session.root !== root) {
           throw new Error(
@@ -70076,7 +70765,7 @@ var SourceBuildCoordinator = class {
       } else if (action === "relocate" || action === "expand") {
         const edits = relocationEdits(result);
         const documents = await Promise.all(
-          edits.map((edit2) => import_vscode27.workspace.openTextDocument(import_vscode27.Uri.file(import_node_path35.default.join(root, edit2.path))))
+          edits.map((edit2) => import_vscode27.workspace.openTextDocument(import_vscode27.Uri.file(import_node_path36.default.join(root, edit2.path))))
         );
         if (this.session.root !== root || this.session.epoch !== epoch || this.host.buffers().length || this.host.binaryBuffers().length) {
           throw new Error(
@@ -70101,7 +70790,7 @@ var SourceBuildCoordinator = class {
         this.session.buildStale = true;
         await import_vscode27.commands.executeCommand("workbench.view.scm");
       } else if (action === "apply") {
-        if (isRecord44(result) && result.phase === "verified") {
+        if (isRecord45(result) && result.phase === "verified") {
           await this.host.clearCandidate(root);
           void import_vscode27.window.showInformationMessage("Regeneration built and committed.");
           return result;
@@ -70112,7 +70801,7 @@ var SourceBuildCoordinator = class {
         );
       } else if (action === "import" || action === "analyze" && !cancellation) {
         let message = "Capture imported. Choose Regenerate to analyze and review the proposed changes.";
-        if (captures && isRecord44(result) && Array.isArray(result.imports)) {
+        if (captures && isRecord45(result) && Array.isArray(result.imports)) {
           message = `${result.imports.length} captures imported. Choose Regenerate to analyze and review the proposed changes.`;
         }
         const button = "Regenerate";
@@ -70124,10 +70813,10 @@ var SourceBuildCoordinator = class {
           message = `${summary.message} Choose Regenerate to review the proposed changes.`;
           warning = summary.warning;
           this.host.output.info([summary.message, ...summary.details].join("\n"));
-          reportFile = import_node_path35.default.join(root, ".uttori-local/reports/analysis.json");
+          reportFile = import_node_path36.default.join(root, ".uttori-local/reports/analysis.json");
           try {
-            await import_promises19.default.mkdir(import_node_path35.default.dirname(reportFile), { recursive: true });
-            await import_promises19.default.writeFile(reportFile, JSON.stringify(result, null, 2) + "\n");
+            await import_promises20.default.mkdir(import_node_path36.default.dirname(reportFile), { recursive: true });
+            await import_promises20.default.writeFile(reportFile, JSON.stringify(result, null, 2) + "\n");
             this.host.output.info(`Full analysis report: ${reportFile}`);
           } catch (error) {
             this.host.output.warn(`Could not save analysis report: ${String(error)}`);
@@ -70136,9 +70825,9 @@ var SourceBuildCoordinator = class {
           }
         }
         let loggedResult = result;
-        if (isRecord44(result) && Array.isArray(result.addedCode)) {
+        if (isRecord45(result) && Array.isArray(result.addedCode)) {
           const addedBytes = result.addedCode.reduce((total, range) => {
-            if (!isRecord44(range) || typeof range.start !== "number" || typeof range.end !== "number") {
+            if (!isRecord45(range) || typeof range.start !== "number" || typeof range.end !== "number") {
               return total;
             }
             return total + range.end - range.start;
@@ -70181,7 +70870,7 @@ var SourceBuildCoordinator = class {
       const changedPrefix = "Source dependency changed during assembly: ";
       if (action === "build" && error instanceof Error && error.message.startsWith(changedPrefix)) {
         const file = error.message.slice(changedPrefix.length);
-        failure = this.host.changedBuildError([import_node_path35.default.relative(root, file)]);
+        failure = this.host.changedBuildError([import_node_path36.default.relative(root, file)]);
       }
       if (action === "build" || action === "finish" || action === "apply") {
         this.host.publishDiagnostics(failure);
@@ -70278,7 +70967,7 @@ var SourceBuildCoordinator = class {
 };
 
 // packages/vscode-extension/src/source/code-actions.ts
-var import_node_path36 = __toESM(require("node:path"), 1);
+var import_node_path37 = __toESM(require("node:path"), 1);
 var import_vscode28 = require("vscode");
 function registerSourceCodeActions(context) {
   return import_vscode28.languages.registerCodeActionsProvider(
@@ -70289,8 +70978,8 @@ function registerSourceCodeActions(context) {
         if (!project) {
           return [];
         }
-        const relative4 = import_node_path36.default.relative(project.root, document.uri.fsPath);
-        if (relative4 === ".." || relative4.startsWith(`..${import_node_path36.default.sep}`) || import_node_path36.default.isAbsolute(relative4)) {
+        const relative4 = import_node_path37.default.relative(project.root, document.uri.fsPath);
+        if (relative4 === ".." || relative4.startsWith(`..${import_node_path37.default.sep}`) || import_node_path37.default.isAbsolute(relative4)) {
           return [];
         }
         const diagnostics = requested.diagnostics.filter((item) => item.source === "Uttori source");
@@ -70328,7 +71017,7 @@ function registerSourceCodeActions(context) {
           "expansion"
         ].some((code) => codes.has(code))) {
           append3("Open layout and reference contracts", "vscode.open", [
-            import_vscode28.Uri.file(import_node_path36.default.join(project.root, project.layout))
+            import_vscode28.Uri.file(import_node_path37.default.join(project.root, project.layout))
           ]);
         }
         append3("Build and check source again", "asm.source.build");
@@ -70801,7 +71490,7 @@ var SourceController = class {
   }
   /** The selected build contract also identifies Watch when no source editor is open. */
   get buildUri() {
-    return this.session.root && this.session.configuration ? import_vscode31.Uri.file(import_node_path37.default.join(this.session.root, this.session.configuration.buildConfig)).toString() : void 0;
+    return this.session.root && this.session.configuration ? import_vscode31.Uri.file(import_node_path38.default.join(this.session.root, this.session.configuration.buildConfig)).toString() : void 0;
   }
   /** Command-palette research edits always use the explicitly selected source project. */
   async editEvidence(action) {
@@ -70880,7 +71569,7 @@ var SourceController = class {
       ];
     }
     const source = new SourceRow(
-      `Source \xB7 ${this.session.branch || import_node_path37.default.basename(this.session.root)}`,
+      `Source \xB7 ${this.session.branch || import_node_path38.default.basename(this.session.root)}`,
       [],
       "workbench.view.scm"
     );
@@ -71012,21 +71701,21 @@ var SourceController = class {
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false,
-        defaultUri: import_vscode31.Uri.file(import_node_path37.default.dirname(rom.fsPath))
+        defaultUri: import_vscode31.Uri.file(import_node_path38.default.dirname(rom.fsPath))
       }))?.[0];
     } else if (mode === "New Folder") {
       destination = await import_vscode31.window.showSaveDialog({
         title: "New Git source project folder",
         saveLabel: "Create Project",
         defaultUri: import_vscode31.Uri.file(
-          import_node_path37.default.join(import_node_path37.default.dirname(rom.fsPath), `${import_node_path37.default.parse(rom.fsPath).name}-source`)
+          import_node_path38.default.join(import_node_path38.default.dirname(rom.fsPath), `${import_node_path38.default.parse(rom.fsPath).name}-source`)
         )
       });
     }
     if (!destination) {
       return;
     }
-    const nes = import_node_path37.default.extname(rom.fsPath).toLowerCase() === ".nes";
+    const nes = import_node_path38.default.extname(rom.fsPath).toLowerCase() === ".nes";
     const mapper = nes ? "Detect automatically" : await import_vscode31.window.showQuickPick(["Detect automatically", ...SNES_MAPPERS], {
       title: "SNES cartridge mapping"
     });
@@ -71138,7 +71827,7 @@ var SourceController = class {
         )
       ];
       const choices = options.map((value) => ({
-        label: import_node_path37.default.basename(value),
+        label: import_node_path38.default.basename(value),
         description: value,
         root: value
       }));
@@ -71167,7 +71856,7 @@ var SourceController = class {
       throw new Error("This folder has no .uttori/project.json source project.");
     }
     const configuration = parseSourceProject(
-      JSON.parse(await import_promises20.default.readFile(import_node_path37.default.join(resolved, ".uttori/project.json"), "utf8"))
+      JSON.parse(await import_promises21.default.readFile(import_node_path38.default.join(resolved, ".uttori/project.json"), "utf8"))
     );
     if (selectionRevision !== this.session.selectionRevision) {
       return;
@@ -71199,9 +71888,9 @@ var SourceController = class {
       if (uri.scheme !== "file") {
         return;
       }
-      let relative4 = import_node_path37.default.relative(resolved, uri.fsPath).split(import_node_path37.default.sep).join("/");
-      const gitPath = import_node_path37.default.relative(repository.gitDirectory, uri.fsPath).split(import_node_path37.default.sep).join("/");
-      if (gitPath && gitPath !== ".." && !gitPath.startsWith("../") && !import_node_path37.default.isAbsolute(gitPath)) {
+      let relative4 = import_node_path38.default.relative(resolved, uri.fsPath).split(import_node_path38.default.sep).join("/");
+      const gitPath = import_node_path38.default.relative(repository.gitDirectory, uri.fsPath).split(import_node_path38.default.sep).join("/");
+      if (gitPath && gitPath !== ".." && !gitPath.startsWith("../") && !import_node_path38.default.isAbsolute(gitPath)) {
         relative4 = `.git/${gitPath}`;
       }
       const gitEvent = relative4.startsWith(".git/");
@@ -71279,7 +71968,7 @@ var SourceController = class {
       watcher.onDidCreate(changed2),
       watcher.onDidDelete(changed2)
     ];
-    if (repository.gitDirectory !== import_node_path37.default.join(resolved, ".git")) {
+    if (repository.gitDirectory !== import_node_path38.default.join(resolved, ".git")) {
       const worktree = import_vscode31.workspace.createFileSystemWatcher(
         new import_vscode31.RelativePattern(repository.gitDirectory, "*")
       );
@@ -71315,7 +72004,7 @@ var SourceController = class {
     this.#statusRefresh = true;
     try {
       const configuration = parseSourceProject(
-        JSON.parse(await import_promises20.default.readFile(import_node_path37.default.join(root, ".uttori/project.json"), "utf8"))
+        JSON.parse(await import_promises21.default.readFile(import_node_path38.default.join(root, ".uttori/project.json"), "utf8"))
       );
       const status = await this.session.worker.run(
         { directory: root, action: "status", candidate: this.session.candidate },
@@ -71428,7 +72117,7 @@ var SourceController = class {
     return import_vscode31.workspace.textDocuments.filter(
       (document) => document.isDirty && document.uri.scheme === "file" && this.contains(document.uri.fsPath)
     ).flatMap((document) => {
-      const relative4 = import_node_path37.default.relative(this.session.root, document.uri.fsPath).split(import_node_path37.default.sep).join("/");
+      const relative4 = import_node_path38.default.relative(this.session.root, document.uri.fsPath).split(import_node_path38.default.sep).join("/");
       if (!this.authoringFile(document.uri.fsPath)) {
         return [];
       }
@@ -71465,7 +72154,7 @@ var SourceController = class {
     const diagnostics = /* @__PURE__ */ new Map();
     for (const line of message.split("\n").slice(0, 30)) {
       const match = /^(.*):(\d+): ([\w-]+): (.*)$/.exec(line);
-      const file = match?.[1] ?? import_node_path37.default.join(this.session.root, this.session.configuration.buildConfig);
+      const file = match?.[1] ?? import_node_path38.default.join(this.session.root, this.session.configuration.buildConfig);
       const row = Math.max(0, Number(match?.[2] ?? 1) - 1);
       const diagnostic = new import_vscode31.Diagnostic(
         new import_vscode31.Range(row, 0, row, 1),
@@ -71487,18 +72176,18 @@ var SourceController = class {
     if (!this.session.root) {
       return false;
     }
-    const relative4 = import_node_path37.default.relative(this.session.root, file);
-    return relative4 === "" || !relative4.startsWith(`..${import_node_path37.default.sep}`) && relative4 !== ".." && !import_node_path37.default.isAbsolute(relative4);
+    const relative4 = import_node_path38.default.relative(this.session.root, file);
+    return relative4 === "" || !relative4.startsWith(`..${import_node_path38.default.sep}`) && relative4 !== ".." && !import_node_path38.default.isAbsolute(relative4);
   }
   /** Ignore local evidence, verification reports and caches even when they share the repository root. */
   authoringFile(file) {
     if (!this.session.root || !this.session.configuration || !this.contains(file)) {
       return false;
     }
-    const relative4 = import_node_path37.default.relative(this.session.root, file).split(import_node_path37.default.sep).join("/");
+    const relative4 = import_node_path38.default.relative(this.session.root, file).split(import_node_path38.default.sep).join("/");
     if (
       // Finder metadata may change when browsing assets; it never contributes build bytes.
-      import_node_path37.default.basename(relative4) === ".DS_Store" || // These conventional subdirectories hold analysis/capture evidence or golden outputs,
+      import_node_path38.default.basename(relative4) === ".DS_Store" || // These conventional subdirectories hold analysis/capture evidence or golden outputs,
       // not editable source. Consumed files are still checked by the build receipt.
       this.session.configuration.sourceRoots.some(
         (root) => ["analysis", "build", "captures"].some(
@@ -71521,7 +72210,7 @@ var SourceController = class {
     }
     await import_vscode31.commands.executeCommand(
       "revealInExplorer",
-      import_vscode31.Uri.file(import_node_path37.default.join(this.session.root, this.session.configuration.researchRoots[0]))
+      import_vscode31.Uri.file(import_node_path38.default.join(this.session.root, this.session.configuration.researchRoots[0]))
     );
   }
   async restore() {
@@ -71593,11 +72282,11 @@ var SourceController = class {
 };
 
 // packages/vscode-extension/src/extension.ts
-function isRecord46(value) {
+function isRecord47(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBuildResult(value) {
-  if (!isRecord46(value) || typeof value.ok !== "boolean") {
+  if (!isRecord47(value) || typeof value.ok !== "boolean") {
     return false;
   }
   const strings3 = [
@@ -71690,8 +72379,11 @@ function activate(context) {
     maxMemoryMiB: (directory) => import_vscode32.workspace.getConfiguration("asm", import_vscode32.Uri.file(directory)).get("analysis.maxMemoryMiB", 4096)
   });
   context.subscriptions.push(worker);
-  const serverModule = context.asAbsolutePath(path50.join("server", "server.mjs"));
-  const assetPreviewController = new AssetPreviewController(languageClientFor);
+  const serverModule = context.asAbsolutePath(path51.join("server", "server.mjs"));
+  const assetPreviewController = new AssetPreviewController(
+    languageClientFor,
+    context.globalStorageUri
+  );
   context.subscriptions.push(assetPreviewController);
   const serverOptions = {
     run: {
@@ -71875,7 +72567,7 @@ function activate(context) {
     analysisShardWatcher.onDidDelete(refreshAnalysisViews),
     import_vscode32.window.onDidChangeActiveTextEditor((editor) => analysisAnnotationController.refresh(editor)),
     import_vscode32.window.onDidChangeTextEditorVisibleRanges(({ textEditor }) => {
-      analysisAnnotationController.refresh(textEditor);
+      analysisAnnotationController.viewportChanged(textEditor);
     }),
     import_vscode32.window.onDidChangeTextEditorOptions(({ textEditor }) => {
       analysisAnnotationController.refresh(textEditor);
@@ -71883,7 +72575,9 @@ function activate(context) {
     import_vscode32.workspace.onDidChangeTextDocument(
       ({ document }) => analysisAnnotationController.documentChanged(document)
     ),
-    import_vscode32.workspace.onDidSaveTextDocument(() => analysisAnnotationController.invalidate()),
+    import_vscode32.workspace.onDidSaveTextDocument(
+      (document) => analysisAnnotationController.documentSaved(document)
+    ),
     import_vscode32.workspace.onDidCloseTextDocument((document) => {
       if (document.uri.scheme === "file" && analysisAnnotationController.provider.tracks(document.uri.fsPath)) {
         analysisAnnotationController.invalidate();
@@ -72091,8 +72785,8 @@ function activate(context) {
       owned.push(
         client2.onRequest("asm/researchBuffers", ({ root }) => {
           const buffers = import_vscode32.workspace.textDocuments.filter((document) => {
-            const relative4 = path50.relative(root, document.uri.fsPath);
-            return document.uri.scheme === "file" && document.uri.fsPath.endsWith(".json") && relative4 !== ".." && !relative4.startsWith(`..${path50.sep}`) && !path50.isAbsolute(relative4);
+            const relative4 = path51.relative(root, document.uri.fsPath);
+            return document.uri.scheme === "file" && document.uri.fsPath.endsWith(".json") && relative4 !== ".." && !relative4.startsWith(`..${path51.sep}`) && !path51.isAbsolute(relative4);
           }).map((document) => ({
             uri: document.uri.toString(),
             version: document.version,
@@ -72144,11 +72838,20 @@ function activate(context) {
       startClient(folder);
     }
   };
+  let activeClientKey;
   context.subscriptions.push(
     import_vscode32.workspace.onDidChangeWorkspaceFolders(reconcileClients),
-    import_vscode32.window.onDidChangeActiveTextEditor(() => {
-      reconcileClients();
-      refreshProjectViews();
+    import_vscode32.window.onDidChangeActiveTextEditor((editor) => {
+      const uri = editor?.document.uri;
+      const folder = uri ? import_vscode32.workspace.getWorkspaceFolder(uri) : import_vscode32.workspace.workspaceFolders?.[0];
+      const key3 = folder?.uri.toString() ?? "";
+      if (!languageClients.has(key3)) {
+        reconcileClients();
+      }
+      if (key3 !== activeClientKey) {
+        activeClientKey = key3;
+        refreshProjectViews();
+      }
       outlineProvider.refresh();
     }),
     {
@@ -72190,7 +72893,7 @@ function toggleWatch() {
     }
     saveListener = import_vscode32.workspace.onDidSaveTextDocument(onDocumentSaved);
     void import_vscode32.window.showInformationMessage(
-      `Assembly: watching ${path50.basename(import_vscode32.Uri.parse(watchEntryUri).fsPath)} - rebuilding on save.`
+      `Assembly: watching ${path51.basename(import_vscode32.Uri.parse(watchEntryUri).fsPath)} - rebuilding on save.`
     );
   }
   updateStatusItem();
@@ -72236,7 +72939,7 @@ async function launchLiveBuild(context, result, noDebug, watched) {
     ...liveDebugConfiguration(
       {
         ...binding,
-        saveDirectory: binding.saveDirectory ?? (sourceRoot ? path50.join(sourceRoot, ".uttori-local/saves") : void 0)
+        saveDirectory: binding.saveDirectory ?? (sourceRoot ? path51.join(sourceRoot, ".uttori-local/saves") : void 0)
       },
       artifacts,
       folder
@@ -72304,7 +73007,7 @@ function resolveBuildEntryUri() {
   const folder = activeUri ? import_vscode32.workspace.getWorkspaceFolder(activeUri) : import_vscode32.workspace.workspaceFolders?.[0];
   if (entryPoints.length > 0 && folder) {
     const first = entryPoints[0];
-    const resolved = path50.isAbsolute(first) ? import_vscode32.Uri.file(first).toString() : import_vscode32.Uri.joinPath(folder.uri, first).toString();
+    const resolved = path51.isAbsolute(first) ? import_vscode32.Uri.file(first).toString() : import_vscode32.Uri.joinPath(folder.uri, first).toString();
     outputChannel?.info(
       `Build entry from asm.entryPoints: ${first} \u2192 ${import_vscode32.Uri.parse(resolved).fsPath}`
     );
@@ -72376,9 +73079,9 @@ async function initConfig() {
   let entryPoints = config.get("entryPoints", []);
   const active = import_vscode32.window.activeTextEditor?.document;
   if (entryPoints.length === 0 && active && isAssemblyDocument(active)) {
-    const relative4 = path50.relative(folder.uri.fsPath, active.fileName);
+    const relative4 = path51.relative(folder.uri.fsPath, active.fileName);
     entryPoints = [
-      relative4 && !relative4.startsWith("..") ? relative4 : path50.basename(active.fileName)
+      relative4 && !relative4.startsWith("..") ? relative4 : path51.basename(active.fileName)
     ];
   }
   const includePaths = config.get("includePaths", []);
@@ -72458,7 +73161,7 @@ async function runBuild(documentUri, transient = false) {
       documentUri ? import_vscode32.Uri.parse(documentUri) : void 0
     );
     if (linked) {
-      const root = import_vscode32.workspace.getWorkspaceFolder(import_vscode32.Uri.file(linked.outputFile))?.uri.fsPath ?? path50.dirname(linked.outputFile);
+      const root = import_vscode32.workspace.getWorkspaceFolder(import_vscode32.Uri.file(linked.outputFile))?.uri.fsPath ?? path51.dirname(linked.outputFile);
       editorInformationController?.buildCompleted(linked.debugMapFile, root);
       const message = `Assembly: linked ${linked.outputSize} bytes + debug map \u2192 ${linked.outputFile}.`;
       outputChannel?.info(message);
@@ -72518,7 +73221,7 @@ async function runBuild(documentUri, transient = false) {
       if (result.debugMapPath) {
         editorInformationController?.buildCompleted(
           result.debugMapPath,
-          import_vscode32.workspace.getWorkspaceFolder(document)?.uri.fsPath ?? path50.dirname(document.fsPath)
+          import_vscode32.workspace.getWorkspaceFolder(document)?.uri.fsPath ?? path51.dirname(document.fsPath)
         );
       }
       const changed2 = result.outputChanged === false && result.debugMapChanged === false ? " (unchanged)" : "";
@@ -72546,11 +73249,11 @@ function resolveConfiguredPath(configuredPath, document) {
   if (!configuredPath) {
     return void 0;
   }
-  if (path50.isAbsolute(configuredPath)) {
-    return path50.normalize(configuredPath);
+  if (path51.isAbsolute(configuredPath)) {
+    return path51.normalize(configuredPath);
   }
   const folder = import_vscode32.workspace.getWorkspaceFolder(document);
-  return path50.resolve(folder?.uri.fsPath ?? path50.dirname(document.fsPath), configuredPath);
+  return path51.resolve(folder?.uri.fsPath ?? path51.dirname(document.fsPath), configuredPath);
 }
 function updateStatusItem() {
   if (!watchEnabled) {

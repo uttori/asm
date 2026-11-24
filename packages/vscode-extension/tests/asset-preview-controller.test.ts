@@ -1,10 +1,14 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import type { LanguageClient } from "vscode-languageclient/node";
 
 import { test } from "../../../tests/ava-helper.js";
 import { host, resetHost, document } from "./helpers/editor-host.js";
 
 const { AssetPreviewController } = await import("../src/asset-preview-controller.js");
-const { Position, MarkdownString } = await import("vscode");
+const { Position, MarkdownString, Uri } = await import("vscode");
 
 /** The preview controller consumes only this request port; the editor owns the actual LSP client. */
 function isRequestClient(value: object): value is LanguageClient {
@@ -267,5 +271,50 @@ test.serial(
     await controller.open(request(doc));
     t.false(host.panels[1].webview.html.includes("<audio"));
     controller.dispose();
+  },
+);
+
+test.serial("hovers omit oversized thumbnails instead of inlining them", async (t) => {
+  const doc = document("/project/main.asm", 'includeasset("sprite.png")');
+  const large = Buffer.alloc(256 * 1024 + 1).toString("base64");
+  const controller = new AssetPreviewController(() =>
+    client(async () => ({ ok: true, preview: { ...image().preview, thumbnailPngBase64: large } })),
+  );
+  t.teardown(() => controller.dispose());
+  const markdown = (await controller.provideHover(doc, new Position(0, 0), token()))?.contents[0];
+  if (!(markdown instanceof MarkdownString)) {
+    throw new Error("Expected Markdown.");
+  }
+  t.false(markdown.value.includes("data:image/png"));
+  t.true(markdown.value.includes("too large for a hover"));
+  t.true(markdown.value.includes("command:asm.assetPreview.open?"));
+});
+
+test.serial(
+  "webview media is served from content-addressed storage files within the panel's resource root",
+  async (t) => {
+    const storage = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-asset-preview-"));
+    t.teardown(() => fs.rmSync(storage, { recursive: true, force: true }));
+    const doc = document("/project/main.asm", "includeasset()");
+    const controller = new AssetPreviewController(
+      () => client(async () => image()),
+      Uri.file(storage),
+    );
+    t.teardown(() => controller.dispose());
+    await controller.open(request(doc));
+    const panel = host.panels[0];
+    const directory = path.join(storage, "asset-preview");
+    const files = fs.readdirSync(directory);
+    t.is(files.length, 1, "identical payloads share one file");
+    t.deepEqual(fs.readFileSync(path.join(directory, files[0])), Buffer.from("x"));
+    t.deepEqual(
+      Reflect.get(panel.options, "localResourceRoots").map(
+        (root: { fsPath: string }) => root.fsPath,
+      ),
+      [directory],
+    );
+    t.false(panel.webview.html.includes("data:image/png"));
+    t.true(panel.webview.html.includes(`https:${path.join(directory, files[0])}`));
+    t.true(panel.webview.html.includes("img-src https://webview.test data:"));
   },
 );

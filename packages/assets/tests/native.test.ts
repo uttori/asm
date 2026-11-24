@@ -22,15 +22,69 @@ import {
   decodeBrrBlocks,
   decodeMode7Map,
   decodeMode7Tiles,
+  decodePlanarIndexes,
   decodePlanarTiles,
   encodeBgMap,
   encodeBgr555,
   encodeBrrBlocks,
   encodeMode7Map,
   encodeMode7Tiles,
+  encodePlanarIndexes,
   encodePlanarTiles,
   snesNativeEncoders,
 } from "../src/snes.js";
+
+/** Bit-by-bit planar reference used to pin the optimized codecs to the native layout. */
+const referencePlanarPixel = (
+  bytes: Uint8Array,
+  depth: 2 | 3 | 4 | 8,
+  tileIndex: number,
+  row: number,
+  column: number,
+): number => {
+  let pixel = 0;
+  for (let plane = 0; plane < depth; plane++) {
+    const offset =
+      depth === 3 && plane === 2 ? 16 + row : Math.floor(plane / 2) * 16 + row * 2 + (plane % 2);
+    pixel |= ((bytes[tileIndex * depth * 8 + offset] >> (7 - column)) & 1) << plane;
+  }
+  return pixel;
+};
+
+test("flat planar indexes match the bitwise reference and the nested tile codec", (t) => {
+  let seed = 0x1234_5678;
+  const random = (): number => {
+    seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0;
+    return seed >>> 24;
+  };
+  for (const depth of [2, 3, 4, 8] as const) {
+    const bytes = Uint8Array.from({ length: depth * 8 * 5 }, random);
+    const indexes = decodePlanarIndexes(bytes, depth);
+    t.is(indexes.length, 5 * 64);
+    for (let tileIndex = 0; tileIndex < 5; tileIndex++) {
+      for (let row = 0; row < 8; row++) {
+        for (let column = 0; column < 8; column++) {
+          t.is(
+            indexes[tileIndex * 64 + row * 8 + column],
+            referencePlanarPixel(bytes, depth, tileIndex, row, column),
+          );
+        }
+      }
+    }
+    const tiles = decodePlanarTiles(bytes, depth);
+    t.deepEqual(
+      tiles.flatMap((tile) => tile.flat()),
+      [...indexes],
+    );
+    t.deepEqual(encodePlanarIndexes(indexes, depth), bytes);
+    t.deepEqual(encodePlanarTiles(tiles, depth), bytes);
+  }
+  t.throws(() => encodePlanarIndexes(new Uint8Array(64).fill(4), 2), {
+    instanceOf: RangeError,
+    message: "Tile 0 pixel 0,0 must be an integer in 0..3.",
+  });
+  t.throws(() => encodePlanarIndexes(new Uint8Array(63), 2), { instanceOf: RangeError });
+});
 
 test("native tile layouts retain independent golden bytes for 2/3/4/8bpp and Mode 7", (t) => {
   for (const depth of [2, 3, 4, 8] as const) {

@@ -946,7 +946,9 @@ function decodeCaptureChunkBytes(bytes) {
   if (payload.length !== decodedLength) {
     throw new Error("Capture decoded payload length disagrees.");
   }
-  const raw = Buffer.concat([stored.subarray(0, 64), payload]);
+  const raw = Buffer.allocUnsafe(64 + decodedLength);
+  stored.copy(raw, 0, 0, 64);
+  raw.set(payload, 64);
   raw.writeUInt16LE(0, 6);
   raw.writeUInt32LE(decodedLength, 48);
   raw.writeUInt32LE(crc32cBytes(raw, true), 56);
@@ -1476,11 +1478,24 @@ var captureChunkRecords = (chunk) => {
   }
   return chunk.events;
 };
+var lastSession = "";
+var lastSessionBytes = Buffer.alloc(16);
+var byteList = (bytes, start, end) => {
+  const list = [];
+  for (let index = start; index < end; index++) {
+    list.push(bytes[index]);
+  }
+  return list;
+};
 function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
   captureSession(session);
   captureScope(scope);
   const b = decodeCaptureChunkBytes(bytes);
-  if (b.toString("hex", 8, 24) !== session) {
+  if (lastSession !== session) {
+    lastSessionBytes = Buffer.from(session, "hex");
+    lastSession = session;
+  }
+  if (b.compare(lastSessionBytes, 0, 16, 8, 24) !== 0) {
     throw new Error("Capture chunk belongs to another session.");
   }
   const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
@@ -1633,7 +1648,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
       ordinal: String(ordinal),
       cycle: String(cycle),
       address: Number(address2),
-      detail: { bytes: [...b.subarray(offset + 51, r)], state },
+      detail: { bytes: byteList(b, offset + 51, r), state },
       target: readCaptureTargetPayload(codec, version, state)
     });
     offset += length;
@@ -2396,6 +2411,8 @@ var encodeDebugSidecarMessage = (message, limits = DEFAULT_DEBUG_SIDECAR_LIMITS)
 var DebugSidecarMessageParser = class {
   #limits;
   #buffer = Buffer.alloc(0);
+  #start = 0;
+  #end = 0;
   #lastSequence = 0;
   /**
    * Creates one directional stream parser.
@@ -2411,24 +2428,24 @@ var DebugSidecarMessageParser = class {
    * @returns Complete messages decoded from the stream.
    */
   push(chunk) {
-    if (this.#buffer.length + chunk.length > this.#limits.maxBufferedBytes) {
+    if (this.#end - this.#start + chunk.length > this.#limits.maxBufferedBytes) {
       throw new Error(`Sidecar receive buffer exceeds ${this.#limits.maxBufferedBytes} bytes.`);
     }
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
+    this.#append(chunk);
     const messages = [];
-    while (this.#buffer.length >= 4) {
-      const length = this.#buffer.readUInt32BE(0);
+    while (this.#end - this.#start >= 4) {
+      const length = this.#buffer.readUInt32BE(this.#start);
       if (length === 0) {
         throw new Error("Sidecar frame body cannot be empty.");
       }
       if (length > this.#limits.maxFrameBytes) {
         throw new Error(`Sidecar frame declares ${length} bytes, above the configured limit.`);
       }
-      if (this.#buffer.length < length + 4) {
+      if (this.#end - this.#start < length + 4) {
         break;
       }
-      const body = this.#buffer.subarray(4, length + 4);
-      this.#buffer = this.#buffer.subarray(length + 4);
+      const body = this.#buffer.subarray(this.#start + 4, this.#start + length + 4);
+      this.#start += length + 4;
       let decoded2;
       try {
         decoded2 = JSON.parse(body.toString("utf8"));
@@ -2445,6 +2462,35 @@ var DebugSidecarMessageParser = class {
       messages.push(decoded2);
     }
     return messages;
+  }
+  /**
+   * Appends transport bytes after the unread region without recopying the accumulated prefix.
+   * @param chunk Incoming bytes; copied, so the transport may reuse them afterwards.
+   */
+  #append(chunk) {
+    if (this.#start === this.#end) {
+      this.#start = this.#end = 0;
+    }
+    if (this.#end + chunk.length > this.#buffer.length) {
+      const used = this.#end - this.#start;
+      const required = used + chunk.length;
+      if (required > this.#buffer.length || this.#start < this.#buffer.length / 2) {
+        const next = Buffer.allocUnsafe(
+          Math.min(
+            this.#limits.maxBufferedBytes,
+            Math.max(required, 4096, this.#buffer.length * 2)
+          )
+        );
+        this.#buffer.copy(next, 0, this.#start, this.#end);
+        this.#buffer = next;
+      } else {
+        this.#buffer.copy(this.#buffer, 0, this.#start, this.#end);
+      }
+      this.#start = 0;
+      this.#end = used;
+    }
+    this.#buffer.set(chunk, this.#end);
+    this.#end += chunk.length;
   }
 };
 var DebugSidecarMessageQueue = class {
@@ -3651,7 +3697,8 @@ var AresProcessHost = class {
   #runtime;
   #process;
   #port;
-  #output = Buffer.alloc(0);
+  #outputParts = [];
+  #outputBytes = 0;
   #lifecycleTail = Promise.resolve();
   /**
    * Validates paths, manifest, and bounds without launching or hashing anything.
@@ -3714,7 +3761,7 @@ var AresProcessHost = class {
    * @returns Bounded tail of emulator stdout and stderr, never protocol stdout.
    */
   get output() {
-    return this.#output.toString("utf8");
+    return this.#compactOutput().toString("utf8");
   }
   /**
    * Starts a fresh verified emulator for reset connects or reconnects to the preserved process.
@@ -3788,7 +3835,8 @@ var AresProcessHost = class {
       ...this.#saveDirectory ? ["--setting", `Paths/Saves=${path2.join(this.#saveDirectory, path2.sep)}`] : [],
       this.#rom
     ];
-    this.#output = Buffer.alloc(0);
+    this.#outputParts = [];
+    this.#outputBytes = 0;
     const processHandle = this.#runtime.launch({
       command: this.#executable,
       args,
@@ -3898,8 +3946,22 @@ var AresProcessHost = class {
     const text = Buffer.from(data).toString("utf8");
     this.#onOutput?.(stream, text);
     const tagged = Buffer.from(`[ares ${stream}] ${text}`, "utf8");
-    const combined = Buffer.concat([this.#output, tagged]);
-    this.#output = combined.subarray(Math.max(0, combined.length - this.#maxOutputBytes));
+    this.#outputParts.push(tagged);
+    this.#outputBytes += tagged.length;
+    if (this.#outputBytes > this.#maxOutputBytes * 2) {
+      this.#compactOutput();
+    }
+  }
+  /**
+   * Collapses retained output fragments to the newest `maxOutputBytes` bytes.
+   * @returns The bounded output tail; fragments are only joined when read or when retention doubles the limit.
+   */
+  #compactOutput() {
+    const combined = Buffer.concat(this.#outputParts, this.#outputBytes);
+    const tail = combined.subarray(Math.max(0, combined.length - this.#maxOutputBytes));
+    this.#outputParts = [tail];
+    this.#outputBytes = tail.length;
+    return tail;
   }
   #serializeLifecycle(action) {
     const operation2 = this.#lifecycleTail.then(action);
@@ -4283,7 +4345,7 @@ function findTopLevelRange(input) {
 }
 function skipWhitespace(input, index) {
   let current = index;
-  while (current < input.length && /\s/.test(input[current])) {
+  while (current < input.length && isWhitespaceAt(input, current)) {
     current++;
   }
   return current;
@@ -4316,6 +4378,42 @@ var binaryOperators = [
   "<",
   ">"
 ];
+var binaryOperatorsByFirstChar = /* @__PURE__ */ new Map();
+for (const operator of binaryOperators) {
+  const group = binaryOperatorsByFirstChar.get(operator[0]);
+  if (group) {
+    group.push(operator);
+  } else {
+    binaryOperatorsByFirstChar.set(operator[0], [operator]);
+  }
+}
+var relativePattern = /([:?]?)(\++|-+)/y;
+var relativeFollowPattern = /\s*$|\s*[&)*,/<=>\]^|]/y;
+var placeholderPattern = /<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/y;
+var binaryLiteralPattern = /%[01]+/y;
+var hexLiteralPattern = /\$[\dA-Fa-f]+/y;
+var decimalLiteralPattern = /0x[\da-f]+|-?\d+(?:\.\d+)?/iy;
+var whitespacePattern = /\s/;
+function matchAt(pattern, input, index) {
+  pattern.lastIndex = index;
+  return pattern.exec(input);
+}
+function isWhitespaceAt(input, index) {
+  const code = input.charCodeAt(index);
+  if (code < 128) {
+    return code === 32 || code >= 9 && code <= 13;
+  }
+  return whitespacePattern.test(input[index]);
+}
+function isDigitCode(code) {
+  return code >= 48 && code <= 57;
+}
+function isIdentifierStartCode(code) {
+  return code >= 65 && code <= 90 || code >= 97 && code <= 122 || code === 95;
+}
+function isWordCode(code) {
+  return isIdentifierStartCode(code) || isDigitCode(code);
+}
 function tokenizeExpression(input, source, site = "public") {
   const tokens = [];
   let index = 0;
@@ -4335,14 +4433,14 @@ function tokenizeExpression(input, source, site = "public") {
   };
   while (index < input.length) {
     const char = input[index];
-    if (/\s/.test(char)) {
+    if (isWhitespaceAt(input, index)) {
       index++;
       continue;
     }
     const previousToken = tokens.at(-1);
-    const startsOperand = !previousToken || ["operator", "lparen", "lbracket", "comma"].includes(previousToken.type);
-    const relative = input.slice(index).match(/^([:?]?)(\++|-+)/);
-    if (relative && (relative[1] || startsOperand && /^(?:\s*$|\s*[&)*,/<=>\]^|])/.test(input.slice(index + relative[0].length)))) {
+    const startsOperand = !previousToken || previousToken.type === "operator" || previousToken.type === "lparen" || previousToken.type === "lbracket" || previousToken.type === "comma";
+    const relative = char === ":" || char === "?" || char === "+" || char === "-" ? matchAt(relativePattern, input, index) : null;
+    if (relative && (relative[1] || startsOperand && matchAt(relativeFollowPattern, input, index + relative[0].length) !== null)) {
       let stream = "relative";
       if (relative[1] === ":") {
         stream = "unnamed";
@@ -4366,7 +4464,7 @@ function tokenizeExpression(input, source, site = "public") {
       index += text.length;
       continue;
     }
-    const placeholder = startsOperand ? input.slice(index).match(/^<(?:([A-Z_a-z]\w*)|(?:\.{3}|…)\[([^\]]+)])>/) : null;
+    const placeholder = startsOperand && char === "<" ? matchAt(placeholderPattern, input, index) : null;
     if (placeholder) {
       const text = placeholder[0];
       const node = {
@@ -4422,19 +4520,20 @@ function tokenizeExpression(input, source, site = "public") {
     }
     const previous = tokens.at(-1);
     const operandExpected = !previous || previous.type === "operator" || previous.type === "lparen" || previous.type === "lbracket" || previous.type === "comma";
-    if (operandExpected && char === "%" && !/[01]/.test(input[index + 1] ?? "")) {
+    const nextChar = input[index + 1];
+    if (operandExpected && char === "%" && nextChar !== "0" && nextChar !== "1") {
       throw new ExpressionSyntaxError(
         { kind: "invalid", reason: "literal" },
         { message: "Invalid number: NaN" }
       );
     }
-    if (char === "%" && operandExpected && /[01]/.test(input[index + 1] ?? "")) {
-      const literal = input.slice(index).match(/^%[01]+/)[0];
+    if (char === "%" && operandExpected) {
+      const literal = matchAt(binaryLiteralPattern, input, index)[0];
       tokens.push({ type: "literal", value: literal, ...provenance(index + literal.length) });
       index += literal.length;
       continue;
     }
-    if (char === "!" && !input.startsWith("!=", index) && !/[A-Z_a-z{]/.test(input[index + 1] ?? "")) {
+    if (char === "!" && nextChar !== "=" && nextChar !== "{" && !isIdentifierStartCode(input.charCodeAt(index + 1))) {
       tokens.push({ type: "operator", value: "~", offset: index });
       index++;
       continue;
@@ -4444,7 +4543,7 @@ function tokenizeExpression(input, source, site = "public") {
       index++;
       continue;
     }
-    const operator = (input.startsWith("<:", index) ? "<:" : void 0) ?? binaryOperators.find((candidate) => input.startsWith(candidate, index));
+    const operator = char === "<" && nextChar === ":" ? "<:" : binaryOperatorsByFirstChar.get(char)?.find((candidate) => candidate.length === 1 || nextChar === candidate[1]);
     if (operator) {
       tokens.push({ type: "operator", value: operator, offset: index });
       index += operator.length;
@@ -4456,7 +4555,7 @@ function tokenizeExpression(input, source, site = "public") {
       index = nextIndex;
       continue;
     }
-    if (char === "@" || char === "?" || /[A-Z_a-z]/.test(char) || previousToken?.type === "dot" && /\d/.test(char)) {
+    if (char === "@" || char === "?" || isIdentifierStartCode(input.charCodeAt(index)) || previousToken?.type === "dot" && isDigitCode(input.charCodeAt(index))) {
       const { value, nextIndex } = readIdentifier(input, index);
       if (nextIndex === index + 1 && (char === "?" || char === "@")) {
         throw new ExpressionSyntaxError({ kind: "unsupported", reason: "token" });
@@ -4482,7 +4581,7 @@ function tokenizeExpression(input, source, site = "public") {
       continue;
     }
     if (char === "$") {
-      const match = input.slice(index).match(/^\$[\dA-Fa-f]+/);
+      const match = matchAt(hexLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -4494,7 +4593,7 @@ function tokenizeExpression(input, source, site = "public") {
       continue;
     }
     if (char === "%") {
-      const match = input.slice(index).match(/^%[01]+/);
+      const match = matchAt(binaryLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -4505,14 +4604,14 @@ function tokenizeExpression(input, source, site = "public") {
       index += match[0].length;
       continue;
     }
-    if (/\d/.test(char)) {
-      if (/^0x/i.test(input.slice(index)) && !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
+    if (isDigitCode(input.charCodeAt(index))) {
+      if (char === "0" && (nextChar === "x" || nextChar === "X") && !/[\dA-Fa-f]/.test(input[index + 2] ?? "")) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
           { message: "Invalid number: NaN" }
         );
       }
-      const match = input.slice(index).match(/^(?:0x[\da-f]+|-?\d+(?:\.\d+)?)/i);
+      const match = matchAt(decimalLiteralPattern, input, index);
       if (!match) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "literal" },
@@ -4638,7 +4737,7 @@ function readIdentifier(input, start) {
   if (input[index] === "@" || input[index] === "?") {
     index++;
   }
-  while (index < input.length && /\w/.test(input[index])) {
+  while (index < input.length && isWordCode(input.charCodeAt(index))) {
     index++;
   }
   return { value: input.slice(start, index), nextIndex: index };
@@ -17363,13 +17462,9 @@ var addressingModes = {
   basePageIndirectIndexedZ: true,
   quadAccumulator: true
 };
+var addressingModeNames = new Set(Object.keys(addressingModes));
 function isAddressingMode(value) {
-  for (const mode2 of Object.keys(addressingModes)) {
-    if (value === mode2) {
-      return true;
-    }
-  }
-  return false;
+  return addressingModeNames.has(value);
 }
 function mappedAddressingMode(table, mode2) {
   if (mode2 === void 0 || !isAddressingMode(mode2)) {
@@ -19549,6 +19644,7 @@ var AresRspDebugBackend = class {
       return { address: checked, bytes: new Uint8Array(), unreadableBytes: 0 };
     }
     const bytes = new Uint8Array(count);
+    const destination = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let offset = 0;
     const client = this.#requireStopped();
     while (offset < count) {
@@ -19564,10 +19660,9 @@ var AresRspDebugBackend = class {
           "ares RSP named memory response is malformed or exceeds the requested count."
         );
       }
-      const available = Buffer.from(response, "hex");
-      bytes.set(available, offset);
-      offset += available.length;
-      if (available.length < requested) {
+      const available = destination.write(response, offset, "hex");
+      offset += available;
+      if (available < requested) {
         break;
       }
     }
@@ -20065,12 +20160,11 @@ var AresRspDebugBackend = class {
         "ares RSP CPU-bus disassembly response is malformed or exceeds the requested count."
       );
     }
-    const available = Buffer.from(response, "hex");
-    if (available.length === 0) {
+    if (response.length === 0) {
       return void 0;
     }
     const bytes = new Uint8Array(count);
-    bytes.set(available);
+    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).write(response, "hex");
     return bytes;
   }
   async #readTargetDescription(client) {

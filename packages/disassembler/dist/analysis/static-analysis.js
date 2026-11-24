@@ -31,6 +31,11 @@ const withEvidencePath = (record, path) => {
 };
 /** Formats a CPU address as a fixed-width lowercase hex string. */
 const hexAddress = (address) => address.toString(16).padStart(6, "0");
+/**
+ * `localeCompare` ordering. Identical strings short-circuit because collation always reports them
+ * equal. V8's argument-free `localeCompare` fast path outperforms a cached `Intl.Collator`.
+ */
+const compareText = (left, right) => left === right ? 0 : left.localeCompare(right);
 /** Immutable call stacks are shared by many instructions and heap comparisons. Cache their views. */
 const callContexts = new WeakMap();
 const emptyCallContext = { key: "", sites: [] };
@@ -74,9 +79,11 @@ const nodeIdFor = (address, context) => `cfg:${hexAddress(address)}${context.len
  * @returns Negative, zero, or positive semantic priority comparison.
  */
 const sortWork = (left, right) => left.address - right.address ||
-    contextKey(left.context).localeCompare(contextKey(right.context)) ||
-    left.entryPoint.localeCompare(right.entryPoint) ||
-    (left.predecessor ?? "").localeCompare(right.predecessor ?? "");
+    (left.context === right.context
+        ? 0
+        : compareText(contextKey(left.context), contextKey(right.context))) ||
+    compareText(left.entryPoint, right.entryPoint) ||
+    compareText(left.predecessor ?? "", right.predecessor ?? "");
 /**
  * Stable binary min-heap for deterministic static-analysis work scheduling.
  *
@@ -210,7 +217,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         return key === undefined ? "" : `:mapping:${encodeURIComponent(key)}`;
     };
     const overrides = new Map();
-    for (const override of [...(options.targetOverrides ?? [])].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id))) {
+    for (const override of [...(options.targetOverrides ?? [])].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id))) {
         const previous = overrides.get(override.address) ?? [];
         if (previous.some((item) => canonicalJson(item.mapping ?? null) === canonicalJson(override.mapping ?? null))) {
             throw new Error(`More than one target override exists at $${hexAddress(override.address)}.`);
@@ -220,7 +227,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     // Sort seeds once to retain the historical entry-point order. Every later insertion is ordered
     // incrementally by StaticWorkQueue instead of repeatedly sorting the complete pending worklist.
     const queue = new StaticWorkQueue([...seeds]
-        .toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id))
+        .toSorted((left, right) => left.address - right.address || compareText(left.id, right.id))
         .map((seed) => ({
         address: seed.address,
         state: seed.state,
@@ -234,6 +241,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     const functions = new Map();
     const conflicts = new Map();
     const unresolved = new Map();
+    // Most bytes have one owner; a Set is allocated only when a second node claims the byte.
     const ownership = new Map();
     const ownedByNode = new Map();
     const incompleteReasons = new Map();
@@ -321,9 +329,14 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         const previousOwned = ownedByNode.get(nodeId) ?? [];
         for (const offset of previousOwned) {
             const owners = ownership.get(offset);
-            owners?.delete(nodeId);
-            if (owners?.size === 0) {
+            if (owners === nodeId) {
                 ownership.delete(offset);
+            }
+            else if (typeof owners === "object") {
+                owners.delete(nodeId);
+                if (owners.size === 0) {
+                    ownership.delete(offset);
+                }
             }
         }
         nodes.delete(nodeId);
@@ -366,7 +379,8 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         const byteOffsets = Array.from({ length: instruction.size }, (_, index) => instruction.fileOffset + index);
         const overlapping = new Set();
         for (const offset of byteOffsets) {
-            for (const owner of ownership.get(offset) ?? []) {
+            const owners = ownership.get(offset);
+            for (const owner of typeof owners === "string" ? [owners] : (owners ?? [])) {
                 const existing = nodes.get(owner);
                 const compatibleBoundary = existing?.fileOffset === instruction.fileOffset && existing.size === instruction.size;
                 if (owner !== nodeId && !compatibleBoundary) {
@@ -386,9 +400,18 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
             });
         }
         for (const offset of byteOffsets) {
-            const owners = ownership.get(offset) ?? new Set();
-            owners.add(nodeId);
-            ownership.set(offset, owners);
+            const owners = ownership.get(offset);
+            if (owners === undefined) {
+                ownership.set(offset, nodeId);
+            }
+            else if (typeof owners === "string") {
+                if (owners !== nodeId) {
+                    ownership.set(offset, new Set([owners, nodeId]));
+                }
+            }
+            else {
+                owners.add(nodeId);
+            }
         }
         ownedByNode.set(nodeId, byteOffsets);
         const outgoingState = adapter.transfer(instruction, incomingState);
@@ -568,15 +591,15 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
             reachedOffsets.add(offset);
         }
     }
-    const sortedNodes = [...nodes.values()].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id));
-    const sortedFunctions = [...functions.values()].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id));
+    const sortedNodes = [...nodes.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id));
+    const sortedFunctions = [...functions.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id));
     const result = {
         status: incompleteReasons.size === 0 ? "complete" : "incomplete",
         nodes: sortedNodes,
-        edges: [...edges.values()].toSorted((left, right) => left.fromAddress - right.fromAddress || left.id.localeCompare(right.id)),
+        edges: [...edges.values()].toSorted((left, right) => left.fromAddress - right.fromAddress || compareText(left.id, right.id)),
         functions: sortedFunctions,
-        conflicts: [...conflicts.values()].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id)),
-        unresolved: [...unresolved.values()].toSorted((left, right) => left.address - right.address || left.id.localeCompare(right.id)),
+        conflicts: [...conflicts.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id)),
+        unresolved: [...unresolved.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id)),
         coverage: {
             instructionCount: sortedNodes.length,
             functionCount: sortedFunctions.length,
@@ -586,7 +609,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
                 ? 0
                 : Number(((reachedOffsets.size / adapter.backingSize) * 100).toFixed(6)),
         },
-        incompleteReasons: [...incompleteReasons.values()].toSorted((left, right) => left.address - right.address || left.kind.localeCompare(right.kind)),
+        incompleteReasons: [...incompleteReasons.values()].toSorted((left, right) => left.address - right.address || compareText(left.kind, right.kind)),
         processedWorkItems,
     };
     // No publication consumer needs the join/byte-ownership indexes or a capped frontier. Release

@@ -2314,8 +2314,7 @@ export class Assembler {
             }
             throw new Error(`read${Math.trunc(size)} out of bounds at ${pos}`);
         }
-        const sourceBytes = Uint8Array.from(source);
-        return this.readByteRange(sourceBytes, pcPos, size, defaultValue, `read${Math.trunc(size)} out of bounds at ${pos}`);
+        return this.readByteRange(source instanceof Uint8Array ? source : Uint8Array.from(source), pcPos, size, defaultValue, `read${Math.trunc(size)} out of bounds at ${pos}`);
     }
     /**
      * Returns how many bytes can be read from a resolved expression file path.
@@ -3157,14 +3156,23 @@ export class Assembler {
                         // Match the legacy numeric observer: one finite value per displayed expression,
                         // even when a compound instruction reads the same operand more than once.
                         // Width probes are preparatory reads, not emitted instruction operands.
-                        const observations = node.resolved.values
-                            .filter((value) => value.point !== "classification")
-                            .map((value) => ({
-                            expression: value.displayText ?? operandText.slice(value.span.start, value.span.end),
-                            value: value.value,
-                        }))
-                            .filter((value, index, all) => Number.isFinite(value.value) &&
-                            all.findIndex((other) => other.expression === value.expression && other.value === value.value) === index);
+                        const observations = [];
+                        const observed = new Map();
+                        for (const value of node.resolved.values) {
+                            if (value.point === "classification" || !Number.isFinite(value.value)) {
+                                continue;
+                            }
+                            const expression = value.displayText ?? operandText.slice(value.span.start, value.span.end);
+                            let values = observed.get(expression);
+                            if (!values) {
+                                values = new Set();
+                                observed.set(expression, values);
+                            }
+                            if (!values.has(value.value)) {
+                                values.add(value.value);
+                                observations.push({ expression, value: value.value });
+                            }
+                        }
                         this.addressToLineMapping.instructions.push({
                             fileIdx: this.addressToLineMapping.getFileIndex(node.source.file),
                             line: node.source.line + 1,

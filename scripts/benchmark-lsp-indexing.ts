@@ -18,10 +18,30 @@ const chouSpec = EXTERNAL_FIXTURES.chou;
 const chouDir = path.join(root, chouSpec.submodulePath);
 const chouEntryPoint = path.join(chouDir, chouSpec.entrypoint);
 
-type RunMode = "cold" | "warm" | "warm-validate";
+type RunMode = "cold" | "warm" | "warm-validate" | "edit-burst" | "edit-burst-fresh";
+
+const RUN_MODES: readonly RunMode[] = [
+  "cold",
+  "warm",
+  "warm-validate",
+  "edit-burst",
+  "edit-burst-fresh",
+];
 
 function isRunMode(value: string | undefined): value is RunMode {
-  return value === "cold" || value === "warm" || value === "warm-validate";
+  return RUN_MODES.some((mode) => mode === value);
+}
+
+let editRevision = 0;
+
+/**
+ * Entry-point text with a unique trailing comment, so each burst changes one overlay without
+ * changing assembled meaning.
+ * @returns Edited entry-point source.
+ */
+function editedEntryPoint(): string {
+  editRevision += 1;
+  return `${fs.readFileSync(chouEntryPoint, "utf8")}\n; benchmark edit ${editRevision}\n`;
 }
 
 function isIndexingSample(value: unknown): value is IndexingSample {
@@ -126,6 +146,9 @@ function runIndexingPass(index: WorkspaceIndex): IndexingSample {
  * - warm: retains the cache dir (should be a cache hit)
  * - warm-validate: creates a fresh index instance over an existing cache (measures
  *   the startup overhead of reading + validating the cache without re-analysing)
+ * - edit-burst: one overlay edit on the retained index, then an incremental reindex
+ * - edit-burst-fresh: the same edit applied to a brand-new index, matching a reindex
+ *   worker that is recreated for every debounced burst
  * @param mode The mode to benchmark.
  * @param cacheDir The cache directory.
  * @param sharedIndex The shared index.
@@ -150,6 +173,17 @@ async function runMode(
     sharedIndex.fullReindexRequired = true;
     sharedIndex.rootAnalyses.clear();
     return runIndexingPass(sharedIndex);
+  }
+
+  if (mode === "edit-burst") {
+    sharedIndex.updateDocument(chouEntryPoint, editedEntryPoint());
+    return runIndexingPass(sharedIndex);
+  }
+
+  if (mode === "edit-burst-fresh") {
+    const freshIndex = await createIndex(cacheDir);
+    freshIndex.updateDocument(chouEntryPoint, editedEntryPoint());
+    return runIndexingPass(freshIndex);
   }
 
   // warm-validate: spin up a brand-new index over the existing cache.
@@ -253,7 +287,7 @@ function parseOptions(args: string[]): IndexingBenchmarkOptions {
   const options: IndexingBenchmarkOptions = {
     warmups: fast ? 0 : 1,
     repetitions: fast ? 1 : 3,
-    modes: ["cold", "warm", "warm-validate"],
+    modes: ["cold", "warm", "warm-validate", "edit-burst", "edit-burst-fresh"],
     isolate: args.includes("--isolate"),
     phaseReport: args.includes("--phase-report"),
   };
@@ -268,7 +302,7 @@ function parseOptions(args: string[]): IndexingBenchmarkOptions {
     } else if (arg === "--mode") {
       const mode = args[++i];
       if (!isRunMode(mode)) {
-        throw new Error(`Unknown mode '${mode}'. Valid: cold, warm, warm-validate`);
+        throw new Error(`Unknown mode '${mode}'. Valid: ${RUN_MODES.join(", ")}`);
       }
       options.modes = [mode];
     }
@@ -375,7 +409,7 @@ async function main(): Promise<void> {
 
   // Always do one cold seeding pass before warm modes so cache is populated.
   const hasCold = options.modes.includes("cold");
-  const hasWarmModes = options.modes.includes("warm") || options.modes.includes("warm-validate");
+  const hasWarmModes = options.modes.some((mode) => mode !== "cold");
   if (!hasCold && hasWarmModes) {
     console.error("[chou] seeding cache with one cold pass before warm modes...");
     sharedIndex.fullReindexRequired = true;
@@ -473,7 +507,7 @@ async function runInternalWorker(args: string[]): Promise<boolean> {
 
   const mode = args[workerIndex + 1];
   if (!isRunMode(mode)) {
-    throw new Error(`Unknown mode '${mode}'. Valid: cold, warm, warm-validate`);
+    throw new Error(`Unknown mode '${mode}'. Valid: ${RUN_MODES.join(", ")}`);
   }
   const reps = Number(args[args.indexOf("--reps") + 1] || 1);
   const warmups = Number(args[args.indexOf("--warmups") + 1] || 0);

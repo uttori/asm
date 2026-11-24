@@ -89,12 +89,12 @@ export function symbolAt(
  * Resolves the definitions a reference points at, matching by name and a
  * compatible kind, falling back to a name-only match when no kind matches.
  * @param reference The reference to resolve.
- * @param allSymbols Every known symbol definition.
+ * @param allSymbols Every known symbol definition, or any superset of those named like the reference.
  * @returns The candidate definitions.
  */
 export function resolveDefinition(
   reference: AssemblySymbolReference,
-  allSymbols: AssemblySymbolDefinition[],
+  allSymbols: readonly AssemblySymbolDefinition[],
 ): AssemblySymbolDefinition[] {
   const byName = allSymbols.filter((symbol) => symbol.name === reference.name);
   if (byName.length === 0) {

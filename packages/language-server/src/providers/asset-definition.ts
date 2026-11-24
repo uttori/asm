@@ -1,6 +1,6 @@
 import type { AssemblySymbolDefinition } from "@uttori/asm-core";
 import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import { parseTree, type Node, type ParseError } from "jsonc-parser/lib/esm/main.js";
+import { parseTree, type Node, type ParseError } from "jsonc-parser";
 import { Location, Range } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 

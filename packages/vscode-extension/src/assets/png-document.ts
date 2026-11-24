@@ -33,10 +33,21 @@ export interface PixelStroke {
   readonly index: number;
 }
 
+/** Pixel positions rewritten by one applied stroke, relative to the preceding document version. */
+export interface PngPixelChange {
+  /** Version the change was applied on top of. */
+  readonly baseVersion: number;
+  /** Unique row-major positions whose palette index changed. */
+  readonly positions: readonly number[];
+}
+
 /** PNG bytes stay in memory until native Save; VS Code owns undo and backup lifecycle. */
 export class PngDocument implements CustomDocument {
-  readonly #changed = new EventEmitter<void>();
-  /** Fired when pixel or disk state changes require UI refresh. */
+  readonly #changed = new EventEmitter<PngPixelChange | undefined>();
+  /**
+   * Fired when pixel or disk state changes require UI refresh. A new paint stroke carries the
+   * positions it rewrote; every other change requires a complete refresh.
+   */
   readonly onDidChange = this.#changed.event;
   readonly #edited = new EventEmitter<CustomDocumentEditEvent<PngDocument>>();
   /** Fired when a paint stroke creates a new undo element. */
@@ -175,9 +186,9 @@ export class PngDocument implements CustomDocument {
     return !this.image.indexes.every((value, index) => value === this.#savedIndexes[index]);
   }
 
-  private changed(): void {
+  private changed(change?: PngPixelChange): void {
     this.#version++;
-    this.#changed.fire();
+    this.#changed.fire(change);
     this.drafts.changed(this.uri);
   }
 
@@ -212,7 +223,7 @@ export class PngDocument implements CustomDocument {
     }
     const previous = positions.map((pixel) => this.image.indexes[pixel]);
     const revision = this.#revision;
-    const apply = (undo: boolean) => {
+    const apply = (undo: boolean, delta = false) => {
       // An external reload may replace dimensions and palette ownership. Old undo
       // elements must never replay their positions into that different container.
       if (this.#revision !== revision) {
@@ -226,9 +237,9 @@ export class PngDocument implements CustomDocument {
       for (const [index, pixel] of positions.entries()) {
         this.image.indexes[pixel] = undo ? previous[index] : stroke.index;
       }
-      this.changed();
+      this.changed(delta ? { baseVersion: this.version, positions } : undefined);
     };
-    apply(false);
+    apply(false, true);
     this.#edited.fire({
       document: this,
       label: "Paint indexed pixels",
@@ -264,7 +275,7 @@ export class PngDocument implements CustomDocument {
     } catch (error) {
       this.guidanceIssue = String(error);
     }
-    this.#changed.fire();
+    this.#changed.fire(undefined);
   }
 
   /** Publish via a sibling temporary file; an encoding/write failure leaves the destination intact. */
@@ -315,7 +326,7 @@ export class PngDocument implements CustomDocument {
         this.#diskHash = hash(encoded);
         this.#savedIndexes = this.image.indexes.slice();
         this.diskIssue = undefined;
-        this.#changed.fire();
+        this.#changed.fire(undefined);
       }
     } finally {
       this.#saving = false;
@@ -376,7 +387,7 @@ export class PngDocument implements CustomDocument {
       // Missing/invalid external files invalidate the build without discarding the last readable image.
       this.diskIssue = `Cannot reload the PNG from disk: ${String(error)}`;
     }
-    this.#changed.fire();
+    this.#changed.fire(undefined);
     this.drafts.changed(this.uri);
   }
 

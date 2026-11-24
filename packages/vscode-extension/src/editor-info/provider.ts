@@ -143,11 +143,23 @@ export type EditorInformationService = Pick<
   "buildCompleted" | "configurationChanged" | "invalidate" | "tracks" | "diagnostics" | "lines"
 > & { dispose?(): void };
 
+/**
+ * Filesystem identity of an output whose bytes matched the map when loaded. Byte snippets are
+ * read on demand, and only while this identity still holds, so the ROM is never retained.
+ */
+interface OutputIdentity {
+  readonly file: string;
+  readonly size: number;
+  readonly dev: number;
+  readonly ino: number;
+  readonly mtimeMs: number;
+}
+
 /** The identity and line indexes retained from an accepted debug map. */
 interface Artifact {
   readonly file: string;
   readonly map: Pick<DebugMap, "fingerprint" | "output" | "target">;
-  readonly output?: Uint8Array;
+  readonly output?: OutputIdentity;
   readonly sources: ReadonlyMap<number, string>;
   readonly lines: ReadonlyMap<string, ReadonlyMap<number, readonly DebugMapRange[]>>;
   readonly instructions: ReadonlyMap<string, readonly DebugMapInstruction[]>;
@@ -176,6 +188,61 @@ export interface InformationLineRange {
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 /** Stable cache key for a debug-map range record. */
 const rangeKey = (range: DebugMapRange): string => JSON.stringify(range);
+
+/** Inline byte previews never show more than this many output bytes per source line. */
+const SNIPPET_BYTES = 8;
+
+/**
+ * Read the leading preview bytes of each output span, keyed by `start:end`.
+ * @param output Identity recorded when the output's hash matched the map.
+ * @param ranges Visible ranges whose output spans may be previewed.
+ * @returns Snippets clipped to the output size, or nothing once the file no longer has that identity.
+ */
+async function readOutputSnippets(
+  output: OutputIdentity,
+  ranges: readonly DebugMapRange[],
+): Promise<ReadonlyMap<string, Uint8Array> | undefined> {
+  const spans = new Map<string, { start: number; end: number }>();
+  for (const range of ranges) {
+    if (range.outputStart !== undefined && range.outputEnd !== undefined) {
+      spans.set(`${range.outputStart}:${range.outputEnd}`, {
+        start: range.outputStart,
+        end: range.outputEnd,
+      });
+    }
+  }
+  let handle;
+  try {
+    handle = await open(output.file, constants.O_RDONLY);
+  } catch {
+    return undefined;
+  }
+  try {
+    const metadata = await handle.stat();
+    if (
+      metadata.size !== output.size ||
+      metadata.dev !== output.dev ||
+      metadata.ino !== output.ino ||
+      metadata.mtimeMs !== output.mtimeMs
+    ) {
+      return undefined;
+    }
+    const snippets = new Map<string, Uint8Array>();
+    for (const [key, { start, end }] of spans) {
+      const length = Math.min(end, output.size, start + SNIPPET_BYTES) - start;
+      if (start < 0 || length <= 0) {
+        snippets.set(key, new Uint8Array());
+        continue;
+      }
+      const buffer = new Uint8Array(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, start);
+      snippets.set(key, buffer.subarray(0, bytesRead));
+    }
+    return snippets;
+  } finally {
+    await handle.close();
+  }
+}
 
 /**
  * Snapshot-backed source information, independent of analysis projects. All I/O is asynchronous;
@@ -398,14 +465,29 @@ export class EditorInformationProvider {
         if (seen.has(sourceIdentity)) {
           continue;
         }
-        let output: Uint8Array | undefined;
+        let output: OutputIdentity | undefined;
         const outputFile = file.replace(/\.debug\.json$/, "");
         if (outputFile !== file) {
           tracked.add(outputFile);
           try {
-            const bytes = await readFile(outputFile);
+            // Stat the same handle that is hashed so the recorded identity names these bytes.
+            const handle = await open(outputFile, constants.O_RDONLY);
+            let metadata;
+            let bytes;
+            try {
+              metadata = await handle.stat();
+              bytes = await handle.readFile();
+            } finally {
+              await handle.close();
+            }
             if (bytes.length === map.output.size && hash(bytes) === map.output.sha256) {
-              output = bytes;
+              output = {
+                file: outputFile,
+                size: bytes.length,
+                dev: metadata.dev,
+                ino: metadata.ino,
+                mtimeMs: metadata.mtimeMs,
+              };
             } else {
               reject(
                 `Output differs from build map: ${outputFile}. Run Build Binary to publish a matching output and map.`,
@@ -582,6 +664,18 @@ export class EditorInformationProvider {
       if (!artifact.output && !matching.length) {
         continue;
       }
+      let snippets: ReadonlyMap<string, Uint8Array> | undefined;
+      if (requirements.bytes && artifact.output) {
+        snippets = await readOutputSnippets(artifact.output, ranges);
+        if (epoch !== this.#epoch) {
+          return new Map();
+        }
+        if (!snippets) {
+          // The verified output was replaced; its watcher event reloads the snapshot.
+          this.invalidate();
+          return new Map();
+        }
+      }
       const contexts = matching.length ? matching : [undefined];
       for (const project of contexts) {
         const identity = `${project?.directory ?? "build"}:${artifact.file}:${artifact.map.fingerprint.value}`;
@@ -685,14 +779,11 @@ export class EditorInformationProvider {
           const bytes: number[] = [];
           for (const span of spans.values()) {
             outputSize += span.end - span.start;
-            if (requirements.bytes && artifact.output && bytes.length < 8) {
-              for (
-                let index = span.start;
-                index < Math.min(span.end, artifact.output.length) && bytes.length < 8;
-                index++
-              ) {
-                bytes.push(artifact.output[index]);
+            for (const value of snippets?.get(`${span.start}:${span.end}`) ?? []) {
+              if (bytes.length >= SNIPPET_BYTES) {
+                break;
               }
+              bytes.push(value);
             }
           }
           const instructions = entries.flatMap(

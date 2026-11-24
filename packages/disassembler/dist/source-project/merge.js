@@ -543,7 +543,9 @@ export async function finishSourceGeneration(repository, options) {
         const staged = (await sourceGit(repository.root, ["write-tree"])).stdout
             .toString("utf8")
             .trim();
-        const expectedTree = options.expectedTree ?? status.journal.reviewed?.resultTree;
+        // Only automatic Apply pins the preview tree. Explicit Finish verifies the resolved staged
+        // result, and Verify can check a later committed source tree without replaying the old merge.
+        const expectedTree = options.expectedTree;
         if (expectedTree && expectedTree !== staged) {
             throw new SourceOperationError("stale", "The staged merge differs from the reviewed tree. Review it in Source Control before choosing Finish.");
         }

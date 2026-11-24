@@ -276,6 +276,9 @@ const projectRequest = (message: AnalysisWorkerRequest): unknown => {
  */
 const request = (message: AnalysisWorkerRequest): unknown => {
   if (message.operation === "clear") {
+    // Invalidation keeps this process alive; the next query must reopen current project state.
+    database?.store.close();
+    database = undefined;
     return undefined;
   }
   const store = projectDatabase(message.directory);

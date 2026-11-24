@@ -23,6 +23,11 @@ export interface BuildCoverageFreshness {
   readonly status: "checking" | "current" | "stale" | "unknown";
   /** Human-readable explanation of the freshness status. */
   readonly reason: string;
+  /**
+   * Root-relative saved inputs whose bytes decided this result, present only when the receipt
+   * listed them completely. No other path can change the result until the receipt changes.
+   */
+  readonly inputs?: readonly string[];
 }
 
 /** Narrow JSON metadata to plain objects before reading fields. */
@@ -117,11 +122,13 @@ export async function checkBuildCoverageFreshness(
         reason: "Build Current Source to record complete saved-input identities.",
       };
     }
+    const inputs = receipt.inputs.map((input) => input.path);
     const changed = await changedBuildInputs(root, receipt.inputs);
     if (changed.length) {
       return {
         status: "stale",
         reason: `Saved inputs changed: ${changed.slice(0, 5).join(", ")}. Build Current Source to update coverage.`,
+        inputs,
       };
     }
     // Publication can finish while dependencies are being checked. Never certify the older summary.
@@ -135,6 +142,7 @@ export async function checkBuildCoverageFreshness(
     return {
       status: "current",
       reason: "Saved source and assets match the last successful build.",
+      inputs,
     };
   } catch (error) {
     return { status: "unknown", reason: `Could not verify saved inputs: ${String(error)}` };

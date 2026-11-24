@@ -342,3 +342,54 @@ test("PNG keyboard editor reads pixels and submits bounded, versioned edits with
   submit();
   t.deepEqual(h.messages.at(-1), { type: "paint", version: 8, pixels: [1], index: 0 });
 });
+
+test("PNG editor applies versioned pixel runs and requests a full image after a missed update", (t) => {
+  const h = webview("indexed-png");
+  t.teardown(h.close);
+  const palette = Array.from({ length: 4 }, (_, index) => [index, index, index, 255]);
+  h.post({
+    type: "image",
+    version: 3,
+    width: 4,
+    height: 1,
+    palette,
+    indexes: Buffer.from([0, 1, 2, 3]).toString("base64"),
+  });
+  const x = h.document.querySelector<HTMLInputElement>("#pixel-x")!;
+  const y = h.document.querySelector<HTMLInputElement>("#pixel-y")!;
+  const inspect = () => x.dispatchEvent(new h.window.Event("input", { bubbles: true }));
+  const submit = () =>
+    h.document
+      .getElementById("pixel-edit")!
+      .dispatchEvent(new h.window.Event("submit", { bubbles: true, cancelable: true }));
+  x.value = "2";
+  y.value = "0";
+  submit();
+  t.deepEqual(h.messages.at(-1), { type: "paint", version: 3, pixels: [2], index: 0 });
+  h.post({
+    type: "pixels",
+    baseVersion: 3,
+    version: 4,
+    runs: [{ offset: 1, bytes: Buffer.from([0, 0]).toString("base64") }],
+  });
+  inspect();
+  t.true(h.document.getElementById("pixel-info")!.textContent.includes("palette slot 0"));
+  submit();
+  t.deepEqual(h.messages.at(-1), { type: "paint", version: 4, pixels: [2], index: 0 });
+  const sent = h.messages.length;
+  h.post({
+    type: "pixels",
+    baseVersion: 9,
+    version: 10,
+    runs: [{ offset: 0, bytes: Buffer.from([3]).toString("base64") }],
+  });
+  t.is(h.messages.length, sent + 1);
+  t.deepEqual(h.messages.at(-1), { type: "ready" });
+  h.post({
+    type: "pixels",
+    baseVersion: 4,
+    version: 5,
+    runs: [{ offset: 3, bytes: Buffer.from([1, 1]).toString("base64") }],
+  });
+  t.deepEqual(h.messages.at(-1), { type: "ready" }, "out-of-bounds runs are not applied");
+});

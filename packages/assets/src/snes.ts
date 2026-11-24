@@ -1,5 +1,9 @@
+import { nativeCodecs } from "./native/index.js";
 import type { AssetDocument, AssetEncoder } from "./registry.js";
 import { integer, unitCount } from "./validation.js";
+
+/** Below this size, copying across the native boundary costs more than decoding in place. */
+const NATIVE_PLANAR_MIN_BYTES = 0x4000;
 
 /** One 8×8 tile of native palette indexes, with rows in display order. */
 export type Tile = readonly (readonly number[])[];
@@ -65,6 +69,115 @@ const validateTile = (tile: Tile, label: string, maximum: number): void => {
   });
 };
 
+/** Byte offsets of every plane row, indexed by `row * depth + plane`. */
+const planeOffsetTable = (depth: PlanarDepth): Uint8Array => {
+  const table = new Uint8Array(8 * depth);
+  for (let row = 0; row < 8; row++) {
+    for (let plane = 0; plane < depth; plane++) {
+      table[row * depth + plane] = planeOffset(depth, plane, row);
+    }
+  }
+  return table;
+};
+
+/** Split flat row-major tile indexes into display-order 8×8 rows. */
+const tilesFromIndexes = (indexes: Uint8Array): Tile[] => {
+  const tiles: Tile[] = [];
+  for (let start = 0; start < indexes.length; start += 64) {
+    const rows: number[][] = [];
+    for (let row = start; row < start + 64; row += 8) {
+      rows.push([
+        indexes[row],
+        indexes[row + 1],
+        indexes[row + 2],
+        indexes[row + 3],
+        indexes[row + 4],
+        indexes[row + 5],
+        indexes[row + 6],
+        indexes[row + 7],
+      ]);
+    }
+    tiles.push(rows);
+  }
+  return tiles;
+};
+
+/** Validate every tile, then flatten pixels into row-major 64-byte tiles. */
+const indexesFromTiles = (tiles: readonly Tile[], label: string, maximum: number): Uint8Array => {
+  const indexes = new Uint8Array(tiles.length * 64);
+  for (let tileIndex = 0; tileIndex < tiles.length; tileIndex++) {
+    const tile = tiles[tileIndex];
+    validateTile(tile, `${label} ${tileIndex}`, maximum);
+    for (let row = 0; row < 8; row++) {
+      indexes.set(tile[row], tileIndex * 64 + row * 8);
+    }
+  }
+  return indexes;
+};
+
+/**
+ * Decode complete planar tiles into flat palette indexes; the caller retains ownership of input bytes.
+ * @param bytes Borrowed complete tile stream.
+ * @param depth Native bit planes per pixel.
+ * @returns Owned indexes, 64 per tile in display row-major order.
+ */
+export function decodePlanarIndexes(bytes: Uint8Array, depth: PlanarDepth): Uint8Array {
+  const size = depth * 8;
+  const count = unitCount(bytes, size, "Planar tile stream");
+  const native = bytes.length >= NATIVE_PLANAR_MIN_BYTES ? nativeCodecs() : undefined;
+  if (native) {
+    return native.planarDecode(bytes, depth);
+  }
+  const offsets = planeOffsetTable(depth);
+  const indexes = new Uint8Array(count * 64);
+  for (let tileIndex = 0; tileIndex < count; tileIndex++) {
+    const source = tileIndex * size;
+    for (let row = 0; row < 8; row++) {
+      const target = tileIndex * 64 + row * 8;
+      for (let plane = 0; plane < depth; plane++) {
+        const byte = bytes[source + offsets[row * depth + plane]];
+        for (let column = 0; column < 8; column++) {
+          indexes[target + column] |= ((byte >> (7 - column)) & 1) << plane;
+        }
+      }
+    }
+  }
+  return indexes;
+}
+
+/**
+ * Encode flat palette indexes as planar tiles.
+ * @param indexes Display row-major indexes, 64 per tile, each below `2 ** depth`.
+ * @param depth Native bit planes per pixel.
+ * @returns Owned planar tile bytes.
+ */
+export function encodePlanarIndexes(indexes: Uint8Array, depth: PlanarDepth): Uint8Array {
+  const count = unitCount(indexes, 64, "Planar index stream");
+  const maximum = 2 ** depth - 1;
+  const size = depth * 8;
+  const offsets = planeOffsetTable(depth);
+  const bytes = new Uint8Array(count * size);
+  for (let tileIndex = 0; tileIndex < count; tileIndex++) {
+    const target = tileIndex * size;
+    for (let row = 0; row < 8; row++) {
+      const source = tileIndex * 64 + row * 8;
+      for (let column = 0; column < 8; column++) {
+        if (indexes[source + column] > maximum) {
+          integer(indexes[source + column], `Tile ${tileIndex} pixel ${column},${row}`, 0, maximum);
+        }
+      }
+      for (let plane = 0; plane < depth; plane++) {
+        let byte = 0;
+        for (let column = 0; column < 8; column++) {
+          byte |= ((indexes[source + column] >> plane) & 1) << (7 - column);
+        }
+        bytes[target + offsets[row * depth + plane]] = byte;
+      }
+    }
+  }
+  return bytes;
+}
+
 /**
  * Decode complete planar tiles; the caller retains ownership of input bytes.
  * @param bytes Borrowed complete tile stream.
@@ -72,20 +185,7 @@ const validateTile = (tile: Tile, label: string, maximum: number): void => {
  * @returns Display-order tiles with separate pixel arrays.
  */
 export function decodePlanarTiles(bytes: Uint8Array, depth: PlanarDepth): Tile[] {
-  const size = depth * 8;
-  const count = unitCount(bytes, size, "Planar tile stream");
-  return Array.from({ length: count }, (_, tileIndex) =>
-    Array.from({ length: 8 }, (_row, row) =>
-      Array.from({ length: 8 }, (_column, column) => {
-        let pixel = 0;
-        for (let plane = 0; plane < depth; plane++) {
-          const byte = bytes[tileIndex * size + planeOffset(depth, plane, row)];
-          pixel |= ((byte >> (7 - column)) & 1) << plane;
-        }
-        return pixel;
-      }),
-    ),
-  );
+  return tilesFromIndexes(decodePlanarIndexes(bytes, depth));
 }
 
 /**
@@ -95,21 +195,7 @@ export function decodePlanarTiles(bytes: Uint8Array, depth: PlanarDepth): Tile[]
  * @returns Owned planar tile bytes.
  */
 export function encodePlanarTiles(tiles: readonly Tile[], depth: PlanarDepth): Uint8Array {
-  const size = depth * 8;
-  const bytes = new Uint8Array(tiles.length * size);
-  tiles.forEach((tile, tileIndex) => {
-    validateTile(tile, `Tile ${tileIndex}`, 2 ** depth - 1);
-    tile.forEach((row, y) =>
-      row.forEach((pixel, x) => {
-        for (let plane = 0; plane < depth; plane++) {
-          if ((pixel & (1 << plane)) !== 0) {
-            bytes[tileIndex * size + planeOffset(depth, plane, y)] |= 1 << (7 - x);
-          }
-        }
-      }),
-    );
-  });
-  return bytes;
+  return encodePlanarIndexes(indexesFromTiles(tiles, "Tile", 2 ** depth - 1), depth);
 }
 
 /**
@@ -118,12 +204,8 @@ export function encodePlanarTiles(tiles: readonly Tile[], depth: PlanarDepth): U
  * @returns Display-order tiles with byte indexes.
  */
 export function decodeMode7Tiles(bytes: Uint8Array): Tile[] {
-  const count = unitCount(bytes, 64, "Mode 7 tile stream");
-  return Array.from({ length: count }, (_, tileIndex) =>
-    Array.from({ length: 8 }, (_row, row) =>
-      Array.from({ length: 8 }, (_column, column) => bytes[tileIndex * 64 + row * 8 + column]),
-    ),
-  );
+  unitCount(bytes, 64, "Mode 7 tile stream");
+  return tilesFromIndexes(bytes);
 }
 
 /**
@@ -132,16 +214,7 @@ export function decodeMode7Tiles(bytes: Uint8Array): Tile[] {
  * @returns Owned chunky tile bytes.
  */
 export function encodeMode7Tiles(tiles: readonly Tile[]): Uint8Array {
-  const bytes = new Uint8Array(tiles.length * 64);
-  tiles.forEach((tile, tileIndex) => {
-    validateTile(tile, `Mode 7 tile ${tileIndex}`, 255);
-    tile.forEach((row, y) =>
-      row.forEach((pixel, x) => {
-        bytes[tileIndex * 64 + y * 8 + x] = pixel;
-      }),
-    );
-  });
-  return bytes;
+  return indexesFromTiles(tiles, "Mode 7 tile", 255);
 }
 
 /**
@@ -226,7 +299,7 @@ export function encodeBgMap(entries: readonly BgMapEntry[]): Uint8Array {
  * @returns A copied array of tile indexes.
  */
 export function decodeMode7Map(bytes: Uint8Array): number[] {
-  return [...bytes];
+  return Array.from(bytes);
 }
 
 /**

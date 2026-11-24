@@ -117,8 +117,17 @@ export const buildInstructionAnalysisAnnotations = (manifest, shards, runtime = 
         }
         return instruction;
     };
+    // A ranged project annotation shares one state object across every covered instruction. Shard
+    // arrays are not mutated during one projection; streamed runtime states are never memoized.
+    const annotationStateKeys = new WeakMap();
     const addStateObservation = (instruction, source, architecture, state, recordId, evidence, count) => {
-        const stateKey = canonicalJsonCompact(state);
+        let stateKey = source === "project" ? annotationStateKeys.get(state) : undefined;
+        if (stateKey === undefined) {
+            stateKey = canonicalJsonCompact(state);
+            if (source === "project") {
+                annotationStateKeys.set(state, stateKey);
+            }
+        }
         const key = `${source}:${architecture}:${stateKey}`;
         const observations = (instruction.stateObservations ??= new Map());
         let observation = observations.get(key);

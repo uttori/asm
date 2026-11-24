@@ -28,6 +28,8 @@ export interface BuildSnesSourceOptions {
     readonly expectedSize: number;
     /** Explicit same-mapper growth; never used to change the identity of a pure generation. */
     readonly expansion?: SnesRomExpansionPolicy;
+    /** Permit a smaller Super FX cartridge while retaining the original ROM for analysis. */
+    readonly truncate?: true;
     /** Explicit CPU width assumptions consumed by control-flow proof. */
     readonly states?: readonly SnesInstructionStateContract[];
     /** Symbol-anchored fixed spans checked after assembly. */

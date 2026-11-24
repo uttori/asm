@@ -313,16 +313,22 @@ function selectPalette(
       }
       const external = externalPalette(resource);
       colors = external.colors;
-      const used = new Set<number>();
+      // Unused candidate indexes per color, descending so `pop` yields the first match.
+      const unused = new Map<string, number[]>();
+      for (let candidateIndex = colors.length - 1; candidateIndex >= 0; candidateIndex--) {
+        const key = colorKey(colors[candidateIndex]);
+        const candidates = unused.get(key);
+        if (candidates) {
+          candidates.push(candidateIndex);
+        } else {
+          unused.set(key, [candidateIndex]);
+        }
+      }
       sourceToNative = image.palette.map((source, index) => {
-        const match = colors.findIndex(
-          (candidate, candidateIndex) =>
-            !used.has(candidateIndex) && colorKey(candidate) === colorKey(source),
-        );
-        if (match < 0) {
+        const match = unused.get(colorKey(source))?.pop();
+        if (match === undefined) {
           throw new Error(`External palette loses source entry ${index}.`);
         }
-        used.add(match);
         return match;
       });
       indexes = Uint8Array.from(image.indexes, (index) => sourceToNative![index]);

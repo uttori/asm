@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { applyEdits, modify, parse, type ParseError } from "jsonc-parser/lib/esm/main.js";
+import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
 
 import {
   assertNoSourceOperation,

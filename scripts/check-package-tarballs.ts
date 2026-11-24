@@ -335,12 +335,17 @@ const pack = (directory: string, lifecycle: boolean): PackedArchive => {
   const output = npm(args, directory);
   // npm forwards prepack compiler stdout before its final JSON array. Keep the real lifecycle
   // enabled, but parse only npm's terminal inventory rather than treating build logs as JSON.
-  const inventoryStart = output.lastIndexOf("\n[");
+  // npm 12 reports an object keyed by package name; earlier releases report an array.
+  const inventoryStart = Math.max(output.lastIndexOf("\n["), output.lastIndexOf("\n{"));
   const parsed: unknown = JSON.parse(
     inventoryStart < 0 ? output : output.slice(inventoryStart + 1),
   );
-  assert.ok(Array.isArray(parsed) && parsed.length === 1, "Expected one npm archive.");
-  const archive = readPackedArchive(parsed[0]);
+  const archives =
+    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? Object.values(parsed)
+      : parsed;
+  assert.ok(Array.isArray(archives) && archives.length === 1, "Expected one npm archive.");
+  const archive = readPackedArchive(archives[0]);
   assert.equal(path.basename(archive.filename), archive.filename);
   return archive;
 };

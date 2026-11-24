@@ -92,7 +92,7 @@ const findDebugMapSources = async (
       if (!source) {
         continue;
       }
-      const file = currentAnalysisSourcePath(source, candidate);
+      const file = await currentAnalysisSourcePath(source, candidate);
       if (!file) {
         staleSources++;
         continue;

@@ -81,9 +81,13 @@ const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 /** Conversion media stays in a bounded worker-owned cache. */
 const assetPreviews = new AssetPreviewService();
-/** One read worker and one replacement candidate; neither performs analysis on the protocol loop. */
+/**
+ * One read worker and one replacement candidate; neither performs analysis on the protocol loop.
+ * The read worker retains its environment for incremental reindexing. Replacement candidates
+ * always load configuration from scratch, so that worker keeps no index between requests.
+ */
 const reindexWorker = new IndexWorkerClient();
-const configurationIndexer = new IndexWorkerClient();
+const configurationIndexer = new IndexWorkerClient(undefined, { retainEnvironment: false });
 let documentRevision = 0;
 let indexStale = false;
 /** A rejected configuration keeps the last complete index available to read-only providers. */
@@ -424,6 +428,7 @@ function setConfigurationDiagnostic(
       }
     : undefined;
   if (previousUri && previousUri !== configurationDiagnostic?.uri) {
+    publishedDiagnostics.delete(previousUri);
     void connection.sendDiagnostics({ uri: previousUri, diagnostics: [] });
   }
 }
@@ -494,7 +499,8 @@ async function applyQueuedEnvironment(
  */
 function enqueueProjectEnvironment(next: ServerSettings): void {
   configurationIndexer.invalidate();
-  reindexWorker.invalidate();
+  // Configuration file contents can change without changing the settings identity.
+  reindexWorker.reloadEnvironment();
   indexStale = true;
   configurationQueue = applyQueuedEnvironment(configurationQueue, next, ++configurationRevision);
 }
@@ -557,17 +563,29 @@ function publishAllDiagnostics(): void {
   }
   for (const document of documents.all()) {
     const file = uriToPath(document.uri);
-    void connection.sendDiagnostics({
-      uri: document.uri,
-      diagnostics: diagnosticsFor(index, file),
-    });
+    sendDiagnosticsIfChanged(document.uri, diagnosticsFor(index, file));
   }
   if (configurationDiagnostic) {
-    void connection.sendDiagnostics({
-      uri: configurationDiagnostic.uri,
-      diagnostics: [configurationDiagnostic.diagnostic],
-    });
+    sendDiagnosticsIfChanged(configurationDiagnostic.uri, [configurationDiagnostic.diagnostic]);
   }
+}
+
+/** JSON of the diagnostics last sent per URI; absent means the client state is unknown. */
+const publishedDiagnostics = new Map<string, string>();
+
+/**
+ * Sends diagnostics unless the client already holds an identical list for the URI, including an
+ * empty list. Notification promises are intentionally not awaited.
+ * @param uri Document URI receiving the diagnostics.
+ * @param diagnostics Complete replacement list.
+ */
+function sendDiagnosticsIfChanged(uri: string, diagnostics: Diagnostic[]): void {
+  const fingerprint = JSON.stringify(diagnostics);
+  if (publishedDiagnostics.get(uri) === fingerprint) {
+    return;
+  }
+  publishedDiagnostics.set(uri, fingerprint);
+  void connection.sendDiagnostics({ uri, diagnostics });
 }
 
 /** Sends asm/indexUpdated status only after both the index and the client are initialized. */
@@ -992,14 +1010,17 @@ connection.onDidChangeWatchedFiles((params) => {
   assetPreviews.clear();
   const active = requireIndex();
   let reload = false;
+  const changed: string[] = [];
   for (const change of params.changes) {
     const file = uriToPath(change.uri);
     if (isProjectConfigFile(file)) {
       reload = true;
     } else {
       active.invalidateFile(file);
+      changed.push(file);
     }
   }
+  reindexWorker.invalidateFiles(changed);
   if (reload) {
     enqueueProjectEnvironment(applyConfigFileDefaults(editorSettings));
   } else {
@@ -1011,6 +1032,7 @@ documents.onDidOpen(() => scheduleReindex());
 documents.onDidChangeContent(() => scheduleReindex());
 documents.onDidClose((event) => {
   scheduleReindex();
+  publishedDiagnostics.delete(event.document.uri);
   void connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
 });
 
@@ -1069,22 +1091,37 @@ connection.onDocumentSymbol(async (params, token) => {
   await flushCurrentIndex(token, true);
   return documentSymbolsFor(requireIndex(), uriToPath(params.textDocument.uri));
 });
+/**
+ * Unfiltered workspace symbols per published index, with lowercase names for query matching.
+ * Published indexes are replaced rather than reanalyzed in place, so one generation's outline
+ * stays valid until the server swaps in its successor.
+ */
+const workspaceSymbolCache = new WeakMap<
+  WorkspaceIndex,
+  readonly { readonly match: string; readonly symbol: SymbolInformation }[]
+>();
 connection.onWorkspaceSymbol((params): SymbolInformation[] => {
   const active = requireIndex();
   const query = params.query.toLowerCase();
-  return active.getAnalyzedFiles().flatMap((file) =>
-    documentSymbolsFor(active, file)
-      .filter((symbol) => !query || symbol.name.toLowerCase().includes(query))
-      .map((symbol) =>
-        SymbolInformation.create(
+  let entries = workspaceSymbolCache.get(active);
+  if (!entries) {
+    entries = active.getAnalyzedFiles().flatMap((file) =>
+      documentSymbolsFor(active, file).map((symbol) => ({
+        match: symbol.name.toLowerCase(),
+        symbol: SymbolInformation.create(
           symbol.name,
           symbol.kind,
           symbol.selectionRange,
           pathToUri(file),
           symbol.detail,
         ),
-      ),
-  );
+      })),
+    );
+    workspaceSymbolCache.set(active, entries);
+  }
+  return entries
+    .filter((entry) => !query || entry.match.includes(query))
+    .map((entry) => entry.symbol);
 });
 connection.onSignatureHelp((params) => {
   const document = documents.get(params.textDocument.uri);

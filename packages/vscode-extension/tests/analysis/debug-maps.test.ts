@@ -74,12 +74,14 @@ test.beforeEach(() => {
   host.session = undefined;
 });
 
-test.serial("analysisSourceSha256 hashes the current file bytes", (t) => {
+test.serial("analysisSourceSha256 hashes the current file bytes", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-debug-sha-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, "main.asm");
   writeSource(file, "lda #$01\n");
-  t.is(analysisSourceSha256(file), createHash("sha256").update("lda #$01\n").digest("hex"));
+  t.is(await analysisSourceSha256(file), createHash("sha256").update("lda #$01\n").digest("hex"));
+  writeSource(file, "lda #$0002\n");
+  t.is(await analysisSourceSha256(file), createHash("sha256").update("lda #$0002\n").digest("hex"));
 });
 
 test.serial("source projects select only their published build receipt", async (t) => {
@@ -114,7 +116,7 @@ test.serial("source projects select only their published build receipt", async (
 
 test.serial(
   "currentAnalysisSourcePath resolves absolute, relative, mismatched and missing files",
-  (t) => {
+  async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-debug-source-"));
     t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
     const absoluteSource = path.join(root, "abs", "main.asm");
@@ -133,9 +135,12 @@ test.serial(
       map: absoluteMap,
       sourceRoots: [root],
     };
-    t.is(currentAnalysisSourcePath(absoluteMap.sources[0], absoluteCandidate), absoluteSource);
     t.is(
-      currentAnalysisSourcePath(
+      await currentAnalysisSourcePath(absoluteMap.sources[0], absoluteCandidate),
+      absoluteSource,
+    );
+    t.is(
+      await currentAnalysisSourcePath(
         absoluteMap.sources[0],
         absoluteCandidate,
         path.join(root, "other.asm"),
@@ -156,7 +161,7 @@ test.serial(
     t.is(relativeMap.sources[0].path, "main.asm");
     host.folders = [{ uri: { fsPath: root } }];
     t.is(
-      currentAnalysisSourcePath(relativeMap.sources[0], {
+      await currentAnalysisSourcePath(relativeMap.sources[0], {
         file: path.join(root, "maps", "game.debug.json"),
         map: relativeMap,
         sourceRoots: [root],
@@ -164,7 +169,7 @@ test.serial(
       relativeSource,
     );
     t.is(
-      currentAnalysisSourcePath(
+      await currentAnalysisSourcePath(
         relativeMap.sources[0],
         {
           file: path.join(root, "maps", "game.debug.json"),
@@ -177,7 +182,7 @@ test.serial(
     );
     fs.rmSync(relativeSource);
     t.is(
-      currentAnalysisSourcePath(relativeMap.sources[0], {
+      await currentAnalysisSourcePath(relativeMap.sources[0], {
         file: path.join(root, "maps", "game.debug.json"),
         map: relativeMap,
         sourceRoots: [root],

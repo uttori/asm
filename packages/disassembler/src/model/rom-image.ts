@@ -89,7 +89,7 @@ export class RomImage {
     if (contentStart > this.#fileBytes.length) {
       throw new Error(`Header size ${contentStart} exceeds ROM size ${this.#fileBytes.length}.`);
     }
-    this.#contentBytes = this.#fileBytes.slice(contentStart);
+    this.#contentBytes = this.#fileBytes.subarray(contentStart);
     this.sourcePath = options.sourcePath;
     this.identity = Object.freeze({
       sha256: sha256(this.#fileBytes),

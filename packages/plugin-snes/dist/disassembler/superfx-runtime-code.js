@@ -9,8 +9,9 @@ export function decodeCapturedSuperFx(bytes, address, state) {
     if (typeof alt !== "number" ||
         !isSuperFxAltState(alt) ||
         typeof sourceRegister !== "number" ||
-        typeof destinationRegister !== "number")
+        typeof destinationRegister !== "number") {
         return undefined;
+    }
     const decodeState = {
         alt,
         sourceRegister,
@@ -34,11 +35,13 @@ export function analyzeSuperFxRuntimeCode(rom, runtime) {
     for (const sample of runtime) {
         if (sample.kind !== "runtime-instruction" ||
             sample.architecture !== "snes.superfx" ||
-            sample.addressSpace !== "snes.superfx.bus")
+            sample.addressSpace !== "snes.superfx.bus") {
             continue;
+        }
         const { sfr, sourceRegister, destinationRegister } = sample.state;
-        if (typeof sfr !== "number")
+        if (typeof sfr !== "number") {
             continue;
+        }
         const incomingState = {
             alt: (sfr >>> 8) & 3,
             with: (sfr >>> 12) & 1,
@@ -46,8 +49,9 @@ export function analyzeSuperFxRuntimeCode(rom, runtime) {
             destinationRegister,
         };
         const instruction = decodeCapturedSuperFx(sample.bytes, sample.address, incomingState);
-        if (!instruction)
+        if (!instruction) {
             continue;
+        }
         const origins = sample.bytes.map((_, i) => sample.state["origin" + i]);
         const start = origins[0];
         const backed = typeof start === "number" &&

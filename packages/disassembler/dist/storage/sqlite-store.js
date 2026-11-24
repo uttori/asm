@@ -1826,7 +1826,11 @@ export class SqliteAnalysisStore {
             throw new Error("Instruction inputs changed before export. Prepare a fresh query snapshot.");
         }
         const spaces = new Map(this.manifest().addressSpaces.map((space) => [space.id, 2 ** space.addressBits]));
-        const evidence = new Set(this.loadTable("evidence").map(({ id }) => id));
+        // Provenance checks need only stable IDs; evidence payloads are validated when they are loaded.
+        const evidence = new Set(this.#database
+            .prepare("SELECT id FROM evidence")
+            .all()
+            .map((row) => String(row.id)));
         let previous;
         let group = [];
         const records = sourceExportCacheReady(this.#database)

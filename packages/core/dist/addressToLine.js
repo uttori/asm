@@ -42,10 +42,13 @@ export class AddressToLineMapping {
     assets = [];
     /** Field attribution supplements row-level ranges without inventing overlapping source writes. */
     structFields = [];
+    /** Path to file-table index hints; each hit is revalidated against {@link fileList}. */
+    #fileIndexes = new Map();
     /** Clears all stored mappings and file information. */
     reset() {
         this.fileList = [];
         this.filenameCrcs = [];
+        this.#fileIndexes.clear();
         this.addrToLineInfo = [];
         this.ranges = [];
         this.instructions = [];
@@ -93,11 +96,11 @@ export class AddressToLineMapping {
             previous.end === address &&
             ((mappedOutput && previous.outputEnd === outputOffset) ||
                 (!mappedOutput && previous.outputStart === undefined))) {
-            this.ranges[this.ranges.length - 1] = {
-                ...previous,
-                end: address + 1,
-                ...(mappedOutput ? { outputEnd: outputOffset + 1 } : {}),
-            };
+            // The open tail range is owned by this mapping, so extending it in place keeps its key order.
+            previous.end = address + 1;
+            if (mappedOutput) {
+                previous.outputEnd = outputOffset + 1;
+            }
             return;
         }
         this.ranges.push({
@@ -155,6 +158,20 @@ export class AddressToLineMapping {
      * @returns Stable file-table index.
      */
     getFileIndex(filename) {
+        const cached = this.#fileIndexes.get(filename);
+        if (cached !== undefined && this.fileList[cached]?.name === filename) {
+            return cached;
+        }
+        const index = this.#findFileIndex(filename);
+        this.#fileIndexes.set(filename, index);
+        return index;
+    }
+    /**
+     * Scans the file table by path CRC, appending a fingerprinted entry when absent.
+     * @param filename Source path.
+     * @returns Stable file-table index.
+     */
+    #findFileIndex(filename) {
         const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
         for (let i = 0; i < this.filenameCrcs.length; i++) {
             if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {

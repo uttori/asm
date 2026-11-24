@@ -1,3 +1,4 @@
+import { nativeCodecs } from "../native/index.js";
 import { invariant as assert } from "../validation.js";
 /** Mode, reserved byte and big-endian decoded-size word precede every stream. */
 export const LZ_HEADER_BYTES = 4;
@@ -113,6 +114,10 @@ export function compressSomLz(source, options = {}) {
     }
     const mode = selected === "auto" ? "auto" : selected;
     const unusedHeaderByte = header;
+    const native = nativeCodecs();
+    if (native) {
+        return native.somLzCompress(source, mode === "auto" ? -1 : mode, unusedHeaderByte);
+    }
     const modes = mode === "auto" ? DISTANCE_MASKS.map((_, index) => index) : [mode];
     let best;
     for (const selectedMode of modes) {
@@ -135,27 +140,40 @@ function encodeMode(source, mode, unusedHeaderByte) {
     const mask = DISTANCE_MASKS[mode];
     const maxDistance = (mask + 1) * LZ_DISTANCE_LOW_VALUES;
     const maxLength = Math.floor(LZ_TOKEN_PAYLOAD_MASK / (mask + 1)) + LZ_MIN_COPY_BYTES;
+    // Each prefix keeps ascending positions; entries before `head` have been evicted.
     const seen = new Map();
-    const matches = Array.from({ length: source.length }, () => new Uint16Array(maxLength + 1));
+    const stride = maxLength + 1;
+    const matches = new Uint16Array(source.length * stride);
     const add = (position) => {
         if (position + 2 >= source.length) {
             return;
         }
         const key = (source[position] << 16) | (source[position + 1] << 8) | source[position + 2];
-        const positions = seen.get(key) ?? [];
+        let window = seen.get(key);
+        if (!window) {
+            window = { positions: [], head: 0 };
+            seen.set(key, window);
+        }
+        const { positions } = window;
         positions.push(position);
         // Older candidates cannot become useful again; keep search work bounded.
-        while (positions.length > MATCH_CANDIDATE_LIMIT ||
-            (positions.length && position - positions[0] >= maxDistance)) {
-            positions.shift();
+        while (positions.length - window.head > MATCH_CANDIDATE_LIMIT ||
+            (positions.length > window.head && position - positions[window.head] >= maxDistance)) {
+            window.head++;
         }
-        seen.set(key, positions);
+        if (window.head >= MATCH_CANDIDATE_LIMIT) {
+            positions.splice(0, window.head);
+            window.head = 0;
+        }
     };
     for (let cursor = 0; cursor < source.length; cursor++) {
         if (cursor + 2 < source.length) {
             const key = (source[cursor] << 16) | (source[cursor + 1] << 8) | source[cursor + 2];
-            const positions = seen.get(key) ?? [];
-            for (let index = positions.length - 1; index >= 0; index--) {
+            const window = seen.get(key);
+            const positions = window?.positions ?? [];
+            const head = window?.head ?? 0;
+            const row = cursor * stride;
+            for (let index = positions.length - 1; index >= head; index--) {
                 const candidateDistance = cursor - positions[index];
                 if (candidateDistance > maxDistance) {
                     break;
@@ -167,8 +185,8 @@ function encodeMode(source, mode, unusedHeaderByte) {
                     candidateLength++;
                 }
                 for (let length = LZ_MIN_COPY_BYTES; length <= candidateLength; length++) {
-                    if (matches[cursor][length] === 0 || candidateDistance < matches[cursor][length]) {
-                        matches[cursor][length] = candidateDistance;
+                    if (matches[row + length] === 0 || candidateDistance < matches[row + length]) {
+                        matches[row + length] = candidateDistance;
                     }
                 }
             }
@@ -189,7 +207,7 @@ function encodeMode(source, mode, unusedHeaderByte) {
             }
         }
         for (let length = LZ_MIN_COPY_BYTES; length <= maxLength && cursor + length <= source.length; length++) {
-            const matchDistance = matches[cursor][length];
+            const matchDistance = matches[cursor * stride + length];
             if (!matchDistance) {
                 continue;
             }
@@ -203,20 +221,30 @@ function encodeMode(source, mode, unusedHeaderByte) {
         cost[cursor] = bestCost;
         choice[cursor] = bestChoice;
     }
-    const output = [mode, unusedHeaderByte, source.length >>> 8, source.length & 255];
+    // `cost[0]` counts every token and literal byte chosen above, so the stream size is exact.
+    const output = new Uint8Array(LZ_HEADER_BYTES + cost[0]);
+    output[0] = mode;
+    output[1] = unusedHeaderByte;
+    output[2] = source.length >>> 8;
+    output[3] = source.length & 255;
+    let written = LZ_HEADER_BYTES;
     for (let cursor = 0; cursor < source.length;) {
         const length = choice[cursor];
         if (length > 0) {
-            output.push(length - 1, ...source.subarray(cursor, cursor + length));
+            output[written++] = length - 1;
+            output.set(source.subarray(cursor, cursor + length), written);
+            written += length;
             cursor += length;
         }
         else {
             const runLength = -length;
             const encodedDistance = distance[cursor] - 1;
-            output.push(LZ_COPY_FLAG | ((runLength - LZ_MIN_COPY_BYTES) * (mask + 1)) | (encodedDistance >>> 8), encodedDistance & 255);
+            output[written++] =
+                LZ_COPY_FLAG | ((runLength - LZ_MIN_COPY_BYTES) * (mask + 1)) | (encodedDistance >>> 8);
+            output[written++] = encodedDistance & 255;
             cursor += runLength;
         }
     }
-    return Uint8Array.from(output);
+    return output;
 }
 //# sourceMappingURL=som-lz.js.map

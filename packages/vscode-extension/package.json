@@ -48,7 +48,7 @@
     "@uttori/asm-plugin-65xx": "1.0.0",
     "@uttori/asm-plugin-snes": "1.0.0",
     "@uttori/asm-workflows": "1.0.0",
-    "jsonc-parser": "^3.3.1",
+    "jsonc-parser": "^4.0.0-next.2",
     "vscode-languageclient": "^11.0.0",
     "vscode-languageserver-types": "^3.18.5"
   },

@@ -318,7 +318,8 @@ export class AresProcessHost {
     #runtime;
     #process;
     #port;
-    #output = Buffer.alloc(0);
+    #outputParts = [];
+    #outputBytes = 0;
     #lifecycleTail = Promise.resolve();
     /**
      * Validates paths, manifest, and bounds without launching or hashing anything.
@@ -384,7 +385,7 @@ export class AresProcessHost {
      * @returns Bounded tail of emulator stdout and stderr, never protocol stdout.
      */
     get output() {
-        return this.#output.toString("utf8");
+        return this.#compactOutput().toString("utf8");
     }
     /**
      * Starts a fresh verified emulator for reset connects or reconnects to the preserved process.
@@ -469,7 +470,8 @@ export class AresProcessHost {
                 : []),
             this.#rom,
         ];
-        this.#output = Buffer.alloc(0);
+        this.#outputParts = [];
+        this.#outputBytes = 0;
         const processHandle = this.#runtime.launch({
             command: this.#executable,
             args,
@@ -568,8 +570,22 @@ export class AresProcessHost {
         const text = Buffer.from(data).toString("utf8");
         this.#onOutput?.(stream, text);
         const tagged = Buffer.from(`[ares ${stream}] ${text}`, "utf8");
-        const combined = Buffer.concat([this.#output, tagged]);
-        this.#output = combined.subarray(Math.max(0, combined.length - this.#maxOutputBytes));
+        this.#outputParts.push(tagged);
+        this.#outputBytes += tagged.length;
+        if (this.#outputBytes > this.#maxOutputBytes * 2) {
+            this.#compactOutput();
+        }
+    }
+    /**
+     * Collapses retained output fragments to the newest `maxOutputBytes` bytes.
+     * @returns The bounded output tail; fragments are only joined when read or when retention doubles the limit.
+     */
+    #compactOutput() {
+        const combined = Buffer.concat(this.#outputParts, this.#outputBytes);
+        const tail = combined.subarray(Math.max(0, combined.length - this.#maxOutputBytes));
+        this.#outputParts = [tail];
+        this.#outputBytes = tail.length;
+        return tail;
     }
     #serializeLifecycle(action) {
         const operation = this.#lifecycleTail.then(action);

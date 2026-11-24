@@ -44,10 +44,10 @@ export declare function symbolAt(symbols: AssemblySymbolDefinition[], position: 
  * Resolves the definitions a reference points at, matching by name and a
  * compatible kind, falling back to a name-only match when no kind matches.
  * @param reference The reference to resolve.
- * @param allSymbols Every known symbol definition.
+ * @param allSymbols Every known symbol definition, or any superset of those named like the reference.
  * @returns The candidate definitions.
  */
-export declare function resolveDefinition(reference: AssemblySymbolReference, allSymbols: AssemblySymbolDefinition[]): AssemblySymbolDefinition[];
+export declare function resolveDefinition(reference: AssemblySymbolReference, allSymbols: readonly AssemblySymbolDefinition[]): AssemblySymbolDefinition[];
 /**
  * Finds every reference that targets a given symbol name, optionally scoped to
  * a container.

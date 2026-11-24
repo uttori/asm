@@ -148,6 +148,7 @@ export interface SerializableAddressRange extends Omit<AddressToLineRange, "file
  * address-to-source and source-to-address queries.
  */
 export declare class AddressToLineMapping {
+    #private;
     /** Fingerprinted source files indexed by {@link getFileIndex}. */
     fileList: AddressToLineFileEntry[];
     /** CRC32 of paths parallel to {@link fileList} for fast lookup. */

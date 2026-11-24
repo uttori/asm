@@ -69,22 +69,24 @@ export function encodeBossMask(data: Uint8Array) {
   if (!(data instanceof Uint8Array) || !data.length || data.length > 65536) {
     throw new Error("Boss mask needs 1..65536 bytes.");
   }
-  const output = [];
+  // One mask byte per eight input bytes plus at most one literal per input byte.
+  const output = new Uint8Array(Math.ceil(data.length / 8) + data.length);
+  let written = 0;
   for (let start = 0; start < data.length; start += 8) {
     let mask = 0;
-    const literals = [];
+    const maskOffset = written++;
     for (let bit = 0; bit < 8 && start + bit < data.length; bit++) {
       const index = start + bit;
       // Native history starts at zero, so the first two zero bytes need no literals either.
       const previous = index >= 2 ? data[index - 2] : 0;
       if (data[index] !== previous) {
         mask |= 1 << (7 - bit);
-        literals.push(data[index]);
+        output[written++] = data[index];
       }
     }
-    output.push(mask, ...literals);
+    output[maskOffset] = mask;
   }
-  const encoded = Uint8Array.from(output);
+  const encoded = output.slice(0, written);
   const decoded = expandBossMask(encoded, data.length);
   if (
     decoded.consumed !== encoded.length ||

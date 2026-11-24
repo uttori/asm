@@ -27,8 +27,17 @@ for (const spec of spc700Specifications) {
   forms.set(spec.mode, spec.opcode[0]);
   encodings.set(spec.mnemonic, forms);
 }
+/** Token sets for the fixed family literals, built once per distinct `list` string. */
+const familySets = new Map<string, ReadonlySet<string>>();
 /** True when `value` appears as a whitespace-separated token in `list`. */
-const families = (value: string, list: string): boolean => list.split(" ").includes(value);
+const families = (value: string, list: string): boolean => {
+  let set = familySets.get(list);
+  if (!set) {
+    set = new Set(list.split(" "));
+    familySets.set(list, set);
+  }
+  return set.has(value);
+};
 /** Pattern syntax comes from the same opcode matrix as the decoder, with a concrete bit placeholder. */
 const modulePatterns = spc700Specifications.map((specification) => ({
   specification,

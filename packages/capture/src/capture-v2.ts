@@ -779,6 +779,25 @@ export const captureChunkRecords = (
   return chunk.events;
 };
 
+/** Session identity bytes for the most recently decoded chunk; sessions are lowercase hex. */
+let lastSession = "";
+let lastSessionBytes = Buffer.alloc(16);
+
+/**
+ * Copies a short byte range into a plain array without an iterator.
+ * @param bytes Source bytes.
+ * @param start First byte offset.
+ * @param end Exclusive end offset.
+ * @returns Byte values in source order.
+ */
+const byteList = (bytes: Uint8Array, start: number, end: number): number[] => {
+  const list: number[] = [];
+  for (let index = start; index < end; index++) {
+    list.push(bytes[index]);
+  }
+  return list;
+};
+
 /**
  * Validate the entire envelope and every record before accepting any event.
  * @param bytes Bounded encoded chunk.
@@ -823,7 +842,11 @@ export function decodeCaptureChunk(
   captureSession(session);
   captureScope(scope);
   const b = decodeCaptureChunkBytes(bytes);
-  if (b.toString("hex", 8, 24) !== session) {
+  if (lastSession !== session) {
+    lastSessionBytes = Buffer.from(session, "hex");
+    lastSession = session;
+  }
+  if (b.compare(lastSessionBytes, 0, 16, 8, 24) !== 0) {
     throw new Error("Capture chunk belongs to another session.");
   }
   const sequence = b.readBigUInt64LE(24),
@@ -998,7 +1021,7 @@ export function decodeCaptureChunk(
       ordinal: String(ordinal),
       cycle: String(cycle),
       address: Number(address),
-      detail: { bytes: [...b.subarray(offset + 51, r)], state },
+      detail: { bytes: byteList(b, offset + 51, r), state },
       target: readCaptureTargetPayload(codec, version, state),
     });
     offset += length;

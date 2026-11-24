@@ -17,7 +17,7 @@ import {
 import { renderWebviewTemplate } from "../webview-template.js";
 import type { BinaryDrafts } from "./binary-drafts.js";
 import { PngCodec } from "./png-codec.js";
-import { PngDocument, type PixelStroke } from "./png-document.js";
+import { PngDocument, type PixelStroke, type PngPixelChange } from "./png-document.js";
 
 /** Narrow webview messages to plain objects before reading fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -34,6 +34,32 @@ function isPixelStroke(value: unknown): value is PixelStroke & { type: "paint" }
     Array.isArray(value.pixels) &&
     value.pixels.every((pixel) => typeof pixel === "number")
   );
+}
+
+/**
+ * Group changed positions into contiguous runs carrying the current palette indexes.
+ * @param indexes Current row-major document indexes.
+ * @param positions Unique changed positions in any order.
+ * @returns Runs ordered by offset, each with base64 indexes for its span.
+ */
+export function pixelRuns(
+  indexes: Uint8Array,
+  positions: readonly number[],
+): { offset: number; bytes: string }[] {
+  const sorted = positions.toSorted((left, right) => left - right);
+  const runs: { offset: number; bytes: string }[] = [];
+  for (let start = 0; start < sorted.length;) {
+    let end = start + 1;
+    while (end < sorted.length && sorted[end] === sorted[end - 1] + 1) {
+      end++;
+    }
+    runs.push({
+      offset: sorted[start],
+      bytes: Buffer.from(indexes.subarray(sorted[start], sorted[end - 1] + 1)).toString("base64"),
+    });
+    start = end;
+  }
+  return runs;
 }
 
 /** Cancellation can arrive during the awaited filesystem write. */
@@ -104,7 +130,19 @@ export class PngEditor implements CustomEditorProvider<PngDocument> {
       enableScripts: true,
       localResourceRoots: [Uri.joinPath(this.extensionUri, "media")],
     };
-    const update = () => {
+    const update = (change?: PngPixelChange) => {
+      // A webview at the change's base version applies only the rewritten runs; any other
+      // webview state requests a complete image with "ready".
+      if (change) {
+        void panel.webview.postMessage({
+          type: "pixels",
+          baseVersion: change.baseVersion,
+          version: document.version,
+          runs: pixelRuns(document.image.indexes, change.positions),
+          diskIssue: document.diskIssue ?? document.guidanceIssue,
+        });
+        return;
+      }
       void panel.webview.postMessage({
         type: "image",
         version: document.version,
@@ -124,9 +162,13 @@ export class PngEditor implements CustomEditorProvider<PngDocument> {
       if (value.type === "ready") {
         update();
       } else if (isPixelStroke(value)) {
+        const version = document.version;
         try {
           document.paint(value);
-          update();
+          // An applied stroke already published its runs; a no-op stroke still settles the webview.
+          if (document.version === version) {
+            update();
+          }
         } catch (error) {
           update();
           void panel.webview.postMessage({ type: "error", text: String(error) });

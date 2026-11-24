@@ -55,7 +55,7 @@ export function symbolAt(symbols, position) {
  * Resolves the definitions a reference points at, matching by name and a
  * compatible kind, falling back to a name-only match when no kind matches.
  * @param reference The reference to resolve.
- * @param allSymbols Every known symbol definition.
+ * @param allSymbols Every known symbol definition, or any superset of those named like the reference.
  * @returns The candidate definitions.
  */
 export function resolveDefinition(reference, allSymbols) {

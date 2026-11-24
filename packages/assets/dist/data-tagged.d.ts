@@ -90,27 +90,57 @@ export interface TaggedRecordRoot extends TaggedByteRange {
 }
 /** One physical record may be reached through several roots without being emitted twice. */
 export interface TaggedPhysicalRecord {
+    /**
+     *
+     */
     readonly record: DecodedTaggedRecord;
+    /**
+     *
+     */
     readonly rootIds: readonly string[];
 }
 /** Distinct decoded record boundaries that claim at least one of the same physical bytes. */
 export interface TaggedRecordOverlap {
+    /**
+     *
+     */
     readonly first: TaggedByteRange;
+    /**
+     *
+     */
     readonly second: TaggedByteRange;
+    /**
+     *
+     */
     readonly firstRootIds: readonly string[];
+    /**
+     *
+     */
     readonly secondRootIds: readonly string[];
 }
 /** Read-only root views; the caller must choose one physical source owner for assembly. */
 export interface TaggedRecordViews {
+    /**
+     *
+     */
     readonly views: readonly Readonly<{
         root: TaggedRecordRoot;
         decode: TaggedRecordDecode;
     }>[];
+    /**
+     *
+     */
     readonly records: readonly TaggedPhysicalRecord[];
+    /**
+     *
+     */
     readonly overlaps: readonly TaggedRecordOverlap[];
 }
 /** Attribution for one nonempty encoded span. Scalar formats also identify bindable operands. */
 export interface TaggedRecordFieldSpan {
+    /**
+     *
+     */
     readonly reference: string;
     /** Offset in bytes from the owning encoded asset. */
     readonly offset: number;

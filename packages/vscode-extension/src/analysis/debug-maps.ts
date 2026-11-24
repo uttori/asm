@@ -112,13 +112,78 @@ function isIdentityList(
 const resolvedConfigurationPath = (value: string, root: string | undefined): string =>
   path.isAbsolute(value) ? value : path.resolve(root ?? process.cwd(), value);
 
+/** Maximum entries retained by each file-content cache before evicting the least recently used. */
+const FILE_CACHE_LIMIT = 64;
+
+/** Cached derivation of a file, valid only while its modification time and size are unchanged. */
+interface FileCacheEntry<T> {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly value: T;
+}
+
+/**
+ * Bounded LRU cache of per-file derived values keyed by path and invalidated by stat identity.
+ * The file is statted before it is read, so a concurrent write leaves an entry keyed by the older
+ * stat and the next lookup reloads it.
+ */
+class FileDerivationCache<T> {
+  readonly #entries = new Map<string, FileCacheEntry<T>>();
+
+  constructor(private readonly derive: (file: string) => Promise<T>) {}
+
+  /**
+   * Return the cached value for an unchanged regular file, deriving it again when stale.
+   * @param file Absolute filename.
+   * @param stats Current stat result for the file.
+   * @returns Derived value for the file's current contents.
+   */
+  async get(file: string, stats: fs.Stats): Promise<T> {
+    const cached = this.#entries.get(file);
+    if (cached) {
+      this.#entries.delete(file);
+      if (cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+        this.#entries.set(file, cached);
+        return cached.value;
+      }
+    }
+    const value = await this.derive(file);
+    this.#entries.set(file, { mtimeMs: stats.mtimeMs, size: stats.size, value });
+    while (this.#entries.size > FILE_CACHE_LIMIT) {
+      const oldest = this.#entries.keys().next();
+      if (oldest.done) {
+        break;
+      }
+      this.#entries.delete(oldest.value);
+    }
+    return value;
+  }
+}
+
+/** Current source digests keyed by stat identity. */
+const sourceHashCache = new FileDerivationCache(async (file) =>
+  createHash("sha256")
+    .update(await fs.promises.readFile(file))
+    .digest("hex"),
+);
+
+/** Parsed maps that passed structural and identity-format validation; undefined when rejected. */
+const acceptedMapCache = new FileDerivationCache<DebugMap | undefined>(async (file) => {
+  const parsed: unknown = JSON.parse(await fs.promises.readFile(file, "utf8"));
+  return isStoredDebugMap(parsed) &&
+    validateDebugMap(parsed).length === 0 &&
+    isAcceptedDebugMap(parsed)
+    ? parsed
+    : undefined;
+});
+
 /**
  * SHA-256 for an exact current source file.
  * @param file Absolute source filename.
  * @returns Lowercase SHA-256 digest.
  */
-export const analysisSourceSha256 = (file: string): string =>
-  createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+export const analysisSourceSha256 = async (file: string): Promise<string> =>
+  sourceHashCache.get(file, await fs.promises.stat(file));
 
 /**
  * Enumerate deduplicated candidate source paths from map roots, the map directory, and workspace
@@ -150,21 +215,26 @@ const sourcePaths = (
  * @param [expectedFile] Only resolve this editor's source, avoiding unrelated file reads.
  * @returns Exact current source path, when one exists.
  */
-export const currentAnalysisSourcePath = (
+export const currentAnalysisSourcePath = async (
   source: DebugMapSource,
   candidate: AnalysisDebugMapCandidate,
   expectedFile?: string,
-): string | undefined =>
-  sourcePaths(source, candidate).find((file) => {
+): Promise<string | undefined> => {
+  for (const file of sourcePaths(source, candidate)) {
     if (expectedFile !== undefined && path.resolve(file) !== expectedFile) {
-      return false;
+      continue;
     }
     try {
-      return fs.statSync(file).isFile() && analysisSourceSha256(file) === source.sha256;
+      const stats = await fs.promises.stat(file);
+      if (stats.isFile() && (await sourceHashCache.get(file, stats)) === source.sha256) {
+        return file;
+      }
     } catch {
-      return false;
+      // Missing or unreadable sources are not current.
     }
-  });
+  }
+  return undefined;
+};
 
 /**
  * Finds bounded workspace debug maps whose target and ROM output identity exactly match.
@@ -178,13 +248,12 @@ export const findAnalysisDebugMapCandidates = async (
   const candidates: AnalysisDebugMapCandidate[] = [];
   for (const descriptor of await discoverAnalysisDebugMapFiles()) {
     try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(descriptor.file, "utf8"));
-      if (!isStoredDebugMap(parsed)) {
-        continue;
-      }
+      const parsed = await acceptedMapCache.get(
+        descriptor.file,
+        await fs.promises.stat(descriptor.file),
+      );
       if (
-        validateDebugMap(parsed).length > 0 ||
-        !isAcceptedDebugMap(parsed) ||
+        !parsed ||
         !identities.some(
           (candidate) =>
             parsed.target === candidate.target &&

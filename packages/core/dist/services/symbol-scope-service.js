@@ -2,6 +2,41 @@
 function relativeLabelBucket(table, depth) {
     return Object.hasOwn(table, depth) ? table[depth] : undefined;
 }
+/**
+ * Selects the leading `count` accepted addresses in search order, keeping duplicate addresses.
+ * The result equals sorting every accepted address (ascending for `direction` 1, descending
+ * otherwise) and truncating to `count` entries.
+ * @param table Relative-label bucket in definition order.
+ * @param accept Candidate filter; must reject non-comparable (NaN) addresses.
+ * @param direction Search direction.
+ * @param count Number of nearest addresses required.
+ * @returns Up to `count` addresses, nearest first.
+ */
+function nearestAddresses(table, accept, direction, count) {
+    const nearest = [];
+    for (const entry of table) {
+        if (!accept(entry)) {
+            continue;
+        }
+        if (nearest.length >= count) {
+            const farthest = nearest.at(-1);
+            if (farthest === undefined ||
+                (direction === 1 ? entry.addr >= farthest : entry.addr <= farthest)) {
+                continue;
+            }
+        }
+        let index = nearest.length;
+        while (index > 0 &&
+            (direction === 1 ? nearest[index - 1] > entry.addr : nearest[index - 1] < entry.addr)) {
+            index--;
+        }
+        nearest.splice(index, 0, entry.addr);
+        if (nearest.length > count) {
+            nearest.pop();
+        }
+    }
+    return nearest;
+}
 /** Resolves, qualifies, and stores labels across namespaces, macros, and file-local rules. */
 export class SymbolScopeService {
     host;
@@ -310,12 +345,9 @@ export class SymbolScopeService {
             throw new Error(`Error: No unnamed label '${label}' found ${parsed.direction === 1 ? "after" : "before"} ${currentAddress.toString(16)}.`);
         }
         const unit = this.host.moduleIdentity ?? this.objectFileKey();
-        const ordered = table
-            .filter((entry) => (!entry.unit || entry.unit === unit) &&
-            (!this.host.moduleIdentity || entry.section === this.host.moduleSection))
-            .filter((entry) => parsed.direction === 1 ? entry.addr > currentAddress : entry.addr < currentAddress)
-            .map((entry) => entry.addr)
-            .toSorted((left, right) => (parsed.direction === 1 ? left - right : right - left));
+        const ordered = nearestAddresses(table, (entry) => (!entry.unit || entry.unit === unit) &&
+            (!this.host.moduleIdentity || entry.section === this.host.moduleSection) &&
+            (parsed.direction === 1 ? entry.addr > currentAddress : entry.addr < currentAddress), parsed.direction, parsed.count);
         if (ordered.length < parsed.count) {
             throw new Error(`Error: No unnamed label '${label}' found ${parsed.direction === 1 ? "after" : "before"} ${currentAddress.toString(16)}.`);
         }
@@ -330,12 +362,9 @@ export class SymbolScopeService {
             }
             const table = relativeLabelBucket(direction === 1 ? this.host.forwardLabels : this.host.backwardLabels, 0) ?? [];
             const unit = this.host.moduleIdentity ?? this.objectFileKey();
-            const values = table
-                .filter((entry) => (!entry.unit || entry.unit === unit) &&
+            const values = nearestAddresses(table, (entry) => (!entry.unit || entry.unit === unit) &&
                 (!this.host.moduleIdentity || entry.section === this.host.moduleSection) &&
-                (direction === 1 ? entry.addr > address : entry.addr < address))
-                .map((entry) => entry.addr)
-                .toSorted((a, b) => (direction === 1 ? a - b : b - a));
+                (direction === 1 ? entry.addr > address : entry.addr < address), direction, count);
             if (values.length < count) {
                 throw new Error(`Error: No unnamed label '${text}' found ${direction === 1 ? "after" : "before"} ${address.toString(16)}.`);
             }

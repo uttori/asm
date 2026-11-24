@@ -229,8 +229,9 @@ export const validateCaptureCapabilities = (value, scope = "snes.65816.instructi
     if (scope === "snes.sa1.instructions" ||
         (scope === "snes.65816.instructions" &&
             isFieldRecord(value) &&
-            value.requiredReserveBytes === 94))
+            value.requiredReserveBytes === 94)) {
         reserve = 94;
+    }
     if (scope === "nes.cpu-bus-ppu") {
         reserve = 128;
     }
@@ -391,11 +392,32 @@ export const captureChunkRecords = (chunk) => {
     }
     return chunk.events;
 };
+/** Session identity bytes for the most recently decoded chunk; sessions are lowercase hex. */
+let lastSession = "";
+let lastSessionBytes = Buffer.alloc(16);
+/**
+ * Copies a short byte range into a plain array without an iterator.
+ * @param bytes Source bytes.
+ * @param start First byte offset.
+ * @param end Exclusive end offset.
+ * @returns Byte values in source order.
+ */
+const byteList = (bytes, start, end) => {
+    const list = [];
+    for (let index = start; index < end; index++) {
+        list.push(bytes[index]);
+    }
+    return list;
+};
 export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     captureSession(session);
     captureScope(scope);
     const b = decodeCaptureChunkBytes(bytes);
-    if (b.toString("hex", 8, 24) !== session) {
+    if (lastSession !== session) {
+        lastSessionBytes = Buffer.from(session, "hex");
+        lastSession = session;
+    }
+    if (b.compare(lastSessionBytes, 0, 16, 8, 24) !== 0) {
         throw new Error("Capture chunk belongs to another session.");
     }
     const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
@@ -455,8 +477,9 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         const hostMapping = scope === "snes.65816.instructions" && version === 2;
         const mapped = hostMapping || scope === "snes.sa1.instructions";
         let stateSize = nes ? 37 : 16;
-        if (mapped)
+        if (mapped) {
             stateSize = 39;
+        }
         if (b.readUInt16LE(offset) !== 1 ||
             (version !== 1 && !hostMapping) ||
             b.readUInt32LE(offset + 16) !== profileId ||
@@ -487,8 +510,9 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
                 origin2: b.readUInt32LE(r + 12),
             };
             for (let index = n; index < 3; index++) {
-                if (state["origin" + index] !== 0xffffffff)
+                if (state["origin" + index] !== 0xffffffff) {
                     throw new Error("Unused GSU fetch origin.");
+                }
             }
         }
         else if (nes) {
@@ -538,14 +562,15 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
             };
             if (mapped) {
                 // Slots beyond the fetched opcode and operands must carry the unknown sentinel.
-                for (let i = 0; i < 4; i++) {
-                    const origin = b.readUInt32LE(r + 16 + 4 * i);
-                    if (i >= n && origin !== 0xffffffff)
+                for (let slot = 0; slot < 4; slot++) {
+                    const origin = b.readUInt32LE(r + 16 + 4 * slot);
+                    if (slot >= n && origin !== 0xffffffff) {
                         throw new Error("Unused SA-1 fetch origin.");
-                    state["origin" + i] = origin;
+                    }
+                    state["origin" + slot] = origin;
                 }
-                ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, i) => {
-                    state[name] = b[r + 32 + i];
+                ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, field) => {
+                    state[name] = b[r + 32 + field];
                 });
             }
             if (state.e > 1 || ((state.pb << 16) | state.pc) !== Number(address)) {
@@ -561,7 +586,7 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
             ordinal: String(ordinal),
             cycle: String(cycle),
             address: Number(address),
-            detail: { bytes: [...b.subarray(offset + 51, r)], state },
+            detail: { bytes: byteList(b, offset + 51, r), state },
             target: readCaptureTargetPayload(codec, version, state),
         });
         offset += length;

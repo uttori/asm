@@ -5,7 +5,7 @@ import { publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceConten
 import { verifySnesAssetSymbolPlacements, } from "./asset-requirements.js";
 import { checkSnesSourceLayout, checkSnesPlacements, } from "./rom-layout/check.js";
 import { checkSnesCodeFlow } from "./rom-layout/code-flow.js";
-import { checkSnesRomExpansion } from "./rom-layout/expansion.js";
+import { checkSnesRomExpansion, checkSnesRomTruncation, } from "./rom-layout/expansion.js";
 import { checkRawBlockConsumption } from "./rom-layout/raw-consumption.js";
 /** Produce symbolic records without running layout checks that require a linked ROM or publishing artifacts. */
 export function inspectSnesSourceModule(options) {
@@ -186,8 +186,13 @@ export function inspectSnesSource(options) {
         if (options.expansion && (!options.rawBlocks || options.originalContent)) {
             throw new Error("Expansion requires the immutable original raw-block contract and editable source.");
         }
+        if (options.truncate && (!options.rawBlocks || options.originalContent || options.expansion)) {
+            throw new Error("Truncation requires the immutable original raw-block contract and editable source.");
+        }
         if (options.rawBlocks) {
-            diagnostics.push(...checkSnesRomExpansion(content, options.rawBlocks.original, options.expectedSize, options.expansion, options.placements?.objects));
+            diagnostics.push(...(options.truncate
+                ? checkSnesRomTruncation(content, options.rawBlocks.original, options.expectedSize)
+                : checkSnesRomExpansion(content, options.rawBlocks.original, options.expectedSize, options.expansion, options.placements?.objects)));
         }
         diagnostics.push(...codeFlow.diagnostics, ...rawIssues.map((message) => ({ code: "raw-consumption", message })));
         if (options.placements) {
@@ -259,6 +264,7 @@ function checkedSnesSourceBuild(options) {
             ...(options.extents?.length ? ["declared-fixed-extents"] : []),
             ...(options.placements ? ["declared-placements-and-references"] : []),
             ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
+            ...(options.truncate ? ["declared-truncation-header-and-checksum"] : []),
             ...(options.originalContent ? ["pure-ROM-equality"] : []),
             ...(options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : []),
             ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),

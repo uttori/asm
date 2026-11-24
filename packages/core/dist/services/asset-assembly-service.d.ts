@@ -2,6 +2,9 @@ import type { AssetEmissionConversion } from "../addressToLine.js";
 import type { Assembler } from "../assembler.js";
 import type { ParsedAssetCall, AssetValueNode } from "../ir/asset-call.js";
 import type { AssetFormatField, AssetFormatRegion } from "../plugin/contracts.js";
+/**
+ *
+ */
 type AssetBinding = Extract<AssetValueNode, {
     kind: "number";
 }>;

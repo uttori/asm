@@ -9,7 +9,7 @@ import {
   parseTree,
   type Node,
   type ParseError,
-} from "jsonc-parser/lib/esm/main.js";
+} from "jsonc-parser";
 
 /** Version 1 catalogues are objects with a non-array palette map. Other JSON is rejected. */
 function isSpritePaletteCatalog(value: unknown): value is SpritePaletteCatalog {

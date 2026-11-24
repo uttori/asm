@@ -47,7 +47,8 @@ export class NodeStdioSidecarTransport implements DebugSidecarTransport {
   #resolveExit: () => void = () => undefined;
   #terminalError: Error | undefined;
   #notified = false;
-  #stderr = Buffer.alloc(0);
+  #stderrParts: Buffer[] = [];
+  #stderrBytes = 0;
   #exited = false;
   #closePromise: Promise<void> | undefined;
 
@@ -105,7 +106,7 @@ export class NodeStdioSidecarTransport implements DebugSidecarTransport {
    * @returns Accumulated stderr text capped by maxStderrBytes.
    */
   get stderr(): string {
-    return this.#stderr.toString("utf8");
+    return this.#compactStderr().toString("utf8");
   }
 
   /**
@@ -161,8 +162,24 @@ export class NodeStdioSidecarTransport implements DebugSidecarTransport {
   #captureStderr(data: Buffer): void {
     const text = data.toString("utf8").replaceAll(this.#session, "[redacted]");
     this.#onStderr?.(text);
-    const combined = Buffer.concat([this.#stderr, Buffer.from(text, "utf8")]);
-    this.#stderr = combined.subarray(Math.max(0, combined.length - this.#maxStderrBytes));
+    const bytes = Buffer.from(text, "utf8");
+    this.#stderrParts.push(bytes);
+    this.#stderrBytes += bytes.length;
+    if (this.#stderrBytes > this.#maxStderrBytes * 2) {
+      this.#compactStderr();
+    }
+  }
+
+  /**
+   * Collapses retained stderr fragments to the newest `maxStderrBytes` bytes.
+   * @returns The bounded stderr tail; fragments are only joined when read or when retention doubles the limit.
+   */
+  #compactStderr(): Buffer {
+    const combined = Buffer.concat(this.#stderrParts, this.#stderrBytes);
+    const tail = combined.subarray(Math.max(0, combined.length - this.#maxStderrBytes));
+    this.#stderrParts = [tail];
+    this.#stderrBytes = tail.length;
+    return tail;
   }
 
   #handleExit(code: number | null, signal: NodeJS.Signals | null): void {

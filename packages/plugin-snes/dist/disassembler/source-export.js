@@ -863,28 +863,33 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
         if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
             // A physical byte shared by different processors or decoder variants has no unique source spelling.
             if (group.length !== records.length ||
-                records.some((node) => node.addressSpace !== "snes.superfx.bus"))
+                records.some((node) => node.addressSpace !== "snes.superfx.bus")) {
                 continue;
+            }
             const first = records[0];
             const bytes = rom.read(offset, first.size);
-            if (!bytes)
+            if (!bytes) {
                 continue;
+            }
             const spellings = records.map((node) => {
-                if (node.size !== first.size)
+                if (node.size !== first.size) {
                     return undefined;
+                }
                 const decoded = decodeCapturedSuperFx(bytes, node.address, node.incomingState);
                 if (!decoded ||
                     decoded.specificationId !== node.specificationId ||
-                    decoded.opcode !== node.opcode)
+                    decoded.opcode !== node.opcode) {
                     return undefined;
+                }
                 if (decoded.mode === "relative") {
                     // The two-digit branch operand preserves the displacement across CPU/GSU bank aliases.
                     return decoded.mnemonic + " " + hex(bytes[1], 2);
                 }
                 const mnemonic = formatSuperFxInstruction(decoded);
                 // The assembler emits the prefix for ALT-dependent mnemonics. The captured selector already owns that byte.
-                if (node.incomingState.alt !== 0)
+                if (node.incomingState.alt !== 0) {
                     return "db " + [...bytes].map((byte) => hex(byte, 2)).join(",") + " ; " + mnemonic;
+                }
                 return mnemonic;
             });
             const line = spellings[0];
@@ -904,15 +909,17 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
         if (sa1 && records.length !== group.length) {
             // The other CPU may have observed an incompatible width for these exact bytes.
             const accepted = new Set(records);
-            if (group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node)))
+            if (group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node))) {
                 continue;
+            }
         }
         const shared = sa1 &&
             records.some((node) => node.addressSpace === SNES_CPU_ADDRESS_SPACE &&
                 isCapturedRomInstruction(node, runtimeEvidence));
         let execution;
-        if (sa1)
+        if (sa1) {
             execution = shared ? "S-CPU and SA-1" : "SA-1";
+        }
         const dynamicMap = mapper === "sa1rom" || mapper === "bigsa1rom";
         const variants = records
             .toSorted((left, right) => left.id.localeCompare(right.id))
@@ -1290,7 +1297,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
             }
             const offset = toFileOffset(record.addressSpace, record.address, mapper, rom.length);
             if (offset !== undefined) {
-                const field = structIndex.at(offset)[0];
+                const field = structIndex.at(offset).at(0);
                 if (field) {
                     typedFunctionTargets.set(offset, field);
                     return false;
@@ -1511,11 +1518,13 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 closedTable = true;
             }
             if (span.instruction?.execution !== execution) {
-                if (execution)
+                if (execution) {
                     lines.push("; End " + execution + " coverage");
+                }
                 execution = span.instruction?.execution;
-                if (execution)
+                if (execution) {
                     lines.push("; Executed by " + execution);
+                }
             }
             const useSuperFx = span.instruction?.superFx === true;
             if (inSuperFx !== useSuperFx) {
@@ -1730,10 +1739,12 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
         if (table) {
             lines.push("endDataStructs");
         }
-        if (execution)
+        if (execution) {
             lines.push("; End " + execution + " coverage");
-        if (inSuperFx)
+        }
+        if (inSuperFx) {
             lines.push("arch 65816");
+        }
         emitFile(directory, bankPath, formatComments(`${lines.join("\n")}\n`), "source", files);
     }
     if (rom.identity.headerSize === 512) {

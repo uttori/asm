@@ -100,7 +100,9 @@ export function decodeCaptureChunkBytes(bytes) {
     if (payload.length !== decodedLength) {
         throw new Error("Capture decoded payload length disagrees.");
     }
-    const raw = Buffer.concat([stored.subarray(0, 64), payload]);
+    const raw = Buffer.allocUnsafe(64 + decodedLength);
+    stored.copy(raw, 0, 0, 64);
+    raw.set(payload, 64);
     raw.writeUInt16LE(0, 6);
     raw.writeUInt32LE(decodedLength, 48);
     raw.writeUInt32LE(crc32cBytes(raw, true), 56);

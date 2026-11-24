@@ -467,3 +467,49 @@ test.serial(
     t.deepEqual(host.requirements.at(-1), { counts: true, bytes: false, state: true });
   },
 );
+
+test.serial(
+  "only unsaved-state transitions of build inputs or assembly buffers invalidate information",
+  (t) => {
+    const controller = setup();
+    t.teardown(() => controller.dispose());
+    const document = host.editor?.document;
+    if (!host.editor || !document || !isTextDocument(document)) {
+      throw new Error("document stub");
+    }
+    host.editor.document.isDirty = true;
+    controller.documentChanged(document);
+    t.is(host.invalidations, 1);
+    controller.documentChanged(document);
+    t.is(host.invalidations, 1, "further edits to an unsaved buffer change no facts");
+    host.editor.document.isDirty = false;
+    controller.documentChanged(document);
+    t.is(host.invalidations, 2, "returning to the saved revision restores the dependency");
+    Object.assign(controller.provider, { tracks: () => false });
+    host.editor.document.languageId = "json";
+    host.editor.document.isDirty = true;
+    controller.documentChanged(document);
+    controller.documentSaved(document);
+    t.is(host.invalidations, 2, "untracked non-assembly files cannot change build maps");
+  },
+);
+
+test.serial("scrolling waits for a settled viewport and skips an unchanged one", async (t) => {
+  const controller = setup(["RTS", "RTS"]);
+  t.teardown(() => controller.dispose());
+  const editor = host.editor;
+  if (!host.editor || !editor || !isTextEditor(editor)) {
+    throw new Error("editor stub");
+  }
+  controller.refresh(editor);
+  await settle();
+  t.is(host.requests, 1);
+  controller.viewportChanged(editor);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  t.is(host.requests, 1, "an identical viewport does no provider work");
+  host.editor.visibleRanges = [{ start: { line: 1 }, end: { line: 1 } }];
+  controller.viewportChanged(editor);
+  controller.viewportChanged(editor);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  t.is(host.requests, 2, "repeated scroll events coalesce into one query");
+});

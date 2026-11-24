@@ -4,8 +4,8 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "8b841e31bfb131b08c46cb53461c371f3271f0381648cdb82ed9bcbb49180a02",
-  "noticesSha256": "d50282b5a1bc3d1e52a31a580622c6a693380bc2f3536b59741532c58304fdcd",
+  "sha256": "a7d512fa6451025c3d8e77bb78db724f5cde6571d37a2011bade4d82f015e87d",
+  "noticesSha256": "8ebce5d2ddad0b9b7d88c0066418af55d8bdec2f3ba8f154a433698651f4eed5",
   "inputs": [
     {
       "file": "node_modules/@uttori/data-tools/dist/data-buffer.js",
@@ -46,30 +46,6 @@
     {
       "file": "node_modules/brace-expansion/dist/commonjs/index.js",
       "sha256": "259b695c6bb89e19b92dba0fbe4662c840b838dc4b73afa4d35a9b9c404e7ed4"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/impl/edit.js",
-      "sha256": "7e7bf98e740f560026df079056d3b0f5f34628124a8d34e2765fb101dde12911"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/impl/format.js",
-      "sha256": "e57dee56700a844b18dea11548f9ba42b17bc857bde5bcd39554af06ca95bb1f"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/impl/parser.js",
-      "sha256": "74fae1bbebf290a04e46c5457ac5d97988146a5503ea35d9f0c4c3768acd5a26"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/impl/scanner.js",
-      "sha256": "e737e1774f87ca88d85d73e3bafff688b78cac06b81c53b96c54da8b3ca86cd9"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/impl/string-intern.js",
-      "sha256": "3a0aad3f56c3e0728812c7584568c0ff200bce1ca58cf40e946f01fdb54c5752"
-    },
-    {
-      "file": "node_modules/jsonc-parser/lib/esm/main.js",
-      "sha256": "72ff182105e158a1505ca3ecbf3f30359abb138a3980edaef1db7f4010ffb7dc"
     },
     {
       "file": "node_modules/minimatch/dist/commonjs/assert-valid-pattern.js",
@@ -693,7 +669,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
+      "sha256": "96cf78a601aa6bf605aa93bfba637796d74fdfa411dba535c928382d52a5cd67"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
@@ -701,7 +677,7 @@
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "a4233fc15e093d57a5aca738b3c4006d34dc87361dcb7dfbaf6942b8d19aed6f"
+      "sha256": "96de7356ff7695710659547fbbe011c771d3a94171b40de5ea73c0b2e80e1fc1"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -718,6 +694,14 @@
     {
       "file": "packages/assets/src/limits.ts",
       "sha256": "ee2bf2076712aaa044219f32595eb0d04abd306e6343ab5293f1005d7b245f06"
+    },
+    {
+      "file": "packages/assets/src/native/index.ts",
+      "sha256": "1a036003976cd1e789bf3a0942ccf63b654af24d9844bfac966f50de863df512"
+    },
+    {
+      "file": "packages/assets/src/native/wasm-binary.ts",
+      "sha256": "34d304f386a189cc58e8934279bdd75d736ece9f7444b648f79c2c501a0ab356"
     },
     {
       "file": "packages/assets/src/png-edit.ts",
@@ -745,7 +729,7 @@
     },
     {
       "file": "packages/assets/src/snes.ts",
-      "sha256": "541ac70b52268175866ac20d5077e4e14e4ec251d0bcc8875ce4beaf5352d82b"
+      "sha256": "98eb98fba1f9bfb76365f034a2a52c345f95b032b28b7581227c7ae94fca0ce3"
     },
     {
       "file": "packages/assets/src/validation.ts",
@@ -753,7 +737,7 @@
     },
     {
       "file": "packages/capture/src/capture-compression.ts",
-      "sha256": "c6cdfa8e319ebe68b9e75873e1aa178efaa82093fc11440f1b99a22620453c84"
+      "sha256": "4b1253a7cce87ba0b8505b220214e004aa62fb79c520ca7321c01df280a248ca"
     },
     {
       "file": "packages/capture/src/capture-context.ts",
@@ -781,7 +765,7 @@
     },
     {
       "file": "packages/capture/src/capture-v2.ts",
-      "sha256": "041189a5e122fbbc0e01b8c8e38f08ba1bfe963cf789b9e6fdb6af1077e77582"
+      "sha256": "b64d8bc44af947aaaad6ed801a304cc5d26507127fcb4185bc07d024c95dab9b"
     },
     {
       "file": "packages/capture/src/index.ts",
@@ -801,7 +785,7 @@
     },
     {
       "file": "packages/core/src/addressToLine.ts",
-      "sha256": "32ab52566deb71132465d17927aed45f45d13cd9821bb230406ee11606c815d2"
+      "sha256": "7b3b46c912b176021b02e170dfb1fe838d0b970693f7c096e1baec71788472b1"
     },
     {
       "file": "packages/core/src/architecture-registry.ts",
@@ -813,7 +797,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "7565b6bf4de5f215ec3c01194c3d6ccaf07bd90098437eee43460faaa5657780"
+      "sha256": "a9a34a3dba0c61307b3fdbb67273aa20d8974c679e508deb8ff906ee2ec55683"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -925,7 +909,7 @@
     },
     {
       "file": "packages/core/src/ir/expression-node.ts",
-      "sha256": "0c6fd7680559313fef5c0665ea0168a9efc3cffc171a7768857b6ad3cdf519bf"
+      "sha256": "973e08a7e6c0e90bc3220fa8b1486c75ae6eea63e905d547ed34676de3218f49"
     },
     {
       "file": "packages/core/src/ir/expression-occurrence.ts",
@@ -1053,7 +1037,7 @@
     },
     {
       "file": "packages/core/src/mathcore.ts",
-      "sha256": "0d7a1cc6cd227b0445a5c124dacfc3599f0ad08ea7fe4446906ca8e9955ad1c8"
+      "sha256": "3cedfd650cac175f51881b290af48ddc4dba490442f90d9f6c89e4c99e069bfe"
     },
     {
       "file": "packages/core/src/operand-resolver.ts",
@@ -1165,7 +1149,7 @@
     },
     {
       "file": "packages/core/src/services/program-model-builder.ts",
-      "sha256": "60d01f6071230badb5bae65ce8e5422a68289d8cde60518cc9dd6607183f989c"
+      "sha256": "97c9588b9e76b1e3b31e860a14f33ac78a87f09b8d2476f4bd2685d8da973814"
     },
     {
       "file": "packages/core/src/services/source-link-recipe.ts",
@@ -1185,7 +1169,7 @@
     },
     {
       "file": "packages/core/src/services/symbol-scope-service.ts",
-      "sha256": "eb92a35fb7acd352b6ac02d8a52e124ecbab0893d00315c9d22819738e9f2682"
+      "sha256": "efa1557edb443ad448e39c9425ed9ab8a3f6a30e2a46ef694928a83ce04e36e8"
     },
     {
       "file": "packages/core/src/source-field-edits.ts",
@@ -1225,7 +1209,7 @@
     },
     {
       "file": "packages/debug-adapter/src/dap.ts",
-      "sha256": "6a49b59e33d3ee6adfff84b239d50d68be4da24e307b60fda0cbc5e3d4cca747"
+      "sha256": "bd76e17e8eff25453dfcaf318b2264c66411c2f18697fdec98ff266fbc95197c"
     },
     {
       "file": "packages/debug-adapter/src/debug-expression.ts",
@@ -1241,7 +1225,7 @@
     },
     {
       "file": "packages/debug-adapter/src/node-stdio-transport.ts",
-      "sha256": "f8bc2bacb96d052615381f9e3c280d3a81f4f0906366b219558ff460231c6ea6"
+      "sha256": "185e75d5f7afc768aa1400be65ecf7b4cc147a1d194ebb87ef40697b76aa1df1"
     },
     {
       "file": "packages/debug-adapter/src/replay-backend.ts",
@@ -1257,7 +1241,7 @@
     },
     {
       "file": "packages/debug-adapter/src/sidecar-protocol.ts",
-      "sha256": "3aeb1a672db3d69231d56e3aba1b18921d9a2aa10d4120a3abed68a9e89e007f"
+      "sha256": "5cc33cfbd0faa7cd5ec0b9db1f16cd8405291bc370f72233d72801f77b69404d"
     },
     {
       "file": "packages/debug-adapter/src/sidecar-server.ts",
@@ -1273,7 +1257,7 @@
     },
     {
       "file": "packages/debug-sidecar-ares/src/ares-process-host.ts",
-      "sha256": "127e843a31071ed898182a745469d98396a5fc414367f48e277190379d454a1d"
+      "sha256": "de8826dd8d38270ee5f9ae0bd6d7fbf91503790e7b662ad9449d9db2f5aa1f01"
     },
     {
       "file": "packages/debug-sidecar-ares/src/gdb-rsp-client.ts",
@@ -1288,6 +1272,30 @@
       "sha256": "9c85732085ada31b365740112458f787cdda813bcaea847016cbd2077d6aa52f"
     },
     {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/edit.js",
+      "sha256": "1e1a267fab1a58895e073e3698e8461dbfde3d667589cec48278c59b8a310a93"
+    },
+    {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/format.js",
+      "sha256": "d45f3774aee20aa65d100cb91203cd0b91bcf1f377c59431bb0df542d634cef2"
+    },
+    {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/parser.js",
+      "sha256": "0e2889746a553214047b7add685a6d17a87d4e5994e89d1321753cd62afdfd3e"
+    },
+    {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/scanner.js",
+      "sha256": "afdcfd728bf1416c4f7d25a2a27befbd3f9998d0d301e6772f504a455e4a6e16"
+    },
+    {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/string-intern.js",
+      "sha256": "3a0aad3f56c3e0728812c7584568c0ff200bce1ca58cf40e946f01fdb54c5752"
+    },
+    {
+      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/main.js",
+      "sha256": "d09565a36368b66aedf0a800b8556239f86c8571ded62218ff93483cfe965844"
+    },
+    {
       "file": "packages/disassembler/src/analysis/analysis-graph.ts",
       "sha256": "f3740d23191cd2b69764bc9ac5474fa99d7cac719347a9a19b12ccd072ea9480"
     },
@@ -1297,7 +1305,7 @@
     },
     {
       "file": "packages/disassembler/src/analysis/instruction-annotations.ts",
-      "sha256": "757e5ef474eac27be8ef356c663917df51c140666fcb44b92f7ee4992eea5020"
+      "sha256": "9c96bac305f49159cca8dddca009c39a0b644a7b4a0e61c2a21dfa398766fde0"
     },
     {
       "file": "packages/disassembler/src/analysis/project-evidence.ts",
@@ -1305,7 +1313,7 @@
     },
     {
       "file": "packages/disassembler/src/analysis/static-analysis.ts",
-      "sha256": "784407446cd73b5fb8d29d17eebe004a1cc39b24d439b8a4f050e8fc5baaf731"
+      "sha256": "b7a64800563ae666b1418266be7c91b7aa8084f09dcf3de50a3103f2eeb2ebff"
     },
     {
       "file": "packages/disassembler/src/index.ts",
@@ -1373,7 +1381,7 @@
     },
     {
       "file": "packages/disassembler/src/model/rom-image.ts",
-      "sha256": "2c6875542c6f45b61110bea463c8c03a40ea43b6003fbaf81f890800eaf07578"
+      "sha256": "e2681287dbb566b115052dce6289af8736d6a7a5aa2cd31a83b4ecf102de7604"
     },
     {
       "file": "packages/disassembler/src/model/runtime-bus-types.ts",
@@ -1473,7 +1481,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-trace.ts",
-      "sha256": "742ef61bb9d84c1b576b37a5a6b02234dd2ac55f52d51b94ceaf9aee058d2c1e"
+      "sha256": "b1666980a6a09b4250b7bc6f52817896e5af58406127825ddfde8dcfd9d88c3a"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-transfer.ts",
@@ -1529,7 +1537,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/initialization.ts",
-      "sha256": "a2f6c2effa4d21313f8092f1c87e7fdb69cefcd0247e9d3cb655bac1083fe347"
+      "sha256": "b588520d9f33a96b6e6c0e636dbdc5a0b95644237ecca675066ad7a0876fb8ec"
     },
     {
       "file": "packages/disassembler/src/source-project/input-snapshot.ts",
@@ -1561,7 +1569,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",
-      "sha256": "aa4c3f2afcabbbe7d7f081027534393c703274c8db2d00f7a5c75c904a2ae580"
+      "sha256": "453acf8685a44fecde489e547170ac3190ff873c68437b3dd9e1116651a1c93a"
     },
     {
       "file": "packages/disassembler/src/source-project/source-link.ts",
@@ -1577,7 +1585,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-graph-query.ts",
-      "sha256": "2a3119aa50d0d5c44395b7f9d44f4d0fdfe21c10c1167848c68498248c58ec83"
+      "sha256": "67af16fb5d0005029c9aa804bc4f7db6cc62993aa8b0fc4908c430a4865a20bf"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-graphics-query.ts",
@@ -1637,7 +1645,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-store.ts",
-      "sha256": "95744b2c4c7279762b805cb5338738925f4ae71b6fcbbcf18d2b12c424756c96"
+      "sha256": "ae4abf6ce8409bb5acaf4cd9eaabacd3c4945767b91d571649a79a0e2a402166"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-trace-stage.ts",
@@ -1785,7 +1793,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/typed-architecture.ts",
-      "sha256": "a880860334b52157e922b84d0f7592b12056f604c72c0f3aa7010ab6638de812"
+      "sha256": "e6a055b2274ca8363e0f7cf2ce20b08dfab3f53ec7219056ee7dc4ca132b2aac"
     },
     {
       "file": "packages/plugin-loader-node/src/build-configuration.ts",
@@ -1853,7 +1861,7 @@
     },
     {
       "file": "packages/plugin-snes/src/architectures/typed-65816.ts",
-      "sha256": "6c368f79d95ad0d8a566b61c2988664eb06cf22f244e20837dda7be00979cbad"
+      "sha256": "d92300f496e9d2a50559de25fb45f9cb6c2da43df11ef5f1063407dfbd9f9216"
     },
     {
       "file": "packages/plugin-snes/src/asar/compatibility.ts",
@@ -2072,24 +2080,48 @@
       "sha256": "b640ee4a290b4f884ff588b67ea2b3d7d6ba205686970f97ec9dbca3b54763fe"
     },
     {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/edit.js",
+      "sha256": "1e1a267fab1a58895e073e3698e8461dbfde3d667589cec48278c59b8a310a93"
+    },
+    {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/format.js",
+      "sha256": "d45f3774aee20aa65d100cb91203cd0b91bcf1f377c59431bb0df542d634cef2"
+    },
+    {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/parser.js",
+      "sha256": "0e2889746a553214047b7add685a6d17a87d4e5994e89d1321753cd62afdfd3e"
+    },
+    {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/scanner.js",
+      "sha256": "afdcfd728bf1416c4f7d25a2a27befbd3f9998d0d301e6772f504a455e4a6e16"
+    },
+    {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/impl/string-intern.js",
+      "sha256": "3a0aad3f56c3e0728812c7584568c0ff200bce1ca58cf40e946f01fdb54c5752"
+    },
+    {
+      "file": "packages/vscode-extension/node_modules/jsonc-parser/lib/esm/main.js",
+      "sha256": "d09565a36368b66aedf0a800b8556239f86c8571ded62218ff93483cfe965844"
+    },
+    {
       "file": "packages/vscode-extension/node_modules/vscode-languageserver-types/lib/esm/main.js",
       "sha256": "b19fb0b439f3a60cfeb0e623c0f8003263449ce4f989386eb8680ce75d13d91d"
     },
     {
       "file": "packages/vscode-extension/src/analysis/annotation-controller.ts",
-      "sha256": "d49d6f4d5ab631403eb98e47026e2fd88c86baae08a11054a0e9048e5043f571"
+      "sha256": "fa093a3b1e540754a7ba5b452906e87ebddcfb330e95579ec4cf7a5aa57af6e3"
     },
     {
       "file": "packages/vscode-extension/src/analysis/build-coverage.ts",
-      "sha256": "a6c1a8cc332a1acebbbe6410932f30dd16d9033cf12e02b15e4871dbaef5d7b9"
+      "sha256": "57f5cad1f03685f02999b7f4ab8836da4ef3d78b0f1f4314f5e179b9e971b12f"
     },
     {
       "file": "packages/vscode-extension/src/analysis/coverage-tree.ts",
-      "sha256": "dcde0a5a970c43ade3201aebc96034b58d427ca8d9cceef20b7517289cec6cfa"
+      "sha256": "519a11de1d0970f3759a2314e08caea4116387366ff71518f4f381af8f30520c"
     },
     {
       "file": "packages/vscode-extension/src/analysis/debug-maps.ts",
-      "sha256": "0078baa97588cc5c2dc82d0739107840e9c0befec8573c6164a9588109a61ccb"
+      "sha256": "54648f252ec185aa934fd248830fa72e969f05729cc05984408b2dbfea18a339"
     },
     {
       "file": "packages/vscode-extension/src/analysis/evidence-inspector.ts",
@@ -2101,7 +2133,7 @@
     },
     {
       "file": "packages/vscode-extension/src/analysis/navigation.ts",
-      "sha256": "f5f83ed0dc558056cf9350ce52986873164337c10017a4c1a79d59085be63241"
+      "sha256": "8c44665cc756fe92331e52a32d6978478e0e1d6635a7ccbb7c8d49bb1271a2cf"
     },
     {
       "file": "packages/vscode-extension/src/analysis/project-discovery.ts",
@@ -2113,11 +2145,11 @@
     },
     {
       "file": "packages/vscode-extension/src/analysis/worker-client.ts",
-      "sha256": "77d349abccf85484ea03d59409f76effb2642fa9199562e8b88d8bb171b2554f"
+      "sha256": "cb01286fa9d7f27897e898e7838e562c896394765d84119d63af3ad32a9ef877"
     },
     {
       "file": "packages/vscode-extension/src/asset-preview-controller.ts",
-      "sha256": "c75c3ce91a21361278dd65a310c7471ff4e344c16df6b6a032f4851c408e9454"
+      "sha256": "124743ac462e07c9ce63bb37c01bb067a4e0e160eaa493737b87a52da60245f1"
     },
     {
       "file": "packages/vscode-extension/src/assets/binary-drafts.ts",
@@ -2129,19 +2161,19 @@
     },
     {
       "file": "packages/vscode-extension/src/assets/palette-model.ts",
-      "sha256": "51e81a411f67e18845469dc24efae3899a5803f47ed08cc77c135c59887a7aa6"
+      "sha256": "5d15b6ebac45a927a63bea201dfb4d3843d97a071d2334e8b650a7e943515d23"
     },
     {
       "file": "packages/vscode-extension/src/assets/png-codec.ts",
-      "sha256": "a0c6b00fcc34788a1482732e747acd6f8cfc1aa8437faaeadaf95748a58b6971"
+      "sha256": "e3a1e4c6e39d4b4087f7b84b28606a99e676f7ba745df6592f7910ea801e462a"
     },
     {
       "file": "packages/vscode-extension/src/assets/png-document.ts",
-      "sha256": "d7fd10d1f2eeb87395eefa6ccf5275f9d233ccd1b498ccbdb30e581471e661cd"
+      "sha256": "f86be14090d6d00dd5526f3a9ebc0ecc0351685044f40d9d50b7bfcf6404436b"
     },
     {
       "file": "packages/vscode-extension/src/assets/png-editor.ts",
-      "sha256": "e4ef88db99b34bec9afbf53737f9297a9ef54836772ae553a7a120e127732009"
+      "sha256": "e8a55d49866f60d4593f49bb01bd6ea3f970825e59e31ab24d9934bd5e31ba33"
     },
     {
       "file": "packages/vscode-extension/src/assets/png-guidance.ts",
@@ -2161,7 +2193,7 @@
     },
     {
       "file": "packages/vscode-extension/src/debug/session.ts",
-      "sha256": "d5f5b7f6771569b14f0b71ad4e4d604aacb63d93960a2eab884473cf0cdf76ee"
+      "sha256": "89b1162c74536e9207ae6a4e465a72bebd896d8469d15c36ac784592219545d4"
     },
     {
       "file": "packages/vscode-extension/src/debug/source-root.ts",
@@ -2181,7 +2213,7 @@
     },
     {
       "file": "packages/vscode-extension/src/editor-info/provider.ts",
-      "sha256": "69cce3d5b05c841d06d769165c7ea1f8799759da0b0935e2560db0fe60e9860a"
+      "sha256": "13f256988159a2f802b9b128e3efc9b6ededbba64e24b459496fe4a7016c9640"
     },
     {
       "file": "packages/vscode-extension/src/editor-info/worker-client.ts",
@@ -2189,11 +2221,11 @@
     },
     {
       "file": "packages/vscode-extension/src/extension.ts",
-      "sha256": "760287d705f6c66fbdda8f31f2baf1cdc9b3fa04e19bfc63f4de4d4d864e9597"
+      "sha256": "0c0e13ad1ac7d082e66514496ad85543403522ee947143f53b29f02828742856"
     },
     {
       "file": "packages/vscode-extension/src/linked-build.ts",
-      "sha256": "80c8fa64f1f9cf39fbf98439144e1d8a822639aaa85b54a522414f39f3342fd6"
+      "sha256": "89cbb7abccc9078ecae0f705df483ddcca1f3f14ee2608ffe9004a57d4831807"
     },
     {
       "file": "packages/vscode-extension/src/project/home-model.ts",

@@ -243,6 +243,28 @@ export function namesMatch(stored: string, word: string): boolean {
 }
 
 /**
+ * Returns definitions matching a cursor word by {@link namesMatch} against either the word or its
+ * lookup name, in workspace symbol order.
+ * @param index The workspace index.
+ * @param word The cursor word.
+ * @returns The matching definitions.
+ */
+export function symbolsMatchingWord(
+  index: WorkspaceIndex,
+  word: string,
+): readonly AssemblySymbolDefinition[] {
+  const lookupName = lookupNameFor(word);
+  // When the lookup name has no leading sigil it is a fixed point of lookupNameFor, so both
+  // namesMatch alternatives reduce to `lookupNameFor(stored) === lookupName`.
+  if (!lookupName.startsWith("!")) {
+    return index.getSymbolsByNormalizedName(lookupNameFor, lookupName);
+  }
+  return index
+    .getAllSymbols()
+    .filter((entry) => namesMatch(entry.name, lookupName) || namesMatch(entry.name, word));
+}
+
+/**
  * Locates `name` on a source line and extends the end column through a suffix
  * left by an in-flight rename, such as `unk1E` becoming `unk1E__WE`.
  * A single underscore ends the extension to preserve compound-label segments;

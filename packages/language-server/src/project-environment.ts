@@ -66,7 +66,10 @@ export interface ProjectEnvironmentState {
 
 /** Host-owned plugin catalog and defaults retained across environment replacements. */
 export interface ProjectEnvironmentControllerOptions {
-  /** Executable hosts isolate CPU-heavy indexing; library tests may retain synchronous construction. */
+  /**
+   * Executable hosts isolate CPU-heavy indexing; library tests may retain synchronous construction.
+   * The returned snapshot is transferred to the controller and must not be retained or reused.
+   */
   readonly indexer?: (
     settings: ProjectEnvironmentSettings,
     overlays: ReadonlyMap<string, string>,
@@ -214,7 +217,7 @@ export class ProjectEnvironmentController {
       if (overlays.size > 0 || (indexOptions.entryPoints?.length ?? 0) > 0) {
         if (this.options.indexer) {
           const snapshot = await this.options.indexer(settings, overlays);
-          index = WorkspaceIndex.fromSnapshot(indexOptions, snapshot, overlays);
+          index = WorkspaceIndex.fromSnapshot(indexOptions, snapshot, overlays, { owned: true });
         } else {
           index.reindex();
         }
@@ -249,7 +252,11 @@ export class ProjectEnvironmentController {
     return next;
   }
 
-  /** Publish one completed analysis generation while retaining ownership of the active environment. */
+  /**
+   * Publish one completed analysis generation while retaining ownership of the active environment.
+   * The snapshot is transferred to the published index (as when received from a worker), so the
+   * caller must not retain or mutate it afterwards.
+   */
   publishAnalysis(
     snapshot: WorkspaceAnalysisSnapshot,
     overlays: ReadonlyMap<string, string>,
@@ -268,6 +275,7 @@ export class ProjectEnvironmentController {
       },
       snapshot,
       overlays,
+      { owned: true },
     );
     this.#state = Object.freeze({ ...this.current, index });
     return index;

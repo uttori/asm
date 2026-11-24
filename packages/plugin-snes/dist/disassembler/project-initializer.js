@@ -386,8 +386,9 @@ export const analyzeSnesProject = (options) => {
     let addedRuntimeSeeds = 0;
     for (const candidate of rankedRuntime) {
         // SA-1 bank selectors may change between visits. The captured-byte pass resolves these PCs.
-        if (sa1Board)
+        if (sa1Board) {
             break;
+        }
         // RAM PCs are decoded from captured bytes below, not queued as ROM seeds.
         if (snesRomAddressSpace.toOutputOffset(candidate.address, addressContext) < 0) {
             continue;

@@ -145,14 +145,8 @@ export function semanticTokensFor(index: WorkspaceIndex, file: string): Semantic
   }
   // Resolve only same-name definitions. Scanning every project symbol for each reference makes
   // a large struct file quadratic and delays unrelated queued requests such as F2.
-  const definitionsByName = new Map<string, AssemblySymbolDefinition[]>();
-  for (const symbol of index.getAllSymbols()) {
-    const definitions = definitionsByName.get(symbol.name) ?? [];
-    definitions.push(symbol);
-    definitionsByName.set(symbol.name, definitions);
-  }
   for (const reference of index.getReferences(file)) {
-    const type = resolvedReferenceTokenType(definitionsByName.get(reference.name) ?? [], reference);
+    const type = resolvedReferenceTokenType(index.getSymbolsNamed(reference.name), reference);
     const line = locationRange(reference.location)?.start.line ?? reference.location.line;
     const segments = compoundSegmentRanges(index, file, line, reference.name);
     if (segments) {
@@ -246,7 +240,7 @@ export function symbolTokenType(kind: AssemblySymbolKind): number {
  * @returns The token type index.
  */
 export function resolvedReferenceTokenType(
-  candidates: AssemblySymbolDefinition[],
+  candidates: readonly AssemblySymbolDefinition[],
   reference: AssemblySymbolReference,
 ): number {
   if (

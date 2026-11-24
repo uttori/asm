@@ -268,10 +268,37 @@ function snapshots(build: SourceProjectInspection, dependencies: readonly FileHa
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([name, sha256]) => ({ path: name, sha256 }));
 }
+/** Content hashes by resolved path, valid only while device, inode, size, mtime and ctime are unchanged. */
+const fileHashCache = new Map<string, { readonly identity: string; readonly sha256: string }>();
+const FILE_HASH_CACHE_ENTRIES = 4096;
+
+/**
+ * Hash a bounded regular file, reusing a prior digest when its on-disk identity is unchanged.
+ * Any write updates ctime, so a matching identity implies the cached bytes are still current.
+ * @param file File path, resolved against the working directory.
+ * @param limit Maximum accepted byte size.
+ * @returns Lowercase SHA-256 of the file contents.
+ */
+function hashAssetFile(file: string, limit: number): string {
+  const key = path.resolve(file);
+  const stat = fs.lstatSync(file, { bigint: true });
+  const identity = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  const cached = fileHashCache.get(key);
+  if (cached?.identity === identity && stat.isFile() && stat.size <= BigInt(limit)) {
+    return cached.sha256;
+  }
+  const sha256 = assetHash(readAssetFile(file, limit));
+  if (fileHashCache.size >= FILE_HASH_CACHE_ENTRIES) {
+    fileHashCache.clear();
+  }
+  fileHashCache.set(key, { identity, sha256 });
+  return sha256;
+}
+
 /** Require each hashed file still matches on disk under `root`. */
 function assertFiles(root: string, files: readonly FileHash[]): void {
   for (const file of files) {
-    if (assetHash(readAssetFile(sourceFile(root, file.path), 256 * 1024 * 1024)) !== file.sha256) {
+    if (hashAssetFile(sourceFile(root, file.path), 256 * 1024 * 1024) !== file.sha256) {
       throw new Error(`Stale asset input: ${file.path}. Review/export again.`);
     }
   }
@@ -574,7 +601,7 @@ export class AssetInterchangeService<Selection, Bindings> {
       this.drafts(build.root, names, [outputs.document, outputs.manifest]);
       const dependencies = names.map((name) => ({
         path: name,
-        sha256: assetHash(readAssetFile(sourceFile(build.root, name), 256 * 1024 * 1024)),
+        sha256: hashAssetFile(sourceFile(build.root, name), 256 * 1024 * 1024),
       }));
       const allInputs = snapshots(context.build, dependencies),
         payload = await this.codec.encode(presentation.document, signal);
@@ -751,7 +778,7 @@ export class AssetInterchangeService<Selection, Bindings> {
       );
       assertFiles(loaded.build.root, inputSnapshots);
       if (
-        assetHash(readAssetFile(documentFile, this.codec.fileBytes)) !== documentSha256 ||
+        hashAssetFile(documentFile, this.codec.fileBytes) !== documentSha256 ||
         details.implementation !== this.implementation()
       ) {
         throw new Error("Document or installed asset implementation changed during review.");
@@ -793,7 +820,7 @@ export class AssetInterchangeService<Selection, Bindings> {
       this.drafts(loaded.build.root, names, [documentFile]);
       assertFiles(loaded.build.root, reviewed.snapshots);
       if (
-        assetHash(readAssetFile(documentFile, this.codec.fileBytes)) !==
+        hashAssetFile(documentFile, this.codec.fileBytes) !==
           reviewed.summary.documentSha256 ||
         reviewed.implementation !== this.implementation() ||
         loaded.stores.exports.read(loaded.manifest.id, (value) => this.parseBaseline(value))

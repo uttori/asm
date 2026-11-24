@@ -1215,22 +1215,26 @@ const createLiveBackend = (
  * @param log Destination for source-root and backend diagnostics.
  * @returns Validated ROM/map, selected backend, and resolved source root.
  */
-const loadConfiguration = (
+const loadConfiguration = async (
   session: DebugSession,
   extensionRoot: string,
   log: (message: string) => void,
-): {
+): Promise<{
   readonly backend: DebugBackend;
   readonly map: DebugMap;
   readonly output: Uint8Array;
   readonly sourceRoot: string;
-} => {
+  readonly romContentSha256: string;
+}> => {
   const configuration = debugConfiguration(session);
   const folder = session.workspaceFolder;
   const program = resolvedPath(configuration.program, folder);
   const mapFile = resolvedPath(configuration.debugMap, folder);
-  const file = fs.readFileSync(program);
-  const parsedMap: unknown = JSON.parse(fs.readFileSync(mapFile, "utf8"));
+  const [file, mapText] = await Promise.all([
+    fs.promises.readFile(program),
+    fs.promises.readFile(mapFile, "utf8"),
+  ]);
+  const parsedMap: unknown = JSON.parse(mapText);
   if (!isStoredDebugMap(parsedMap)) {
     throw new Error("Invalid debug map.");
   }
@@ -1255,25 +1259,33 @@ const loadConfiguration = (
     throw new Error(issues.join(" ") || "Invalid debug map.");
   }
   const map = parsedMap;
+  const romContent = map.target === "65xx.nes" ? output.subarray(16) : output;
+  const romContentSha256 = createHash("sha256").update(romContent).digest("hex");
   const kind = configuration.backend ?? "replay";
-  const backend = (() => {
-    if (kind !== "replay") {
-      return createLiveBackend(
-        configuration,
-        folder,
-        extensionRoot,
-        program,
-        createHash("sha256").update(file).digest("hex"),
-        map.target === "snes.sfc" && output.length !== file.length ? map.output.sha256 : undefined,
-        map.target,
-        log,
-      );
-    }
-    const script: ReplayScript = configuration.replay
-      ? parsedReplayScript(fs.readFileSync(resolvedPath(configuration.replay, folder), "utf8"))
-      : createDebugMapReplayScript(map, output);
-    return new ReplayDebugBackend(script);
-  })();
+  const backend =
+    kind === "replay"
+      ? new ReplayDebugBackend(
+          configuration.replay
+            ? parsedReplayScript(
+                await fs.promises.readFile(resolvedPath(configuration.replay, folder), "utf8"),
+              )
+            : createDebugMapReplayScript(map, output),
+        )
+      : createLiveBackend(
+          configuration,
+          folder,
+          extensionRoot,
+          program,
+          // The hashed ROM content is the complete file unless a header or NES container was removed.
+          romContent.length === file.length
+            ? romContentSha256
+            : createHash("sha256").update(file).digest("hex"),
+          map.target === "snes.sfc" && output.length !== file.length
+            ? map.output.sha256
+            : undefined,
+          map.target,
+          log,
+        );
   const configuredSourceRoot = resolvedPath(configuration.sourceRoot ?? ".", folder);
   // Debug maps store portable paths that may be rooted beside the generated ROM rather
   // than at the opened workspace. Resolve that layout before DAP maps PCs back to files.
@@ -1292,6 +1304,7 @@ const loadConfiguration = (
     map,
     output,
     sourceRoot,
+    romContentSha256,
   };
 };
 
@@ -1309,7 +1322,7 @@ class InlineDebugAdapter implements DebugAdapter {
   readonly onDidSendMessage: Event<DapProtocolMessage> = this.#emitter.event;
 
   constructor(
-    loaded: ReturnType<typeof loadConfiguration>,
+    loaded: Awaited<ReturnType<typeof loadConfiguration>>,
     instructionAnnotation?: DebugAdapterSessionOptions["instructionAnnotation"],
     log: (message: string) => void = () => {},
   ) {
@@ -1392,30 +1405,38 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
           throw new Error("Open the Git source project folder before launching its original ROM.");
         }
         const project = parseSourceProject(
-          JSON.parse(fs.readFileSync(path.join(root, ".uttori/project.json"), "utf8")),
+          JSON.parse(await fs.promises.readFile(path.join(root, ".uttori/project.json"), "utf8")),
         );
         const { rom, romFileSha256, originalDebugMapSha256 } = readSourceProjectLocalInputs(root);
         const debugMapPath = path.join(root, ".uttori-local/original.debug.json");
-        if (!fs.existsSync(debugMapPath)) {
+        const debugMapExists = await fs.promises.access(debugMapPath).then(
+          () => true,
+          () => false,
+        );
+        if (!debugMapExists) {
           throw new Error(
             `The original ROM debug map is missing at ${debugMapPath}. Restore it from the initial import.`,
           );
         }
-        const file = fs.readFileSync(rom);
-        const fullHash = createHash("sha256").update(file).digest("hex");
+        const file = await fs.promises.readFile(rom);
+        // RomImage hashes the complete file and its headerless content while loading.
+        const image = project.target === "snes.sfc" ? new RomImage(file) : undefined;
+        const fullHash = image?.identity.sha256 ?? createHash("sha256").update(file).digest("hex");
         if (romFileSha256 && fullHash !== romFileSha256) {
           throw new Error(`The original ROM file changed after import: ${rom}`);
         }
         if (
           originalDebugMapSha256 &&
-          createHash("sha256").update(fs.readFileSync(debugMapPath)).digest("hex") !==
-            originalDebugMapSha256
+          createHash("sha256")
+            .update(await fs.promises.readFile(debugMapPath))
+            .digest("hex") !== originalDebugMapSha256
         ) {
           throw new Error(`The original debug map changed after import: ${debugMapPath}`);
         }
-        const content =
-          project.target === "snes.sfc" ? new RomImage(file).bytes() : file.subarray(16);
-        if (createHash("sha256").update(content).digest("hex") !== project.romSha256) {
+        const contentHash =
+          image?.identity.contentSha256 ??
+          createHash("sha256").update(file.subarray(16)).digest("hex");
+        if (contentHash !== project.romSha256) {
           throw new Error(`The original ROM binding does not match this project: ${rom}`);
         }
         artifacts = {
@@ -1521,21 +1542,21 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
    * @param _executable Ignored external adapter descriptor.
    * @returns Inline adapter descriptor.
    */
-  createDebugAdapterDescriptor(
+  async createDebugAdapterDescriptor(
     session: DebugSession,
     _executable: DebugAdapterExecutable | undefined,
-  ): DebugAdapterDescriptor {
+  ): Promise<DebugAdapterDescriptor> {
     this.output.show(true);
     const log = (message: string): void => this.output.appendLine(`[${session.name}] ${message}`);
     log("Reading and validating ROM/debug map…");
-    let loaded: ReturnType<typeof loadConfiguration>;
+    let loaded: Awaited<ReturnType<typeof loadConfiguration>>;
     try {
       if (session.configuration.backend === "ares") {
         const runtimeManifest =
           typeof session.configuration.runtimeManifest === "string"
             ? session.configuration.runtimeManifest
             : undefined;
-        const manifestText = fs.readFileSync(
+        const manifestText = await fs.promises.readFile(
           requiredLivePath(runtimeManifest, "runtimeManifest", session.workspaceFolder),
           "utf8",
         );
@@ -1547,7 +1568,7 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
             : "ares headless: no game window, video, or controller input. Choose a desktop runtime manifest for interactive play.",
         );
       }
-      loaded = loadConfiguration(session, this.#extensionRoot, log);
+      loaded = await loadConfiguration(session, this.#extensionRoot, log);
     } catch (error) {
       log(`Launch failed: ${String(error)}`);
       void window.showErrorMessage(
@@ -1557,9 +1578,7 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
     }
     sessionContexts.set(session.id, {
       map: loaded.map,
-      romContentSha256: createHash("sha256")
-        .update(loaded.map.target === "65xx.nes" ? loaded.output.subarray(16) : loaded.output)
-        .digest("hex"),
+      romContentSha256: loaded.romContentSha256,
       producer: traceProducer(session, loaded.map),
     });
     let instructionAnnotation: DebugAdapterSessionOptions["instructionAnnotation"];
