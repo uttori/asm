@@ -189,6 +189,111 @@ const overriddenTargetKind = (flow) => {
     }
     return "jump";
 };
+/** Dense ROM-byte ownership with a sparse path for shared or out-of-range claims. */
+class ByteOwnershipIndex {
+    // Cap eager allocation; unusual adapters keep their remaining addresses in the sparse map.
+    #primary;
+    #ids = [""];
+    #shared = new Map();
+    #sparse = new Map();
+    constructor(backingSize) {
+        const denseSize = Number.isSafeInteger(backingSize) && backingSize > 0 ? Math.min(backingSize, 1 << 24) : 0;
+        this.#primary = new Uint32Array(denseSize);
+    }
+    /** One slot is shared by every byte claimed by the same decoded node. */
+    register(id) {
+        this.#ids.push(id);
+        return this.#ids.length - 1;
+    }
+    /** Return every owner of a byte, including compatible CPU mirrors. */
+    get(offset) {
+        if (!this.#dense(offset)) {
+            return this.#sparse.get(offset);
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+            return shared;
+        }
+        const slot = this.#primary[offset];
+        return slot === 0 ? undefined : this.#ids[slot];
+    }
+    /** Claim a byte with a previously registered node slot. */
+    add(offset, id, slot) {
+        if (!this.#dense(offset)) {
+            const previous = this.#sparse.get(offset);
+            if (previous === undefined) {
+                this.#sparse.set(offset, id);
+            }
+            else if (typeof previous === "string") {
+                if (previous !== id) {
+                    this.#sparse.set(offset, new Set([previous, id]));
+                }
+            }
+            else {
+                previous.add(id);
+            }
+            return;
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+            shared.add(id);
+            return;
+        }
+        const previous = this.#primary[offset];
+        if (previous === 0) {
+            this.#primary[offset] = slot;
+        }
+        else if (this.#ids[previous] !== id) {
+            this.#shared.set(offset, new Set([this.#ids[previous], id]));
+        }
+    }
+    /** Remove only this node's claim; a mirrored node may still own the byte. */
+    delete(offset, id) {
+        if (!this.#dense(offset)) {
+            const previous = this.#sparse.get(offset);
+            if (previous === id) {
+                this.#sparse.delete(offset);
+            }
+            else if (previous instanceof Set) {
+                previous.delete(id);
+                if (previous.size === 1) {
+                    this.#sparse.set(offset, previous.values().next().value);
+                }
+                else if (previous.size === 0) {
+                    this.#sparse.delete(offset);
+                }
+            }
+            return;
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+            shared.delete(id);
+            if (shared.size <= 1) {
+                this.#shared.delete(offset);
+                const remaining = shared.values().next().value;
+                this.#primary[offset] = remaining === undefined ? 0 : this.register(remaining);
+            }
+            return;
+        }
+        const slot = this.#primary[offset];
+        if (slot !== 0 && this.#ids[slot] === id) {
+            this.#primary[offset] = 0;
+        }
+    }
+    /** Count unique claimed offsets, including the sparse range. */
+    reachedBytes() {
+        let count = this.#sparse.size;
+        for (const slot of this.#primary) {
+            if (slot !== 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+    #dense(offset) {
+        return Number.isSafeInteger(offset) && offset >= 0 && offset < this.#primary.length;
+    }
+}
 /**
  * Deterministic conservative worklist traversal. Architecture-specific decoding
  * and state transfer stay behind the adapter boundary. Duplicate target overrides
@@ -241,9 +346,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     const functions = new Map();
     const conflicts = new Map();
     const unresolved = new Map();
-    // Most bytes have one owner; a Set is allocated only when a second node claims the byte.
-    const ownership = new Map();
-    const ownedByNode = new Map();
+    const ownership = new ByteOwnershipIndex(adapter.backingSize);
     const incompleteReasons = new Map();
     let processedWorkItems = 0;
     const addConflict = (conflict) => {
@@ -326,17 +429,11 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
             continue;
         }
         states.set(nodeId, incomingState);
-        const previousOwned = ownedByNode.get(nodeId) ?? [];
-        for (const offset of previousOwned) {
-            const owners = ownership.get(offset);
-            if (owners === nodeId) {
-                ownership.delete(offset);
-            }
-            else if (typeof owners === "object") {
-                owners.delete(nodeId);
-                if (owners.size === 0) {
-                    ownership.delete(offset);
-                }
+        const previousNode = nodes.get(nodeId);
+        if (previousNode) {
+            // The accepted node itself is the reverse index; stale byte claims must disappear on re-decode.
+            for (let offset = previousNode.fileOffset; offset < previousNode.fileOffset + previousNode.size; offset++) {
+                ownership.delete(offset, nodeId);
             }
         }
         nodes.delete(nodeId);
@@ -399,21 +496,10 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
                 evidence: nodeEvidence,
             });
         }
+        const ownerSlot = ownership.register(nodeId);
         for (const offset of byteOffsets) {
-            const owners = ownership.get(offset);
-            if (owners === undefined) {
-                ownership.set(offset, nodeId);
-            }
-            else if (typeof owners === "string") {
-                if (owners !== nodeId) {
-                    ownership.set(offset, new Set([owners, nodeId]));
-                }
-            }
-            else {
-                owners.add(nodeId);
-            }
+            ownership.add(offset, nodeId, ownerSlot);
         }
-        ownedByNode.set(nodeId, byteOffsets);
         const outgoingState = adapter.transfer(instruction, incomingState);
         const path = {
             id: nodeId,
@@ -585,12 +671,7 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         queuedWorkItems: queue.length,
         instructions: nodes.size,
     });
-    const reachedOffsets = new Set();
-    for (const offsets of ownedByNode.values()) {
-        for (const offset of offsets) {
-            reachedOffsets.add(offset);
-        }
-    }
+    const reachedBytes = ownership.reachedBytes();
     const sortedNodes = [...nodes.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id));
     const sortedFunctions = [...functions.values()].toSorted((left, right) => left.address - right.address || compareText(left.id, right.id));
     const result = {
@@ -603,25 +684,23 @@ export const analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         coverage: {
             instructionCount: sortedNodes.length,
             functionCount: sortedFunctions.length,
-            reachedBytes: reachedOffsets.size,
+            reachedBytes,
             totalBytes: adapter.backingSize,
             reachedPercent: adapter.backingSize === 0
                 ? 0
-                : Number(((reachedOffsets.size / adapter.backingSize) * 100).toFixed(6)),
+                : Number(((reachedBytes / adapter.backingSize) * 100).toFixed(6)),
         },
         incompleteReasons: [...incompleteReasons.values()].toSorted((left, right) => left.address - right.address || compareText(left.kind, right.kind)),
         processedWorkItems,
     };
-    // No publication consumer needs the join/byte-ownership indexes or a capped frontier. Release
-    // those large containers before projecting the result into native storage records.
+    // No publication consumer needs the join indexes or a capped frontier. Release those large
+    // containers before projecting the result into native storage records.
     states.clear();
     nodes.clear();
     edges.clear();
     functions.clear();
     conflicts.clear();
     unresolved.clear();
-    ownership.clear();
-    ownedByNode.clear();
     queue.clear();
     return result;
 };

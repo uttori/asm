@@ -58577,6 +58577,105 @@ var overriddenTargetKind = (flow) => {
   }
   return "jump";
 };
+var ByteOwnershipIndex = class {
+  // Cap eager allocation; unusual adapters keep their remaining addresses in the sparse map.
+  #primary;
+  #ids = [""];
+  #shared = /* @__PURE__ */ new Map();
+  #sparse = /* @__PURE__ */ new Map();
+  constructor(backingSize) {
+    const denseSize = Number.isSafeInteger(backingSize) && backingSize > 0 ? Math.min(backingSize, 1 << 24) : 0;
+    this.#primary = new Uint32Array(denseSize);
+  }
+  /** One slot is shared by every byte claimed by the same decoded node. */
+  register(id2) {
+    this.#ids.push(id2);
+    return this.#ids.length - 1;
+  }
+  /** Return every owner of a byte, including compatible CPU mirrors. */
+  get(offset) {
+    if (!this.#dense(offset)) {
+      return this.#sparse.get(offset);
+    }
+    const shared = this.#shared.get(offset);
+    if (shared) {
+      return shared;
+    }
+    const slot = this.#primary[offset];
+    return slot === 0 ? void 0 : this.#ids[slot];
+  }
+  /** Claim a byte with a previously registered node slot. */
+  add(offset, id2, slot) {
+    if (!this.#dense(offset)) {
+      const previous2 = this.#sparse.get(offset);
+      if (previous2 === void 0) {
+        this.#sparse.set(offset, id2);
+      } else if (typeof previous2 === "string") {
+        if (previous2 !== id2) {
+          this.#sparse.set(offset, /* @__PURE__ */ new Set([previous2, id2]));
+        }
+      } else {
+        previous2.add(id2);
+      }
+      return;
+    }
+    const shared = this.#shared.get(offset);
+    if (shared) {
+      shared.add(id2);
+      return;
+    }
+    const previous = this.#primary[offset];
+    if (previous === 0) {
+      this.#primary[offset] = slot;
+    } else if (this.#ids[previous] !== id2) {
+      this.#shared.set(offset, /* @__PURE__ */ new Set([this.#ids[previous], id2]));
+    }
+  }
+  /** Remove only this node's claim; a mirrored node may still own the byte. */
+  delete(offset, id2) {
+    if (!this.#dense(offset)) {
+      const previous = this.#sparse.get(offset);
+      if (previous === id2) {
+        this.#sparse.delete(offset);
+      } else if (previous instanceof Set) {
+        previous.delete(id2);
+        if (previous.size === 1) {
+          this.#sparse.set(offset, previous.values().next().value);
+        } else if (previous.size === 0) {
+          this.#sparse.delete(offset);
+        }
+      }
+      return;
+    }
+    const shared = this.#shared.get(offset);
+    if (shared) {
+      shared.delete(id2);
+      if (shared.size <= 1) {
+        this.#shared.delete(offset);
+        const remaining = shared.values().next().value;
+        this.#primary[offset] = remaining === void 0 ? 0 : this.register(remaining);
+      }
+      return;
+    }
+    const slot = this.#primary[offset];
+    if (slot !== 0 && this.#ids[slot] === id2) {
+      this.#primary[offset] = 0;
+    }
+  }
+  /** Count unique claimed offsets, including the sparse range. */
+  reachedBytes() {
+    let count2 = this.#sparse.size;
+    for (const slot of this.#primary) {
+      if (slot !== 0) {
+        count2++;
+      }
+    }
+    return count2;
+  }
+  #dense(offset) {
+    return Number.isSafeInteger(offset) && offset >= 0 && offset < this.#primary.length;
+  }
+};
 var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
   const evidencePool = new EvidencePool();
   const sortedUnique3 = (values) => evidencePool.sorted(values);
@@ -58619,8 +58718,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
   const functions = /* @__PURE__ */ new Map();
   const conflicts = /* @__PURE__ */ new Map();
   const unresolved = /* @__PURE__ */ new Map();
-  const ownership = /* @__PURE__ */ new Map();
-  const ownedByNode = /* @__PURE__ */ new Map();
+  const ownership = new ByteOwnershipIndex(adapter.backingSize);
   const incompleteReasons = /* @__PURE__ */ new Map();
   let processedWorkItems = 0;
   const addConflict = (conflict) => {
@@ -58695,16 +58793,10 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
       continue;
     }
     states.set(nodeId, incomingState);
-    const previousOwned = ownedByNode.get(nodeId) ?? [];
-    for (const offset of previousOwned) {
-      const owners = ownership.get(offset);
-      if (owners === nodeId) {
-        ownership.delete(offset);
-      } else if (typeof owners === "object") {
-        owners.delete(nodeId);
-        if (owners.size === 0) {
-          ownership.delete(offset);
-        }
+    const previousNode = nodes.get(nodeId);
+    if (previousNode) {
+      for (let offset = previousNode.fileOffset; offset < previousNode.fileOffset + previousNode.size; offset++) {
+        ownership.delete(offset, nodeId);
       }
     }
     nodes.delete(nodeId);
@@ -58768,19 +58860,10 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
         evidence: nodeEvidence
       });
     }
+    const ownerSlot = ownership.register(nodeId);
     for (const offset of byteOffsets) {
-      const owners = ownership.get(offset);
-      if (owners === void 0) {
-        ownership.set(offset, nodeId);
-      } else if (typeof owners === "string") {
-        if (owners !== nodeId) {
-          ownership.set(offset, /* @__PURE__ */ new Set([owners, nodeId]));
-        }
-      } else {
-        owners.add(nodeId);
-      }
+      ownership.add(offset, nodeId, ownerSlot);
     }
-    ownedByNode.set(nodeId, byteOffsets);
     const outgoingState = adapter.transfer(instruction, incomingState);
     const path67 = {
       id: nodeId,
@@ -58958,12 +59041,7 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     queuedWorkItems: queue.length,
     instructions: nodes.size
   });
-  const reachedOffsets = /* @__PURE__ */ new Set();
-  for (const offsets of ownedByNode.values()) {
-    for (const offset of offsets) {
-      reachedOffsets.add(offset);
-    }
-  }
+  const reachedBytes = ownership.reachedBytes();
   const sortedNodes = [...nodes.values()].toSorted(
     (left, right) => left.address - right.address || compareText(left.id, right.id)
   );
@@ -58986,9 +59064,9 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
     coverage: {
       instructionCount: sortedNodes.length,
       functionCount: sortedFunctions.length,
-      reachedBytes: reachedOffsets.size,
+      reachedBytes,
       totalBytes: adapter.backingSize,
-      reachedPercent: adapter.backingSize === 0 ? 0 : Number((reachedOffsets.size / adapter.backingSize * 100).toFixed(6))
+      reachedPercent: adapter.backingSize === 0 ? 0 : Number((reachedBytes / adapter.backingSize * 100).toFixed(6))
     },
     incompleteReasons: [...incompleteReasons.values()].toSorted(
       (left, right) => left.address - right.address || compareText(left.kind, right.kind)
@@ -59001,8 +59079,6 @@ var analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
   functions.clear();
   conflicts.clear();
   unresolved.clear();
-  ownership.clear();
-  ownedByNode.clear();
   queue.clear();
   return result;
 };

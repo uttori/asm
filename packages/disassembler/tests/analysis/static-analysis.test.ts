@@ -157,6 +157,7 @@ test("generic static analysis retains boundary, ambiguity, and indirect-flow con
     [6],
   );
   t.false(result.nodes.some((node) => node.address === 8));
+  t.is(result.coverage.reachedBytes, 3);
 });
 
 test("generic static analysis applies target overrides and reports deterministic limits", (t) => {
@@ -208,5 +209,35 @@ test("generic static analysis accepts compatible CPU mirrors without a boundary 
   t.is(result.nodes.length, 2);
   t.false(result.conflicts.some((conflict) => conflict.kind === "instruction-boundary"));
   t.is(result.coverage.reachedBytes, 1);
+});
+
+test("generic static analysis releases one mirrored claim after a state join", (t) => {
+  for (const fileOffset of [5, 20]) {
+    const result = analyzeStaticControlFlow(
+      adapter((address, state) => {
+        if (address === 8 && state < 0) {
+          return { kind: "ambiguous", reason: "width conflict", requiredState: ["m"] };
+        }
+        return {
+          kind: "instruction",
+          instruction: {
+            ...instruction(address, 1, { kind: "stop", fallthrough: false }),
+            fileOffset,
+          },
+        };
+      }),
+      [
+        { id: "mirror-a", address: 8, kind: "manual", state: 1, evidence: ["a"] },
+        { id: "mirror-b", address: 12, kind: "manual", state: 1, evidence: ["b"] },
+        { id: "state-join", address: 8, kind: "manual", state: 2, evidence: ["c"] },
+      ],
+    );
+    t.deepEqual(
+      result.nodes.map((node) => node.address),
+      [12],
+    );
+    t.is(result.coverage.reachedBytes, 1);
+    t.false(result.conflicts.some((conflict) => conflict.kind === "instruction-boundary"));
+  }
 });
 import { execFileSync } from "node:child_process";

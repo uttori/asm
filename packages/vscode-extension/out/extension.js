@@ -31323,7 +31323,7 @@ var init_instruction_annotations = __esm({
 function readEvidencePath() {
   return materializeEvidencePath(evidencePaths.get(this));
 }
-var import_node_crypto11, DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH, materializeEvidencePath, evidencePaths, withEvidencePath, hexAddress, compareText, callContexts, emptyCallContext, describeCallContext, contextKey, compactContextKeys, compactContextKey, nodeIdFor, sortWork, StaticWorkQueue, edgeIdFor, conflictKindFor, overriddenTargetKind, analyzeStaticControlFlow;
+var import_node_crypto11, DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH, materializeEvidencePath, evidencePaths, withEvidencePath, hexAddress, compareText, callContexts, emptyCallContext, describeCallContext, contextKey, compactContextKeys, compactContextKey, nodeIdFor, sortWork, StaticWorkQueue, edgeIdFor, conflictKindFor, overriddenTargetKind, ByteOwnershipIndex, analyzeStaticControlFlow;
 var init_static_analysis = __esm({
   "packages/disassembler/src/analysis/static-analysis.ts"() {
     "use strict";
@@ -31466,6 +31466,105 @@ var init_static_analysis = __esm({
       }
       return "jump";
     };
+    ByteOwnershipIndex = class {
+      // Cap eager allocation; unusual adapters keep their remaining addresses in the sparse map.
+      #primary;
+      #ids = [""];
+      #shared = /* @__PURE__ */ new Map();
+      #sparse = /* @__PURE__ */ new Map();
+      constructor(backingSize) {
+        const denseSize = Number.isSafeInteger(backingSize) && backingSize > 0 ? Math.min(backingSize, 1 << 24) : 0;
+        this.#primary = new Uint32Array(denseSize);
+      }
+      /** One slot is shared by every byte claimed by the same decoded node. */
+      register(id) {
+        this.#ids.push(id);
+        return this.#ids.length - 1;
+      }
+      /** Return every owner of a byte, including compatible CPU mirrors. */
+      get(offset) {
+        if (!this.#dense(offset)) {
+          return this.#sparse.get(offset);
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+          return shared;
+        }
+        const slot = this.#primary[offset];
+        return slot === 0 ? void 0 : this.#ids[slot];
+      }
+      /** Claim a byte with a previously registered node slot. */
+      add(offset, id, slot) {
+        if (!this.#dense(offset)) {
+          const previous2 = this.#sparse.get(offset);
+          if (previous2 === void 0) {
+            this.#sparse.set(offset, id);
+          } else if (typeof previous2 === "string") {
+            if (previous2 !== id) {
+              this.#sparse.set(offset, /* @__PURE__ */ new Set([previous2, id]));
+            }
+          } else {
+            previous2.add(id);
+          }
+          return;
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+          shared.add(id);
+          return;
+        }
+        const previous = this.#primary[offset];
+        if (previous === 0) {
+          this.#primary[offset] = slot;
+        } else if (this.#ids[previous] !== id) {
+          this.#shared.set(offset, /* @__PURE__ */ new Set([this.#ids[previous], id]));
+        }
+      }
+      /** Remove only this node's claim; a mirrored node may still own the byte. */
+      delete(offset, id) {
+        if (!this.#dense(offset)) {
+          const previous = this.#sparse.get(offset);
+          if (previous === id) {
+            this.#sparse.delete(offset);
+          } else if (previous instanceof Set) {
+            previous.delete(id);
+            if (previous.size === 1) {
+              this.#sparse.set(offset, previous.values().next().value);
+            } else if (previous.size === 0) {
+              this.#sparse.delete(offset);
+            }
+          }
+          return;
+        }
+        const shared = this.#shared.get(offset);
+        if (shared) {
+          shared.delete(id);
+          if (shared.size <= 1) {
+            this.#shared.delete(offset);
+            const remaining = shared.values().next().value;
+            this.#primary[offset] = remaining === void 0 ? 0 : this.register(remaining);
+          }
+          return;
+        }
+        const slot = this.#primary[offset];
+        if (slot !== 0 && this.#ids[slot] === id) {
+          this.#primary[offset] = 0;
+        }
+      }
+      /** Count unique claimed offsets, including the sparse range. */
+      reachedBytes() {
+        let count3 = this.#sparse.size;
+        for (const slot of this.#primary) {
+          if (slot !== 0) {
+            count3++;
+          }
+        }
+        return count3;
+      }
+      #dense(offset) {
+        return Number.isSafeInteger(offset) && offset >= 0 && offset < this.#primary.length;
+      }
+    };
     analyzeStaticControlFlow = (adapter, seeds, options = {}) => {
       const evidencePool = new EvidencePool();
       const sortedUnique5 = (values) => evidencePool.sorted(values);
@@ -31508,8 +31607,7 @@ var init_static_analysis = __esm({
       const functions = /* @__PURE__ */ new Map();
       const conflicts = /* @__PURE__ */ new Map();
       const unresolved = /* @__PURE__ */ new Map();
-      const ownership = /* @__PURE__ */ new Map();
-      const ownedByNode = /* @__PURE__ */ new Map();
+      const ownership = new ByteOwnershipIndex(adapter.backingSize);
       const incompleteReasons = /* @__PURE__ */ new Map();
       let processedWorkItems = 0;
       const addConflict = (conflict) => {
@@ -31584,16 +31682,10 @@ var init_static_analysis = __esm({
           continue;
         }
         states.set(nodeId, incomingState);
-        const previousOwned = ownedByNode.get(nodeId) ?? [];
-        for (const offset of previousOwned) {
-          const owners = ownership.get(offset);
-          if (owners === nodeId) {
-            ownership.delete(offset);
-          } else if (typeof owners === "object") {
-            owners.delete(nodeId);
-            if (owners.size === 0) {
-              ownership.delete(offset);
-            }
+        const previousNode = nodes.get(nodeId);
+        if (previousNode) {
+          for (let offset = previousNode.fileOffset; offset < previousNode.fileOffset + previousNode.size; offset++) {
+            ownership.delete(offset, nodeId);
           }
         }
         nodes.delete(nodeId);
@@ -31657,19 +31749,10 @@ var init_static_analysis = __esm({
             evidence: nodeEvidence
           });
         }
+        const ownerSlot = ownership.register(nodeId);
         for (const offset of byteOffsets) {
-          const owners = ownership.get(offset);
-          if (owners === void 0) {
-            ownership.set(offset, nodeId);
-          } else if (typeof owners === "string") {
-            if (owners !== nodeId) {
-              ownership.set(offset, /* @__PURE__ */ new Set([owners, nodeId]));
-            }
-          } else {
-            owners.add(nodeId);
-          }
+          ownership.add(offset, nodeId, ownerSlot);
         }
-        ownedByNode.set(nodeId, byteOffsets);
         const outgoingState = adapter.transfer(instruction2, incomingState);
         const path52 = {
           id: nodeId,
@@ -31847,12 +31930,7 @@ var init_static_analysis = __esm({
         queuedWorkItems: queue.length,
         instructions: nodes.size
       });
-      const reachedOffsets = /* @__PURE__ */ new Set();
-      for (const offsets of ownedByNode.values()) {
-        for (const offset of offsets) {
-          reachedOffsets.add(offset);
-        }
-      }
+      const reachedBytes = ownership.reachedBytes();
       const sortedNodes = [...nodes.values()].toSorted(
         (left, right) => left.address - right.address || compareText(left.id, right.id)
       );
@@ -31875,9 +31953,9 @@ var init_static_analysis = __esm({
         coverage: {
           instructionCount: sortedNodes.length,
           functionCount: sortedFunctions.length,
-          reachedBytes: reachedOffsets.size,
+          reachedBytes,
           totalBytes: adapter.backingSize,
-          reachedPercent: adapter.backingSize === 0 ? 0 : Number((reachedOffsets.size / adapter.backingSize * 100).toFixed(6))
+          reachedPercent: adapter.backingSize === 0 ? 0 : Number((reachedBytes / adapter.backingSize * 100).toFixed(6))
         },
         incompleteReasons: [...incompleteReasons.values()].toSorted(
           (left, right) => left.address - right.address || compareText(left.kind, right.kind)
@@ -31890,8 +31968,6 @@ var init_static_analysis = __esm({
       functions.clear();
       conflicts.clear();
       unresolved.clear();
-      ownership.clear();
-      ownedByNode.clear();
       queue.clear();
       return result;
     };

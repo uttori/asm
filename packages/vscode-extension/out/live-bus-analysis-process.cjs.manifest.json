@@ -81,7 +81,7 @@
     },
     {
       "file": "packages/disassembler/src/analysis/static-analysis.ts",
-      "sha256": "b7a64800563ae666b1418266be7c91b7aa8084f09dcf3de50a3103f2eeb2ebff"
+      "sha256": "aa888402f7261e54430e528c906d8436dfa29d0d6e3b5310b38927f092e1cf42"
     },
     {
       "file": "packages/disassembler/src/index.ts",
