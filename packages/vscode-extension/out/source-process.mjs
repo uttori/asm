@@ -43801,9 +43801,21 @@ function removeScratch(directory, lease) {
       fs5.rmSync(path8.join(directory, entry), { recursive: true, maxRetries: 5, retryDelay: 100 });
     }
   }
+  const owner = fs5.readFileSync(path8.join(directory, "owner.json"));
   lease.release();
-  fs5.unlinkSync(path8.join(directory, "owner.json"));
-  fs5.rmdirSync(directory);
+  for (let attempt = 0; ; attempt++) {
+    fs5.unlinkSync(path8.join(directory, "owner.json"));
+    try {
+      fs5.rmdirSync(directory);
+      break;
+    } catch (error) {
+      durableReplace(path8.join(directory, "owner.json"), owner);
+      if (error.code !== "ENOTEMPTY" || attempt >= 5 || fs5.readdirSync(directory).some((entry) => entry !== "owner.json" && entry !== ".DS_Store")) {
+        throw error;
+      }
+      fs5.rmSync(path8.join(directory, ".DS_Store"), { force: true });
+    }
+  }
 }
 function pruneScratch(directory) {
   const result = { removed: [], retained: [] };

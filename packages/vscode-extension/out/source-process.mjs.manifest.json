@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "8f14b3fb8b61591808578504f8d5caed0208cc711b374039203d0971f0efc19b",
+  "sha256": "bdecee461e5844b12ee8f4bf2981acf669cf1edb4fed61a68caaa8dcc96d9b1f",
   "noticesSha256": "16d006b35d9c0876408bd524602fc541de456430336243a0911d67f25ad3e8b4",
   "inputs": [
     {
@@ -1217,7 +1217,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/scratch.ts",
-      "sha256": "232472bc83ac4d1ee42034c08ba36ab12a152b932696360641e08c1e34bc54df"
+      "sha256": "bb8e2cebd0bf58919ab612223c026fc6d62698bc9bc89439ab616282fe3186c6"
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",

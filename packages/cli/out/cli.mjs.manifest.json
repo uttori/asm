@@ -4,7 +4,7 @@
   "source": "packages/cli/src/index.ts",
   "target": "node26",
   "notices": "packages/cli/out/cli.mjs.licenses.txt",
-  "sha256": "9c8b73d6fe8a95c2548d1f800f5fc18a384321f98e3821164b4540331de8f38a",
+  "sha256": "3de0bfec5eff7bfc50971e70c2054fd463b89874320199d79d43c300adcd3704",
   "noticesSha256": "ca4e0d436ac35c9ceee5fd7b24925145c4ffca488d016c100e75b6c46ff7e519",
   "inputs": [
     {
@@ -1269,7 +1269,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/scratch.ts",
-      "sha256": "232472bc83ac4d1ee42034c08ba36ab12a152b932696360641e08c1e34bc54df"
+      "sha256": "bb8e2cebd0bf58919ab612223c026fc6d62698bc9bc89439ab616282fe3186c6"
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",

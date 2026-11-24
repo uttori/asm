@@ -409,6 +409,28 @@ test("scratch cleanup retries transient recursive removal errors", async (t) => 
   t.false(fs.existsSync(scratch.directory));
 });
 
+test("scratch cleanup handles metadata recreated at its root", async (t) => {
+  const { repository } = await fixture();
+  t.teardown(() => fs.rmSync(repository.root, { recursive: true, force: true }));
+  const scratch = createSourceScratch(repository, "prepare");
+  const remove = fs.rmdirSync;
+  let recreated = false;
+  try {
+    fs.rmdirSync = ((directory, options) => {
+      if (String(directory) === scratch.directory && !recreated) {
+        recreated = true;
+        fs.writeFileSync(path.join(scratch.directory, ".DS_Store"), "metadata");
+      }
+      return remove(directory, options);
+    }) as typeof fs.rmdirSync;
+    scratch.dispose();
+  } finally {
+    fs.rmdirSync = remove;
+  }
+  t.true(recreated);
+  t.false(fs.existsSync(scratch.directory));
+});
+
 for (const boundary of ["payload", "active.lock", "owner.json", "directory"] as const) {
   test(`scratch cleanup killed after ${boundary} resumes without losing ownership or source`, async (t) => {
     const { repository } = await fixture();

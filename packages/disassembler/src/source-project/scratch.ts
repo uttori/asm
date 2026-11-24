@@ -36,10 +36,26 @@ function removeScratch(directory: string, lease: FileLease): void {
     }
   }
   // The maintenance lease excludes new owners while the last two markers disappear.
-  // A crash after removing owner.json leaves only an empty directory, removable without recursion.
+  const owner = fs.readFileSync(path.join(directory, "owner.json"));
   lease.release();
-  fs.unlinkSync(path.join(directory, "owner.json"));
-  fs.rmdirSync(directory);
+  for (let attempt = 0; ; attempt++) {
+    fs.unlinkSync(path.join(directory, "owner.json"));
+    try {
+      fs.rmdirSync(directory);
+      break;
+    } catch (error) {
+      // Restore ownership before retrying so a failed cleanup remains reclaimable.
+      durableReplace(path.join(directory, "owner.json"), owner);
+      if (
+        (error as NodeJS.ErrnoException).code !== "ENOTEMPTY" ||
+        attempt >= 5 ||
+        fs.readdirSync(directory).some((entry) => entry !== "owner.json" && entry !== ".DS_Store")
+      ) {
+        throw error;
+      }
+      fs.rmSync(path.join(directory, ".DS_Store"), { force: true });
+    }
+  }
 }
 
 /** Caller holds the maintenance lease so creation cannot race a missing owner record. */

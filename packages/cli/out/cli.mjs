@@ -69625,9 +69625,21 @@ function removeScratch(directory, lease) {
       fs20.rmSync(path24.join(directory, entry), { recursive: true, maxRetries: 5, retryDelay: 100 });
     }
   }
+  const owner = fs20.readFileSync(path24.join(directory, "owner.json"));
   lease.release();
-  fs20.unlinkSync(path24.join(directory, "owner.json"));
-  fs20.rmdirSync(directory);
+  for (let attempt = 0; ; attempt++) {
+    fs20.unlinkSync(path24.join(directory, "owner.json"));
+    try {
+      fs20.rmdirSync(directory);
+      break;
+    } catch (error) {
+      durableReplace(path24.join(directory, "owner.json"), owner);
+      if (error.code !== "ENOTEMPTY" || attempt >= 5 || fs20.readdirSync(directory).some((entry) => entry !== "owner.json" && entry !== ".DS_Store")) {
+        throw error;
+      }
+      fs20.rmSync(path24.join(directory, ".DS_Store"), { force: true });
+    }
+  }
 }
 function pruneScratch(directory) {
   const result = { removed: [], retained: [] };
