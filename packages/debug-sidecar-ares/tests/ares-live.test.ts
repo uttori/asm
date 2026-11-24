@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { recoverCaptureFile } from "@uttori/asm-capture";
 import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
 import {
   DEBUG_BACKEND_CONFORMANCE_SCENARIOS,
@@ -36,6 +37,57 @@ const enabled = process.env.UTTORI_ARES_LIVE === "1";
 const liveTest = enabled ? test.serial : test.serial.skip;
 const superFxEnabled = process.env.UTTORI_ARES_SUPERFX_LIVE === "1";
 const superFxLiveTest = superFxEnabled ? test.serial : test.serial.skip;
+// Set this to the primary ACT2 recorded from plugin-snes/tests/fixtures/sa1-capture.asm.
+const sa1Oracle = process.env.UTTORI_ARES_SA1_ORACLE_CAPTURE;
+const sa1CaptureTest = sa1Oracle ? test.serial : test.serial.skip;
+sa1CaptureTest(
+  "actual SA-1 execution retains both bank windows, copied code and processor vectors",
+  async (t) => {
+    for (const host of [true, false]) {
+      const file = host ? sa1Oracle! : path.join(sa1Oracle! + ".context", "sa1.act2");
+      const windows = new Set<string>();
+      const vectors: number[][] = [];
+      const widths = new Set<number>();
+      let copied = false;
+      const result = await recoverCaptureFile(file, (chunk) => {
+        if (!("instructions" in chunk)) {throw new Error("Expected an instruction trace.");}
+        for (const { address, detail } of chunk.instructions) {
+          const { origin0, origin1, cxb, vectorEntry, p, e } = detail.state;
+          if (address === 0xc08000) {windows.add([origin0, origin1, cxb, ...detail.bytes].join(","));}
+          if (vectorEntry) {vectors.push([Number(vectorEntry), address]);}
+          if (
+            address === 0x100 &&
+            origin0 === 0x80000100 &&
+            origin1 === 0x80000101 &&
+            detail.bytes.join(",") === "169,66"
+          )
+            {copied = true;}
+          if (detail.bytes[0] === 0xa9 && e === 0) {widths.add(Number(p) & 0x20 ? 8 : 16);}
+        }
+      });
+      t.true(result.complete);
+      t.is(result.header.architecture, host ? "snes.65816" : "snes.sa1");
+      t.deepEqual(
+        [...windows].toSorted(),
+        [
+          [0x8000, 0x8001, 0, 0xa9, 0x11],
+          [0x108000, 0x108001, 1, 0xa9, 0x22],
+        ]
+          .map((v) => v.join(","))
+          .toSorted(),
+      );
+      if (!host) {
+        t.true(copied);
+        t.deepEqual(vectors, [
+          [1, 0x8200],
+          [2, 0x8300],
+          [3, 0x8310],
+        ]);
+        t.deepEqual([...widths].toSorted(), [16, 8]);
+      }
+    }
+  },
+);
 const workspace = process.env.UTTORI_ARES_WORKSPACE ?? process.cwd();
 const liveRuntimeDirectory =
   process.env.UTTORI_ARES_LIVE_RUNTIME ??

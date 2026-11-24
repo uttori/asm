@@ -17,10 +17,11 @@ import {
   type SourceGenerationFile,
   type SourceGenerationOptions as PrepareSnesGenerationOptions,
   type PreparedSourceGeneration as PreparedSnesGeneration,
+  type SourceBuildVerification,
 } from "@uttori/asm-disassembler/source-project";
 
 import { lostCodeRanges } from "./code-preservation.js";
-import { buildSnesSource, type SnesSourceBuild } from "./source-build.js";
+import { verifySnesSourceBuild } from "./source-build.js";
 import { exportSnes65816Source } from "./source-export.js";
 import { readGenerationBlobs } from "./source-generation-blobs.js";
 import { validateSnesStructMap } from "./struct-map.js";
@@ -334,9 +335,9 @@ export async function prepareSnesGeneration(
     );
     options.onProgress?.("Assembling generated source and verifying original-ROM equality.");
     const loaded = await options.loadEnvironment(path.join(source, configuration.path));
-    let build: SnesSourceBuild;
+    let verification: SourceBuildVerification;
     try {
-      build = buildSnesSource({
+      verification = verifySnesSourceBuild({
         root: temporary,
         ...(link ? { link, originalContainer: rom.fileBytes() } : {}),
         entrySource: `${options.sourceRoot}/${entrySource}`,
@@ -351,7 +352,6 @@ export async function prepareSnesGeneration(
           original: rom.read(0, rom.length)!,
           blockSize: 0x1000,
         },
-        outputDirectory: path.join(temporary, "build"),
         toolchainSha256: options.inputs.toolchainSha256,
         configurationSha256: sourceContentHash(configurationBytes),
         signal: options.signal,
@@ -373,10 +373,10 @@ export async function prepareSnesGeneration(
             module: link.module.id,
             recipeSha256: sourceContentHash(canonicalJson(link.recipe)),
             originalContainerSha256: rom.identity.sha256,
-            outputSha256: build.verification.outputSha256,
+            outputSha256: verification.outputSha256,
             outputSize: rom.identity.fileSize,
             toolchainSha256: options.inputs.toolchainSha256,
-            checks: build.verification.checks,
+            checks: verification.checks,
           }),
         ),
       });
@@ -390,7 +390,7 @@ export async function prepareSnesGeneration(
     });
     return {
       generation,
-      verification: build.verification,
+      verification,
       files: generated.size,
       codeBytes: manifest.spans
         .filter((span) => span.role === "code")

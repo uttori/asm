@@ -12,10 +12,23 @@ export type CaptureU64 = string;
 export type CaptureScopeV2 =
   | "nes.cpu-bus-ppu"
   | "nes.2a03.instructions"
+  | "snes.superfx.instructions"
+  | "snes.sa1.instructions"
   | "snes.65816.instructions"
   | "snes.cpu-bus"
   | "snes.cpu-bus-transfers"
   | "snes.cpu-bus-ppu";
+/** Instruction archives carry paired fetch bytes and processor-specific state. */
+export function isInstructionCaptureScope(
+  scope: CaptureScopeV2,
+): scope is CaptureInstructionChunkV2["scope"] {
+  return (
+    scope === "snes.65816.instructions" ||
+    scope === "nes.2a03.instructions" ||
+    scope === "snes.superfx.instructions" ||
+    scope === "snes.sa1.instructions"
+  );
+}
 /** Native capability reply. Every field except `nativeFile` must match the negotiated contract exactly. */
 export interface CaptureCapabilitiesV2 {
   /** Wire protocol generation; only ACT2 version 2 is accepted. */
@@ -28,8 +41,8 @@ export interface CaptureCapabilitiesV2 {
   readonly ownership: "durable-prefix";
   /** Upper bound on one encoded chunk, in bytes. */
   readonly maxChunkBytes: 262144;
-  /** Per-record ring reservation in bytes, fixed by scope (71 SNES instructions, 91 NES instructions, 64/80/88 SNES bus scopes, 128 NES bus). */
-  readonly requiredReserveBytes: 71 | 64 | 80 | 88 | 91 | 128;
+  /** Per-record ring reservation in bytes, fixed by scope (71 SNES instructions, 91 NES instructions, 94 mapped SA-1 board instructions, 64/80/88 SNES bus scopes, 128 NES bus). */
+  readonly requiredReserveBytes: 71 | 64 | 80 | 88 | 91 | 94 | 128;
   /** Fixed producer allocation overhead in bytes, beyond the requested buffer. */
   readonly overheadBytes: 4194304;
   /** Sessions cannot be resumed after a disconnect; a new session must start. */
@@ -161,6 +174,8 @@ export const captureScope = (value: unknown): CaptureScopeV2 => {
     value !== "nes.cpu-bus-ppu" &&
     value !== "nes.2a03.instructions" &&
     value !== "snes.65816.instructions" &&
+    value !== "snes.superfx.instructions" &&
+    value !== "snes.sa1.instructions" &&
     value !== "snes.cpu-bus" &&
     value !== "snes.cpu-bus-transfers" &&
     value !== "snes.cpu-bus-ppu"
@@ -387,7 +402,15 @@ export const validateCaptureCapabilities = (
   scope: CaptureScopeV2 = "snes.65816.instructions",
 ): CaptureCapabilitiesV2 => {
   captureScope(scope);
-  let reserve: 71 | 64 | 80 | 88 | 91 | 128 = scope === "nes.2a03.instructions" ? 91 : 71;
+  let reserve: 71 | 64 | 80 | 88 | 91 | 94 | 128 = scope === "nes.2a03.instructions" ? 91 : 71;
+  // SA-1 boards negotiate extra space for resolved fetches on their primary 65816 stream.
+  if (
+    scope === "snes.sa1.instructions" ||
+    (scope === "snes.65816.instructions" &&
+      isFieldRecord(value) &&
+      value.requiredReserveBytes === 94)
+  )
+    {reserve = 94;}
   if (scope === "nes.cpu-bus-ppu") {
     reserve = 128;
   }
@@ -711,7 +734,11 @@ interface CaptureChunkBaseV2 {
 /** Decoded instruction chunk. */
 export interface CaptureInstructionChunkV2 extends CaptureChunkBaseV2 {
   /** CPU instruction stream. */
-  readonly scope: "snes.65816.instructions" | "nes.2a03.instructions";
+  readonly scope:
+    | "snes.65816.instructions"
+    | "nes.2a03.instructions"
+    | "snes.superfx.instructions"
+    | "snes.sa1.instructions";
   /** Instructions in sequence order, at most 3854 per SNES chunk. */
   readonly instructions: readonly CaptureInstructionV2[];
 }
@@ -762,7 +789,11 @@ export const captureChunkRecords = (
 export function decodeCaptureChunk(
   bytes: Uint8Array,
   session: string,
-  scope?: "snes.65816.instructions" | "nes.2a03.instructions",
+  scope?:
+    | "snes.65816.instructions"
+    | "nes.2a03.instructions"
+    | "snes.superfx.instructions"
+    | "snes.sa1.instructions",
 ): CaptureInstructionChunkV2;
 export function decodeCaptureChunk(
   bytes: Uint8Array,
@@ -799,7 +830,8 @@ export function decodeCaptureChunk(
     first = b.readBigUInt64LE(32),
     count = b.readUInt32LE(40);
   const through = first + BigInt(count) - 1n;
-  const maxRecords = scope === "snes.65816.instructions" ? 3854 : 4095;
+  const maxRecords =
+    scope === "snes.65816.instructions" || scope === "snes.superfx.instructions" ? 3854 : 4095;
   if (!sequence || !first || !count || count > maxRecords || through > maxU64) {
     throw new Error("Invalid capture sequence range.");
   }
@@ -834,6 +866,14 @@ export function decodeCaptureChunk(
     return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
   }
   const nes = scope === "nes.2a03.instructions";
+  const gsu = scope === "snes.superfx.instructions";
+  const profiles = {
+    "snes.65816.instructions": { id: 0, codec: "snes.65816" },
+    "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
+    "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.sa1.instructions": { id: 3, codec: "snes.sa1" },
+  } as const;
+  const { id: profileId, codec } = profiles[scope];
   const instructions: CaptureInstructionV2[] = [];
   let offset = 64;
   for (let i = 0; i < count; i++) {
@@ -845,20 +885,25 @@ export function decodeCaptureChunk(
     const event = first + BigInt(i),
       ordinal = b.readBigUInt64LE(offset + 32),
       address = b.readBigUInt64LE(offset + 40);
+    const version = b.readUInt16LE(offset + 2);
+    const hostMapping = scope === "snes.65816.instructions" && version === 2;
+    const mapped = hostMapping || scope === "snes.sa1.instructions";
+    let stateSize = nes ? 37 : 16;
+    if (mapped) {stateSize = 39;}
     if (
       b.readUInt16LE(offset) !== 1 ||
-      b.readUInt16LE(offset + 2) !== 1 ||
-      b.readUInt32LE(offset + 16) !== (nes ? 1 : 0) ||
-      b.readUInt32LE(offset + 20) !== (nes ? 1 : 0)
+      (version !== 1 && !hostMapping) ||
+      b.readUInt32LE(offset + 16) !== profileId ||
+      b.readUInt32LE(offset + 20) !== profileId
     ) {
       throw new Error("Unsupported required capture record.");
     }
     if (
       n < 1 ||
-      n > (nes ? 3 : 4) ||
-      length !== (nes ? 88 : 67) + n ||
+      n > (nes || gsu ? 3 : 4) ||
+      length !== 51 + stateSize + n ||
       offset + length > b.length ||
-      b.readUInt16LE(offset + 49) !== (nes ? 37 : 16)
+      b.readUInt16LE(offset + 49) !== stateSize
     ) {
       throw new Error("Invalid instruction record length.");
     }
@@ -871,7 +916,19 @@ export function decodeCaptureChunk(
     }
     const r = offset + 51 + n;
     let state: Record<string, number>;
-    if (nes) {
+    if (gsu) {
+      state = {
+        sfr: b.readUInt16LE(r),
+        sourceRegister: b[r + 2],
+        destinationRegister: b[r + 3],
+        origin0: b.readUInt32LE(r + 4),
+        origin1: b.readUInt32LE(r + 8),
+        origin2: b.readUInt32LE(r + 12),
+      };
+      for (let index = n; index < 3; index++) {
+        if (state["origin" + index] !== 0xffffffff) {throw new Error("Unused GSU fetch origin.");}
+      }
+    } else if (nes) {
       state = {
         a: b[r],
         x: b[r + 1],
@@ -917,6 +974,17 @@ export function decodeCaptureChunk(
         p: b[r + 14],
         e: b[r + 15],
       };
+      if (mapped) {
+        // Slots beyond the fetched opcode and operands must carry the unknown sentinel.
+        for (let slot = 0; slot < 4; slot++) {
+          const origin = b.readUInt32LE(r + 16 + 4 * slot);
+          if (slot >= n && origin !== 0xffffffff) {throw new Error("Unused SA-1 fetch origin.");}
+          state["origin" + slot] = origin;
+        }
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, field) => {
+          state[name] = b[r + 32 + field];
+        });
+      }
       if (state.e > 1 || ((state.pb << 16) | state.pc) !== Number(address)) {
         throw new Error("Captured PC/state mismatch.");
       }
@@ -931,7 +999,7 @@ export function decodeCaptureChunk(
       cycle: String(cycle),
       address: Number(address),
       detail: { bytes: [...b.subarray(offset + 51, r)], state },
-      target: readCaptureTargetPayload(nes ? "nes.2a03" : "snes.65816", 1, state),
+      target: readCaptureTargetPayload(codec, version, state),
     });
     offset += length;
   }

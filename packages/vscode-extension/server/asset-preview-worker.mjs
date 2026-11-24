@@ -10949,12 +10949,14 @@ function createIndexedPng(image) {
 
 // packages/assets/src/data-anchors.ts
 function byteAnchorRegions(anchors, length) {
-  if (anchors === void 0) return [];
+  if (anchors === void 0) {
+    return [];
+  }
   if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
     throw new Error("Storage anchors must be an object that maps names to byte offsets.");
   }
   return Object.entries(anchors).map(([reference2, offset]) => {
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
+    if (!/^[A-Z_a-z]\w*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
       throw new Error(`Invalid storage anchor '${reference2}'.`);
     }
     return { reference: reference2, offset, size: 1 };
@@ -11501,7 +11503,9 @@ function withImageEncoders(native) {
             verification: "PNG indexes, palette, and RGBA reconstruction"
           }
         } : encoder.encode(document2, tileOptions, resources);
-        if (anchors === void 0) return result;
+        if (anchors === void 0) {
+          return result;
+        }
         const primary = result.outputs[encoder.primaryOutput];
         const regions = byteAnchorRegions(anchors, primary.bytes.length);
         return {
@@ -20719,7 +20723,7 @@ function decodeCreditsText(bytes) {
   return [...bytes].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
 }
 function encodeCreditsText(text, geometry, byteLength) {
-  if (/[^A-Z .\n]/.test(text) || text.length > MAX_GLYPHS) {
+  if (/[^\n .A-Z]/.test(text) || text.length > MAX_GLYPHS) {
     throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
   }
   let column = geometry.initialColumn ?? 0;
@@ -20734,8 +20738,8 @@ function encodeCreditsText(text, geometry, byteLength) {
     throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
   }
   return Uint8Array.from(
-    [...text],
-    (character) => character === "\n" ? 127 : character.charCodeAt(0)
+    { length: text.length },
+    (_, index) => text[index] === "\n" ? 127 : text.charCodeAt(index)
   );
 }
 function validateLegacyJapaneseGlyphs(bytes, geometry) {
@@ -20988,9 +20992,9 @@ var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
 var WORLD_OVERVIEW_COLOR_COUNT = 192;
 var PALETTE_COLUMNS = 16;
+var toByte = (value) => value << 3 | value >> 2;
 function worldOverviewRgba(pixels) {
   const rgba = new Uint8Array(pixels.length * 4);
-  const toByte = (value) => value << 3 | value >> 2;
   for (let i = 0; i < pixels.length; i++) {
     const color = pixels[i];
     rgba.set(

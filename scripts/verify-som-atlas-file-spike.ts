@@ -237,7 +237,8 @@ async function regenerate(root: string, outputs: string, original: Buffer): Prom
     const generated = files.map((file) =>
       file.path === "source/main.asm"
         ? {
-            ...file,
+            path: file.path,
+            executable: file.executable,
             bytes: Buffer.concat([
               file.bytes,
               Buffer.from(`
@@ -323,7 +324,7 @@ async function main(): Promise<void> {
     path.join(root, markerFile),
   );
   assert.equal(
-    marker?.format,
+    marker.format,
     "uttori-atlas-file-spike-fixture",
     "Run prepare to create the fixture.",
   );

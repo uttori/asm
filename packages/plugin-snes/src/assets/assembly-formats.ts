@@ -105,6 +105,18 @@ function isAssetFormatRegion(value: unknown): value is AssetFormatRegion {
   );
 }
 
+/** Narrow tagged field metadata; scalar widths and endianness are checked by the assembler. */
+function isAssetFormatField(value: unknown): value is AssetFormatField {
+  return (
+    isAssetFormatRegion(value) &&
+    "expression" in value &&
+    typeof value.expression === "string" &&
+    (!("scalar" in value) ||
+      value.scalar === undefined ||
+      (typeof value.scalar === "object" && value.scalar !== null))
+  );
+}
+
 /** Adapts one converter ID to the neutral assembler contribution contract. */
 export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map((encoder) => ({
   id: encoder.id,
@@ -135,8 +147,11 @@ export const snesAssetFormats: readonly AssetFormatContribution[] = encoders.map
     if (encoder.id === taggedRecordEncoder.id) {
       const { data } = result.outputs;
       // Only the registered tagged encoder supplies this layout metadata.
-      const fields = data.metadata?.taggedFields as readonly AssetFormatField[] | undefined;
+      const fields = data.metadata?.taggedFields;
       const regions = data.metadata?.taggedRegions;
+      if (fields !== undefined && (!Array.isArray(fields) || !fields.every(isAssetFormatField))) {
+        throw new Error("Tagged record encoder returned invalid asset fields.");
+      }
       if (
         regions !== undefined &&
         (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))

@@ -99,6 +99,45 @@ export interface CreateDebugMapOptions {
 const sha256 = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
 
+/** Hash the v1 canonical JSON bytes without copying all debug-map tables into one string. */
+function debugMapFingerprint(payload: Record<string, unknown>): string {
+  const hash = createHash("sha256");
+  // Object enumeration preserves JSON.stringify's numeric-key ordering after the locale sort.
+  const keys = Object.keys(
+    Object.fromEntries(
+      Object.keys(payload)
+        .toSorted((a, b) => a.localeCompare(b))
+        .map((key) => [key, true]),
+    ),
+  );
+  hash.update("{");
+  let separator = "\n";
+  for (const key of keys) {
+    const value = payload[key];
+    if (!Array.isArray(value) || value.length === 0) {
+      const property = canonicalJson({ [key]: value }).slice(2, -3);
+      if (property) {
+        hash.update(separator).update(property);
+        separator = ",\n";
+      }
+      continue;
+    }
+    hash.update(`${separator}  ${JSON.stringify(key)}: [\n`);
+    // Each batch uses the same canonical escaping and key order as the original serializer.
+    // Indent only structural LF characters. JSON strings can contain literal Unicode line separators.
+    for (let start = 0; start < value.length; start += 1024) {
+      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      if (start > 0) {
+        hash.update(",\n");
+      }
+      hash.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+    }
+    hash.update("\n  ]");
+    separator = ",\n";
+  }
+  return hash.update(`${separator === "\n" ? "" : "\n"}}\n`).digest("hex");
+}
+
 /**
  * Creates a deterministic debug map whose fingerprint covers every field except itself.
  * @param options Output and mapping inputs.
@@ -185,7 +224,7 @@ export const createDebugMap = (options: CreateDebugMapOptions): DebugMap => {
   } as const;
   return {
     ...payload,
-    fingerprint: { algorithm: "sha256", value: sha256(canonicalJson(payload)) },
+    fingerprint: { algorithm: "sha256", value: debugMapFingerprint(payload) },
   };
 };
 
@@ -214,7 +253,7 @@ export const validateDebugMap = (
   if (map.schemaVersion !== DEBUG_MAP_SCHEMA_VERSION) {
     issues.push(`Unsupported debug-map schema ${String(map.schemaVersion)}.`);
   }
-  const actualFingerprint = sha256(canonicalJson(payload));
+  const actualFingerprint = debugMapFingerprint(payload);
   if (fingerprint.algorithm !== "sha256" || fingerprint.value !== actualFingerprint) {
     issues.push("Debug-map fingerprint mismatch.");
   }

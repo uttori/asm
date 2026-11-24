@@ -15,6 +15,9 @@ import type {
 import type { RelocationEncoding } from "../relocatable.js";
 import { assetSourceMediaType, resolveAssetResourceSnapshot } from "./asset-resource-snapshot.js";
 
+/**
+ *
+ */
 type AssetBinding = Extract<AssetValueNode, { kind: "number" }>;
 
 /** Field spans retain the source expression separately from the cached conversion bytes. */
@@ -289,37 +292,36 @@ export class AssetAssemblyService {
   ): readonly BoundAssetField[] {
     const seen = new Set<string>();
     let end = 0;
-    const declared = fields
-      .toSorted((left, right) => left.offset - right.offset)
-      .map((field) => {
-        const { reference, offset, size: width, scalar } = field;
-        if (
-          !reference ||
-          seen.has(reference) ||
-          !Number.isSafeInteger(offset) ||
-          !Number.isSafeInteger(width) ||
-          width <= 0 ||
-          offset < end ||
-          offset + width > size
-        ) {
-          throw new Error(`Invalid or overlapping includeAsset field '${reference}'.`);
-        }
-        if (
-          scalar &&
-          (scalar.width !== width ||
-            ![1, 2, 3, 4].includes(scalar.width) ||
-            (scalar.endian !== "little" && scalar.endian !== "big"))
-        ) {
-          throw new Error(`Invalid scalar format for includeAsset field '${reference}'.`);
-        }
-        const binding = bindings.get(reference);
-        if (binding && !scalar) {
-          throw new Error(`includeAsset field '${reference}' does not accept a binding.`);
-        }
-        seen.add(reference);
-        end = offset + width;
-        return { ...field, binding };
-      });
+    const declared: BoundAssetField[] = [];
+    for (const field of fields.toSorted((left, right) => left.offset - right.offset)) {
+      const { reference, offset, size: width, scalar } = field;
+      if (
+        !reference ||
+        seen.has(reference) ||
+        !Number.isSafeInteger(offset) ||
+        !Number.isSafeInteger(width) ||
+        width <= 0 ||
+        offset < end ||
+        offset + width > size
+      ) {
+        throw new Error(`Invalid or overlapping includeAsset field '${reference}'.`);
+      }
+      if (
+        scalar &&
+        (scalar.width !== width ||
+          ![1, 2, 3, 4].includes(scalar.width) ||
+          !["little", "big"].includes(scalar.endian))
+      ) {
+        throw new Error(`Invalid scalar format for includeAsset field '${reference}'.`);
+      }
+      const binding = bindings.get(reference);
+      if (binding && !scalar) {
+        throw new Error(`includeAsset field '${reference}' does not accept a binding.`);
+      }
+      seen.add(reference);
+      end = offset + width;
+      declared.push({ ...field, binding });
+    }
     for (const key of bindings.keys()) {
       if (!seen.has(key)) {
         throw new Error(`includeAsset binding refers to missing field '${key}'.`);
@@ -334,12 +336,12 @@ export class AssetAssemblyService {
     const fields = this.lastEmission?.fields;
     // Layout stages need only the cached length and must not resolve a forward operand.
     if (!session.canEmitBytes || !fields?.length) {
-      for (const byte of bytes) session.write1(byte);
+      for (const byte of bytes) {session.write1(byte);}
       return;
     }
     const overrides = fields.flatMap<PreparedAssetBinding>(
       ({ reference, offset, scalar, binding }) => {
-        if (!scalar || !binding) return [];
+        if (!scalar || !binding) {return [];}
         const signBit = 2 ** (8 * scalar.width - 1);
         const minimum = scalar.signed ? -signBit : 0;
         const maximum = scalar.signed ? signBit - 1 : signBit * 2 - 1;
@@ -367,7 +369,7 @@ export class AssetAssemblyService {
     }
     let cursor = 0;
     for (const override of overrides) {
-      while (cursor < override.offset) session.write1(bytes[cursor++]);
+      while (cursor < override.offset) {session.write1(bytes[cursor++]);}
       if ("expression" in override) {
         session.writeRelocation(override.expression, override.encoding);
       } else {
@@ -379,7 +381,7 @@ export class AssetAssemblyService {
       }
       cursor += override.encoding.width;
     }
-    while (cursor < bytes.length) session.write1(bytes[cursor++]);
+    while (cursor < bytes.length) {session.write1(bytes[cursor++]);}
   }
 
   /**

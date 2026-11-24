@@ -360,6 +360,28 @@ var init_capture_nes_ppu = __esm({
 
 // packages/capture/src/target-payload.ts
 function readCaptureTargetPayload(codec, version, state) {
+  if (codec === "snes.sa1" && version === 1 || codec === "snes.65816" && version === 2) {
+    if (!isSa1State(state, codec === "snes.65816")) {
+      throw new Error("Invalid SA-1 mapped instruction state.");
+    }
+    const snapshot = Object.freeze({ ...state });
+    if (codec === "snes.sa1") {
+      return Object.freeze({ codec, version: 1, state: snapshot });
+    }
+    return Object.freeze({ codec, version: 2, state: snapshot });
+  }
+  if (version === 1 && codec === "snes.superfx") {
+    const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
+    const origin = (v) => bounded(v, 16777215) || bounded(v, 4294967295) && (v === 4294967295 || v >= 2147483648 && v <= 2164260863);
+    if (Object.keys(state).length !== 6 || !bounded(sfr, 65535) || !bounded(sourceRegister, 15) || !bounded(destinationRegister, 15) || !origin(origin0) || !origin(origin1) || !origin(origin2)) {
+      throw new Error("Invalid GSU instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 })
+    });
+  }
   if (version !== 1 || codec !== "snes.65816" && codec !== "nes.2a03") {
     throw new Error("Unsupported capture target codec/version.");
   }
@@ -399,7 +421,27 @@ function isSnesState(state) {
 function isNesState(state) {
   return Object.keys(nesLimits).every((key3) => typeof state[key3] === "number");
 }
-var snesLimits, nesLimits;
+function isSa1State(state, host) {
+  if (Object.keys(state).length !== 21 || !Object.entries(snesLimits).every(([key3, max]) => bounded(state[key3], max))) {
+    return false;
+  }
+  if (!["cxb", "dxb", "exb", "fxb"].every(
+    (key3) => bounded(state[key3], 135) && (state[key3] & 120) === 0
+  )) {
+    return false;
+  }
+  if (!bounded(state.bwbank, host ? 31 : 255) || !bounded(state.bitmap2bpp, 1) || !bounded(state.vectorEntry, host ? 0 : 3)) {
+    return false;
+  }
+  return ["origin0", "origin1", "origin2", "origin3"].every((key3) => {
+    const origin = state[key3];
+    if (!bounded(origin, 4294967295)) {
+      return false;
+    }
+    return origin <= 16777215 || origin === 4294967295 || origin >= 2147483648 && origin <= 2147485695 || origin >= 2164260864 && origin <= 2214592511;
+  });
+}
+var snesLimits, nesLimits, bounded;
 var init_target_payload = __esm({
   "packages/capture/src/target-payload.ts"() {
     "use strict";
@@ -441,6 +483,7 @@ var init_target_payload = __esm({
       r7: 255,
       prg0: 4294967295
     };
+    bounded = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
   }
 });
 
@@ -502,7 +545,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
   }
   const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
   const through = first + BigInt(count) - 1n;
-  const maxRecords = scope === "snes.65816.instructions" ? 3854 : 4095;
+  const maxRecords = scope === "snes.65816.instructions" || scope === "snes.superfx.instructions" ? 3854 : 4095;
   if (!sequence || !first || !count || count > maxRecords || through > maxU64) {
     throw new Error("Invalid capture sequence range.");
   }
@@ -537,6 +580,14 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
   }
   const nes = scope === "nes.2a03.instructions";
+  const gsu = scope === "snes.superfx.instructions";
+  const profiles = {
+    "snes.65816.instructions": { id: 0, codec: "snes.65816" },
+    "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
+    "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.sa1.instructions": { id: 3, codec: "snes.sa1" }
+  };
+  const { id: profileId, codec } = profiles[scope];
   const instructions = [];
   let offset = 64;
   for (let i = 0; i < count; i++) {
@@ -545,10 +596,17 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     }
     const length = b.readUInt32LE(offset + 4), n = b[offset + 48];
     const event = first + BigInt(i), ordinal = b.readBigUInt64LE(offset + 32), address = b.readBigUInt64LE(offset + 40);
-    if (b.readUInt16LE(offset) !== 1 || b.readUInt16LE(offset + 2) !== 1 || b.readUInt32LE(offset + 16) !== (nes ? 1 : 0) || b.readUInt32LE(offset + 20) !== (nes ? 1 : 0)) {
+    const version = b.readUInt16LE(offset + 2);
+    const hostMapping = scope === "snes.65816.instructions" && version === 2;
+    const mapped = hostMapping || scope === "snes.sa1.instructions";
+    let stateSize = nes ? 37 : 16;
+    if (mapped) {
+      stateSize = 39;
+    }
+    if (b.readUInt16LE(offset) !== 1 || version !== 1 && !hostMapping || b.readUInt32LE(offset + 16) !== profileId || b.readUInt32LE(offset + 20) !== profileId) {
       throw new Error("Unsupported required capture record.");
     }
-    if (n < 1 || n > (nes ? 3 : 4) || length !== (nes ? 88 : 67) + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== (nes ? 37 : 16)) {
+    if (n < 1 || n > (nes || gsu ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
       throw new Error("Invalid instruction record length.");
     }
     if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || address > (nes ? 0xffffn : 0xffffffn)) {
@@ -556,7 +614,21 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     }
     const r = offset + 51 + n;
     let state;
-    if (nes) {
+    if (gsu) {
+      state = {
+        sfr: b.readUInt16LE(r),
+        sourceRegister: b[r + 2],
+        destinationRegister: b[r + 3],
+        origin0: b.readUInt32LE(r + 4),
+        origin1: b.readUInt32LE(r + 8),
+        origin2: b.readUInt32LE(r + 12)
+      };
+      for (let index = n; index < 3; index++) {
+        if (state["origin" + index] !== 4294967295) {
+          throw new Error("Unused GSU fetch origin.");
+        }
+      }
+    } else if (nes) {
       state = {
         a: b[r],
         x: b[r + 1],
@@ -596,6 +668,18 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
         p: b[r + 14],
         e: b[r + 15]
       };
+      if (mapped) {
+        for (let slot = 0; slot < 4; slot++) {
+          const origin = b.readUInt32LE(r + 16 + 4 * slot);
+          if (slot >= n && origin !== 4294967295) {
+            throw new Error("Unused SA-1 fetch origin.");
+          }
+          state["origin" + slot] = origin;
+        }
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name2, field) => {
+          state[name2] = b[r + 32 + field];
+        });
+      }
       if (state.e > 1 || (state.pb << 16 | state.pc) !== Number(address)) {
         throw new Error("Captured PC/state mismatch.");
       }
@@ -610,7 +694,7 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
       cycle: String(cycle),
       address: Number(address),
       detail: { bytes: [...b.subarray(offset + 51, r)], state },
-      target: readCaptureTargetPayload(nes ? "nes.2a03" : "snes.65816", 1, state)
+      target: readCaptureTargetPayload(codec, version, state)
     });
     offset += length;
   }
@@ -633,7 +717,7 @@ var init_capture_v2 = __esm({
     init_target_payload();
     maxU64 = (1n << 64n) - 1n;
     captureScope = (value) => {
-      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
+      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
         throw new Error("Unsupported capture scope.");
       }
       return value;
@@ -903,7 +987,7 @@ function validateCaptureMetadata(m) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
   const producer = m.producer;
-  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
 }
@@ -917,7 +1001,7 @@ function assertCaptureFileHeader(value) {
   validateCaptureMetadata(value);
   captureSession(value.session);
   captureScope(value.scope);
-  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03")) {
+  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
     throw new Error("Capture scope and architecture disagree.");
   }
   const clock = value.clock;
@@ -1235,6 +1319,44 @@ init_src();
 var ANALYSIS_PROJECT_FORMAT = "uttori-asm-analysis";
 var ANALYSIS_PROJECT_SCHEMA_VERSION = 3;
 var ANALYSIS_PROJECT_MANIFEST = "analysis.json";
+
+// packages/disassembler/src/runtime/runtime-analysis-profile.ts
+var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
+var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+var SA1_ANALYSIS_STATE_FIELDS = [
+  ...SNES_ANALYSIS_STATE_FIELDS,
+  "origin0",
+  "origin1",
+  "origin2",
+  "origin3",
+  "cxb",
+  "dxb",
+  "exb",
+  "fxb",
+  "bwbank",
+  "bitmap2bpp",
+  "vectorEntry"
+];
+var SNES_ANALYSIS_STATE_MASKS = {
+  p: { max: 255, mask: 48 },
+  P: { max: 255, mask: 48 }
+};
+function snesAnalysisTraceState(state) {
+  const result = {};
+  const fields = Object.hasOwn(state, "origin0") ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS;
+  for (const field of fields) {
+    if (!Object.hasOwn(state, field)) {
+      continue;
+    }
+    const value = state[field];
+    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
+      result[field] = value & 48;
+    } else {
+      result[field] = value;
+    }
+  }
+  return result;
+}
 
 // packages/disassembler/src/model/evidence-pool.ts
 var EvidencePool = class {
@@ -2071,29 +2193,6 @@ var TraceCache = class {
     this.#random = 2654435769;
   }
 };
-
-// packages/disassembler/src/runtime/runtime-analysis-profile.ts
-var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
-var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
-var SNES_ANALYSIS_STATE_MASKS = {
-  p: { max: 255, mask: 48 },
-  P: { max: 255, mask: 48 }
-};
-function snesAnalysisTraceState(state) {
-  const result = {};
-  for (const field of SNES_ANALYSIS_STATE_FIELDS) {
-    if (!Object.hasOwn(state, field)) {
-      continue;
-    }
-    const value = state[field];
-    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
-      result[field] = value & 48;
-    } else {
-      result[field] = value;
-    }
-  }
-  return result;
-}
 
 // packages/disassembler/src/runtime/runtime-bus-trace.ts
 var import_node_crypto = require("node:crypto");
@@ -8205,17 +8304,19 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
   /**
    * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
    * @param kinds Runtime discriminators to include. Empty selects nothing.
+   * @param architecture Optional ISA filter for mixed-processor captures.
    * @returns Cursor consumed within the owning read transaction.
    * @yields {RuntimeEvidenceRecord} One matching decoded fact.
    */
-  *runtimeRecordsByKinds(kinds) {
+  *runtimeRecordsByKinds(kinds, architecture) {
     if (kinds.length === 0) {
       return;
     }
     const statement = this.#database.prepare(
-      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})`
+      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})${architecture ? " AND r.architecture=?" : ""}`
     );
-    for (const row of statement.iterate(...kinds)) {
+    const parameters = architecture ? [...kinds, architecture] : kinds;
+    for (const row of statement.iterate(...parameters)) {
       yield runtimeFromRow(row);
     }
   }
@@ -9084,7 +9185,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     const variants = this.runtimeInstructionVariants(
       "snes.65816",
       "snes.cpu",
-      SNES_ANALYSIS_STATE_FIELDS,
+      ["sa1rom", "bigsa1rom"].includes(manifest.mapping.mapper) ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
       SNES_ANALYSIS_STATE_MASKS,
       (processed, total) => onProgress?.(`Grouping ${processed}/${total} instruction observations.`)
     );

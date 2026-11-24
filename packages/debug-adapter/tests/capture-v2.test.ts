@@ -2,16 +2,21 @@ import { mkdtemp, readFile, writeFile, rm, stat, readdir } from "node:fs/promise
 import os from "node:os";
 import path from "node:path";
 
-import test from "ava";
-
-import { compressCaptureChunk,recoverCaptureFile,exportCaptureJson,
+import {
+  compressCaptureChunk,
+  recoverCaptureFile,
+  exportCaptureJson,
+  verifySuperFxCompanion,
   captureCrc32c,
   captureU64,
   decodeCaptureChunk,
   validateCaptureRequest,
   validateCapturePosition,
   type CapturePositionV2,
-  type CaptureTransportV2 } from "@uttori/asm-capture";
+  type CaptureTransportV2,
+} from "@uttori/asm-capture";
+import test from "ava";
+
 import { LosslessCaptureFileRecorder, NativeCaptureFileRecorder } from "../src/capture-file.js";
 
 const session = "0123456789abcdef0123456789abcdef";
@@ -82,6 +87,122 @@ const chunk = (sequence = 1n, event = 1n, opcode = 0xea): Buffer => {
   b.writeUInt32LE(captureCrc32c(b, true), 56);
   return b;
 };
+
+test("GSU ACT2 authenticates the profile, physical fetch and incoming selectors", (t) => {
+  const bytes = chunk(1n, 1n, 0x3d);
+  bytes.writeUInt32LE(2, 80);
+  bytes.writeUInt32LE(2, 84);
+  bytes.writeBigUInt64LE(0x408000n, 104);
+  bytes.writeUInt16LE(0x1120, 116);
+  bytes[118] = 2;
+  bytes[119] = 11;
+  bytes.writeUInt32LE(0x8000, 120);
+  bytes.fill(0xff, 124);
+  const decode = () => {
+    bytes.writeUInt32LE(captureCrc32c(bytes, true), 56);
+    return decodeCaptureChunk(bytes, session, "snes.superfx.instructions").instructions[0];
+  };
+  const instruction = decode();
+  t.is(instruction.address, 0x408000);
+  t.deepEqual(instruction.detail.bytes, [0x3d]);
+  t.deepEqual(instruction.target, {
+    codec: "snes.superfx",
+    version: 1,
+    state: {
+      sfr: 0x1120,
+      sourceRegister: 2,
+      destinationRegister: 11,
+      origin0: 0x8000,
+      origin1: 0xffffffff,
+      origin2: 0xffffffff,
+    },
+  });
+  t.throws(() => decodeCaptureChunk(bytes, session), { message: /Unsupported required/ });
+  bytes.writeUInt32LE(0x80000012, 120);
+  t.is(decode().detail.state.origin0, 0x80000012);
+  bytes[124] = 0;
+  t.throws(decode, { message: /Unused GSU/ });
+  bytes[124] = 0xff;
+  bytes[118] = 16;
+  t.throws(decode, { message: /GSU instruction state/ });
+});
+
+test("SA-1 mapped records bind the processor, incoming vector, BW-RAM and each consumed byte", (t) => {
+  const bytes = Buffer.concat([chunk(), Buffer.alloc(23)]);
+  for (const offset of [48, 52, 68]) {bytes.writeUInt32LE(91, offset);}
+  bytes.writeUInt16LE(39, 113);
+  bytes.writeUInt32LE(0x81000020, 132);
+  bytes.fill(0xff, 136, 148);
+  bytes[148] = 0x81;
+  bytes[154] = 3;
+  const decode = (host: boolean) => {
+    bytes.writeUInt16LE(host ? 2 : 1, 66);
+    for (const offset of [80, 84]) {bytes.writeUInt32LE(host ? 0 : 3, offset);}
+    bytes.writeUInt32LE(captureCrc32c(bytes, true), 56);
+    return decodeCaptureChunk(
+      bytes,
+      session,
+      host ? "snes.65816.instructions" : "snes.sa1.instructions",
+    ).instructions[0];
+  };
+  const sa1 = decode(false);
+  t.is(sa1.target.codec, "snes.sa1");
+  t.is(sa1.detail.state.vectorEntry, 3);
+  t.is(sa1.detail.state.origin0, 0x81000020);
+  t.throws(() => decode(true), { message: /mapped instruction state/ });
+  bytes[154] = 0;
+  t.is(decode(true).target.version, 2);
+  bytes[148] = 0x08;
+  t.throws(() => decode(false), { message: /mapped instruction state/ });
+  bytes[148] = 0;
+  bytes[136] = 0;
+  t.throws(() => decode(false), { message: /Unused SA-1 fetch origin/ });
+});
+
+test("an idle GSU produces a complete bound companion and rejects stale session or count", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "ares-idle-gsu-"));
+  t.teardown(() => rm(directory, { recursive: true, force: true }));
+  const scope = "snes.superfx.instructions";
+  const recorder = await LosslessCaptureFileRecorder.create({
+    context: false,
+    format: "act2",
+    scope,
+    ...metadata,
+    architecture: "snes.superfx",
+    addressSpace: "snes.superfx.bus",
+    file: path.join(directory, "superfx.act2"),
+    transport: async (request) => {
+      if (request.operation === "capabilities") {return { ...capabilities, scope };}
+      if (request.operation === "read") {return { hex: "" };}
+      if (request.operation === "start") {return { ...position("0", "0", "armed"), scope };}
+      return { ...position("0", "0", "complete"), scope };
+    },
+  });
+  t.is((await recorder.stop()).observedEvents, 0);
+  const boundaries = {
+    superfxSession: session,
+    superfxEventThrough: "0",
+    start: { masterClock: "42" },
+    end: { masterClock: "45" },
+  };
+  await verifySuperFxCompanion(directory, metadata, boundaries, true);
+  await t.throwsAsync(
+    verifySuperFxCompanion(directory, metadata, { ...boundaries, superfxEventThrough: "1" }, true),
+    { message: /terminal count/ },
+  );
+  await t.throwsAsync(
+    verifySuperFxCompanion(
+      directory,
+      metadata,
+      { ...boundaries, superfxSession: "f".repeat(32) },
+      true,
+    ),
+    { message: /identity mismatch/ },
+  );
+  await t.throwsAsync(verifySuperFxCompanion(directory, metadata, boundaries, false), {
+    message: /Incomplete/,
+  });
+});
 
 test("ACT2 decodes exact u64 sequences and variants, rejects malformed envelopes and records", (t) => {
   t.is(captureCrc32c(Buffer.from("123456789")), 0xe3069283);

@@ -1,6 +1,7 @@
 import { type DecodedInstruction, type AssemblyModuleOptions } from "@uttori/asm-core";
 import { type AnalysisProjectManifest, type AnalysisProjectShards, type RomImage, type SourceExportManifest } from "@uttori/asm-disassembler";
 import { type InstructionExportRecord } from "@uttori/asm-disassembler/storage";
+import { type SnesAssetSymbolPlacement } from "./asset-requirements.js";
 import { type SnesRamMapVariable } from "./ram-map.js";
 import { type SnesMapper } from "./rom-header.js";
 /** Options for `exportSnes65816Source`. `sourceProjectSha256` is required provenance. */
@@ -43,6 +44,11 @@ export declare const formatSnes65816SourceInstruction: (instruction: DecodedInst
  * @returns Unique assembly names keyed by native label id.
  */
 export declare const snesSourceLabelNames: (shards: AnalysisProjectShards, mapper: SnesMapper, romSize: number, ramNames?: readonly string[]) => ReadonlyMap<string, string>;
+/** Shared export inventory plus original placements that the pure SNES build must reproduce. */
+interface SnesSourceExportManifest extends SourceExportManifest {
+    /** Named addresses that an include emits in place of standalone labels. */
+    readonly assetSymbolPlacements?: readonly SnesAssetSymbolPlacement[];
+}
 /**
  * Renders a deterministic 65816 source tree that can be reassembled with this plugin.
  * Confident CFG nodes become width-qualified instructions. Unknown bytes remain
@@ -59,5 +65,6 @@ export declare const snesSourceLabelNames: (shards: AnalysisProjectShards, mappe
 export declare const exportSnes65816Source: (project: {
     readonly manifest: AnalysisProjectManifest;
     readonly shards: AnalysisProjectShards;
-}, rom: RomImage, directory: string, options: SnesSourceExportOptions) => SourceExportManifest;
+}, rom: RomImage, directory: string, options: SnesSourceExportOptions) => SnesSourceExportManifest;
+export {};
 //# sourceMappingURL=source-export.d.ts.map

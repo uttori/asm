@@ -39,6 +39,8 @@ export declare function sourceGit(root: string, args: readonly string[], options
     readonly signal?: AbortSignal;
     readonly acceptedCodes?: readonly number[];
     readonly maxOutputBytes?: number;
+    /** Use stable metadata for private preview commits that never enter authored history. */
+    readonly previewCommit?: boolean;
 }): Promise<SourceGitResult>;
 /** Resolve a non-bare repository, including linked worktrees and nested project repositories. */
 export declare function sourceRepository(directory: string): Promise<SourceRepository>;

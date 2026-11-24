@@ -13072,6 +13072,40 @@ import path from "node:path";
 var DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 var DEBUG_MAP_SCHEMA_VERSION = 1;
 var sha256 = (value) => createHash("sha256").update(value).digest("hex");
+function debugMapFingerprint(payload) {
+  const hash = createHash("sha256");
+  const keys = Object.keys(
+    Object.fromEntries(
+      Object.keys(payload).toSorted((a, b) => a.localeCompare(b)).map((key) => [key, true])
+    )
+  );
+  hash.update("{");
+  let separator = "\n";
+  for (const key of keys) {
+    const value = payload[key];
+    if (!Array.isArray(value) || value.length === 0) {
+      const property = canonicalJson({ [key]: value }).slice(2, -3);
+      if (property) {
+        hash.update(separator).update(property);
+        separator = ",\n";
+      }
+      continue;
+    }
+    hash.update(`${separator}  ${JSON.stringify(key)}: [
+`);
+    for (let start = 0; start < value.length; start += 1024) {
+      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      if (start > 0) {
+        hash.update(",\n");
+      }
+      hash.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+    }
+    hash.update("\n  ]");
+    separator = ",\n";
+  }
+  return hash.update(`${separator === "\n" ? "" : "\n"}}
+`).digest("hex");
+}
 var createDebugMap = (options) => {
   const sourceRoot = path.resolve(options.sourceRoot ?? process.cwd());
   const entries3 = options.mapping.fileList.map((entry, originalId) => {
@@ -13128,7 +13162,7 @@ var createDebugMap = (options) => {
   };
   return {
     ...payload,
-    fingerprint: { algorithm: "sha256", value: sha256(canonicalJson(payload)) }
+    fingerprint: { algorithm: "sha256", value: debugMapFingerprint(payload) }
   };
 };
 
@@ -13231,6 +13265,16 @@ var SourceGitError = class extends Error {
 };
 function sourceGit(root, args, options = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+  if (options.previewCommit) {
+    Object.assign(env, {
+      GIT_AUTHOR_NAME: "Uttori Source Preview",
+      GIT_AUTHOR_EMAIL: "preview@uttori.invalid",
+      GIT_AUTHOR_DATE: "@0 +0000",
+      GIT_COMMITTER_NAME: "Uttori Source Preview",
+      GIT_COMMITTER_EMAIL: "preview@uttori.invalid",
+      GIT_COMMITTER_DATE: "@0 +0000"
+    });
+  }
   for (const key of [
     "GIT_DIR",
     "GIT_COMMON_DIR",
@@ -24020,12 +24064,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
   #fields(fields, bindings, size) {
     const seen = /* @__PURE__ */ new Set();
     let end = 0;
-    const declared = fields.toSorted((left, right) => left.offset - right.offset).map((field) => {
+    const declared = [];
+    for (const field of fields.toSorted((left, right) => left.offset - right.offset)) {
       const { reference: reference2, offset, size: width, scalar: scalar3 } = field;
       if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width) || width <= 0 || offset < end || offset + width > size) {
         throw new Error(`Invalid or overlapping includeAsset field '${reference2}'.`);
       }
-      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || scalar3.endian !== "little" && scalar3.endian !== "big")) {
+      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || !["little", "big"].includes(scalar3.endian))) {
         throw new Error(`Invalid scalar format for includeAsset field '${reference2}'.`);
       }
       const binding = bindings.get(reference2);
@@ -24034,8 +24079,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       seen.add(reference2);
       end = offset + width;
-      return { ...field, binding };
-    });
+      declared.push({ ...field, binding });
+    }
     for (const key of bindings.keys()) {
       if (!seen.has(key)) {
         throw new Error(`includeAsset binding refers to missing field '${key}'.`);
@@ -24048,12 +24093,16 @@ var AssetAssemblyService = class _AssetAssemblyService {
     const { session } = this;
     const fields = this.lastEmission?.fields;
     if (!session.canEmitBytes || !fields?.length) {
-      for (const byte of bytes) session.write1(byte);
+      for (const byte of bytes) {
+        session.write1(byte);
+      }
       return;
     }
     const overrides = fields.flatMap(
       ({ reference: reference2, offset, scalar: scalar3, binding }) => {
-        if (!scalar3 || !binding) return [];
+        if (!scalar3 || !binding) {
+          return [];
+        }
         const signBit = 2 ** (8 * scalar3.width - 1);
         const minimum = scalar3.signed ? -signBit : 0;
         const maximum = scalar3.signed ? signBit - 1 : signBit * 2 - 1;
@@ -24081,7 +24130,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     let cursor = 0;
     for (const override of overrides) {
-      while (cursor < override.offset) session.write1(bytes[cursor++]);
+      while (cursor < override.offset) {
+        session.write1(bytes[cursor++]);
+      }
       if ("expression" in override) {
         session.writeRelocation(override.expression, override.encoding);
       } else {
@@ -24093,7 +24144,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       cursor += override.encoding.width;
     }
-    while (cursor < bytes.length) session.write1(bytes[cursor++]);
+    while (cursor < bytes.length) {
+      session.write1(bytes[cursor++]);
+    }
   }
   /**
    * Resolve a provider path using the current source, macro and include search order.
@@ -28819,6 +28872,8 @@ var Assembler = class _Assembler {
   traceListener = null;
   /** Active command contexts so nested byte writes inherit the right source line. */
   traceCommandStack = [];
+  /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+  #instructionWriteSource;
   /** Textual define bindings established by define directives. */
   defines = /* @__PURE__ */ new Map();
   /** Bare numeric values exposed only while executing typed `for` loops. */
@@ -30849,7 +30904,7 @@ var Assembler = class _Assembler {
     if (!this.collectSourceMetadata) {
       return;
     }
-    const command = this.traceCommandStack.at(-1);
+    const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
     const target = this.environment.getTarget(this.targetId);
     this.addressToLineMapping.includeByte(
       command?.file ?? this.currentFile,
@@ -31905,7 +31960,11 @@ var Assembler = class _Assembler {
       bindingFailure
     );
     const previousRangeKind = this.moduleRangeKind;
+    const previousWriteSource = this.#instructionWriteSource;
     this.moduleRangeKind = "instruction";
+    if (capture) {
+      this.#instructionWriteSource = node.source;
+    }
     const assertLive = () => {
       frame.currentAddress();
     };
@@ -32001,6 +32060,7 @@ var Assembler = class _Assembler {
     } finally {
       frame.close();
       this.moduleRangeKind = previousRangeKind;
+      this.#instructionWriteSource = previousWriteSource;
     }
   }
   /**
@@ -45314,12 +45374,14 @@ function createIndexedPng(image) {
 
 // packages/assets/src/data-anchors.ts
 function byteAnchorRegions(anchors, length) {
-  if (anchors === void 0) return [];
+  if (anchors === void 0) {
+    return [];
+  }
   if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
     throw new Error("Storage anchors must be an object that maps names to byte offsets.");
   }
   return Object.entries(anchors).map(([reference2, offset]) => {
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
+    if (!/^[A-Z_a-z]\w*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
       throw new Error(`Invalid storage anchor '${reference2}'.`);
     }
     return { reference: reference2, offset, size: 1 };
@@ -45866,7 +45928,9 @@ function withImageEncoders(native) {
             verification: "PNG indexes, palette, and RGBA reconstruction"
           }
         } : encoder.encode(document2, tileOptions, resources);
-        if (anchors === void 0) return result;
+        if (anchors === void 0) {
+          return result;
+        }
         const primary = result.outputs[encoder.primaryOutput];
         const regions = byteAnchorRegions(anchors, primary.bytes.length);
         return {
@@ -53127,7 +53191,7 @@ function decodeCreditsText(bytes) {
   return [...bytes].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
 }
 function encodeCreditsText(text2, geometry, byteLength) {
-  if (/[^A-Z .\n]/.test(text2) || text2.length > MAX_GLYPHS) {
+  if (/[^\n .A-Z]/.test(text2) || text2.length > MAX_GLYPHS) {
     throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
   }
   let column = geometry.initialColumn ?? 0;
@@ -53142,8 +53206,8 @@ function encodeCreditsText(text2, geometry, byteLength) {
     throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
   }
   return Uint8Array.from(
-    [...text2],
-    (character) => character === "\n" ? 127 : character.charCodeAt(0)
+    { length: text2.length },
+    (_, index2) => text2[index2] === "\n" ? 127 : text2.charCodeAt(index2)
   );
 }
 function validateLegacyJapaneseGlyphs(bytes, geometry) {
@@ -53396,9 +53460,9 @@ var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
 var WORLD_OVERVIEW_COLOR_COUNT = 192;
 var PALETTE_COLUMNS = 16;
+var toByte = (value) => value << 3 | value >> 2;
 function worldOverviewRgba(pixels) {
   const rgba = new Uint8Array(pixels.length * 4);
-  const toByte = (value) => value << 3 | value >> 2;
   for (let i = 0; i < pixels.length; i++) {
     const color = pixels[i];
     rgba.set(
@@ -54273,7 +54337,7 @@ function validateRecords(records) {
     const record4 = object(entry, "Tagged record");
     if (record4.id !== void 0) {
       invariant(
-        typeof record4.id === "string" && /^[A-Za-z_]\w*$/.test(record4.id) && !ids.has(record4.id),
+        typeof record4.id === "string" && /^[A-Z_a-z]\w*$/.test(record4.id) && !ids.has(record4.id),
         "Duplicate or invalid tagged record ID."
       );
       ids.add(record4.id);
@@ -54442,7 +54506,7 @@ var taggedRecordEncoder = {
     validateRecords(data.records);
     const owner = data.id;
     invariant(
-      owner === void 0 || typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner),
+      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
       "Invalid tagged record owner ID."
     );
     const metadata = {
@@ -67109,7 +67173,7 @@ var encodeSuperFxMoveShortAddress = (addrVal, mode3 = "hardware") => {
   return addrVal >> 1 & 255;
 };
 var getChecksumHeaderOffset = (mapper) => {
-  if (mapper === "lorom" || mapper === "sa1rom" || mapper === "bigsa1rom") {
+  if (["lorom", "sfxrom", "sa1rom", "bigsa1rom"].includes(mapper)) {
     return 32704;
   }
   return 65472;
@@ -67695,6 +67759,9 @@ var optionSchemaFor = (id2) => {
 function isAssetFormatRegion(value) {
   return typeof value === "object" && value !== null && "reference" in value && typeof value.reference === "string" && "offset" in value && typeof value.offset === "number" && "size" in value && typeof value.size === "number";
 }
+function isAssetFormatField(value) {
+  return isAssetFormatRegion(value) && "expression" in value && typeof value.expression === "string" && (!("scalar" in value) || value.scalar === void 0 || typeof value.scalar === "object" && value.scalar !== null);
+}
 var snesAssetFormats = encoders.map((encoder) => ({
   id: encoder.id,
   version: encoder.version,
@@ -67723,6 +67790,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
       const { data } = result.outputs;
       const fields = data.metadata?.taggedFields;
       const regions = data.metadata?.taggedRegions;
+      if (fields !== void 0 && (!Array.isArray(fields) || !fields.every(isAssetFormatField))) {
+        throw new Error("Tagged record encoder returned invalid asset fields.");
+      }
       if (regions !== void 0 && (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))) {
         throw new Error("Tagged record encoder returned invalid asset regions.");
       }
@@ -68368,6 +68438,7 @@ function snesDirectiveSyntax(id2) {
 }
 
 // packages/plugin-snes/src/target/address-space.ts
+var DEFAULT_SA1_BANKS = [0, 1048576, -1, -1, 2097152, 3145728, -1, -1];
 var snesRomAddressSpace = {
   name: "snes-rom",
   addressWidth: 24,
@@ -68597,7 +68668,7 @@ function createSnesLinkTarget() {
           "A headered link requires an explicit 512-byte container region."
         );
       }
-      const context = { mapper, sa1banks: [0, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1] };
+      const context = { mapper, sa1banks: DEFAULT_SA1_BANKS };
       for (const allocation of allocations) {
         if (allocation.outputOffset === void 0 || allocation.size === 0) {
           continue;
@@ -69382,7 +69453,7 @@ var createInitialState = (context) => {
   const options = targetOptions(context.targetOptions);
   return {
     mapper: "lorom",
-    sa1Banks: [0 << 20, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1],
+    sa1Banks: [...DEFAULT_SA1_BANKS],
     checksumEnabled: options.checksumEnabled,
     checksumMode: options.checksumMode,
     bankCrossMode: "full",

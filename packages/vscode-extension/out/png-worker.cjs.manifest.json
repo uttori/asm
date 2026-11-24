@@ -41,15 +41,15 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
+      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
-      "sha256": "db7487c906d9fe686a572d64d6e4a7a70d3073d10d0dc9482a40a5612b4418fc"
+      "sha256": "00aca286c388d05d890fa107befb854fa6a38500e2abb53986651338cc59aa7a"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "e97abdf4049198a9abd5c1106cc7e21230effec8a2688bbefb949281757adccb"
+      "sha256": "a4233fc15e093d57a5aca738b3c4006d34dc87361dcb7dfbaf6942b8d19aed6f"
     },
     {
       "file": "packages/assets/src/image.ts",

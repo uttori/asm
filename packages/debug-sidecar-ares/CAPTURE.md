@@ -37,6 +37,9 @@ Both streaming and native-file sinks create `<capture>.act2.context/` beside the
   disk; archive size grows with the scene. `graphics.windowFrames: null` and the native
   `boundaries.graphicsWindowFrames: null` acknowledge that there is no frame cutoff.
 
+- On a Super FX cartridge the instruction context also records `superfx.act2`. Each event carries the GSU pipeline address, consumed bytes, incoming SFR and register selectors, and the physical origin of each fetch. The companion shares the parent master-clock window. Its session, final event count and file hash are verified on import. A cartridge with an idle GSU produces an empty complete stream.
+- On an SA-1 cartridge, the instruction context records `sa1.act2` on `snes.sa1.bus`. Both CPUs record one resolved origin per fetched byte and their 65816 state before dispatch. The SA-1 companion also identifies the first instruction after reset, NMI and IRQ. The bank latches describe the dispatch boundary. The origins describe the individual memory reads, including reads across a mapping change.
+
 Use **Assembly: Add Capture Milestone** (`asm.trace.mark`) to pause and label a scene such
 as payment, refund, or recruitment. Continue resumes from that same position.
 **Assembly: Replay Capture Inputs** (`asm.trace.replay`) checks every artifact hash and
@@ -71,7 +74,13 @@ Set `asm.debug.traceMode` in VS Code:
 Lossless capture uses producer backpressure: a slow consumer slows emulation before events can be
 overwritten. Lossless does not promise realtime playback. An instruction archive is not a complete
 bus history, and bus archives do not establish executed instruction bytes or update disassembly.
-SPC700 and Super FX instruction capture are not advertised by these native modes.
+On a Super FX cartridge, import the primary ACT2 with its context beside it and run **Analyze** and **Prepare and Preview**. Verified cartridge instructions appear inside `arch superfx` blocks. A GSU instruction fetched from RAM or a cache byte of unknown origin remains runtime evidence. When an ALT-dependent mnemonic would assemble an extra prefix, its consumed bytes carry the decoded mnemonic as a comment. A bare CPU recording has no GSU companion.
+
+For SA-1, import the primary recording with its context, then run **Analyze** and **Prepare and Preview**. Generated source uses standard 65816 mnemonics and marks spans with `; Executed by SA-1` or `; Executed by S-CPU and SA-1`. Mutable I-RAM, BW-RAM, packed pixels, unknown fetches and instructions spanning discontiguous ROM locations remain in the runtime evidence. Existing CPU-only recordings on these boards lack the physical fetches needed to attribute execution to a particular bank.
+
+The [SA-1 test cartridge](../plugin-snes/tests/fixtures/sa1-capture.asm) exercises two bank assignments at the same PC, code copied into I-RAM, both accumulator widths and all three vectors. Set `UTTORI_ARES_SA1_ORACLE_CAPTURE` to its primary ACT2 path to run the corresponding ares live test.
+
+The remaining processors are listed in the [SNES coprocessor capture plan](SNES-COPROCESSOR-CAPTURE-PLAN.md).
 
 ## Record and import
 

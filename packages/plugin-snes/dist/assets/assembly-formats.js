@@ -1,6 +1,6 @@
 import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
 import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { rawEncoder, rawImporter, jsonImporter } from "@uttori/asm-assets/data";
+import { rawEncoder, rawImporter, jsonImporter, taggedRecordEncoder, } from "@uttori/asm-assets/data";
 import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
 import { snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { asepriteRasterImporter, indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
@@ -11,7 +11,11 @@ const registry = new AssetRegistry()
     .registerImporter(pngImporter)
     .registerImporter(asepriteRasterImporter)
     .registerImporter(waveImporter);
-const encoders = [...withAudioEncoder(withImageEncoders(snesNativeEncoders)), rawEncoder];
+const encoders = [
+    ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
+    rawEncoder,
+    taggedRecordEncoder,
+];
 for (const encoder of encoders) {
     registry.registerEncoder(encoder);
 }
@@ -27,8 +31,14 @@ const aliases = {
     "snes.brr": ["brr"],
     "uttori.data.raw": ["raw"],
 };
+/** Named byte anchors use the same option on raw files and tile output. */
+const anchorsOption = {
+    summary: "Named byte offsets within the output",
+    valueSyntax: "{ entry: $10 }",
+};
 /** Editor metadata mirrors the converter's accepted top-level options. */
 const imageOptions = {
+    anchors: anchorsOption,
     palette: { summary: "Embedded, exact external, or auto palette", valueSyntax: '"embedded"' },
     paletteExpansion: { summary: "RGB8/BGR555 expansion profile", valueSyntax: '"bit-replicate"' },
     layout: { summary: "Tile traversal and block order", valueSyntax: '{ tileOrder: "row-major" }' },
@@ -50,8 +60,32 @@ const optionSchemaFor = (id) => {
     if (id === "snes.brr") {
         return audioOptions;
     }
+    if (id === rawEncoder.id) {
+        return { anchors: anchorsOption };
+    }
+    if (id === taggedRecordEncoder.id) {
+        return {
+            layout: { summary: "Shared tagged record layout JSON", valueSyntax: '"events.layout.json"' },
+            byteLength: { summary: "Exact owner size in bytes", valueSyntax: "$20" },
+            bind: {
+                summary: "Assembler operands for named fixed-size fields",
+                valueSyntax: '{ "owner.call.fields.target": Label }',
+            },
+        };
+    }
     return {};
 };
+/** Narrow portable encoder metadata before handing it to the assembler's extent validator. */
+function isAssetFormatRegion(value) {
+    return (typeof value === "object" &&
+        value !== null &&
+        "reference" in value &&
+        typeof value.reference === "string" &&
+        "offset" in value &&
+        typeof value.offset === "number" &&
+        "size" in value &&
+        typeof value.size === "number");
+}
 /** Adapts one converter ID to the neutral assembler contribution contract. */
 export const snesAssetFormats = encoders.map((encoder) => ({
     id: encoder.id,
@@ -63,6 +97,9 @@ export const snesAssetFormats = encoders.map((encoder) => ({
         ? indexedSourceCodecs().representations()
         : undefined,
     resourcePaths: (options) => {
+        if (encoder.id === taggedRecordEncoder.id) {
+            return typeof options.layout === "string" ? [options.layout] : [];
+        }
         const palette = options.palette;
         if (typeof palette === "string" && palette !== "embedded" && palette !== "auto") {
             return [palette];
@@ -76,6 +113,20 @@ export const snesAssetFormats = encoders.map((encoder) => ({
             options,
             resources,
         });
+        if (encoder.id === taggedRecordEncoder.id) {
+            const { data } = result.outputs;
+            // Only the registered tagged encoder supplies this layout metadata.
+            const fields = data.metadata?.taggedFields;
+            const regions = data.metadata?.taggedRegions;
+            if (regions !== undefined &&
+                (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))) {
+                throw new Error("Tagged record encoder returned invalid asset regions.");
+            }
+            return {
+                primaryOutput: result.primaryOutput,
+                outputs: { data: { bytes: data.bytes, fields, regions } },
+            };
+        }
         return { primaryOutput: result.primaryOutput, outputs: result.outputs };
     },
 }));

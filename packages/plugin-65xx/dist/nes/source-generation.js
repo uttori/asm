@@ -4,7 +4,7 @@ import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
 import { lostCodeRanges, assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
 import { loadNesRom } from "./project.js";
-import { buildNesSource } from "./source-build.js";
+import { verifyNesSourceBuild } from "./source-build.js";
 import { exportNesSource } from "./source-export.js";
 /** Exact render options include recipe contents and the pristine-asset selection, not host paths. */
 export function nesGenerationOptionsHash(options) {
@@ -230,9 +230,9 @@ export async function prepareNesGeneration(options) {
         }
         const link = readSourceLinkBuild(linkConfiguration, configFile, path.join(source, entrySource), (file) => fs.readFileSync(file));
         const loaded = await options.loadEnvironment(path.join(source, configuration.path));
-        let build;
+        let verification;
         try {
-            build = buildNesSource({
+            verification = verifyNesSourceBuild({
                 root: temporary,
                 ...(link ? { link } : {}),
                 entrySource: `${options.sourceRoot}/${entrySource}`,
@@ -241,7 +241,6 @@ export async function prepareNesGeneration(options) {
                 targetOptions: loaded.targetOptions,
                 expectedSize: cartridge.bytes().length,
                 originalContent: cartridge.bytes(),
-                outputDirectory: path.join(temporary, "build"),
                 toolchainSha256: options.inputs.toolchainSha256,
                 configurationSha256: sourceContentHash(configurationBytes),
                 signal: options.signal,
@@ -262,10 +261,10 @@ export async function prepareNesGeneration(options) {
                     module: link.module.id,
                     recipeSha256: sourceContentHash(canonicalJson(link.recipe)),
                     originalContainerSha256: rom.identity.sha256,
-                    outputSha256: build.verification.outputSha256,
+                    outputSha256: verification.outputSha256,
                     outputSize: rom.identity.fileSize,
                     toolchainSha256: options.inputs.toolchainSha256,
-                    checks: build.verification.checks,
+                    checks: verification.checks,
                 })),
             });
         }
@@ -278,7 +277,7 @@ export async function prepareNesGeneration(options) {
         });
         return {
             generation,
-            verification: build.verification,
+            verification,
             files: generated.size,
             codeBytes: manifest.spans
                 .filter((span) => span.role === "code")

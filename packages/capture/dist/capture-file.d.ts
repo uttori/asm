@@ -1,9 +1,9 @@
 import { type CaptureChunkV2, type CapturePositionV2, type CaptureScopeV2 } from "./capture-v2.js";
 /** Immutable ROM and producer identity shared by an archive and its optional JSON export. */
 export interface CaptureFileMetadata {
-    /** CPU architecture: `snes.65816` or `65xx.2a03`. */
+    /** Processor that owns the recorded address space, including cartridge CPU companions. */
     readonly architecture: string;
-    /** Address space paired with the architecture: `snes.cpu` or `nes.cpu`. */
+    /** Logical bus paired with the recorded processor. */
     readonly addressSpace: string;
     /** Lowercase hex SHA-256 of the ROM payload. */
     readonly romContentSha256: string;

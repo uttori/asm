@@ -81,6 +81,16 @@ const fixture = (t: { teardown(callback: () => void): void }) => {
 
 test("real source information worker returns only requested lines and invalidates changed inputs", async (t) => {
   const { directory, file, mapFile } = fixture(t);
+  // Exercise the file budget using valid trailing whitespace without growing the fixture's indexes.
+  const padding = Buffer.alloc(1024 * 1024, " ");
+  const mapHandle = fs.openSync(mapFile, "a");
+  try {
+    for (let i = 0; i < 64; i++) {
+      fs.writeSync(mapHandle, padding);
+    }
+  } finally {
+    fs.closeSync(mapHandle);
+  }
   let discoveredMaps = [{ file: mapFile, sourceRoots: [directory] }];
   const worker = new EditorInformationWorker(
     path.resolve("packages/vscode-extension/out/editor-information-worker.cjs"),
@@ -107,6 +117,10 @@ test("real source information worker returns only requested lines and invalidate
   t.true(
     (await worker.diagnostics(file, new Set())).some((reason) => reason.includes("Source differs")),
   );
+  // An oversized file must be rejected before reading or parsing its contents.
+  fs.truncateSync(mapFile, 256 * 1024 * 1024 + 1);
+  worker.invalidate();
+  t.true((await worker.diagnostics(file, new Set())).some((reason) => reason.includes("256 MiB")));
   const replacement = fixture(t);
   discoveredMaps = [{ file: replacement.mapFile, sourceRoots: [replacement.directory] }];
   worker.invalidate();

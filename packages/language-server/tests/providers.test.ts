@@ -116,7 +116,7 @@ test("tagged record symbols navigate to effective JSON members from a restored i
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tagged-asset-definition-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
   const main = path.join(directory, "main.asm");
-  const source = path.join(directory, "script.asm");
+  const script = path.join(directory, "script.asm");
   const asset = path.join(directory, "event.json");
   const args = [
     'layout: "layout.json"',
@@ -124,7 +124,7 @@ test("tagged record symbols navigate to effective JSON members from a restored i
     'symbols: { Commands: "$", SetStoryCall: "Event.setStory", StoryTag: "Event.setStory.tag", StoryValue: "Event.setStory.fields.value", Missing: "Event.setStory.fields.absent" }',
   ];
   fs.writeFileSync(
-    source,
+    script,
     `includeAsset("event.json", "uttori.data.tagged-records", ${args.join(", ")})\n`,
   );
   const operands = "dl Commands, SetStoryCall, StoryTag, StoryValue, Missing";
@@ -165,11 +165,11 @@ test("tagged record symbols navigate to effective JSON members from a restored i
       },
     ]);
   }
-  t.like(definition("Missing")[0], { uri: pathToUri(source) });
+  t.like(definition("Missing")[0], { uri: pathToUri(script) });
   const references = referencesFor(restored, main, position("StoryValue"), true);
   t.deepEqual(
     new Set(references.map(({ uri }) => uri)),
-    new Set([pathToUri(main), pathToUri(source)]),
+    new Set([pathToUri(main), pathToUri(script)]),
   );
 
   // A saved edit can reorder records without changing the assembly selector or cached symbol.
@@ -177,7 +177,7 @@ test("tagged record symbols navigate to effective JSON members from a restored i
   fs.writeFileSync(asset, reordered.join("\r\n"));
   t.like(definition("StoryValue")[0], { uri: pathToUri(asset), range: { start: { line: 5 } } });
   fs.writeFileSync(asset, "{ incomplete ");
-  t.like(definition("StoryValue")[0], { uri: pathToUri(source) });
+  t.like(definition("StoryValue")[0], { uri: pathToUri(script) });
 });
 
 test("language-server providers expose navigation, docs, completion, and tokens", (t) => {

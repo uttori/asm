@@ -1,7 +1,7 @@
 import { open, lstat } from "node:fs/promises";
 import { setImmediate as yieldToMessages } from "node:timers/promises";
 import { CaptureFrameReader } from "./capture-file-reader.js";
-import { captureCrc32c, captureU64, captureSession, captureScope, captureChunkRecords, decodeCaptureChunk, validateCapturePosition, } from "./capture-v2.js";
+import { captureCrc32c, captureU64, captureSession, captureScope, isInstructionCaptureScope, captureChunkRecords, decodeCaptureChunk, validateCapturePosition, } from "./capture-v2.js";
 /**
  * Narrow to a plain JSON object; arrays are rejected.
  * @param value Decoded JSON value.
@@ -20,6 +20,8 @@ export function validateCaptureMetadata(m) {
     }
     const producer = m.producer;
     if (!((m.architecture === "snes.65816" && m.addressSpace === "snes.cpu") ||
+        (m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus") ||
+        (m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus") ||
         (m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu")) ||
         typeof m.romContentSha256 !== "string" ||
         !/^[\da-f]{64}$/.test(m.romContentSha256) ||
@@ -67,7 +69,9 @@ function assertCaptureFileHeader(value) {
     captureSession(value.session);
     captureScope(value.scope);
     if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !==
-        (value.architecture === "65xx.2a03")) {
+        (value.architecture === "65xx.2a03") ||
+        (value.scope === "snes.superfx.instructions") !== (value.architecture === "snes.superfx") ||
+        (value.scope === "snes.sa1.instructions") !== (value.architecture === "snes.sa1")) {
         throw new Error("Capture scope and architecture disagree.");
     }
     const clock = value.clock;
@@ -324,8 +328,7 @@ export const exportCaptureJson = async (archive, destination, reserved = false) 
     if (!verified.complete) {
         throw new Error(`Capture archive is incomplete: ${verified.reason}`);
     }
-    if (verified.header.scope !== "snes.65816.instructions" &&
-        verified.header.scope !== "nes.2a03.instructions") {
+    if (!isInstructionCaptureScope(verified.header.scope)) {
         throw new Error("Bus capture cannot be exported as an instruction trace. Retain the ACT2 archive.");
     }
     if (BigInt(verified.eventThrough) >= BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -349,7 +352,7 @@ export const exportCaptureJson = async (archive, destination, reserved = false) 
         let first = true;
         const result = await recoverCaptureFile(archive, async (chunk) => {
             // A replaced archive must not change scope between the verification and export scans.
-            if (chunk.scope !== "snes.65816.instructions" && chunk.scope !== "nes.2a03.instructions") {
+            if (!("instructions" in chunk) || chunk.scope !== verified.header.scope) {
                 throw new Error("Capture scope changed during instruction export.");
             }
             await h.writeFile((first ? "" : ",") +

@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { Uint8ArrayDecoderSource, } from "@uttori/asm-core";
+import { parseAssetCall, Uint8ArrayDecoderSource, } from "@uttori/asm-core";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { SOURCE_EXPORT_FORMAT, SOURCE_EXPORT_SCHEMA_VERSION, HalfOpenIntervalIndex, sourceExportSha256, projectSourceLabelNames, validateSourceLabelName, } from "@uttori/asm-disassembler";
 import { Cpu65816Decoder, formatCpu65816Instruction, } from "../architectures/65816-decoder.js";
+import { formatSuperFxInstruction } from "../architectures/superfx-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { createSnesAddressContext, SNES_CPU_ADDRESS_SPACE, SNES_FILE_ADDRESS_SPACE, } from "./address-identities.js";
 import { parseSnesAssetRequirements, verifySnesAssetRequirements, } from "./asset-requirements.js";
@@ -13,6 +14,7 @@ import { isSnesMapper, parseSnesInternalRomHeader } from "./rom-header.js";
 import { formatStructDeclaration, omitAssemblyResearchReferences, wrapAssemblyComments, } from "./source-layout.js";
 import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
 import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
+import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
 import { indexSnesTypedData, snesTypedDataAt, renderSnesTypedData, } from "./typed-data.js";
 /**
  * Accepts an encoded direct-transfer mode.
@@ -151,7 +153,7 @@ const loadAssetIncludeMap = (directory) => {
     };
 };
 /**
- * Replace complete non-code spans, retaining interior comments without swallowing named boundaries.
+ * Replace complete non-code spans and require explicit asset symbols for any interior labels.
  * @param planned Native spans from code, annotations and struct bindings.
  * @param map Project-owned includes with half-open ROM file offsets.
  * @param metadata Labels retain physical boundaries; displaced comments retain relative offsets.
@@ -191,21 +193,41 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
         let end = entry.start;
         const entryComments = entry.comment ? [entry.comment] : [];
         const interiorComments = [];
+        const assetSymbols = new Map();
+        let assetStartMetadata;
+        const symbolOption = parseAssetCall(entry.directive)?.options.symbols;
+        const declaredNames = symbolOption?.kind === "object" ? symbolOption.entries : {};
         while (index < spans.length && end < entry.end) {
             splitRawAt(entry.end);
             const span = spans[index];
-            const interiorMetadata = span.start !== entry.start ? metadata.get(span.start) : undefined;
+            const atStart = span.start === entry.start;
+            const spanMetadata = metadata.get(span.start) ?? [];
+            const remainingMetadata = [];
+            for (const line of spanMetadata) {
+                const { name, ...annotation } = line;
+                if (name && Object.hasOwn(declaredNames, name)) {
+                    assetSymbols.set(name, span.start - entry.start);
+                    if (annotation.comment || annotation.inlineComment || annotation.instructionComment) {
+                        remainingMetadata.push(annotation);
+                    }
+                }
+                else {
+                    remainingMetadata.push(line);
+                }
+            }
             if (span.start !== end ||
                 span.end > entry.end ||
                 span.instruction ||
                 span.structured ||
-                interiorMetadata?.some((line) => line.name)) {
+                (!atStart && remainingMetadata.some((line) => line.name))) {
                 throw new Error(`Asset include at ROM offset ${hex(entry.start)} conflicts with exported data or metadata.`);
             }
-            // Comments do not own bytes. Move them above the include with their original offset;
-            // labels still require a source boundary so references cannot silently lose their target.
-            if (interiorMetadata?.length) {
-                interiorComments.push({ offset: span.start, lines: interiorMetadata });
+            // The asset supplies the matched names. Keep their descriptions at the original byte offsets.
+            if (atStart && assetSymbols.size) {
+                assetStartMetadata = remainingMetadata;
+            }
+            else if (!atStart && remainingMetadata.length) {
+                interiorComments.push({ offset: span.start, lines: remainingMetadata });
             }
             // An editable asset replaces the record directive, but its researched identity still
             // belongs beside the bytes. Capture it once at the record start before dropping spans.
@@ -227,6 +249,8 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             end: entry.end,
             role: "raw",
             assetInclude: entry.directive,
+            ...(assetSymbols.size ? { assetSymbols } : {}),
+            ...(assetStartMetadata ? { assetStartMetadata } : {}),
             ...(entryComments.length ? { assetEntryComments: entryComments } : {}),
             ...(interiorComments.length ? { assetInteriorComments: interiorComments } : {}),
         });
@@ -836,6 +860,60 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
         if (sourceAddress < 0) {
             continue;
         }
+        if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+            // A physical byte shared by different processors or decoder variants has no unique source spelling.
+            if (group.length !== records.length ||
+                records.some((node) => node.addressSpace !== "snes.superfx.bus"))
+                continue;
+            const first = records[0];
+            const bytes = rom.read(offset, first.size);
+            if (!bytes)
+                continue;
+            const spellings = records.map((node) => {
+                if (node.size !== first.size)
+                    return undefined;
+                const decoded = decodeCapturedSuperFx(bytes, node.address, node.incomingState);
+                if (!decoded ||
+                    decoded.specificationId !== node.specificationId ||
+                    decoded.opcode !== node.opcode)
+                    return undefined;
+                if (decoded.mode === "relative") {
+                    // The two-digit branch operand preserves the displacement across CPU/GSU bank aliases.
+                    return decoded.mnemonic + " " + hex(bytes[1], 2);
+                }
+                const mnemonic = formatSuperFxInstruction(decoded);
+                // The assembler emits the prefix for ALT-dependent mnemonics. The captured selector already owns that byte.
+                if (node.incomingState.alt !== 0)
+                    return "db " + [...bytes].map((byte) => hex(byte, 2)).join(",") + " ; " + mnemonic;
+                return mnemonic;
+            });
+            const line = spellings[0];
+            if (line && spellings.every((spelling) => spelling === line)) {
+                candidates.set(offset, {
+                    nativeAddress: first.address,
+                    start: offset,
+                    end: offset + first.size,
+                    superFx: true,
+                    source: line,
+                    nodeIds: records.map((entry) => entry.id),
+                });
+            }
+            continue;
+        }
+        const sa1 = group.some((node) => node.addressSpace === "snes.sa1.bus");
+        if (sa1 && records.length !== group.length) {
+            // The other CPU may have observed an incompatible width for these exact bytes.
+            const accepted = new Set(records);
+            if (group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node)))
+                continue;
+        }
+        const shared = sa1 &&
+            records.some((node) => node.addressSpace === SNES_CPU_ADDRESS_SPACE &&
+                isCapturedRomInstruction(node, runtimeEvidence));
+        let execution;
+        if (sa1)
+            execution = shared ? "S-CPU and SA-1" : "SA-1";
+        const dynamicMap = mapper === "sa1rom" || mapper === "bigsa1rom";
         const variants = records
             .toSorted((left, right) => left.id.localeCompare(right.id))
             .map((record) => {
@@ -850,7 +928,9 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             return {
                 record,
                 instruction: result.instruction,
-                source: formatSnes65816SourceInstruction(result.instruction, ramVariables, sourceAddress, sourceLabels, structFields, indexedStructFields),
+                source: formatSnes65816SourceInstruction(
+                // SA-1 data operands cannot borrow S-CPU register or WRAM names.
+                sa1 ? { ...result.instruction, references: [] } : result.instruction, ramVariables, sourceAddress, dynamicMap ? undefined : sourceLabels, structFields, indexedStructFields),
             };
         });
         const resolved = variants.filter((entry) => entry !== undefined);
@@ -881,13 +961,13 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             const numericSources = resolved.map(({ instruction }) => formatSnes65816SourceInstruction({
                 ...instruction,
                 references: instruction.references.filter((reference) => reference.kind !== "data"),
-            }, undefined, sourceAddress, sourceLabels));
+            }, undefined, sourceAddress, dynamicMap ? undefined : sourceLabels));
             if (numericSources.some((numericSource) => numericSource !== numericSources[0])) {
                 continue;
             }
             renderedSource = numericSources[0];
         }
-        const use = instructionUses?.get(offset);
+        const use = sa1 ? undefined : instructionUses?.get(offset);
         if (use) {
             // Every context must agree with the explicit operand contract. Observed accesses remain
             // comments even when a different DBR/direct-page context forced the numeric fallback above.
@@ -901,7 +981,9 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             end: offset + first.record.size,
             source: renderedSource,
             nodeIds: resolved.map((entry) => entry.record.id),
-            flow: sourceFlowTarget(first.instruction, sourceAddress),
+            execution,
+            // A reset-map label can point to a different ROM bank than the executed transfer.
+            flow: dynamicMap ? undefined : sourceFlowTarget(first.instruction, sourceAddress),
             ...(use ? { structComments: renderSnesStructUseComments(use) } : {}),
         });
         if (resolved.some(({ record }) => hasReviewedExtent(record))) {
@@ -1181,7 +1263,6 @@ const planSnes65816Source = (project, rom, directory, options) => {
     const ramMap = loadSnesRamMap(directory);
     const ramVariables = indexSnesRamMap(ramMap.variables);
     const structMap = loadSnesStructMap(directory);
-    verifySnesAssetRequirements(assetIncludes?.requirements ?? [], assetIncludes?.entries ?? [], structMap);
     const structRomFields = planSnesStructRomFields(structMap, rom.length, (offset) => snesRomAddressSpace.fromOutputOffset(offset, context));
     const structIndex = new HalfOpenIntervalIndex(structRomFields);
     const structFields = indexSnesStructFields(structMap);
@@ -1240,8 +1321,21 @@ const planSnes65816Source = (project, rom, directory, options) => {
     const fieldPlan = planSpans(rom, mapper, project.shards, instructions, metadata, annotations, structure, structRomFields, structIndex, typedData);
     const bankSize = mapper === "hirom" || mapper === "exhirom" || mapper === "norom" ? 0x10000 : 0x8000;
     const planned = applyAssetIncludes(groupStructRecords(fieldPlan, metadata, project.shards, mapper, rom.length), assetIncludes, metadata, bankSize);
+    const requirements = assetIncludes?.requirements ?? [];
+    const typedNames = new Set(requirements.flatMap((rule) => rule.typedBindings?.map((row) => row.binding) ?? []));
+    const typedSpans = [];
+    if (typedNames.size) {
+        // Both grouped rows and field fragments must retain their native owner after include substitution.
+        for (const span of planned) {
+            const record = span.structRecord ?? span.structField?.record;
+            if (record && typedNames.has(record.binding.name)) {
+                typedSpans.push({ binding: record.binding.name, start: span.start, end: span.end });
+            }
+        }
+    }
+    verifySnesAssetRequirements(requirements, assetIncludes?.entries ?? [], structMap, typedSpans);
     // Instruction planning can suppress inferred operand-interior markers. Only labels emitted at
-    // final span starts may enter the lookup, including fallback Fn_ and imported native names.
+    // final span starts and verified asset aliases may enter the lookup.
     const emittedLabels = new Map();
     for (const span of planned) {
         if (span.structured) {
@@ -1250,6 +1344,12 @@ const planSnes65816Source = (project, rom, directory, options) => {
         const name = metadata.get(span.start)?.find((line) => line.name)?.name;
         if (name) {
             emittedLabels.set(span.start, name);
+        }
+        for (const [symbol, offset] of span.assetSymbols ?? []) {
+            const target = span.start + offset;
+            if (!emittedLabels.has(target)) {
+                emittedLabels.set(target, symbol);
+            }
         }
     }
     const defaultConfiguration = canonicalJson({
@@ -1385,6 +1485,8 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             });
             modulePlacements.push({ section: name, load: name, run: name });
         }
+        let inSuperFx = false;
+        let execution;
         let nextAddress;
         let table;
         for (const [spanIndex, span] of bankSpans.entries()) {
@@ -1392,7 +1494,8 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             if (address < 0) {
                 throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex(span.start)}.`);
             }
-            const spanMetadata = metadata.get(span.start);
+            // The include emits matching labels, including aliases at its first byte.
+            const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
             const metadataIndent = span.structRecord ? "" : "  ";
             const named = span.structured
                 ? []
@@ -1406,6 +1509,18 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 lines.push("endDataStructs");
                 table = undefined;
                 closedTable = true;
+            }
+            if (span.instruction?.execution !== execution) {
+                if (execution)
+                    lines.push("; End " + execution + " coverage");
+                execution = span.instruction?.execution;
+                if (execution)
+                    lines.push("; Executed by " + execution);
+            }
+            const useSuperFx = span.instruction?.superFx === true;
+            if (inSuperFx !== useSuperFx) {
+                lines.push(useSuperFx ? "arch superfx" : "arch 65816");
+                inSuperFx = useSuperFx;
             }
             if (nextAddress !== address) {
                 if (!options.module) {
@@ -1615,6 +1730,10 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
         if (table) {
             lines.push("endDataStructs");
         }
+        if (execution)
+            lines.push("; End " + execution + " coverage");
+        if (inSuperFx)
+            lines.push("arch 65816");
         emitFile(directory, bankPath, formatComments(`${lines.join("\n")}\n`), "source", files);
     }
     if (rom.identity.headerSize === 512) {
@@ -1686,7 +1805,9 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
     if (options.module) {
         emitFile(directory, "link-recipe.json", canonicalJson(linkRecipe), "configuration", files);
     }
+    const assetSymbolPlacements = planned.flatMap(({ start, end, assetSymbols }) => assetSymbols ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : []);
     const manifest = {
+        ...(assetSymbolPlacements.length ? { assetSymbolPlacements } : {}),
         ...(options.module
             ? { relocatable: { moduleId: options.module.id, entrySource: "main.asm", linkRecipe } }
             : {}),

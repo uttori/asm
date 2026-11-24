@@ -2,6 +2,13 @@ import { crc32cBytes } from "@uttori/data-tools/data-hash-crc32";
 import { decodeCaptureChunkBytes } from "./capture-compression.js";
 import { decodeNesBusRecords } from "./capture-nes-ppu.js";
 import { readCaptureTargetPayload } from "./target-payload.js";
+/** Instruction archives carry paired fetch bytes and processor-specific state. */
+export function isInstructionCaptureScope(scope) {
+    return (scope === "snes.65816.instructions" ||
+        scope === "nes.2a03.instructions" ||
+        scope === "snes.superfx.instructions" ||
+        scope === "snes.sa1.instructions");
+}
 const maxU64 = (1n << 64n) - 1n;
 /**
  * Validate the explicit stream dictionary. Callers choose the instruction default only on omission.
@@ -12,6 +19,8 @@ export const captureScope = (value) => {
     if (value !== "nes.cpu-bus-ppu" &&
         value !== "nes.2a03.instructions" &&
         value !== "snes.65816.instructions" &&
+        value !== "snes.superfx.instructions" &&
+        value !== "snes.sa1.instructions" &&
         value !== "snes.cpu-bus" &&
         value !== "snes.cpu-bus-transfers" &&
         value !== "snes.cpu-bus-ppu") {
@@ -216,6 +225,12 @@ export function validateCaptureRequest(value) {
 export const validateCaptureCapabilities = (value, scope = "snes.65816.instructions") => {
     captureScope(scope);
     let reserve = scope === "nes.2a03.instructions" ? 91 : 71;
+    // SA-1 boards negotiate extra space for resolved fetches on their primary 65816 stream.
+    if (scope === "snes.sa1.instructions" ||
+        (scope === "snes.65816.instructions" &&
+            isFieldRecord(value) &&
+            value.requiredReserveBytes === 94))
+        reserve = 94;
     if (scope === "nes.cpu-bus-ppu") {
         reserve = 128;
     }
@@ -385,7 +400,7 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
     }
     const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
     const through = first + BigInt(count) - 1n;
-    const maxRecords = scope === "snes.65816.instructions" ? 3854 : 4095;
+    const maxRecords = scope === "snes.65816.instructions" || scope === "snes.superfx.instructions" ? 3854 : 4095;
     if (!sequence || !first || !count || count > maxRecords || through > maxU64) {
         throw new Error("Invalid capture sequence range.");
     }
@@ -420,6 +435,14 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
     }
     const nes = scope === "nes.2a03.instructions";
+    const gsu = scope === "snes.superfx.instructions";
+    const profiles = {
+        "snes.65816.instructions": { id: 0, codec: "snes.65816" },
+        "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
+        "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+        "snes.sa1.instructions": { id: 3, codec: "snes.sa1" },
+    };
+    const { id: profileId, codec } = profiles[scope];
     const instructions = [];
     let offset = 64;
     for (let i = 0; i < count; i++) {
@@ -428,17 +451,23 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         }
         const length = b.readUInt32LE(offset + 4), n = b[offset + 48];
         const event = first + BigInt(i), ordinal = b.readBigUInt64LE(offset + 32), address = b.readBigUInt64LE(offset + 40);
+        const version = b.readUInt16LE(offset + 2);
+        const hostMapping = scope === "snes.65816.instructions" && version === 2;
+        const mapped = hostMapping || scope === "snes.sa1.instructions";
+        let stateSize = nes ? 37 : 16;
+        if (mapped)
+            stateSize = 39;
         if (b.readUInt16LE(offset) !== 1 ||
-            b.readUInt16LE(offset + 2) !== 1 ||
-            b.readUInt32LE(offset + 16) !== (nes ? 1 : 0) ||
-            b.readUInt32LE(offset + 20) !== (nes ? 1 : 0)) {
+            (version !== 1 && !hostMapping) ||
+            b.readUInt32LE(offset + 16) !== profileId ||
+            b.readUInt32LE(offset + 20) !== profileId) {
             throw new Error("Unsupported required capture record.");
         }
         if (n < 1 ||
-            n > (nes ? 3 : 4) ||
-            length !== (nes ? 88 : 67) + n ||
+            n > (nes || gsu ? 3 : 4) ||
+            length !== 51 + stateSize + n ||
             offset + length > b.length ||
-            b.readUInt16LE(offset + 49) !== (nes ? 37 : 16)) {
+            b.readUInt16LE(offset + 49) !== stateSize) {
             throw new Error("Invalid instruction record length.");
         }
         if (b.readBigUInt64LE(offset + 8) !== event ||
@@ -448,7 +477,21 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         }
         const r = offset + 51 + n;
         let state;
-        if (nes) {
+        if (gsu) {
+            state = {
+                sfr: b.readUInt16LE(r),
+                sourceRegister: b[r + 2],
+                destinationRegister: b[r + 3],
+                origin0: b.readUInt32LE(r + 4),
+                origin1: b.readUInt32LE(r + 8),
+                origin2: b.readUInt32LE(r + 12),
+            };
+            for (let index = n; index < 3; index++) {
+                if (state["origin" + index] !== 0xffffffff)
+                    throw new Error("Unused GSU fetch origin.");
+            }
+        }
+        else if (nes) {
             state = {
                 a: b[r],
                 x: b[r + 1],
@@ -493,6 +536,18 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
                 p: b[r + 14],
                 e: b[r + 15],
             };
+            if (mapped) {
+                // Slots beyond the fetched opcode and operands must carry the unknown sentinel.
+                for (let i = 0; i < 4; i++) {
+                    const origin = b.readUInt32LE(r + 16 + 4 * i);
+                    if (i >= n && origin !== 0xffffffff)
+                        throw new Error("Unused SA-1 fetch origin.");
+                    state["origin" + i] = origin;
+                }
+                ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, i) => {
+                    state[name] = b[r + 32 + i];
+                });
+            }
             if (state.e > 1 || ((state.pb << 16) | state.pc) !== Number(address)) {
                 throw new Error("Captured PC/state mismatch.");
             }
@@ -507,7 +562,7 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
             cycle: String(cycle),
             address: Number(address),
             detail: { bytes: [...b.subarray(offset + 51, r)], state },
-            target: readCaptureTargetPayload(nes ? "nes.2a03" : "snes.65816", 1, state),
+            target: readCaptureTargetPayload(codec, version, state),
         });
         offset += length;
     }

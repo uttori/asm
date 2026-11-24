@@ -167,7 +167,7 @@ test("incomplete reanalysis preserves known code and the saved project", async (
         codeWithdrawals: [{ start: 1, end: 2, reason: "Review covers the first missing byte." }],
       }),
     {
-      message: /would discard 1 known code byte\(s\) at ROM offsets \[\$000002, \$000003\)/,
+      message: /would discard 1 known code byte\(s\) at ROM of{2}sets \[\$0{5}2, \$0{5}3\)/,
     },
   );
   const after = loadAnalysisProjectSnapshot(projectDirectory);

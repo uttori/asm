@@ -5,7 +5,7 @@ import {
 } from "@uttori/asm-disassembler/source-project";
 import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import type { AssetImportReview } from "@uttori/asm-workflows/asset-interchange";
-import { EventEmitter, languages, type Disposable } from "vscode";
+import { EventEmitter, languages } from "vscode";
 
 import { type AssetEditorVersion } from "./asset-drafts.js";
 import { type SavedBuildInput } from "./build-inputs.js";
@@ -100,7 +100,7 @@ export class SourceProjectSession {
   assetContextVersion = 0;
 
   /** File-system watcher subscriptions for the selected root; replaced on selection. */
-  watcher?: Disposable;
+  watcher?: { dispose(): void };
 
   /** Advances on every authoring input change (text, binary, opaque draft or saved file). */
   epoch = 0;

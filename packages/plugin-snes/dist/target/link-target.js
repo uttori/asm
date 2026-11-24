@@ -1,7 +1,7 @@
 import { LinkError, addressedSourceLinkRecipe, } from "@uttori/asm-core";
 import { calculateHeaderChecksum, getChecksumHeaderOffset } from "../asar/compatibility.js";
 import { snesSessionStateKey } from "../session-state.js";
-import { snesRomAddressSpace } from "./address-space.js";
+import { DEFAULT_SA1_BANKS, snesRomAddressSpace } from "./address-space.js";
 /** Source mapper/checksum directives seed a recipe; sections themselves remain fully relocatable. */
 export function createSnesSourceLinkRecipe(context, sections) {
     const state = context.state.get(snesSessionStateKey);
@@ -47,7 +47,7 @@ export function createSnesLinkTarget() {
                 !recipe.regions.some((region) => region.outputOffset === 0 && region.size === 512 && region.initialBytes?.length === 512)) {
                 throw new LinkError("snes-header", "A headered link requires an explicit 512-byte container region.");
             }
-            const context = { mapper, sa1banks: [0, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1] };
+            const context = { mapper, sa1banks: DEFAULT_SA1_BANKS };
             for (const allocation of allocations) {
                 if (allocation.outputOffset === undefined || allocation.size === 0) {
                     continue;

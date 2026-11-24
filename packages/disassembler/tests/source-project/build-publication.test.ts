@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { artifactHash } from "@uttori/asm-core/linker";
+
 import { test } from "../../../../tests/ava-helper.js";
 import { publishSourceBuild } from "../../src/source-project/build-publication.js";
 
@@ -77,6 +79,38 @@ for (const extension of ["sfc", "nes"]) {
     );
   });
 }
+
+test("publication reuses a verified pair and repairs only the altered artifact", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-build-reuse-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const inputSha256 = "a".repeat(64);
+  const outputFile = path.join(directory, inputSha256, "program.sfc");
+  const debugMapFile = `${outputFile}.debug.json`;
+  const output = Uint8Array.of(0xdb);
+  const debugMap = JSON.stringify({ note: "é".repeat(35_000) });
+  const receipt = {
+    inputSha256,
+    outputFile,
+    debugMapFile,
+    verification: { outputSha256: artifactHash(output), debugMapSha256: artifactHash(debugMap) },
+  };
+  const publish = () => publishSourceBuild({ directory, receipt, output, debugMap });
+  publish();
+  const rom = fs.statSync(outputFile);
+  const map = fs.statSync(debugMapFile);
+  publish();
+  t.is(fs.statSync(outputFile).ino, rom.ino);
+  t.is(fs.statSync(debugMapFile).ino, map.ino);
+
+  // Keep file size and mtime unchanged so only a fresh content hash discovers the corruption.
+  const corrupt = debugMap.replace("note", "name");
+  fs.writeFileSync(debugMapFile, corrupt);
+  fs.utimesSync(debugMapFile, map.atime, map.mtime);
+  publish();
+  t.is(fs.statSync(outputFile).ino, rom.ino);
+  t.is(fs.readFileSync(debugMapFile, "utf8"), debugMap);
+  t.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, "current.json"), "utf8")), receipt);
+});
 
 test("large source inventories and legacy receipts do not disable automatic build retirement", (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-large-build-retention-"));

@@ -1036,6 +1036,11 @@ test("conflicts retain exact stages and abort restores the clean checkpoint", as
   });
   const preview = await previewSourceGeneration(repository, incoming.commit);
   t.deepEqual(preview.conflicts, ["main.asm"]);
+  const review = (await sourceGit(repository.root, ["rev-parse", preview.ref!])).stdout;
+  await sourceGit(repository.root, ["config", "user.name", "Different Git Author"]);
+  const repeated = await previewSourceGeneration(repository, incoming.commit);
+  t.deepEqual(repeated, preview);
+  t.deepEqual((await sourceGit(repository.root, ["rev-parse", preview.ref!])).stdout, review);
   const status = await applySourceGeneration(repository, incoming, preview);
   t.deepEqual(status.conflicts, ["main.asm"]);
   t.is((await sourceGit(repository.root, ["show", ":2:main.asm"])).stdout.toString(), "db $09\n");
@@ -1099,11 +1104,8 @@ test("terminal merge commits remain unverified until their exact tree passes val
     parent: baseline.commit,
     files: [{ path: "main.asm", bytes: Buffer.from("db $07\n") }],
   });
-  await applySourceGeneration(
-    repository,
-    incoming,
-    await previewSourceGeneration(repository, incoming.commit),
-  );
+  const preview = await previewSourceGeneration(repository, incoming.commit);
+  await applySourceGeneration(repository, incoming, preview);
   await sourceGit(repository.root, ["commit", "-m", "Finish from terminal"]);
   const committed = await sourceMergeStatus(repository);
   t.is(committed.phase, "committed");
@@ -1121,6 +1123,14 @@ test("terminal merge commits remain unverified until their exact tree passes val
   await sourceGit(repository.root, ["commit", "-m", "Review the merged source"]);
   const later = await sourceMergeStatus(reopened);
   t.is(later.phase, "committed");
+  await t.throwsAsync(
+    finishSourceGeneration(reopened, {
+      message: "Unused",
+      expectedTree: preview.resultTree,
+      validate: verification,
+    }),
+    { message: /differs from the reviewed tree/ },
+  );
   const revalidated = await finishSourceGeneration(reopened, {
     message: "Unused",
     validate: verification,

@@ -4,7 +4,7 @@ import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { validateDebugMap } from "@uttori/asm-core/debug-map";
 import { artifactHash, assertLinkRecipe, linkObjects, } from "@uttori/asm-core/linker";
-import { acquireFileLease, durableReplace, syncDirectory } from "../internal/durable-files.js";
+import { acquireFileLease, durableReplace, matchesFileSha256, syncDirectory, } from "../internal/durable-files.js";
 /** A composed Node driver reads only serialized object/archive/recipe inputs, never the original source/asset paths. */
 export function buildLinkedObjects(options) {
     const result = linkObjects(options);
@@ -70,7 +70,7 @@ export function publishLinkedBuild(result, directory, outputName = "program.rom"
             }
             for (const [name, hash] of Object.entries(hashes)) {
                 const file = path.join(build, name);
-                if (!fs.lstatSync(file).isFile() || artifactHash(fs.readFileSync(file)) !== hash) {
+                if (!matchesFileSha256(file, artifacts.get(name), hash, signal)) {
                     throw new Error("Existing linked artifact is corrupt.");
                 }
             }

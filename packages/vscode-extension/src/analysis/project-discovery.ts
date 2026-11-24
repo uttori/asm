@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import { ANALYSIS_PROJECT_MANIFEST } from "@uttori/asm-disassembler";
 import { readSourceProjectLocalInputs } from "@uttori/asm-disassembler/source-project";
-import { workspace, type Disposable } from "vscode";
+import { workspace } from "vscode";
 
 /** Skip dependency trees and local copies during automatic project discovery. */
 export const ANALYSIS_PROJECT_EXCLUDE = "**/{node_modules,.git,Local Only}/**";
@@ -12,7 +12,9 @@ export const ANALYSIS_PROJECT_EXCLUDE = "**/{node_modules,.git,Local Only}/**";
 let selectedSourceRoot: (() => string | undefined) | undefined;
 
 /** Bind all evidence discovery consumers to the active source target for this extension lifetime. */
-export function initializeAnalysisProjectDiscovery(root: () => string | undefined): Disposable {
+export function initializeAnalysisProjectDiscovery(root: () => string | undefined): {
+  dispose(): void;
+} {
   selectedSourceRoot = root;
   return {
     dispose() {

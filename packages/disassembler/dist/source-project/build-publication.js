@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { acquireFileLease, durableReplace } from "../internal/durable-files.js";
+import { acquireFileLease, durableReplace, matchesFileSha256 } from "../internal/durable-files.js";
 import { prunePriorSourceBuilds, pruneSourceBuilds } from "./build-cache.js";
 /**
- * Publish a binary/map pair under one lease, selecting it only after its receipt is durable.
+ * Publish or verify a binary/map pair under one lease, selecting it only after its receipt is durable.
  * Interrupted outputs retain a pending receipt for bounded cleanup. Pruning failures become
  * warnings on the committed result; cancellation before publication leaves the current build intact.
  */
@@ -30,22 +30,38 @@ export function publishSourceBuild(options) {
         // The pointer moves last: interruption cannot select a binary from one build and another map.
         const record = canonicalJson(receipt);
         const completed = path.join(build, "build.json");
-        if (fs.existsSync(completed) && fs.readFileSync(completed, "utf8") !== record) {
+        const exists = fs.existsSync(completed);
+        if (exists && fs.readFileSync(completed, "utf8") !== record) {
             throw new Error("Completed build identity cannot be republished with a different receipt.");
         }
-        const identity = {
-            inputSha256: receipt.inputSha256,
-            outputFile: receipt.outputFile,
-            debugMapFile: receipt.debugMapFile,
-        };
-        // Ownership stays bounded even when the public receipt lists a large source tree.
-        // Publish it before any output so interrupted builds remain safely reclaimable.
-        durableReplace(path.join(build, "owner.json"), canonicalJson({ format: "uttori-source-build-owner-v1", ...identity }));
-        durableReplace(path.join(build, "pending.json"), canonicalJson(identity));
-        durableReplace(receipt.outputFile, output);
-        durableReplace(receipt.debugMapFile, debugMap);
-        durableReplace(path.join(build, "build.json"), record);
-        fs.rmSync(path.join(build, "pending.json"));
+        const { signal } = options;
+        const verification = exists ? receipt.verification : undefined;
+        const outputCurrent = verification &&
+            matchesFileSha256(receipt.outputFile, output, verification.outputSha256, signal);
+        const mapCurrent = verification &&
+            matchesFileSha256(receipt.debugMapFile, debugMap, verification.debugMapSha256, signal);
+        const pending = path.join(build, "pending.json");
+        // A matching receipt alone says nothing about a missing or externally modified artifact.
+        if (!outputCurrent || !mapCurrent) {
+            const identity = {
+                inputSha256: receipt.inputSha256,
+                outputFile: receipt.outputFile,
+                debugMapFile: receipt.debugMapFile,
+            };
+            // Keep ownership bounded even when the public receipt lists a large source tree.
+            // Record it before writing either artifact so interrupted builds remain reclaimable.
+            durableReplace(path.join(build, "owner.json"), canonicalJson({ format: "uttori-source-build-owner-v1", ...identity }));
+            durableReplace(pending, canonicalJson(identity));
+            if (!outputCurrent) {
+                durableReplace(receipt.outputFile, output);
+            }
+            if (!mapCurrent) {
+                durableReplace(receipt.debugMapFile, debugMap);
+            }
+            durableReplace(completed, record);
+        }
+        fs.rmSync(pending, { force: true });
+        signal?.throwIfAborted();
         durableReplace(path.join(directory, "current.json"), record);
         // Readers obtain totals without parsing a debug map or the full dependency inventory.
         // Publish only after the complete build is selected; freshness checks bind both receipts.

@@ -834,7 +834,7 @@ export function withImageEncoders(native: readonly AssetEncoder[]): readonly Ass
               },
             }
           : encoder.encode(document, tileOptions, resources);
-        if (anchors === undefined) return result;
+        if (anchors === undefined) {return result;}
         // Shared views refer to encoded tile bytes, independent of the palette and preview outputs.
         const primary = result.outputs[encoder.primaryOutput];
         const regions = byteAnchorRegions(anchors, primary.bytes.length);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,6 +74,59 @@ test("debug maps are deterministic, fingerprinted, architecture-aware, and mirro
   const tampered = JSON.parse(canonicalJson(map));
   tampered.target = "other";
   t.deepEqual(validateDebugMap(tampered), ["Debug-map fingerprint mismatch."]);
+});
+
+test("debug-map fingerprints preserve v1 canonical bytes across table batches", (t) => {
+  const { fingerprint, ...map } = createDebugMap({
+    target: "snes.sfc",
+    output: new Uint8Array(),
+    mapping: new AddressToLineMapping(),
+  });
+  const field = {
+    sourceId: 0,
+    line: 1,
+    outputOffset: 0,
+    size: 1,
+    reference: 'é\n"\u2028\u2029',
+    expression: "7",
+  };
+  const fields = Array.from({ length: 1025 }, (_, outputOffset) => ({ ...field, outputOffset }));
+  const payload = { ...map, fields, 10: "ten", 2: "two", omitted: undefined };
+  const legacyHash = createHash("sha256").update(canonicalJson(payload)).digest("hex");
+  const stored = { ...payload, fingerprint: { ...fingerprint, value: legacyHash } };
+  t.deepEqual(validateDebugMap(stored), []);
+
+  // The last batch must count even when the consumer only displays ranges and instructions.
+  fields[1024].expression = "8";
+  t.deepEqual(validateDebugMap(stored), ["Debug-map fingerprint mismatch."]);
+});
+
+test("debug maps attribute an included instruction's bytes to its own source line", (t) => {
+  const { directory, source } = fixture();
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const bank = path.join(directory, "bank.asm");
+  fs.writeFileSync(bank, "\nlda #$01\n");
+  const program = 'lorom\norg $808000\nincsrc "bank.asm"\ndb $7F\n';
+  fs.writeFileSync(source, program);
+  const assembler = new Assembler();
+  t.teardown(() => assembler.dispose());
+  assembler.assembleSource(program, source);
+  const output = assembler.getBinaryOutput();
+  const map = createDebugMap({
+    target: "snes.sfc",
+    output,
+    mapping: assembler.addressToLineMapping,
+    sourceRoot: directory,
+  });
+  const [instruction] = map.instructions!;
+  const [range] = debugMapRangesForAddress(map, "snes.cpu", instruction.address);
+  t.is(range.sourceId, instruction.sourceId);
+  t.is(range.line, 2);
+  t.is(map.sources[range.sourceId].path, "bank.asm");
+  t.deepEqual([...output], [0xa9, 1, 0x7f]);
+  const [data] = debugMapRangesForAddress(map, "snes.cpu", instruction.address + 2);
+  t.is(map.sources[data.sourceId].path, "main.asm");
+  t.is(data.line, 4);
 });
 
 test("Assembler records only emitted bytes as source ranges", (t) => {

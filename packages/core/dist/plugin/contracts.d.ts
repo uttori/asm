@@ -246,6 +246,26 @@ export interface AssetSource {
     /** Declared or extension-derived media type of the bytes. */
     readonly mediaType: string;
 }
+/** A named byte region in an untransformed output. Regions may nest and may be empty. */
+export interface AssetFormatRegion {
+    /** Stable identifier within the selected output, used by includeAsset symbol declarations. */
+    readonly reference: string;
+    /** Byte offset from the start of the selected output. */
+    readonly offset: number;
+    /** Number of physical bytes, including any stored terminator. */
+    readonly size: number;
+}
+/** One named, non-overlapping field of an untransformed asset output. */
+export interface AssetFormatField extends AssetFormatRegion {
+    /** Portable description of the value encoded by the source asset. */
+    readonly expression: string;
+    /** Present only on scalar fields whose value cannot affect the converted layout. */
+    readonly scalar?: Readonly<{
+        width: 1 | 2 | 3 | 4;
+        endian: "little" | "big";
+        signed?: boolean;
+    }>;
+}
 /** Named conversion result. The assembler emits only the selected output. */
 export interface AssetFormatResult {
     /** Output name used when no explicit output is requested; must be a key of `outputs`. */
@@ -253,6 +273,9 @@ export interface AssetFormatResult {
     /** Every produced output by name. The assembler copies the bytes into its own ownership. */
     readonly outputs: Readonly<Record<string, {
         readonly bytes: Uint8Array;
+        readonly fields?: readonly AssetFormatField[];
+        /** Container regions and empty fields that can receive address symbols. */
+        readonly regions?: readonly AssetFormatRegion[];
     }>>;
 }
 /** One authoring representation, independently of the native output codec. IDs are stable across editor integrations. */

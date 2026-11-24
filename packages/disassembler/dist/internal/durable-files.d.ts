@@ -1,3 +1,5 @@
+/** Verify an owned regular artifact against its expected bytes without retaining a second copy. */
+export declare function matchesFileSha256(file: string, expected: string | Uint8Array, sha256: string, signal?: AbortSignal): boolean;
 /**
  * Persist a replacement before exposing it; temporary files always share the destination volume.
  * @param file Destination owned by the caller.

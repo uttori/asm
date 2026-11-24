@@ -400,9 +400,12 @@ export async function previewSourceGeneration(
   ) {
     throw new Error("Incoming generation has a different project or ROM identity.");
   }
+  // Git puts these commit IDs in conflict markers. Stable private commits keep an unchanged
+  // preview from creating different conflict blobs and trees on every retry.
   const snapshot = (
-    await sourceGit(repository.root, ["commit-tree", sourceTree, "-p", head], {
+    await sourceGit(repository.root, ["commit-tree", "--no-gpg-sign", sourceTree, "-p", head], {
       input: "Source preview snapshot\n",
+      previewCommit: true,
     })
   ).stdout
     .toString("utf8")
@@ -420,9 +423,11 @@ export async function previewSourceGeneration(
   // A tree ID in a JSON response is not a GC root. Pin the result and both inputs in an isolated
   // review commit; this ref never becomes a source or pure-generation parent.
   const review = (
-    await sourceGit(repository.root, ["commit-tree", resultTree, "-p", snapshot, "-p", candidate], {
-      input: "Retained source regeneration preview\n",
-    })
+    await sourceGit(
+      repository.root,
+      ["commit-tree", "--no-gpg-sign", resultTree, "-p", snapshot, "-p", candidate],
+      { input: "Retained source regeneration preview\n", previewCommit: true },
+    )
   ).stdout
     .toString("utf8")
     .trim();
@@ -811,7 +816,9 @@ export async function finishSourceGeneration(
     const staged = (await sourceGit(repository.root, ["write-tree"])).stdout
       .toString("utf8")
       .trim();
-    const expectedTree = options.expectedTree ?? status.journal.reviewed?.resultTree;
+    // Only automatic Apply pins the preview tree. Explicit Finish verifies the resolved staged
+    // result, and Verify can check a later committed source tree without replaying the old merge.
+    const expectedTree = options.expectedTree;
     if (expectedTree && expectedTree !== staged) {
       throw new SourceOperationError(
         "stale",

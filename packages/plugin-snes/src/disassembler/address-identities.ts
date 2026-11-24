@@ -1,6 +1,10 @@
 import type { AddressSpaceDescriptor } from "@uttori/asm-disassembler";
 
-import { snesRomAddressSpace, type AddressSpaceContext } from "../target/address-space.js";
+import {
+  DEFAULT_SA1_BANKS,
+  snesRomAddressSpace,
+  type AddressSpaceContext,
+} from "../target/address-space.js";
 import type { SnesMapper } from "./rom-header.js";
 
 /** Address space id for headerless ROM file offsets (`RomImage` content bytes). */
@@ -53,16 +57,14 @@ export interface SnesAddressIdentity {
 
 /**
  * Builds the mapper context used by `snesRomAddressSpace`.
- * Default `sa1banks` are 1 MiB slots `$000000`–`$700000` for SA-1 / Super FX.
+ * SA-1 source addresses use the same reset bank windows as the assembler.
  * @param mapper Detected or user-selected cartridge mapper.
  * @param [sa1banks] Optional SA-1 bank bases. Ignored by LoROM/HiROM.
  * @returns Context consumed by file↔CPU translation.
  */
 export const createSnesAddressContext = (
   mapper: SnesMapper,
-  sa1banks: readonly number[] = [
-    0x000000, 0x100000, 0x200000, 0x300000, 0x400000, 0x500000, 0x600000, 0x700000,
-  ],
+  sa1banks: readonly number[] = DEFAULT_SA1_BANKS,
 ): AddressSpaceContext => ({ mapper, sa1banks });
 
 /**

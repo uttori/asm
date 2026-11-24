@@ -156,8 +156,33 @@ export async function importRuntimeTraceSourceIntoProject(
     // workflows need the exact committed per-source counts and can avoid two full-history scans.
     const beforeStorage = options.storageStatistics === false ? undefined : store.storageSnapshot();
     let retainedReport: ImportReport | undefined;
-    const manifest = store.transaction(() => store.manifest(), false);
+    let manifest = store.transaction(() => store.manifest(), false);
     const expected = analysisProjectRevision(manifest);
+    // Publish a cartridge CPU bus atomically with its first facts, including in older projects.
+    const architecture = source.metadata.architecture;
+    if (architecture === "snes.superfx" || architecture === "snes.sa1") {
+      const bus = architecture + ".bus";
+      const name = architecture === "snes.sa1" ? "SA-1" : "Super FX";
+      if (manifest.target !== "snes.sfc" || source.metadata.addressSpace !== bus) {
+        throw new Error(
+          `A ${name} instruction capture requires a SNES project and its program bus.`,
+        );
+      }
+      if (!manifest.addressSpaces.some((space) => space.id === bus)) {
+        manifest = {
+          ...manifest,
+          addressSpaces: [
+            ...manifest.addressSpaces,
+            {
+              id: bus,
+              name: name + " program bus",
+              addressBits: 24,
+              kind: "cpu",
+            },
+          ],
+        };
+      }
+    }
     // NES payload hashes omit the header that determines the mapper and trainer layout.
     if (manifest.target === "65xx.nes" && source.metadata.romFileSha256 !== manifest.rom.sha256) {
       throw new Error(

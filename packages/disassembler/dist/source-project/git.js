@@ -28,6 +28,16 @@ export class SourceGitError extends Error {
  */
 export function sourceGit(root, args, options = {}) {
     const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+    if (options.previewCommit) {
+        Object.assign(env, {
+            GIT_AUTHOR_NAME: "Uttori Source Preview",
+            GIT_AUTHOR_EMAIL: "preview@uttori.invalid",
+            GIT_AUTHOR_DATE: "@0 +0000",
+            GIT_COMMITTER_NAME: "Uttori Source Preview",
+            GIT_COMMITTER_EMAIL: "preview@uttori.invalid",
+            GIT_COMMITTER_DATE: "@0 +0000",
+        });
+    }
     for (const key of [
         "GIT_DIR",
         "GIT_COMMON_DIR",

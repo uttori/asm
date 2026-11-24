@@ -95,7 +95,7 @@ export const encodeSuperFxMoveShortAddress = (
  * @returns ROM offset of the header.
  */
 export const getChecksumHeaderOffset = (mapper: string): number => {
-  if (mapper === "lorom" || mapper === "sa1rom" || mapper === "bigsa1rom") {
+  if (["lorom", "sfxrom", "sa1rom", "bigsa1rom"].includes(mapper)) {
     return 0x7fc0;
   }
   return 0xffc0;

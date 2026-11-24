@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { RomImage, openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
-import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
+import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, validateSourceCodeWithdrawals, } from "@uttori/asm-disassembler/source-project";
 import { lostCodeRanges } from "./code-preservation.js";
-import { buildSnesSource } from "./source-build.js";
+import { verifySnesSourceBuild } from "./source-build.js";
 import { exportSnes65816Source } from "./source-export.js";
 import { readGenerationBlobs } from "./source-generation-blobs.js";
 import { validateSnesStructMap } from "./struct-map.js";
@@ -167,18 +167,7 @@ export async function prepareSnesGeneration(options) {
                 throw new Error("Accepted generation has an invalid code coverage contract.");
             }
             withdrawnCode = lostCodeRanges(code.ranges, manifest.spans.filter((span) => span.role === "code"));
-            const approvals = options.codeWithdrawals ?? [];
-            for (const approval of approvals) {
-                if (!Number.isSafeInteger(approval.start) ||
-                    !Number.isSafeInteger(approval.end) ||
-                    approval.start < 0 ||
-                    approval.end > rom.length ||
-                    approval.end <= approval.start ||
-                    typeof approval.reason !== "string" ||
-                    !approval.reason.trim()) {
-                    throw new Error("Code withdrawal needs a bounded ROM interval and a research reason.");
-                }
-            }
+            const approvals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
             const unresolved = lostCodeRanges(withdrawnCode, approvals);
             if (unresolved.length) {
                 throw new Error(`Generation withdraws previously emitted code at $${unresolved[0].start.toString(16)}. Resolve the evidence or record reviewed intervals and reasons in codeWithdrawals.`);
@@ -262,9 +251,9 @@ export async function prepareSnesGeneration(options) {
         const link = readSourceLinkBuild(linkConfiguration, configFile, path.join(source, entrySource), (file) => fs.readFileSync(file));
         options.onProgress?.("Assembling generated source and verifying original-ROM equality.");
         const loaded = await options.loadEnvironment(path.join(source, configuration.path));
-        let build;
+        let verification;
         try {
-            build = buildSnesSource({
+            verification = verifySnesSourceBuild({
                 root: temporary,
                 ...(link ? { link, originalContainer: rom.fileBytes() } : {}),
                 entrySource: `${options.sourceRoot}/${entrySource}`,
@@ -273,12 +262,12 @@ export async function prepareSnesGeneration(options) {
                 targetOptions: { ...loaded.targetOptions, checksumEnabled: false, checksumMode: "asar" },
                 expectedSize: rom.length,
                 originalContent: rom.read(0, rom.length),
+                assetSymbolPlacements: manifest.assetSymbolPlacements,
                 rawBlocks: {
                     directory: `${options.sourceRoot}/assets/raw`,
                     original: rom.read(0, rom.length),
                     blockSize: 0x1000,
                 },
-                outputDirectory: path.join(temporary, "build"),
                 toolchainSha256: options.inputs.toolchainSha256,
                 configurationSha256: sourceContentHash(configurationBytes),
                 signal: options.signal,
@@ -300,10 +289,10 @@ export async function prepareSnesGeneration(options) {
                     module: link.module.id,
                     recipeSha256: sourceContentHash(canonicalJson(link.recipe)),
                     originalContainerSha256: rom.identity.sha256,
-                    outputSha256: build.verification.outputSha256,
+                    outputSha256: verification.outputSha256,
                     outputSize: rom.identity.fileSize,
                     toolchainSha256: options.inputs.toolchainSha256,
-                    checks: build.verification.checks,
+                    checks: verification.checks,
                 })),
             });
         }
@@ -316,7 +305,7 @@ export async function prepareSnesGeneration(options) {
         });
         return {
             generation,
-            verification: build.verification,
+            verification,
             files: generated.size,
             codeBytes: manifest.spans
                 .filter((span) => span.role === "code")

@@ -773,6 +773,12 @@ export class AresRspDebugBackend implements DebugBackend {
     ) {
       throw new Error("NES capture requires a Famicom runtime.");
     }
+    if (
+      "scope" in request &&
+      (request.scope === "snes.superfx.instructions" || request.scope === "snes.sa1.instructions")
+    ) {
+      throw new Error("Cartridge instructions are recorded in the instruction context companion.");
+    }
     if (request.operation === "context") {
       const identity = this.#nativeFileIdentity;
       if (!identity) {
@@ -896,6 +902,8 @@ export class AresRspDebugBackend implements DebugBackend {
         request.operation === "file-start" || request.operation === "file-capabilities";
       const scope = negotiation ? (request.scope ?? this.#instructionScope()) : this.#captureScope;
       const scopes = {
+        "snes.superfx.instructions": "superfx",
+        "snes.sa1.instructions": "sa1",
         "snes.65816.instructions": "instructions",
         "nes.2a03.instructions": "instructions",
         "nes.cpu-bus-ppu": "bus-ppu",

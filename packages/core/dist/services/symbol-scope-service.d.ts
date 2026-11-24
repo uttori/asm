@@ -5,6 +5,8 @@ import type { StructDefinition } from "./struct-engine.js";
 export type LabelEntry = {
     /** Resolved numeric value for the label at bind time. */
     value: number;
+    /** Realized byte extent for labels declared by a sized asset region. */
+    byteSize?: number;
     /** Whether the label is file-local static in ca65-style profiles. */
     isStatic: boolean;
     /** Whether the label was defined inside a macro expansion. */
@@ -186,8 +188,9 @@ export declare class SymbolScopeService {
      * @param isMacroLabel Whether the label is a macro label.
      * @param isGlobal Whether the label is global.
      * @param modifiesHierarchy Whether the label modifies the hierarchy.
+     * @param byteSize Realized byte extent, when the declaration names an asset region.
      */
-    setLabel(label: string, value?: number, isStatic?: boolean, isMacroLabel?: boolean, isGlobal?: boolean, modifiesHierarchy?: boolean): void;
+    setLabel(label: string, value?: number, isStatic?: boolean, isMacroLabel?: boolean, isGlobal?: boolean, modifiesHierarchy?: boolean, byteSize?: number): void;
     /**
      * Resolves a struct member.
      * @param compoundId The compound ID of the struct member.
@@ -223,7 +226,7 @@ export declare class SymbolScopeService {
      */
     tryGetLabelValueDirect(label: string, requireStatic: boolean): number | undefined;
     /**
-     * Gets the size of a struct or extension.
+     * Gets the size of a struct, extension, or realized asset region.
      * @param identifier The identifier of the struct or extension.
      * @param [baseOnly] If true, returns only the base size without extensions.
      * @returns The size of the struct or extension.

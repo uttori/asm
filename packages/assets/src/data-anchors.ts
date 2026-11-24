@@ -5,13 +5,13 @@ export function byteAnchorRegions(
   anchors: unknown,
   length: number,
 ): NonNullable<AssetOutput["regions"]> {
-  if (anchors === undefined) return [];
+  if (anchors === undefined) {return [];}
   if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
     throw new Error("Storage anchors must be an object that maps names to byte offsets.");
   }
   return Object.entries(anchors).map(([reference, offset]: [string, unknown]) => {
     if (
-      !/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference) ||
+      !/^[A-Z_a-z]\w*$/.test(reference) ||
       typeof offset !== "number" ||
       !Number.isSafeInteger(offset) ||
       offset < 0 ||

@@ -5,6 +5,9 @@ import {
   ANALYSIS_PROJECT_FORMAT,
   ANALYSIS_PROJECT_SCHEMA_VERSION,
   RomImage,
+  SA1_ANALYSIS_STATE_FIELDS,
+  SNES_ANALYSIS_STATE_FIELDS,
+  SNES_ANALYSIS_STATE_MASKS,
   openAnalysisProjectStore,
   analysisProjectRevision,
   assertAnalysisProjectRevision,
@@ -50,6 +53,7 @@ import {
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
+import { analyzeSuperFxRuntimeCode } from "./superfx-runtime-code.js";
 
 /** Stable target id written to native SNES analysis projects. */
 const TARGET_ID = "snes.sfc";
@@ -480,15 +484,17 @@ export const analyzeSnesProject = (
       if (store.researchInputsIdentity() !== options.research?.hash) {
         throw new Error("Analysis requires the selected Git research snapshot.");
       }
-      const revision = analysisProjectRevision(store.manifest());
+      const snapshot = store.manifest();
+      const revision = analysisProjectRevision(snapshot);
       store.prepareAnnotationQueries();
       progress("analyze", "Phase 2/6: grouping captured instruction variants in SQLite.");
       const groupingStarted = Date.now();
+      const sa1Board = ["sa1rom", "bigsa1rom"].includes(snapshot.mapping.mapper);
       store.runtimeInstructionVariants(
         ARCHITECTURE_ID,
         SNES_CPU_ADDRESS_SPACE,
-        ["p", "P", "e", "E", "db", "DB", "d", "D"],
-        { p: { max: 255, mask: 0x30 }, P: { max: 255, mask: 0x30 } },
+        sa1Board ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
+        SNES_ANALYSIS_STATE_MASKS,
         (processedObservations, totalObservations) => {
           const percent =
             totalObservations === 0 ? 100 : (processedObservations / totalObservations) * 100;
@@ -611,8 +617,11 @@ export const analyzeSnesProject = (
   const rankedRuntime = [...runtimeCandidates.values()].toSorted(
     (left, right) => right.count - left.count || left.address - right.address,
   );
+  const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
   let addedRuntimeSeeds = 0;
   for (const candidate of rankedRuntime) {
+    // SA-1 bank selectors may change between visits. The captured-byte pass resolves these PCs.
+    if (sa1Board) {break;}
     // RAM PCs are decoded from captured bytes below, not queued as ROM seeds.
     if (snesRomAddressSpace.toOutputOffset(candidate.address, addressContext) < 0) {
       continue;
@@ -697,8 +706,8 @@ export const analyzeSnesProject = (
       const variants = capturedStore.runtimeInstructionVariants(
         ARCHITECTURE_ID,
         SNES_CPU_ADDRESS_SPACE,
-        ["p", "P", "e", "E", "db", "DB", "d", "D"],
-        { p: { max: 255, mask: 0x30 }, P: { max: 255, mask: 0x30 } },
+        sa1Board ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
+        SNES_ANALYSIS_STATE_MASKS,
         undefined,
         (representatives) => {
           throwIfCancelled(options.signal);
@@ -710,10 +719,28 @@ export const analyzeSnesProject = (
       );
       return capturedStore.transaction(() => {
         assertAnalysisProjectRevision(capturedStore, loaded.revision);
-        return analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
+        const cpuRecords = analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
           throwIfCancelled(options.signal);
           progress("analyze", `Phase 5/6: ${message}`);
         });
+        const spaces = loaded.manifest.addressSpaces;
+        const sa1 = spaces.some((space) => space.id === "snes.sa1.bus")
+          ? analyzeSnesRuntimeCode(
+              loaded.view,
+              rom,
+              mapper,
+              capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.sa1"),
+              undefined,
+              "snes.sa1",
+            )
+          : [];
+        const gsu = spaces.some((space) => space.id === "snes.superfx.bus")
+          ? analyzeSuperFxRuntimeCode(
+              rom,
+              capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.superfx"),
+            )
+          : [];
+        return sa1.length || gsu.length ? cpuRecords.concat(sa1, gsu) : cpuRecords;
       }, false);
     } finally {
       capturedStore.close();

@@ -70,6 +70,7 @@ const known = (entry: number | boolean | "unknown" | undefined): Record<string, 
  * @param rom Verified cartridge image.
  * @param mapper Address mapper for checking ROM provenance.
  * @param [runtime] SQL instruction-variant cursor, consumed within its read snapshot.
+ * @param processor Selects one processor bus so its CFG cannot acquire edges into the other CPU.
  * @returns Captured CFG variants and explicit conflicts.
  */
 export const analyzeSnesRuntimeCode = (
@@ -78,12 +79,17 @@ export const analyzeSnesRuntimeCode = (
   mapper: SnesMapper,
   runtime: Iterable<RuntimeEvidenceRecord> = shards.runtime,
   onProgress?: (message: string) => void,
+  processor: "snes.65816" | "snes.sa1" = "snes.65816",
 ): readonly AnalysisRecord[] => {
+  const addressSpace = processor === "snes.sa1" ? "snes.sa1.bus" : "snes.cpu";
+  const prefix = processor === "snes.sa1" ? "runtime:code:sa1:" : "runtime:code:";
+  const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
   const evidencePool = new EvidencePool();
   const decoder = new Cpu65816Decoder();
   const context = createSnesAddressContext(mapper);
   const romBytes = rom.bytes();
   const nodes = new Map<string, AnalysisControlFlowNodeRecord>();
+  const backingKeys = new Map<string, string>();
   const instructions = new Map<string, DecodedInstruction>();
   const records: AnalysisRecord[] = [];
   let observations = 0;
@@ -93,17 +99,29 @@ export const analyzeSnesRuntimeCode = (
     }
     if (
       sample.kind !== "runtime-instruction" ||
-      sample.architecture !== "snes.65816" ||
-      sample.addressSpace !== "snes.cpu"
+      sample.architecture !== processor ||
+      sample.addressSpace !== addressSpace
     ) {
       continue;
     }
     const state = runtimeDecodeState(sample);
+    // Both CPUs can remap the same logical address. Older SA-1 captures without origins remain runtime evidence.
+    const mapped = sa1Board || processor === "snes.sa1" || Object.hasOwn(sample.state, "origin0");
+    const origins = mapped
+      ? sample.bytes.map((_, i) => sample.state["origin" + i] ?? null)
+      : undefined;
     const variant = createHash("sha256")
-      .update(canonicalJson({ address: sample.address, bytes: sample.bytes, state }))
+      .update(
+        canonicalJson({
+          address: sample.address,
+          bytes: sample.bytes,
+          state,
+          ...(origins ? { origins } : {}),
+        }),
+      )
       .digest("hex")
       .slice(0, 24);
-    const id = `runtime:code:${variant}`;
+    const id = prefix + variant;
     const duplicate = nodes.get(id);
     if (duplicate) {
       nodes.set(id, {
@@ -123,7 +141,7 @@ export const analyzeSnesRuntimeCode = (
         records.push({
           id: `${id}:unresolved`,
           kind: "unresolved",
-          addressSpace: "snes.cpu",
+          addressSpace,
           address: sample.address,
           flowKind: "decode",
           indirect: false,
@@ -134,7 +152,17 @@ export const analyzeSnesRuntimeCode = (
       continue;
     }
     const instruction = decoded.instruction;
-    const fileOffset = snesRomAddressSpace.toOutputOffset(sample.address, context);
+    let fileOffset = snesRomAddressSpace.toOutputOffset(sample.address, context);
+    if (origins) {
+      // Mutable RAM, an unknown origin, or a cross-window operand cannot own a contiguous ROM span.
+      const start = origins[0];
+      fileOffset =
+        typeof start === "number" &&
+        Number.isInteger(start) &&
+        origins.every((origin, i) => origin === start + i)
+          ? start
+          : -1;
+    }
     const matchesRom =
       fileOffset >= 0 &&
       fileOffset + sample.bytes.length <= rom.length &&
@@ -151,7 +179,7 @@ export const analyzeSnesRuntimeCode = (
     nodes.set(id, {
       id,
       kind: "cfg-node",
-      addressSpace: "snes.cpu",
+      addressSpace,
       address: sample.address,
       ...(matchesRom ? { fileOffset } : {}),
       bytes: sample.bytes,
@@ -174,7 +202,9 @@ export const analyzeSnesRuntimeCode = (
             instruction.mode.includes("Indirect") ||
             instruction.mode.startsWith("stackRelative");
           const hardware =
-            ref.address === undefined ? undefined : identifySnesHardwareRegister(ref.address);
+            processor === "snes.sa1" || ref.address === undefined
+              ? undefined
+              : identifySnesHardwareRegister(ref.address);
           let resolved: { address?: number; baseAddress?: number } = {};
           if (ref.address !== undefined) {
             resolved = indexed ? { baseAddress: ref.address } : { address: ref.address };
@@ -196,6 +226,7 @@ export const analyzeSnesRuntimeCode = (
           );
         }),
     });
+    if (origins) {backingKeys.set(id, String(origins[0] ?? "unknown"));}
     instructions.set(id, instruction);
   }
   onProgress?.(
@@ -236,7 +267,7 @@ export const analyzeSnesRuntimeCode = (
       edges.push({
         id: `${node.id}:edge:${index}`,
         kind: "cfg-edge",
-        addressSpace: "snes.cpu",
+        addressSpace,
         from: node.id,
         fromAddress: node.address,
         ...(destination ? { to: destination.id } : {}),
@@ -294,7 +325,7 @@ export const analyzeSnesRuntimeCode = (
     records.push({
       id: `${entry}:function`,
       kind: "function",
-      addressSpace: "snes.cpu",
+      addressSpace,
       address: node.address,
       source: "runtime-call-target",
       evidencePath: [entry],
@@ -313,7 +344,18 @@ export const analyzeSnesRuntimeCode = (
   for (const edge of edges) {
     records.push(edge);
   }
-  for (const [address, variants] of byAddress) {
+  // Incompatible decodes conflict only if they describe the same backing location.
+  const conflictGroups = new Map<string, AnalysisControlFlowNodeRecord[]>();
+  if (backingKeys.size) {
+    for (const node of nodes.values()) {
+      const key = node.address.toString(16) + ":" + (backingKeys.get(node.id) ?? "unmapped");
+      const variants = conflictGroups.get(key) ?? [];
+      variants.push(node);
+      conflictGroups.set(key, variants);
+    }
+  }
+  for (const [location, variants] of backingKeys.size ? conflictGroups : byAddress) {
+    const key = typeof location === "number" ? location.toString(16) : location;
     // CPU state can legitimately differ between executions of the same instruction. Preserve
     // every state/evidence variant, but only incompatible instruction encodings are code conflicts.
     // For example, changing X width does not change an accumulator-immediate LDA instruction.
@@ -322,10 +364,10 @@ export const analyzeSnesRuntimeCode = (
     );
     if (encodings.size > 1) {
       records.push({
-        id: `runtime:code:variants:${address.toString(16)}`,
+        id: prefix + "variants:" + key,
         kind: "conflict",
-        addressSpace: "snes.cpu",
-        address,
+        addressSpace,
+        address: variants[0].address,
         conflictKind: "runtime-code-variants",
         message:
           "Captured executions disagree on instruction bytes or decoding. All variants and their trace evidence are retained.",

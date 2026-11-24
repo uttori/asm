@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { incrementInternalCounter, measureInternalPhase } from "../internal-instrumentation.js";
-// Older entries predate macro body locations and expansion provenance; recompute their artifacts.
-// Typed operand occurrences change references and rename ranges in persisted analysis.
-const CACHE_VERSION = 8;
+// Recompute cached symbol definitions that predate resolved asset-region destinations.
+const CACHE_VERSION = 9;
 /**
  * Disk-backed cache of full-pass workspace analysis artifacts.
  *

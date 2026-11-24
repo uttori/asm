@@ -35,10 +35,10 @@ export const createRuntimeCaptureSource = async (file, options = {}) => {
         }
         return createRuntimeTraceFileSource(file, options);
     }
-    const { readCaptureFileHeader, recoverCaptureFile } = await import("@uttori/asm-capture");
+    const { isInstructionCaptureScope, readCaptureFileHeader, recoverCaptureFile } = await import("@uttori/asm-capture");
     const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
     const header = await readCaptureFileHeader(file, limits);
-    if (header.scope !== "snes.65816.instructions" && header.scope !== "nes.2a03.instructions") {
+    if (!isInstructionCaptureScope(header.scope)) {
         throw new Error("This ACT2 file contains CPU/DMA/HDMA bus accesses. Instruction import requires an instruction capture.");
     }
     const metadata = validateRuntimeInstructionTraceMetadata({
@@ -63,8 +63,7 @@ export const createRuntimeCaptureSource = async (file, options = {}) => {
             }
             const result = await recoverCaptureFile(file, (chunk) => {
                 // Recheck during consumption in case the path was replaced after reading its header.
-                if (chunk.scope !== "snes.65816.instructions" &&
-                    chunk.scope !== "nes.2a03.instructions") {
+                if (!("instructions" in chunk) || chunk.scope !== header.scope) {
                     throw new Error("Capture scope changed during instruction import.");
                 }
                 // Project sequence numbers are safe JS integers even though ACT2 stores exact u64s.

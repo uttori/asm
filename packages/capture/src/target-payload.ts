@@ -21,6 +21,43 @@ export interface SnesInstructionState {
   /** Emulation mode flag; only 0 or 1 is accepted on the wire. */
   readonly e: number;
 }
+/** 65816 snapshot on an SA-1 board. Origins tag ROM, I-RAM, linear BW-RAM, bitmap pixels or unknown. */
+export interface Sa1InstructionState extends SnesInstructionState {
+  /** Ordered fetch origins. Unused slots are 0xffffffff. */
+  readonly origin0: number;
+  /**
+   *
+   */
+  readonly origin1: number;
+  /**
+   *
+   */
+  readonly origin2: number;
+  /**
+   *
+   */
+  readonly origin3: number;
+  /** Raw C/D/E/F window latches, including each LoROM remap-enable bit. */
+  readonly cxb: number;
+  /**
+   *
+   */
+  readonly dxb: number;
+  /**
+   *
+   */
+  readonly exb: number;
+  /**
+   *
+   */
+  readonly fxb: number;
+  /** BMAPS for S-CPU or BMAP for SA-1, including its bitmap-window selector. */
+  readonly bwbank: number;
+  /** Zero selects 4-bit pixels, one selects 2-bit pixels. */
+  readonly bitmap2bpp: number;
+  /** First dispatched instruction after a witnessed reset (1), NMI (2) or IRQ (3). */
+  readonly vectorEntry: number;
+}
 /** Mapper registers and physical fetch offsets accompany the 2A03 CPU state. */
 export interface NesInstructionState {
   /** Accumulator at the instruction boundary. */
@@ -79,6 +116,21 @@ export interface NesInstructionState {
 /** Frozen instruction-state envelope keyed by target codec. */
 export type CaptureTargetPayload =
   | {
+      readonly codec: "snes.sa1";
+      readonly version: 1;
+      readonly state: Readonly<Sa1InstructionState>;
+    }
+  | {
+      readonly codec: "snes.65816";
+      readonly version: 2;
+      readonly state: Readonly<Sa1InstructionState>;
+    }
+  | {
+      readonly codec: "snes.superfx";
+      readonly version: 1;
+      readonly state: Readonly<SuperFxInstructionState>;
+    }
+  | {
       /** SNES 65816 ACT2 profile identifier. */
       readonly codec: "snes.65816";
       /** Wire version; only 1 is accepted. */
@@ -95,6 +147,33 @@ export type CaptureTargetPayload =
       readonly state: Readonly<NesInstructionState>;
     };
 
+/** Each origin is a ROM offset, a RAM offset with bit 31 set, or 0xffffffff for an unknown backing. */
+export interface SuperFxInstructionState {
+  /**
+   *
+   */
+  readonly sfr: number;
+  /**
+   *
+   */
+  readonly sourceRegister: number;
+  /**
+   *
+   */
+  readonly destinationRegister: number;
+  /**
+   *
+   */
+  readonly origin0: number;
+  /**
+   *
+   */
+  readonly origin1: number;
+  /**
+   *
+   */
+  readonly origin2: number;
+}
 const snesLimits = {
   a: 65535,
   x: 65535,
@@ -134,12 +213,45 @@ const nesLimits = {
   prg0: 0xffffffff,
 };
 
+/** Accept only a non-negative integer no greater than `max`. */
+const bounded = (value: unknown, max: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+
 /** Validate and copy at the transport boundary; callers never retain an untrusted mutable input. */
 export function readCaptureTargetPayload(
   codec: string,
   version: number,
   state: Readonly<Record<string, unknown>>,
 ): CaptureTargetPayload {
+  if ((codec === "snes.sa1" && version === 1) || (codec === "snes.65816" && version === 2)) {
+    if (!isSa1State(state, codec === "snes.65816"))
+      {throw new Error("Invalid SA-1 mapped instruction state.");}
+    const snapshot = Object.freeze({ ...state });
+    if (codec === "snes.sa1") {return Object.freeze({ codec, version: 1, state: snapshot });}
+    return Object.freeze({ codec, version: 2, state: snapshot });
+  }
+  if (version === 1 && codec === "snes.superfx") {
+    const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
+    const origin = (v: unknown): v is number =>
+      bounded(v, 0xffffff) ||
+      (bounded(v, 0xffffffff) && (v === 0xffffffff || (v >= 0x80000000 && v <= 0x80ffffff)));
+    if (
+      Object.keys(state).length !== 6 ||
+      !bounded(sfr, 0xffff) ||
+      !bounded(sourceRegister, 15) ||
+      !bounded(destinationRegister, 15) ||
+      !origin(origin0) ||
+      !origin(origin1) ||
+      !origin(origin2)
+    ) {
+      throw new Error("Invalid GSU instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 }),
+    });
+  }
   if (version !== 1 || (codec !== "snes.65816" && codec !== "nes.2a03")) {
     throw new Error("Unsupported capture target codec/version.");
   }
@@ -201,4 +313,38 @@ function isNesState(
   state: Readonly<Record<string, unknown>>,
 ): state is Readonly<Record<string, unknown>> & NesInstructionState {
   return Object.keys(nesLimits).every((key) => typeof state[key] === "number");
+}
+
+/** Check complete per-fetch provenance and the exact register layout before retaining mapped code. */
+function isSa1State(
+  state: Readonly<Record<string, unknown>>,
+  host: boolean,
+): state is Readonly<Record<string, unknown>> & Sa1InstructionState {
+  if (
+    Object.keys(state).length !== 21 ||
+    !Object.entries(snesLimits).every(([key, max]) => bounded(state[key], max))
+  )
+    {return false;}
+  if (
+    !["cxb", "dxb", "exb", "fxb"].every(
+      (key) => bounded(state[key], 0x87) && (state[key] & 0x78) === 0,
+    )
+  )
+    {return false;}
+  if (
+    !bounded(state.bwbank, host ? 31 : 255) ||
+    !bounded(state.bitmap2bpp, 1) ||
+    !bounded(state.vectorEntry, host ? 0 : 3)
+  )
+    {return false;}
+  return ["origin0", "origin1", "origin2", "origin3"].every((key) => {
+    const origin = state[key];
+    if (!bounded(origin, 0xffffffff)) {return false;}
+    return (
+      origin <= 0xffffff ||
+      origin === 0xffffffff ||
+      (origin >= 0x80000000 && origin <= 0x800007ff) ||
+      (origin >= 0x81000000 && origin <= 0x83ffffff)
+    );
+  });
 }

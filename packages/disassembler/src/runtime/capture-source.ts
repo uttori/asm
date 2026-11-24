@@ -32,9 +32,10 @@ export async function openRuntimeCaptureSource(
     await handle.close();
   }
   if (magic.toString("ascii") === "ACS2") {
-    const { readCaptureFileHeader } = await import("@uttori/asm-capture");
+    const { isInstructionCaptureScope, readCaptureFileHeader } =
+      await import("@uttori/asm-capture");
     const header = await readCaptureFileHeader(file, options);
-    if (header.scope !== "snes.65816.instructions" && header.scope !== "nes.2a03.instructions") {
+    if (!isInstructionCaptureScope(header.scope)) {
       return { kind: "bus", source: await createRuntimeBusCaptureSource(file, options) };
     }
   }

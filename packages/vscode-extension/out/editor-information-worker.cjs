@@ -78,6 +78,40 @@ var canonicalJson = (value) => `${JSON.stringify(canonicalValue(value), void 0, 
 var DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 var DEBUG_MAP_SCHEMA_VERSION = 1;
 var sha256 = (value) => (0, import_node_crypto.createHash)("sha256").update(value).digest("hex");
+function debugMapFingerprint(payload) {
+  const hash2 = (0, import_node_crypto.createHash)("sha256");
+  const keys = Object.keys(
+    Object.fromEntries(
+      Object.keys(payload).toSorted((a, b) => a.localeCompare(b)).map((key) => [key, true])
+    )
+  );
+  hash2.update("{");
+  let separator = "\n";
+  for (const key of keys) {
+    const value = payload[key];
+    if (!Array.isArray(value) || value.length === 0) {
+      const property = canonicalJson({ [key]: value }).slice(2, -3);
+      if (property) {
+        hash2.update(separator).update(property);
+        separator = ",\n";
+      }
+      continue;
+    }
+    hash2.update(`${separator}  ${JSON.stringify(key)}: [
+`);
+    for (let start = 0; start < value.length; start += 1024) {
+      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      if (start > 0) {
+        hash2.update(",\n");
+      }
+      hash2.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+    }
+    hash2.update("\n  ]");
+    separator = ",\n";
+  }
+  return hash2.update(`${separator === "\n" ? "" : "\n"}}
+`).digest("hex");
+}
 var validateDebugMap = (map, output) => {
   const { fingerprint, ...payload } = map;
   const issues = [];
@@ -87,7 +121,7 @@ var validateDebugMap = (map, output) => {
   if (map.schemaVersion !== DEBUG_MAP_SCHEMA_VERSION) {
     issues.push(`Unsupported debug-map schema ${String(map.schemaVersion)}.`);
   }
-  const actualFingerprint = sha256(canonicalJson(payload));
+  const actualFingerprint = debugMapFingerprint(payload);
   if (fingerprint.algorithm !== "sha256" || fingerprint.value !== actualFingerprint) {
     issues.push("Debug-map fingerprint mismatch.");
   }
@@ -111,6 +145,34 @@ function isStoredDebugMap(value) {
 }
 function isAcceptedDebugMap(map) {
   return map.format === DEBUG_MAP_FORMAT && map.schemaVersion === DEBUG_MAP_SCHEMA_VERSION && map.fingerprint.algorithm === "sha256";
+}
+var DEBUG_MAP_MAX_BYTES = 256 * 1024 * 1024;
+async function readStoredDebugMap(file) {
+  const handle = await (0, import_promises.open)(file, import_promises.constants.O_RDONLY | import_promises.constants.O_NONBLOCK);
+  try {
+    const metadata = await handle.stat();
+    if (!metadata.isFile()) {
+      throw new Error("Debug map must be a regular file.");
+    }
+    if (metadata.size > DEBUG_MAP_MAX_BYTES) {
+      throw new Error("Debug map exceeds the 256 MiB inspection budget.");
+    }
+    const bytes = Buffer.allocUnsafe(metadata.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) {
+        throw new Error("Debug map changed during inspection.");
+      }
+      offset += bytesRead;
+    }
+    if ((await handle.stat()).size !== bytes.length) {
+      throw new Error("Debug map changed during inspection.");
+    }
+    return JSON.parse(bytes.toString("utf8"));
+  } finally {
+    await handle.close();
+  }
 }
 function isExecutionSummaryRow(value) {
   return isRecord2(value) && typeof value.rangeIndex === "number" && typeof value.limited === "boolean" && Array.isArray(value.locations) && value.locations.every(
@@ -243,11 +305,7 @@ var EditorInformationProvider = class {
       }
       try {
         tracked.add(file);
-        if ((await (0, import_promises.stat)(file)).size > 64 * 1024 * 1024) {
-          reject("Debug map exceeds the 64 MiB inspection budget.");
-          continue;
-        }
-        const parsed = JSON.parse(await (0, import_promises.readFile)(file, "utf8"));
+        const parsed = await readStoredDebugMap(file);
         if (!isStoredDebugMap(parsed)) {
           throw new Error(
             "Debug map is not an object with fingerprint, output, sources, and ranges."
@@ -362,7 +420,15 @@ var EditorInformationProvider = class {
           entries.push(instruction);
           instructions.set(key, entries);
         }
-        artifacts.push({ file, map, output, sources, lines, instructions });
+        const { fingerprint, output: outputIdentity, target } = map;
+        artifacts.push({
+          file,
+          map: { fingerprint, output: outputIdentity, target },
+          output,
+          sources,
+          lines,
+          instructions
+        });
         seen.add(sourceIdentity);
       } catch (error) {
         reject(`Cannot load build map: ${error instanceof Error ? error.message : String(error)}`);

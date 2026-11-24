@@ -78,7 +78,7 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
   readonly onDidSelectProject = this.session.selected.event;
   /** Fired when workflow tree rows should reload from session state. */
   readonly onDidChangeTreeData = this.session.changed.event;
-  readonly #disposables: Disposable[] = [];
+  readonly #disposables: { dispose(): unknown }[] = [];
   /** Status is idle work; overlapping runs still consume the two worker slots and retrigger the watcher. */
   #statusRefresh = false;
   /** Git rewrites `.git/index` during status; ignore those echoes until this time. */

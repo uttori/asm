@@ -2,6 +2,21 @@
 export const SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
 /** Aliases remain distinct so missing, invalid and conflicting values keep decoder fallback behavior. */
 export const SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+/** On SA-1 boards a logical PC alone cannot identify a ROM byte. Keep fetch and dispatch evidence through compaction. */
+export const SA1_ANALYSIS_STATE_FIELDS = [
+    ...SNES_ANALYSIS_STATE_FIELDS,
+    "origin0",
+    "origin1",
+    "origin2",
+    "origin3",
+    "cxb",
+    "dxb",
+    "exb",
+    "fxb",
+    "bwbank",
+    "bitmap2bpp",
+    "vectorEntry",
+];
 /** Non-width P flags do not change instruction decoding or captured-code identities. */
 export const SNES_ANALYSIS_STATE_MASKS = {
     p: { max: 255, mask: 0x30 },
@@ -13,7 +28,10 @@ export const SNES_ANALYSIS_STATE_MASKS = {
  */
 export function snesAnalysisTraceState(state) {
     const result = {};
-    for (const field of SNES_ANALYSIS_STATE_FIELDS) {
+    const fields = Object.hasOwn(state, "origin0")
+        ? SA1_ANALYSIS_STATE_FIELDS
+        : SNES_ANALYSIS_STATE_FIELDS;
+    for (const field of fields) {
         if (!Object.hasOwn(state, field)) {
             continue;
         }

@@ -42,6 +42,7 @@ import {
 } from "../research-inputs/inputs.js";
 import {
   SNES_ANALYSIS_TRACE_PROFILE,
+  SA1_ANALYSIS_STATE_FIELDS,
   SNES_ANALYSIS_STATE_FIELDS,
   SNES_ANALYSIS_STATE_MASKS,
   snesAnalysisTraceState,
@@ -1404,19 +1405,22 @@ export class SqliteAnalysisStore {
   /**
    * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
    * @param kinds Runtime discriminators to include. Empty selects nothing.
+   * @param architecture Optional ISA filter for mixed-processor captures.
    * @returns Cursor consumed within the owning read transaction.
    * @yields {RuntimeEvidenceRecord} One matching decoded fact.
    */
   *runtimeRecordsByKinds(
     kinds: readonly RuntimeEvidenceRecord["kind"][],
+    architecture?: string,
   ): IterableIterator<RuntimeEvidenceRecord> {
     if (kinds.length === 0) {
       return;
     }
     const statement = this.#database.prepare(
-      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})`,
+      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})${architecture ? " AND r.architecture=?" : ""}`,
     );
-    for (const row of statement.iterate(...kinds)) {
+    const parameters = architecture ? [...kinds, architecture] : kinds;
+    for (const row of statement.iterate(...parameters)) {
       yield runtimeFromRow(row);
     }
   }
@@ -2472,7 +2476,9 @@ export class SqliteAnalysisStore {
     const variants = this.runtimeInstructionVariants(
       "snes.65816",
       "snes.cpu",
-      SNES_ANALYSIS_STATE_FIELDS,
+      ["sa1rom", "bigsa1rom"].includes(manifest.mapping.mapper)
+        ? SA1_ANALYSIS_STATE_FIELDS
+        : SNES_ANALYSIS_STATE_FIELDS,
       SNES_ANALYSIS_STATE_MASKS,
       (processed, total) =>
         onProgress?.(`Grouping ${processed}/${total} instruction observations.`),

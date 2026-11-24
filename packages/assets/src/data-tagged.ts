@@ -92,22 +92,49 @@ export interface TaggedRecordRoot extends TaggedByteRange {
 
 /** One physical record may be reached through several roots without being emitted twice. */
 export interface TaggedPhysicalRecord {
+  /**
+   *
+   */
   readonly record: DecodedTaggedRecord;
+  /**
+   *
+   */
   readonly rootIds: readonly string[];
 }
 
 /** Distinct decoded record boundaries that claim at least one of the same physical bytes. */
 export interface TaggedRecordOverlap {
+  /**
+   *
+   */
   readonly first: TaggedByteRange;
+  /**
+   *
+   */
   readonly second: TaggedByteRange;
+  /**
+   *
+   */
   readonly firstRootIds: readonly string[];
+  /**
+   *
+   */
   readonly secondRootIds: readonly string[];
 }
 
 /** Read-only root views; the caller must choose one physical source owner for assembly. */
 export interface TaggedRecordViews {
+  /**
+   *
+   */
   readonly views: readonly Readonly<{ root: TaggedRecordRoot; decode: TaggedRecordDecode }>[];
+  /**
+   *
+   */
   readonly records: readonly TaggedPhysicalRecord[];
+  /**
+   *
+   */
   readonly overlaps: readonly TaggedRecordOverlap[];
 }
 
@@ -120,6 +147,9 @@ type FieldValues = Map<string, number | readonly number[]>;
 
 /** Attribution for one nonempty encoded span. Scalar formats also identify bindable operands. */
 export interface TaggedRecordFieldSpan {
+  /**
+   *
+   */
   readonly reference: string;
   /** Offset in bytes from the owning encoded asset. */
   readonly offset: number;
@@ -317,7 +347,7 @@ function validateRecords(records: unknown): asserts records is readonly TaggedRe
     const record = object(entry, "Tagged record");
     if (record.id !== undefined) {
       invariant(
-        typeof record.id === "string" && /^[A-Za-z_]\w*$/.test(record.id) && !ids.has(record.id),
+        typeof record.id === "string" && /^[A-Z_a-z]\w*$/.test(record.id) && !ids.has(record.id),
         "Duplicate or invalid tagged record ID.",
       );
       ids.add(record.id);
@@ -464,7 +494,7 @@ export function decodeTaggedRecordViews(
       }
     }
   }
-  const records = [...physical.values()].sort((left, right) =>
+  const records = [...physical.values()].toSorted((left, right) =>
     left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
   const overlaps: TaggedRecordOverlap[] = [];
   let farthest: (typeof records)[number] | undefined;
@@ -663,7 +693,7 @@ export const taggedRecordEncoder: AssetEncoder = {
     validateRecords(data.records);
     const owner = data.id;
     invariant(
-      owner === undefined || (typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner)),
+      owner === undefined || (typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner)),
       "Invalid tagged record owner ID.",
     );
     const metadata = {

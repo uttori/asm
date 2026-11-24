@@ -475,6 +475,7 @@ export declare class Assembler {
      * @param [options.span] Optional precise source span.
      * @param [options.value] Optional resolved symbol value.
      * @param [options.containerName] Optional owning container name.
+     * @param [options.assetTarget] Optional backing asset region for navigation.
      */
     recordSymbolDefinition(kind: AssemblySymbolKind, name: string, options?: {
         file?: string;
@@ -482,6 +483,7 @@ export declare class Assembler {
         span?: SourceSpan;
         value?: number | string;
         containerName?: string;
+        assetTarget?: AssemblySymbolDefinition["assetTarget"];
     }): void;
     /**
      * Records a symbol reference if it has not already been recorded.

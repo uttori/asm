@@ -52,6 +52,8 @@ interface SourceLayout {
   readonly freeSpace?: readonly SnesSourceFreeSpace[];
   readonly references?: readonly SnesSourceReference[];
   readonly expansion?: SnesRomExpansionPolicy;
+  /** Permit a smaller Super FX working image independently of pure generation. */
+  readonly truncate?: true;
 }
 
 /**
@@ -76,7 +78,8 @@ function assertSourceLayout(value: unknown, romSha256: string): asserts value is
     !("states" in value) ||
     !isUnknownArray(value.states) ||
     !("extents" in value) ||
-    !isUnknownArray(value.extents)
+    !isUnknownArray(value.extents) ||
+    ("truncate" in value && (value.truncate !== true || "expansion" in value))
   ) {
     throw new Error("Invalid SNES source layout contract.");
   }
@@ -251,6 +254,7 @@ async function withSourceBuild<T>(
         targetOptions: loaded.targetOptions,
         expectedSize: layout.size,
         expansion: layout.expansion,
+        truncate: layout.truncate,
         rawBlocks: {
           directory: path.join(path.dirname(project.configuration.buildConfig), "assets/raw"),
           original: original.read(0, original.length)!,

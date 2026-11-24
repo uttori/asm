@@ -134,6 +134,8 @@ export class Assembler {
     traceListener = null;
     /** Active command contexts so nested byte writes inherit the right source line. */
     traceCommandStack = [];
+    /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+    #instructionWriteSource;
     /** Textual define bindings established by define directives. */
     defines = new Map();
     /** Bare numeric values exposed only while executing typed `for` loops. */
@@ -540,6 +542,7 @@ export class Assembler {
      * @param [options.span] Optional precise source span.
      * @param [options.value] Optional resolved symbol value.
      * @param [options.containerName] Optional owning container name.
+     * @param [options.assetTarget] Optional backing asset region for navigation.
      */
     recordSymbolDefinition(kind, name, options = {}) {
         if (!this.collectSourceMetadata) {
@@ -574,6 +577,7 @@ export class Assembler {
             location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
             value,
             containerName: options.containerName,
+            ...(options.assetTarget ? { assetTarget: options.assetTarget } : {}),
         });
     }
     /**
@@ -873,6 +877,11 @@ export class Assembler {
             }
             return;
         }
+        if (parsed.includeAsset) {
+            // Use the occurrence carrying physical source columns for navigation to bound operands.
+            this.collectSyntaxReferences(parsed.includeAsset.options, fallbackSpan);
+            return;
+        }
         this.collectExpressionReferences(parsed.assignment?.expression, fallbackSpan);
         this.collectExpressionReferences(parsed.condition?.expression, fallbackSpan);
         this.collectExpressionReferences(parsed.forLoop?.range, fallbackSpan);
@@ -1051,9 +1060,8 @@ export class Assembler {
             // Validate the complete range before the first write; a failed conversion
             // or invalid target address must never leave a partial asset in output.
             active.outputWriter.validateWrite(bytes.length);
-            for (const byte of bytes) {
-                active.write1(byte);
-            }
+            active.assetAssembly.declareSymbols();
+            active.assetAssembly.emit(bytes);
             const asset = active.assetAssembly.lastEmission;
             if (active.moduleAssembly && active.traceStage === "emitProgram" && asset) {
                 active.moduleAssembly.assets.push({
@@ -2071,7 +2079,7 @@ export class Assembler {
         if (!this.collectSourceMetadata) {
             return;
         }
-        const command = this.traceCommandStack.at(-1);
+        const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
         const target = this.environment.getTarget(this.targetId);
         this.addressToLineMapping.includeByte(command?.file ?? this.currentFile, (command?.line ?? this.currentLine) + 1, this.arch, target?.addressSpace ?? "target.logical", logicalAddress, outputOffset);
     }
@@ -3073,7 +3081,12 @@ export class Assembler {
             : -1;
         const frame = this.createInstructionFrame({ ...node.instruction, operands }, node.prepared, bindingFailure);
         const previousRangeKind = this.moduleRangeKind;
+        const previousWriteSource = this.#instructionWriteSource;
         this.moduleRangeKind = "instruction";
+        if (capture) {
+            // Typed instructions bypass directive dispatch, so the stack may only contain their parent incsrc.
+            this.#instructionWriteSource = node.source;
+        }
         const assertLive = () => {
             frame.currentAddress();
         };
@@ -3174,6 +3187,7 @@ export class Assembler {
         finally {
             frame.close();
             this.moduleRangeKind = previousRangeKind;
+            this.#instructionWriteSource = previousWriteSource;
         }
     }
     /**

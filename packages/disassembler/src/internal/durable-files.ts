@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,45 @@ function errorCode(error: unknown): string | undefined {
 /** Narrow parsed JSON to a plain object record. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Verify an owned regular artifact against its expected bytes without retaining a second copy. */
+export function matchesFileSha256(
+  file: string,
+  expected: string | Uint8Array,
+  sha256: string,
+  signal?: AbortSignal,
+): boolean {
+  signal?.throwIfAborted();
+  const size = typeof expected === "string" ? Buffer.byteLength(expected) : expected.byteLength;
+  const metadata = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!metadata?.isFile() || metadata.size !== size) {
+    return false;
+  }
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  try {
+    // Hash the checked file descriptor and cap reads at the expected artifact size.
+    const opened = fs.fstatSync(fd);
+    if (opened.dev !== metadata.dev || opened.ino !== metadata.ino || opened.size !== size) {
+      return false;
+    }
+    const hash = createHash("sha256");
+    const buffer = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
+    let remaining = size;
+    while (remaining > 0) {
+      signal?.throwIfAborted();
+      const count = fs.readSync(fd, buffer, 0, Math.min(remaining, buffer.length), null);
+      if (count === 0) {
+        return false;
+      }
+      hash.update(buffer.subarray(0, count));
+      remaining -= count;
+    }
+    const final = fs.fstatSync(fd);
+    return final.size === size && final.ctimeMs === opened.ctimeMs && hash.digest("hex") === sha256;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /**

@@ -409,7 +409,7 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 version: "1.0.0",
                 targets: ["snes.sfc"],
                 optionSchema: {
-                    size: { type: "integer", minimum: 2, maximum: 65534 },
+                    size: { type: "integer", minimum: 1, maximum: 65535 },
                     tag: { type: "integer", minimum: 0, maximum: 255 },
                 },
                 encode: (bytes, options) => {

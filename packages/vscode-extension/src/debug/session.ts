@@ -45,7 +45,6 @@ import {
   type DebugConfiguration,
   type DebugConfigurationProvider,
   type DebugSession,
-  type Disposable,
   type Event,
   type ExtensionContext,
   type WorkspaceFolder,
@@ -1576,6 +1575,8 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
     );
     log("Artifacts valid. Connecting debugger. It will stop at entry…");
     return new DebugAdapterInlineImplementation(
+      // VS Code's DebugAdapter contract extends the Disposable class but is implemented structurally.
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
       new InlineDebugAdapter(loaded, (address) => instructionAnnotation?.(address), log),
     );
   }
@@ -1597,7 +1598,7 @@ const updateCaptureContext = () =>
 export const registerDebugging = (
   extensionRoot: string,
   context?: ExtensionContext,
-): readonly Disposable[] => {
+): readonly { dispose(): unknown }[] => {
   debuggingExtensionRoot = extensionRoot;
   // The same state drives tree rows and contributed toolbar/command enablement.
   void updateCaptureContext();

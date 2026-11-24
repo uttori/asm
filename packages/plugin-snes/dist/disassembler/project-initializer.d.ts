@@ -1,4 +1,5 @@
 import { type AnalysisProjectManifest, type ImportReport, type ProjectMapping, type RomIdentity, type StaticAnalysisIncompleteReason, type ResearchSnapshot, type CaptureAddedCode } from "@uttori/asm-disassembler";
+import { type SourceCodeWithdrawal } from "@uttori/asm-disassembler/source-project";
 import { type Snes65816EntryPoint } from "./65816-analysis.js";
 import { type SnesMapper, type SnesRomDetection } from "./rom-header.js";
 /** Stable target id written to native SNES analysis projects. */
@@ -91,6 +92,8 @@ export interface AnalyzeSnesProjectOptions extends SnesProjectOperationOptions {
     readonly research?: ResearchSnapshot;
     /** Recheck branch inputs under the publication lock; a throw leaves the previous analysis intact. */
     readonly assertResearchCurrent?: () => void;
+    /** Reviewed original-ROM ranges whose outdated code claims may leave an incomplete analysis. */
+    readonly codeWithdrawals?: readonly SourceCodeWithdrawal[];
     /** Additional CPU bus addresses with explicit state, alongside vector and saved runtime seeds. */
     readonly entryPoints?: readonly Snes65816EntryPoint[];
     /** Positive safe integer work limit. Omitted uses the analyzer default of 1_000_000. */
@@ -106,6 +109,11 @@ export interface AnalyzeSnesProjectResult {
     readonly manifest: AnalysisProjectManifest;
     /** Whether static analysis finished within configured limits. */
     readonly status: "complete" | "incomplete";
+    /** Original file ranges removed with explicit review during an incomplete refresh. */
+    readonly withdrawnCode?: readonly {
+        readonly start: number;
+        readonly end: number;
+    }[];
     /** Decoded static instruction count in the published store. */
     readonly instructions: number;
     /** Runtime instruction observations grouped for seeding. */
@@ -145,7 +153,7 @@ export declare const createSnesAnalysisProject: (options: CreateSnesAnalysisProj
 /**
  * Runs bounded conservative 65816 analysis and atomically updates the native project.
  * Completion describes explored work, not proof that all code was found. An incomplete pass that
- * would discard previously decoded code throws before replacing saved analysis. This synchronous
+ * would discard previously decoded code outside reviewed ranges throws before replacing saved analysis. This synchronous
  * operation checks cancellation at phase boundaries and cannot observe queued abort callbacks mid-pass.
  * @param options Project, ROM, entry points, and work limits.
  * @returns Structured analysis counts and completion state.

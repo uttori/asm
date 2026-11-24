@@ -228,6 +228,8 @@ export const createRuntimeInstructionTraceImporter = (value, context, storage) =
     const sourceName = string(context.sourceName, "Instruction trace source name");
     const addressSpace = string(artifact.addressSpace, "Instruction trace project address space");
     const indexMode = context.indexMode ?? "full";
+    const compactWdc = indexMode === "analysis" &&
+        (artifact.architecture === "snes.65816" || artifact.architecture === "snes.sa1");
     const maxIndexRecords = runtimeTraceIndexRecordLimit(indexMode, context.maxIndexRecords, storage);
     // Match canonicalJson({...metadata, chunks}) exactly without making one huge string.
     const envelope = canonicalJson({ ...artifact, chunks: [] });
@@ -312,9 +314,7 @@ export const createRuntimeInstructionTraceImporter = (value, context, storage) =
             const base = { architecture: artifact.architecture, count: 1, evidence: [] };
             // Keep bytes and decoding state together: independent sets could pair self-modified code
             // with register values that were never observed when those bytes executed.
-            const state = indexMode === "analysis" && artifact.architecture === "snes.65816"
-                ? snesAnalysisTraceState(detail.state)
-                : detail.state;
+            const state = compactWdc ? snesAnalysisTraceState(detail.state) : detail.state;
             const content = JSON.stringify({ address, bytes: detail.bytes, state });
             // Full snapshots may contain large or mostly unique register objects. Fixed-size keys
             // bound per-variant key allocations without dropping any captured register fields.
@@ -422,9 +422,7 @@ export const createRuntimeInstructionTraceImporter = (value, context, storage) =
         const prepared = checkpoint(recovery);
         recovery = prepared.recovery;
         const sourceSha256 = prepared.sourceSha256;
-        const profile = indexMode === "analysis" && artifact.architecture === "snes.65816"
-            ? SNES_ANALYSIS_TRACE_PROFILE
-            : "full";
+        const profile = compactWdc ? SNES_ANALYSIS_TRACE_PROFILE : "full";
         storage?.onSource?.(sourceSha256, profile);
         const evidenceId = `runtime:instruction-trace:${sourceSha256}`;
         const evidenceIds = [evidenceId];

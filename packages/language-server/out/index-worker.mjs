@@ -29535,6 +29535,8 @@ var Assembler = class _Assembler {
   traceListener = null;
   /** Active command contexts so nested byte writes inherit the right source line. */
   traceCommandStack = [];
+  /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+  #instructionWriteSource;
   /** Textual define bindings established by define directives. */
   defines = /* @__PURE__ */ new Map();
   /** Bare numeric values exposed only while executing typed `for` loops. */
@@ -31565,7 +31567,7 @@ var Assembler = class _Assembler {
     if (!this.collectSourceMetadata) {
       return;
     }
-    const command = this.traceCommandStack.at(-1);
+    const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
     const target = this.environment.getTarget(this.targetId);
     this.addressToLineMapping.includeByte(
       command?.file ?? this.currentFile,
@@ -32621,7 +32623,11 @@ var Assembler = class _Assembler {
       bindingFailure
     );
     const previousRangeKind = this.moduleRangeKind;
+    const previousWriteSource = this.#instructionWriteSource;
     this.moduleRangeKind = "instruction";
+    if (capture) {
+      this.#instructionWriteSource = node.source;
+    }
     const assertLive = () => {
       frame.currentAddress();
     };
@@ -32717,6 +32723,7 @@ var Assembler = class _Assembler {
     } finally {
       frame.close();
       this.moduleRangeKind = previousRangeKind;
+      this.#instructionWriteSource = previousWriteSource;
     }
   }
   /**
@@ -51777,6 +51784,7 @@ function snesDirectiveSyntax(id2) {
 }
 
 // packages/plugin-snes/src/target/address-space.ts
+var DEFAULT_SA1_BANKS = [0, 1048576, -1, -1, 2097152, 3145728, -1, -1];
 var snesRomAddressSpace = {
   name: "snes-rom",
   addressWidth: 24,
@@ -52006,7 +52014,7 @@ function createSnesLinkTarget() {
           "A headered link requires an explicit 512-byte container region."
         );
       }
-      const context = { mapper, sa1banks: [0, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1] };
+      const context = { mapper, sa1banks: DEFAULT_SA1_BANKS };
       for (const allocation of allocations) {
         if (allocation.outputOffset === void 0 || allocation.size === 0) {
           continue;
@@ -52791,7 +52799,7 @@ var createInitialState = (context) => {
   const options = targetOptions(context.targetOptions);
   return {
     mapper: "lorom",
-    sa1Banks: [0 << 20, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1],
+    sa1Banks: [...DEFAULT_SA1_BANKS],
     checksumEnabled: options.checksumEnabled,
     checksumMode: options.checksumMode,
     bankCrossMode: "full",

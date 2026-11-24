@@ -1,3 +1,4 @@
+import { byteAnchorRegions } from "./data-anchors.js";
 import { ASSET_LIMITS } from "./limits.js";
 import { decodeBgMap, decodeBgr555, decodeMode7Tiles, decodePlanarTiles, encodeBgr555, encodeBgMap, encodeMode7Map, encodeMode7Tiles, encodePlanarTiles, } from "./snes.js";
 import { integer } from "./validation.js";
@@ -664,16 +665,26 @@ export function withImageEncoders(native) {
             ...encoder,
             inputKinds: [...encoder.inputKinds, "indexed-image", "rgba-image"],
             encode: (document, options, resources) => {
-                if (document.kind !== "indexed-image" && document.kind !== "rgba-image") {
-                    return encoder.encode(document, options, resources);
-                }
-                const result = encodeImage(document, options, resources, encoder.id);
+                const { anchors, ...tileOptions } = options;
+                const image = document.kind === "indexed-image" || document.kind === "rgba-image";
+                const result = image
+                    ? {
+                        ...encodeImage(document, tileOptions, resources, encoder.id),
+                        fidelity: {
+                            kind: "exact",
+                            verification: "PNG indexes, palette, and RGBA reconstruction",
+                        },
+                    }
+                    : encoder.encode(document, tileOptions, resources);
+                if (anchors === undefined)
+                    return result;
+                // Shared views refer to encoded tile bytes, independent of the palette and preview outputs.
+                const primary = result.outputs[encoder.primaryOutput];
+                const regions = byteAnchorRegions(anchors, primary.bytes.length);
                 return {
                     ...result,
-                    fidelity: {
-                        kind: "exact",
-                        verification: "PNG indexes, palette, and RGBA reconstruction",
-                    },
+                    outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
+                    normalizedOptions: { ...result.normalizedOptions, anchors },
                 };
             },
         });

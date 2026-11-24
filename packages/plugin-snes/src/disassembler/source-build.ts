@@ -37,7 +37,11 @@ import {
   type SnesLayoutDiagnostic,
 } from "./rom-layout/check.js";
 import { checkSnesCodeFlow } from "./rom-layout/code-flow.js";
-import { checkSnesRomExpansion, type SnesRomExpansionPolicy } from "./rom-layout/expansion.js";
+import {
+  checkSnesRomExpansion,
+  checkSnesRomTruncation,
+  type SnesRomExpansionPolicy,
+} from "./rom-layout/expansion.js";
 import { checkRawBlockConsumption, type RawBlockInput } from "./rom-layout/raw-consumption.js";
 
 /** Build normal editable source. Original-ROM equality is requested only for pure generations. */
@@ -62,6 +66,8 @@ export interface BuildSnesSourceOptions {
   readonly expectedSize: number;
   /** Explicit same-mapper growth; never used to change the identity of a pure generation. */
   readonly expansion?: SnesRomExpansionPolicy;
+  /** Permit a smaller Super FX cartridge while retaining the original ROM for analysis. */
+  readonly truncate?: true;
   /** Explicit CPU width assumptions consumed by control-flow proof. */
   readonly states?: readonly SnesInstructionStateContract[];
   /** Symbol-anchored fixed spans checked after assembly. */
@@ -339,15 +345,22 @@ export function inspectSnesSource(options: InspectSnesSourceOptions): SnesSource
         "Expansion requires the immutable original raw-block contract and editable source.",
       );
     }
+    if (options.truncate && (!options.rawBlocks || options.originalContent || options.expansion)) {
+      throw new Error(
+        "Truncation requires the immutable original raw-block contract and editable source.",
+      );
+    }
     if (options.rawBlocks) {
       diagnostics.push(
-        ...checkSnesRomExpansion(
-          content,
-          options.rawBlocks.original,
-          options.expectedSize,
-          options.expansion,
-          options.placements?.objects,
-        ),
+        ...(options.truncate
+          ? checkSnesRomTruncation(content, options.rawBlocks.original, options.expectedSize)
+          : checkSnesRomExpansion(
+              content,
+              options.rawBlocks.original,
+              options.expectedSize,
+              options.expansion,
+              options.placements?.objects,
+            )),
       );
     }
     diagnostics.push(
@@ -380,11 +393,8 @@ export function inspectSnesSource(options: InspectSnesSourceOptions): SnesSource
   }
 }
 
-/**
- * Publish a matching ROM/map pair only after all source and target checks pass. Inspection used
- * by placement previews has no publication path and cannot replace the last successful build.
- */
-export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuild {
+/** Produce the same validated byte identities for a selected build and a pure generation. */
+function checkedSnesSourceBuild(options: Omit<BuildSnesSourceOptions, "outputDirectory">) {
   options.signal?.throwIfAborted();
   for (const hash of [options.toolchainSha256, options.configurationSha256]) {
     if (!/^[\da-f]{64}$/.test(hash)) {
@@ -415,13 +425,57 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
     const headerSize = options.link?.recipe.targetOptions?.headerSize === 512 ? 512 : 0;
     verifySnesAssetSymbolPlacements(mapping, options.assetSymbolPlacements, headerSize);
   }
+  const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
+  const debugMap = canonicalJson(map);
+  const verification: SourceBuildVerification = {
+    outputSha256: map.output.sha256,
+    debugMapSha256: sourceContentHash(debugMap),
+    toolchainSha256: options.toolchainSha256,
+    checks: [
+      "assembly",
+      ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
+      ...(options.originalContainer ? ["complete-container-equality"] : []),
+      "emitted-range-overlap",
+      "declared-output-size",
+      "program-bank-boundaries",
+      "input-freshness",
+      ...(options.states?.length ? ["declared-cpu-widths"] : []),
+      ...(options.extents?.length ? ["declared-fixed-extents"] : []),
+      ...(options.placements ? ["declared-placements-and-references"] : []),
+      ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
+      ...(options.truncate ? ["declared-truncation-header-and-checksum"] : []),
+      ...(options.originalContent ? ["pure-ROM-equality"] : []),
+      ...(options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : []),
+      ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
+    ],
+  };
+  return {
+    root,
+    output,
+    mapping,
+    debugMap,
+    debugMapFingerprint: map.fingerprint.value,
+    verification,
+  };
+}
+
+/** Verify a generation in memory because Prepare retains its proof and source tree in Git. */
+export function verifySnesSourceBuild(
+  options: Omit<BuildSnesSourceOptions, "outputDirectory">,
+): SourceBuildVerification {
+  return checkedSnesSourceBuild(options).verification;
+}
+
+/** Publish a matching ROM/map pair only after all source and target checks pass. */
+export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuild {
+  const { root, output, mapping, debugMap, debugMapFingerprint, verification } =
+    checkedSnesSourceBuild(options);
   const sources = mapping.fileList
     .map((file) => ({
       path: path.relative(root, file.name).replaceAll(path.sep, "/"),
       sha256: file.sha256,
     }))
     .toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-  const outputSha256 = sourceContentHash(output);
   const inputSha256 = sourceContentHash(
     canonicalJson({
       sources,
@@ -452,29 +506,6 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
         : null,
     }),
   );
-  const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
-  const debugMap = canonicalJson(map);
-  const verification: SourceBuildVerification = {
-    outputSha256,
-    debugMapSha256: sourceContentHash(debugMap),
-    toolchainSha256: options.toolchainSha256,
-    checks: [
-      "assembly",
-      ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
-      ...(options.originalContainer ? ["complete-container-equality"] : []),
-      "emitted-range-overlap",
-      "declared-output-size",
-      "program-bank-boundaries",
-      "input-freshness",
-      ...(options.states?.length ? ["declared-cpu-widths"] : []),
-      ...(options.extents?.length ? ["declared-fixed-extents"] : []),
-      ...(options.placements ? ["declared-placements-and-references"] : []),
-      ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
-      ...(options.originalContent ? ["pure-ROM-equality"] : []),
-      ...(options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : []),
-      ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
-    ],
-  };
   // Immutable content-addressed outputs keep the last successful build usable if another fails.
   // Publish the receipt last so a process interrupted between files cannot expose a mixed pair.
   const directory = path.join(options.outputDirectory, inputSha256);
@@ -489,7 +520,7 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
       : {}),
     inputs: sources,
     outputSize: output.length,
-    debugMapFingerprint: map.fingerprint.value,
+    debugMapFingerprint,
     verification,
     contracts: {
       cpuStates: options.states?.length ?? 0,
@@ -500,7 +531,7 @@ export function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuil
     directory: options.outputDirectory,
     receipt: result,
     output,
-    debugMap: debugMap,
+    debugMap,
     signal: options.signal,
   });
 }

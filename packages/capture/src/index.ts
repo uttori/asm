@@ -8,6 +8,7 @@ export {
   type CaptureResultV2,
   type CaptureTransportV2,
   captureScope,
+  isInstructionCaptureScope,
   captureU64,
   captureSession,
   validateCaptureRequest,
@@ -57,12 +58,19 @@ export {
   NativeCaptureFileCursor,
   nativePosition,
 } from "./capture-file.js";
-export { verifyCaptureContext, verifyCaptureReplayContext } from "./capture-context.js";
+export {
+  verifyCaptureContext,
+  verifyCaptureReplayContext,
+  verifySuperFxCompanion,
+  verifyCartridgeCompanion,
+} from "./capture-context.js";
 export { type CaptureInstructionDetail } from "./instruction-detail.js";
 
 export {
   readCaptureTargetPayload,
   type CaptureTargetPayload,
   type SnesInstructionState,
+  type SuperFxInstructionState,
+  type Sa1InstructionState,
   type NesInstructionState,
 } from "./target-payload.js";

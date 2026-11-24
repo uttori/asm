@@ -4,12 +4,12 @@
   "source": "packages/vscode-extension/src/editor-info/worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/editor-information-worker.cjs.licenses.txt",
-  "sha256": "7b3890b2637577ad850ed8981914686b32c0e4ca9795e4d43ebd93a7ea6717a3",
+  "sha256": "1c443c9e7c79b11d0d1cabee5027019f98d07f2b0f0d6b96f1c4b10c6c219fe3",
   "noticesSha256": "fcfc842aeb2910110fcdc8fb8c1f8378d0d70310445d6ef4cb3104fc0d0a370f",
   "inputs": [
     {
       "file": "package-lock.json",
-      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
+      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -17,7 +17,7 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "24e28751591b8b1c510cd325729076e42a5e54b03b71447d413bc3856fa9688a"
+      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
     },
     {
       "file": "packages/vscode-extension/esbuild.mjs",
@@ -25,7 +25,7 @@
     },
     {
       "file": "packages/vscode-extension/src/editor-info/provider.ts",
-      "sha256": "bd276d6f390e61ab91524edd438d2cca1357be76c4874f236960e68cfbf430f1"
+      "sha256": "69cce3d5b05c841d06d769165c7ea1f8799759da0b0935e2560db0fe60e9860a"
     },
     {
       "file": "packages/vscode-extension/src/editor-info/worker.ts",

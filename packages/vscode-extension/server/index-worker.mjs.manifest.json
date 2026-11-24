@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/index-worker.mjs.licenses.txt",
-  "sha256": "6b0dbc87c108f58baaf7645426790f2ce3271017de85293576a14a256b1531c8",
+  "sha256": "1151fb0381552719531230c991d6a83b073e00da5a8607bcaaf5fd6a964a1063",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
+      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -289,7 +289,7 @@
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
-      "sha256": "db7487c906d9fe686a572d64d6e4a7a70d3073d10d0dc9482a40a5612b4418fc"
+      "sha256": "00aca286c388d05d890fa107befb854fa6a38500e2abb53986651338cc59aa7a"
     },
     {
       "file": "packages/assets/src/data-scalar.ts",
@@ -301,7 +301,7 @@
     },
     {
       "file": "packages/assets/src/data-tagged.ts",
-      "sha256": "75209ee6315f9c664ced705760f91a31c6d4e3d82de506ed8a67869d2b4fa215"
+      "sha256": "6b6c43b10854281167862f1f18430fd2b59aa2e14192d4caccb62c8aacea0eba"
     },
     {
       "file": "packages/assets/src/data-text.ts",
@@ -309,11 +309,11 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "caf8cdeb5a2563de1b7e54fbff80c0f1e3ba297c716ee0c3c8f1d8405e99f158"
+      "sha256": "b4ecb5f5c5464e4920d367cd9b0aa24ba2fce9b3bce885345fb98a40afec2c32"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "e97abdf4049198a9abd5c1106cc7e21230effec8a2688bbefb949281757adccb"
+      "sha256": "a4233fc15e093d57a5aca738b3c4006d34dc87361dcb7dfbaf6942b8d19aed6f"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -389,7 +389,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "91dd08b2ba090eae3a1d13cea03756d04b1e1f7761312f3006ba5fd627dd24ae"
+      "sha256": "93677ae45e73ce3791bad375093ed1c4569b099dfd512297a064c924b2a9426d"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
@@ -473,7 +473,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "ac39379ea380e72de65bae252f7c0eb61c93468bf3dbb34c654da45dcd827fe1"
+      "sha256": "7565b6bf4de5f215ec3c01194c3d6ccaf07bd90098437eee43460faaa5657780"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -485,7 +485,7 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "24e28751591b8b1c510cd325729076e42a5e54b03b71447d413bc3856fa9688a"
+      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
     },
     {
       "file": "packages/core/src/decoder-types.ts",
@@ -793,7 +793,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "3f3c0ed1eee92347741ad58e57f6cdbc0ff6741d9169cfd7ad2a31235f05de51"
+      "sha256": "47d58b686728deb7d3d8f93aec59db46cef5ba49b3c930b20043ca9cd515bfa3"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -905,7 +905,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
-      "sha256": "e4af6becc92bb50072de18159f217cb1f077b5c293d529269128a4266a686071"
+      "sha256": "2aedadf77838ec9041f1c17b29a11b3b68958f7b0715794848eb188f33b9bd4a"
     },
     {
       "file": "packages/language-server/src/bundled-plugins.ts",
@@ -1101,15 +1101,15 @@
     },
     {
       "file": "packages/plugin-snes/src/asar/compatibility.ts",
-      "sha256": "1a92f01a0b1b36362fdc7a624cbce12312b4985ab2b8307a59235efc975ba8e4"
+      "sha256": "5d9e9e5e27f223522796b4ad1b1659de27549cf7663415d1018f6b03677ab94f"
     },
     {
       "file": "packages/plugin-snes/src/assembler.ts",
-      "sha256": "8f2bd2ac52a11cbddfde8677fd534109947faae0a7fe401b8746a5346656092e"
+      "sha256": "fc473134c2992efae242e57f37f9e34696f7737d2cdd8d47ec3954e02729c9d2"
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
-      "sha256": "7ec3e4bfde36a5132ec1caebfb1765a4e34fc3aaee20fc8590be087b654e4584"
+      "sha256": "6a5d6e7ab49dd568c25abb1d5927090603775d9efdca50b23f90d662b4159304"
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",
@@ -1153,11 +1153,11 @@
     },
     {
       "file": "packages/plugin-snes/src/target/address-space.ts",
-      "sha256": "3d651c6baa6fe5a13f53a2a1cd0c1252012a7e3ea5458cca8fd54cf1c01f66c2"
+      "sha256": "fea66186191640ba466efba7e69acaeef0180548f207528bacc60d1aefb3765a"
     },
     {
       "file": "packages/plugin-snes/src/target/link-target.ts",
-      "sha256": "c1b81c6771af9112dff8c747023d0367a0b6ede28660813a7ce0cf730abd2481"
+      "sha256": "3bdb5d151a20a08d625c853f95c52b413e38385f637ed986ea25809c64b6f02f"
     },
     {
       "file": "packages/plugin-snes/src/tooling/directive-catalog.ts",

@@ -2,15 +2,26 @@
 import type { AssetInput } from "@uttori/asm-assets";
 import { readAssetPng } from "@uttori/asm-assets/image";
 
+/**
+ *
+ */
 export const WORLD_TILE_SIDE = 512;
+/**
+ *
+ */
 export const WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
+/**
+ *
+ */
 export const WORLD_OVERVIEW_COLOR_COUNT = 0xc0;
 const PALETTE_COLUMNS = 16;
+
+/** Scale a 5-bit color channel to 8 bits by replicating its high bits. */
+const toByte = (value: number) => (value << 3) | (value >> 2);
 
 /** Expand the BG1 direct-color bits for palette group zero to one opaque RGBA pixel. */
 export function worldOverviewRgba(pixels: Uint8Array): Uint8Array {
   const rgba = new Uint8Array(pixels.length * 4);
-  const toByte = (value: number) => (value << 3) | (value >> 2);
   for (let i = 0; i < pixels.length; i++) {
     const color = pixels[i];
     rgba.set(

@@ -16,6 +16,108 @@ import {
 
 import { test } from "../../../tests/ava-helper.js";
 import { analyzeSnesRuntimeCode } from "../src/disassembler/runtime-code.js";
+import { analyzeSuperFxRuntimeCode } from "../src/disassembler/superfx-runtime-code.js";
+
+test("GSU aliases, prefetches across jumps and modified cache bytes keep their physical provenance", (t) => {
+  const sample = {
+    kind: "runtime-instruction",
+    architecture: "snes.superfx",
+    addressSpace: "snes.superfx.bus",
+    id: "fetch",
+    address: 0x008000,
+    count: 3,
+    bytes: [0xa2, 0x12],
+    state: {
+      sfr: 0x100,
+      sourceRegister: 0,
+      destinationRegister: 2,
+      origin0: 0,
+      origin1: 1,
+      origin2: 0xffffffff,
+    },
+    evidence: ["first"],
+  } as const;
+  const variants = analyzeSuperFxRuntimeCode(
+    new RomImage(Uint8Array.from([0xa2, 0x12, 0x12]), { headerSize: 0 }),
+    [
+      sample,
+      { ...sample, evidence: ["second"] },
+      { ...sample, address: 0x400000 },
+      { ...sample, state: { ...sample.state, origin1: 2 } },
+      { ...sample, state: { ...sample.state, origin0: 0x80000000 } },
+      { ...sample, state: { ...sample.state, origin0: 0xffffffff } },
+      { ...sample, bytes: [0xa2, 0xff] },
+    ],
+  );
+  t.is(variants.length, 6);
+  const backed = variants.filter((node) => node.fileOffset !== undefined);
+  t.deepEqual(
+    backed.map((node) => [node.address, node.fileOffset, node.mnemonic]),
+    [
+      [0x008000, 0, "LMS"],
+      [0x400000, 0, "LMS"],
+    ],
+  );
+  t.deepEqual(backed[0].evidence, ["first", "second"]);
+});
+
+test("SA-1 bank changes keep independent code at one PC and copied RAM retains its own evidence", (t) => {
+  const rom = new RomImage(Uint8Array.from([0xa9, 0x11, 0xa9, 0x22, 0x33]), { headerSize: 0 });
+  const sample = {
+    kind: "runtime-instruction",
+    id: "fetch",
+    architecture: "snes.sa1",
+    addressSpace: "snes.sa1.bus",
+    address: 0xc08000,
+    bytes: [0xa9, 0x11],
+    state: { e: 0, p: 0x30, origin0: 0, origin1: 1 },
+    count: 1,
+    evidence: ["sa1"],
+  } as const;
+  const runtime: RuntimeEvidenceRecord[] = [
+    sample,
+    {
+      ...sample,
+      bytes: [0xa9, 0x22, 0x33],
+      state: { e: 0, p: 0, origin0: 2, origin1: 3, origin2: 4 },
+    },
+    {
+      ...sample,
+      address: 0x100,
+      state: { e: 0, p: 0x30, origin0: 0x80000100, origin1: 0x80000101 },
+    },
+    { ...sample, address: 0x8000, state: { e: 0, p: 0x30, origin0: 0, origin1: 3 } },
+    { ...sample, address: 0x8000, state: { e: 0, p: 0x30 } },
+    { ...sample, architecture: "snes.65816", addressSpace: "snes.cpu", evidence: ["host"] },
+  ];
+  const shards = {
+    analysis: [],
+    annotations: [],
+    labels: [],
+    comments: [],
+    regions: [],
+    imports: [],
+    evidence: [],
+    runtime,
+  };
+  const sa1 = analyzeSnesRuntimeCode(shards, rom, "sa1rom", runtime, undefined, "snes.sa1");
+  const nodes = sa1.filter((r) => r.kind === "cfg-node");
+  t.false(sa1.some((r) => r.kind === "conflict"));
+  t.deepEqual(
+    nodes
+      .filter((r) => r.fileOffset !== undefined)
+      .map((r) => [r.fileOffset, r.size])
+      .toSorted((a, b) => Number(a[0]) - Number(b[0])),
+    [
+      [0, 2],
+      [2, 3],
+    ],
+  );
+  t.is(nodes.filter((r) => r.fileOffset === undefined).length, 3);
+  const host = analyzeSnesRuntimeCode(shards, rom, "sa1rom").find((r) => r.kind === "cfg-node");
+  t.is(host?.fileOffset, 0);
+  t.false(nodes.some((n) => n.id === host?.id));
+});
 
 test("long captured routines retain lazy ownership paths without copying every prefix", (t) => {
   const bytes = new Uint8Array(0x8000).fill(0xea);

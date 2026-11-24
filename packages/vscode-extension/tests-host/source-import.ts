@@ -43,7 +43,7 @@ export async function runSourceImportSmoke(
       "vscode.executeDocumentSymbolProvider",
       document.uri,
     );
-    if (symbols?.length) {
+    if (symbols.length) {
       break;
     }
     assert.ok(Date.now() < outlineDeadline, "Imported bank outline never became available.");

@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/asset-preview-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/asset-preview-worker.mjs.licenses.txt",
-  "sha256": "7ff6481fadb598c61ea2aae6094d1ff42b0df2d200258a3cfe1052ebcddcd00f",
+  "sha256": "8e8940ccc18f5e2c9f644212d5d1eeda721406c4ba6f9765cefd9845c2e303e4",
   "noticesSha256": "f325c5f66539b503ef71aec95dfe578634512c184168b1f2c6e649fabbf85a9e",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "7ec183f06ff24148ef817fbbfb5cd78e56b1d5c9465ee2d9132d5a91f4fbe387"
+      "sha256": "dd20d4e21fbb68015d7a2ed4ce917f48289d20e1e01bb92e6395003c00252118"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -289,7 +289,7 @@
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
-      "sha256": "db7487c906d9fe686a572d64d6e4a7a70d3073d10d0dc9482a40a5612b4418fc"
+      "sha256": "00aca286c388d05d890fa107befb854fa6a38500e2abb53986651338cc59aa7a"
     },
     {
       "file": "packages/assets/src/data-scalar.ts",
@@ -301,7 +301,7 @@
     },
     {
       "file": "packages/assets/src/data-tagged.ts",
-      "sha256": "75209ee6315f9c664ced705760f91a31c6d4e3d82de506ed8a67869d2b4fa215"
+      "sha256": "6b6c43b10854281167862f1f18430fd2b59aa2e14192d4caccb62c8aacea0eba"
     },
     {
       "file": "packages/assets/src/data-text.ts",
@@ -309,11 +309,11 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "caf8cdeb5a2563de1b7e54fbff80c0f1e3ba297c716ee0c3c8f1d8405e99f158"
+      "sha256": "b4ecb5f5c5464e4920d367cd9b0aa24ba2fce9b3bce885345fb98a40afec2c32"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "e97abdf4049198a9abd5c1106cc7e21230effec8a2688bbefb949281757adccb"
+      "sha256": "a4233fc15e093d57a5aca738b3c4006d34dc87361dcb7dfbaf6942b8d19aed6f"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -393,7 +393,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "91dd08b2ba090eae3a1d13cea03756d04b1e1f7761312f3006ba5fd627dd24ae"
+      "sha256": "93677ae45e73ce3791bad375093ed1c4569b099dfd512297a064c924b2a9426d"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
@@ -477,7 +477,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "ac39379ea380e72de65bae252f7c0eb61c93468bf3dbb34c654da45dcd827fe1"
+      "sha256": "7565b6bf4de5f215ec3c01194c3d6ccaf07bd90098437eee43460faaa5657780"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -489,7 +489,7 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "24e28751591b8b1c510cd325729076e42a5e54b03b71447d413bc3856fa9688a"
+      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
     },
     {
       "file": "packages/core/src/decoder-types.ts",
@@ -721,7 +721,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "3f3c0ed1eee92347741ad58e57f6cdbc0ff6741d9169cfd7ad2a31235f05de51"
+      "sha256": "47d58b686728deb7d3d8f93aec59db46cef5ba49b3c930b20043ca9cd515bfa3"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -833,7 +833,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
-      "sha256": "e4af6becc92bb50072de18159f217cb1f077b5c293d529269128a4266a686071"
+      "sha256": "2aedadf77838ec9041f1c17b29a11b3b68958f7b0715794848eb188f33b9bd4a"
     },
     {
       "file": "packages/language-server/src/asset-preview-conversion.ts",

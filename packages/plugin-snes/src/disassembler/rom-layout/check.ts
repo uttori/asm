@@ -23,6 +23,7 @@ export interface SnesLayoutDiagnostic {
     | "unknown-cpu-state"
     | "control-flow"
     | "expansion"
+    | "truncation"
     | "missing-size"
     | "fixed-extent"
     | "raw-consumption"

@@ -9,9 +9,14 @@ export interface SourceBuildReceipt {
     readonly outputFile: string;
     /** Debug map path; must equal `${outputFile}.debug.json`. */
     readonly debugMapFile: string;
+    /** Hashes of the supplied binary and serialized map, used to verify a retained build before reuse. */
+    readonly verification?: {
+        readonly outputSha256: string;
+        readonly debugMapSha256: string;
+    };
 }
 /**
- * Publish a binary/map pair under one lease, selecting it only after its receipt is durable.
+ * Publish or verify a binary/map pair under one lease, selecting it only after its receipt is durable.
  * Interrupted outputs retain a pending receipt for bounded cleanup. Pruning failures become
  * warnings on the committed result; cancellation before publication leaves the current build intact.
  */

@@ -453,10 +453,12 @@ export class SymbolScopeService {
      * @param isMacroLabel Whether the label is a macro label.
      * @param isGlobal Whether the label is global.
      * @param modifiesHierarchy Whether the label modifies the hierarchy.
+     * @param byteSize Realized byte extent, when the declaration names an asset region.
      */
-    setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true) {
+    setLabel(label, value, isStatic = false, isMacroLabel = false, isGlobal = false, modifiesHierarchy = true, byteSize) {
         let fullLabel = label;
         let directScopeLabel = null;
+        const extent = byteSize === undefined ? {} : { byteSize };
         if (isMacroLabel && (label.startsWith("?") || label.startsWith("#"))) {
             const prefix = label.charAt(0);
             const labelName = label.substring(1);
@@ -480,6 +482,7 @@ export class SymbolScopeService {
                         const parentChildLabel = `:macro_${this.host.macroLabelInstance}_${recentMainLabel}_${subLabelWithoutDot}`;
                         const subAddr = value ?? this.host.currentTargetAddress;
                         this.storeLabel(parentChildLabel, {
+                            ...extent,
                             value: subAddr,
                             isStatic,
                             isMacroLabel: true,
@@ -513,6 +516,7 @@ export class SymbolScopeService {
                         const leafLabel = `${leafNamespace}_${label}`;
                         const addr = value ?? this.host.currentTargetAddress;
                         this.storeLabel(leafLabel, {
+                            ...extent,
                             value: addr,
                             isStatic,
                             isMacroLabel,
@@ -523,6 +527,7 @@ export class SymbolScopeService {
                             const partialPath = this.host.namespaceNestingPath.slice(i);
                             const partialLabel = `${partialPath.join("_")}_${label}`;
                             this.storeLabel(partialLabel, {
+                                ...extent,
                                 value: addr,
                                 isStatic,
                                 isMacroLabel,
@@ -547,6 +552,7 @@ export class SymbolScopeService {
                 this.host.currentParentIsGlobal = isGlobal;
             }
             this.storeLabel(fullLabel, {
+                ...extent,
                 value: addr,
                 isStatic,
                 isMacroLabel,
@@ -559,6 +565,7 @@ export class SymbolScopeService {
             });
             if (directScopeLabel) {
                 this.storeLabel(directScopeLabel, {
+                    ...extent,
                     value: addr,
                     isStatic,
                     isMacroLabel,
@@ -584,6 +591,7 @@ export class SymbolScopeService {
             this.host.currentParentIsGlobal = isGlobal;
         }
         this.storeLabel(fullLabel, {
+            ...extent,
             value: addr,
             isStatic,
             isMacroLabel,
@@ -596,6 +604,7 @@ export class SymbolScopeService {
         });
         if (directScopeLabel) {
             this.storeLabel(directScopeLabel, {
+                ...extent,
                 value: addr,
                 isStatic,
                 isMacroLabel,
@@ -879,7 +888,7 @@ export class SymbolScopeService {
         return this.resolvedLabelValue(label, entry);
     }
     /**
-     * Gets the size of a struct or extension.
+     * Gets the size of a struct, extension, or realized asset region.
      * @param identifier The identifier of the struct or extension.
      * @param [baseOnly] If true, returns only the base size without extensions.
      * @returns The size of the struct or extension.
@@ -896,6 +905,10 @@ export class SymbolScopeService {
                 return directDef.size;
             }
             return !directDef.parent ? directDef.size + directDef.extensionSize : directDef.size;
+        }
+        const regionSize = this.resolveLabelBinding(workingIdentifier)?.entry.byteSize;
+        if (regionSize !== undefined) {
+            return regionSize;
         }
         if (workingIdentifier.includes(".")) {
             const parts = workingIdentifier.split(".").filter(Boolean);

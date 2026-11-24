@@ -1,5 +1,7 @@
+import { byteAnchorRegions } from "./data-anchors.js";
 export { decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export { decodeStructRecords, encodeStructRecords, decodePointerTable, encodePointerTable, decodeIndexTable, encodeIndexTable, } from "./data-structured.js";
+export { decodeTaggedRecords, decodeTaggedRecordViews, encodeTaggedRecords, taggedRecordEncoder, } from "./data-tagged.js";
 export { decodeSingleByteText, encodeSingleByteText, } from "./data-text.js";
 /** Raw byte importer copies input so the result is independent of host buffers. */
 export const rawImporter = Object.freeze({
@@ -18,16 +20,23 @@ export const rawEncoder = Object.freeze({
     inputKinds: ["raw"],
     primaryOutput: "data",
     encode: (document, options) => {
-        if (Object.keys(options).length !== 0) {
-            throw new Error("Raw encoding accepts no options.");
+        if (Object.keys(options).some((key) => key !== "anchors")) {
+            throw new Error("Raw encoding accepts only the anchors option.");
         }
         if (!(document.value instanceof Uint8Array)) {
             throw new Error("Raw document requires bytes.");
         }
+        const regions = byteAnchorRegions(options.anchors, document.value.length);
         return {
-            outputs: { data: { bytes: document.value.slice(), mediaType: "application/octet-stream" } },
+            outputs: {
+                data: {
+                    bytes: document.value.slice(),
+                    mediaType: "application/octet-stream",
+                    ...(regions.length ? { regions } : {}),
+                },
+            },
             fidelity: { kind: "exact", verification: "byte equality" },
-            normalizedOptions: {},
+            normalizedOptions: options,
         };
     },
 });

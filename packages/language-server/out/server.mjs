@@ -13072,6 +13072,40 @@ import path from "node:path";
 var DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 var DEBUG_MAP_SCHEMA_VERSION = 1;
 var sha256 = (value) => createHash("sha256").update(value).digest("hex");
+function debugMapFingerprint(payload) {
+  const hash = createHash("sha256");
+  const keys = Object.keys(
+    Object.fromEntries(
+      Object.keys(payload).toSorted((a, b) => a.localeCompare(b)).map((key) => [key, true])
+    )
+  );
+  hash.update("{");
+  let separator = "\n";
+  for (const key of keys) {
+    const value = payload[key];
+    if (!Array.isArray(value) || value.length === 0) {
+      const property = canonicalJson({ [key]: value }).slice(2, -3);
+      if (property) {
+        hash.update(separator).update(property);
+        separator = ",\n";
+      }
+      continue;
+    }
+    hash.update(`${separator}  ${JSON.stringify(key)}: [
+`);
+    for (let start = 0; start < value.length; start += 1024) {
+      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      if (start > 0) {
+        hash.update(",\n");
+      }
+      hash.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+    }
+    hash.update("\n  ]");
+    separator = ",\n";
+  }
+  return hash.update(`${separator === "\n" ? "" : "\n"}}
+`).digest("hex");
+}
 var createDebugMap = (options) => {
   const sourceRoot = path.resolve(options.sourceRoot ?? process.cwd());
   const entries3 = options.mapping.fileList.map((entry, originalId) => {
@@ -13128,7 +13162,7 @@ var createDebugMap = (options) => {
   };
   return {
     ...payload,
-    fingerprint: { algorithm: "sha256", value: sha256(canonicalJson(payload)) }
+    fingerprint: { algorithm: "sha256", value: debugMapFingerprint(payload) }
   };
 };
 
@@ -13231,6 +13265,16 @@ var SourceGitError = class extends Error {
 };
 function sourceGit(root, args, options = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+  if (options.previewCommit) {
+    Object.assign(env, {
+      GIT_AUTHOR_NAME: "Uttori Source Preview",
+      GIT_AUTHOR_EMAIL: "preview@uttori.invalid",
+      GIT_AUTHOR_DATE: "@0 +0000",
+      GIT_COMMITTER_NAME: "Uttori Source Preview",
+      GIT_COMMITTER_EMAIL: "preview@uttori.invalid",
+      GIT_COMMITTER_DATE: "@0 +0000"
+    });
+  }
   for (const key of [
     "GIT_DIR",
     "GIT_COMMON_DIR",
@@ -28819,6 +28863,8 @@ var Assembler = class _Assembler {
   traceListener = null;
   /** Active command contexts so nested byte writes inherit the right source line. */
   traceCommandStack = [];
+  /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+  #instructionWriteSource;
   /** Textual define bindings established by define directives. */
   defines = /* @__PURE__ */ new Map();
   /** Bare numeric values exposed only while executing typed `for` loops. */
@@ -30849,7 +30895,7 @@ var Assembler = class _Assembler {
     if (!this.collectSourceMetadata) {
       return;
     }
-    const command = this.traceCommandStack.at(-1);
+    const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
     const target = this.environment.getTarget(this.targetId);
     this.addressToLineMapping.includeByte(
       command?.file ?? this.currentFile,
@@ -31905,7 +31951,11 @@ var Assembler = class _Assembler {
       bindingFailure
     );
     const previousRangeKind = this.moduleRangeKind;
+    const previousWriteSource = this.#instructionWriteSource;
     this.moduleRangeKind = "instruction";
+    if (capture) {
+      this.#instructionWriteSource = node.source;
+    }
     const assertLive = () => {
       frame.currentAddress();
     };
@@ -32001,6 +32051,7 @@ var Assembler = class _Assembler {
     } finally {
       frame.close();
       this.moduleRangeKind = previousRangeKind;
+      this.#instructionWriteSource = previousWriteSource;
     }
   }
   /**
@@ -68368,6 +68419,7 @@ function snesDirectiveSyntax(id2) {
 }
 
 // packages/plugin-snes/src/target/address-space.ts
+var DEFAULT_SA1_BANKS = [0, 1048576, -1, -1, 2097152, 3145728, -1, -1];
 var snesRomAddressSpace = {
   name: "snes-rom",
   addressWidth: 24,
@@ -68597,7 +68649,7 @@ function createSnesLinkTarget() {
           "A headered link requires an explicit 512-byte container region."
         );
       }
-      const context = { mapper, sa1banks: [0, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1] };
+      const context = { mapper, sa1banks: DEFAULT_SA1_BANKS };
       for (const allocation of allocations) {
         if (allocation.outputOffset === void 0 || allocation.size === 0) {
           continue;
@@ -69382,7 +69434,7 @@ var createInitialState = (context) => {
   const options = targetOptions(context.targetOptions);
   return {
     mapper: "lorom",
-    sa1Banks: [0 << 20, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1],
+    sa1Banks: [...DEFAULT_SA1_BANKS],
     checksumEnabled: options.checksumEnabled,
     checksumMode: options.checksumMode,
     bankCrossMode: "full",
@@ -71354,7 +71406,7 @@ async function researchRenameEditsFor(index2, file, position, newName, buffers) 
   if (!fs10.existsSync(catalogPath)) {
     throw new Error("Generate the project's symbol identities before renaming research symbols.");
   }
-  if (fs10.statSync(catalogPath).size > 8 * 1024 * 1024) {
+  if (fs10.statSync(catalogPath).size > 16 * 1024 * 1024) {
     throw new Error("Symbol identity catalog is too large.");
   }
   const catalog = JSON.parse(fs10.readFileSync(catalogPath, "utf8"));

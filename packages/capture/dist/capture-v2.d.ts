@@ -5,7 +5,9 @@ import { type CaptureTargetPayload } from "./target-payload.js";
 /** Exact counters crossing JavaScript/JSON boundaries. */
 export type CaptureU64 = string;
 /** Mutually exclusive streams. Bus scope does not contain fetched instruction bytes or registers. */
-export type CaptureScopeV2 = "nes.cpu-bus-ppu" | "nes.2a03.instructions" | "snes.65816.instructions" | "snes.cpu-bus" | "snes.cpu-bus-transfers" | "snes.cpu-bus-ppu";
+export type CaptureScopeV2 = "nes.cpu-bus-ppu" | "nes.2a03.instructions" | "snes.superfx.instructions" | "snes.sa1.instructions" | "snes.65816.instructions" | "snes.cpu-bus" | "snes.cpu-bus-transfers" | "snes.cpu-bus-ppu";
+/** Instruction archives carry paired fetch bytes and processor-specific state. */
+export declare function isInstructionCaptureScope(scope: CaptureScopeV2): scope is CaptureInstructionChunkV2["scope"];
 /** Native capability reply. Every field except `nativeFile` must match the negotiated contract exactly. */
 export interface CaptureCapabilitiesV2 {
     /** Wire protocol generation; only ACT2 version 2 is accepted. */
@@ -18,8 +20,8 @@ export interface CaptureCapabilitiesV2 {
     readonly ownership: "durable-prefix";
     /** Upper bound on one encoded chunk, in bytes. */
     readonly maxChunkBytes: 262144;
-    /** Per-record ring reservation in bytes, fixed by scope (71 SNES instructions, 91 NES instructions, 64/80/88 SNES bus scopes, 128 NES bus). */
-    readonly requiredReserveBytes: 71 | 64 | 80 | 88 | 91 | 128;
+    /** Per-record ring reservation in bytes, fixed by scope (71 SNES instructions, 91 NES instructions, 94 mapped SA-1 board instructions, 64/80/88 SNES bus scopes, 128 NES bus). */
+    readonly requiredReserveBytes: 71 | 64 | 80 | 88 | 91 | 94 | 128;
     /** Fixed producer allocation overhead in bytes, beyond the requested buffer. */
     readonly overheadBytes: 4194304;
     /** Sessions cannot be resumed after a disconnect; a new session must start. */
@@ -357,7 +359,7 @@ interface CaptureChunkBaseV2 {
 /** Decoded instruction chunk. */
 export interface CaptureInstructionChunkV2 extends CaptureChunkBaseV2 {
     /** CPU instruction stream. */
-    readonly scope: "snes.65816.instructions" | "nes.2a03.instructions";
+    readonly scope: "snes.65816.instructions" | "nes.2a03.instructions" | "snes.superfx.instructions" | "snes.sa1.instructions";
     /** Instructions in sequence order, at most 3854 per SNES chunk. */
     readonly instructions: readonly CaptureInstructionV2[];
 }
@@ -383,7 +385,7 @@ export declare const captureChunkRecords: (chunk: CaptureChunkV2) => readonly (C
  * @param scope Negotiated stream. Omission preserves instruction-only callers.
  * @returns Fully validated ordered records in exactly the requested scope.
  */
-export declare function decodeCaptureChunk(bytes: Uint8Array, session: string, scope?: "snes.65816.instructions" | "nes.2a03.instructions"): CaptureInstructionChunkV2;
+export declare function decodeCaptureChunk(bytes: Uint8Array, session: string, scope?: "snes.65816.instructions" | "nes.2a03.instructions" | "snes.superfx.instructions" | "snes.sa1.instructions"): CaptureInstructionChunkV2;
 export declare function decodeCaptureChunk(bytes: Uint8Array, session: string, scope: "snes.cpu-bus"): CaptureBusChunkV2;
 export declare function decodeCaptureChunk(bytes: Uint8Array, session: string, scope: "snes.cpu-bus-transfers" | "snes.cpu-bus-ppu"): CaptureTransferChunkV2;
 export declare function decodeCaptureChunk(bytes: Uint8Array, session: string, scope: "nes.cpu-bus-ppu"): CaptureNesBusChunkV2;

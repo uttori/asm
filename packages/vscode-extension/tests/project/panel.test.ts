@@ -6,6 +6,8 @@ import vm from "node:vm";
 import type { Uri, WebviewView } from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 
+import type { SourceController } from "../../src/source/controller.js";
+
 import { test } from "../../../../tests/ava-helper.js";
 
 function isUri(value: object): value is Uri {
@@ -31,6 +33,10 @@ function isWebviewView(value: object): value is WebviewView {
 
 function isLanguageClient(value: object): value is LanguageClient {
   return "sendRequest" in value && typeof value.sendRequest === "function";
+}
+
+function isSourceController(value: object): value is SourceController {
+  return "buffers" in value && typeof value.buffers === "function";
 }
 
 const host = {
@@ -166,7 +172,18 @@ const harness = (options?: {
       return client;
     },
     options?.initConfig ?? (async () => {}),
-    { getSource: options?.getSource as never },
+    {
+      getSource: () => {
+        const source = options?.getSource?.();
+        if (!source) {
+          return undefined;
+        }
+        if (!isSourceController(source)) {
+          throw new Error("source controller stub");
+        }
+        return source;
+      },
+    },
   );
   const webview = {
     html: "",

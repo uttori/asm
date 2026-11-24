@@ -1,4 +1,11 @@
 import type { HalfOpenInterval } from "../internal/interval-index.js";
+/** A reviewed half-open headerless ROM range whose previous code claim may be withdrawn. */
+export interface SourceCodeWithdrawal extends HalfOpenInterval {
+    /** Research justification retained with the generation inputs. */
+    readonly reason: string;
+}
+/** Validate saved approvals against the original ROM size before using them as coverage. */
+export declare function validateSourceCodeWithdrawals(value: unknown, romSize: number): readonly SourceCodeWithdrawal[];
 /**
  * Finds previously decoded ROM bytes missing from a replacement analysis or export.
  * Compares interval coverage, so gains elsewhere cannot hide losses or mirrored CFG variants

@@ -68,7 +68,7 @@ export interface NesSourceBuild {
     };
 }
 /** Assemble a complete iNES image without publication; stale dependencies invalidate the result. */
-export declare function inspectNesSource(options: BuildNesSourceOptions & {
+export declare function inspectNesSource(options: Omit<BuildNesSourceOptions, "outputDirectory"> & {
     readonly overlays?: ReadonlyMap<string, Uint8Array | null>;
 }): {
     output: Uint8Array<ArrayBufferLike>;
@@ -77,6 +77,8 @@ export declare function inspectNesSource(options: BuildNesSourceOptions & {
     symbols: Map<string, number>;
     diagnostics: never[];
 };
+/** Verify a generation in memory because Prepare retains its proof and source tree in Git. */
+export declare function verifyNesSourceBuild(options: Omit<BuildNesSourceOptions, "outputDirectory">): SourceBuildVerification;
 /** Publish immutable matching artifacts, then advance the current-build pointer under one lease. */
 export declare function buildNesSource(options: BuildNesSourceOptions): NesSourceBuild;
 //# sourceMappingURL=source-build.d.ts.map

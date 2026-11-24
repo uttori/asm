@@ -3,6 +3,8 @@ import type { RuntimeStateValue } from "../model/project-types.js";
 export declare const SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
 /** Aliases remain distinct so missing, invalid and conflicting values keep decoder fallback behavior. */
 export declare const SNES_ANALYSIS_STATE_FIELDS: readonly ["p", "P", "e", "E", "db", "DB", "d", "D"];
+/** On SA-1 boards a logical PC alone cannot identify a ROM byte. Keep fetch and dispatch evidence through compaction. */
+export declare const SA1_ANALYSIS_STATE_FIELDS: readonly ["p", "P", "e", "E", "db", "DB", "d", "D", "origin0", "origin1", "origin2", "origin3", "cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"];
 /** Non-width P flags do not change instruction decoding or captured-code identities. */
 export declare const SNES_ANALYSIS_STATE_MASKS: {
     readonly p: {

@@ -382,6 +382,8 @@ export class Assembler {
   private traceListener: AssemblerTraceListener | null = null;
   /** Active command contexts so nested byte writes inherit the right source line. */
   private readonly traceCommandStack: TraceCommandContext[] = [];
+  /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+  #instructionWriteSource?: Pick<TraceCommandContext, "file" | "line">;
 
   /** Textual define bindings established by define directives. */
   public defines: Map<string, string> = new Map();
@@ -2682,7 +2684,7 @@ export class Assembler {
     if (!this.collectSourceMetadata) {
       return;
     }
-    const command = this.traceCommandStack.at(-1);
+    const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
     const target = this.environment.getTarget(this.targetId);
     this.addressToLineMapping.includeByte(
       command?.file ?? this.currentFile,
@@ -3900,7 +3902,12 @@ export class Assembler {
       bindingFailure,
     );
     const previousRangeKind = this.moduleRangeKind;
+    const previousWriteSource = this.#instructionWriteSource;
     this.moduleRangeKind = "instruction";
+    if (capture) {
+      // Typed instructions bypass directive dispatch, so the stack may only contain their parent incsrc.
+      this.#instructionWriteSource = node.source;
+    }
     const assertLive = (): void => {
       frame.currentAddress();
     };
@@ -4007,6 +4014,7 @@ export class Assembler {
     } finally {
       frame.close();
       this.moduleRangeKind = previousRangeKind;
+      this.#instructionWriteSource = previousWriteSource;
     }
   }
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { constants, open, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 
 import {
@@ -71,6 +71,39 @@ function isAcceptedDebugMap(map: Parameters<typeof validateDebugMap>[0]): map is
   );
 }
 
+/** Byte budget per map, sized for full source builds with struct-field provenance. */
+const DEBUG_MAP_MAX_BYTES = 256 * 1024 * 1024;
+
+/** Read only the checked size of a regular file, even if it grows during inspection. */
+async function readStoredDebugMap(file: string): Promise<unknown> {
+  const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const metadata = await handle.stat();
+    if (!metadata.isFile()) {
+      throw new Error("Debug map must be a regular file.");
+    }
+    if (metadata.size > DEBUG_MAP_MAX_BYTES) {
+      throw new Error("Debug map exceeds the 256 MiB inspection budget.");
+    }
+    // Check and read the same descriptor so replacing the path cannot bypass the byte budget.
+    const bytes = Buffer.allocUnsafe(metadata.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) {
+        throw new Error("Debug map changed during inspection.");
+      }
+      offset += bytesRead;
+    }
+    if ((await handle.stat()).size !== bytes.length) {
+      throw new Error("Debug map changed during inspection.");
+    }
+    return JSON.parse(bytes.toString("utf8"));
+  } finally {
+    await handle.close();
+  }
+}
+
 /** Validate execution summary rows returned from analysis storage queries. */
 function isExecutionSummaryRow(value: unknown): value is InstructionExecutionSummaryRow {
   return (
@@ -110,10 +143,10 @@ export type EditorInformationService = Pick<
   "buildCompleted" | "configurationChanged" | "invalidate" | "tracks" | "diagnostics" | "lines"
 > & { dispose?(): void };
 
-/** One accepted debug map and its derived indexes for a configuration generation. */
+/** The identity and line indexes retained from an accepted debug map. */
 interface Artifact {
   readonly file: string;
-  readonly map: DebugMap;
+  readonly map: Pick<DebugMap, "fingerprint" | "output" | "target">;
   readonly output?: Uint8Array;
   readonly sources: ReadonlyMap<number, string>;
   readonly lines: ReadonlyMap<string, ReadonlyMap<number, readonly DebugMapRange[]>>;
@@ -279,11 +312,7 @@ export class EditorInformationProvider {
       }
       try {
         tracked.add(file);
-        if ((await stat(file)).size > 64 * 1024 * 1024) {
-          reject("Debug map exceeds the 64 MiB inspection budget.");
-          continue;
-        }
-        const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+        const parsed = await readStoredDebugMap(file);
         if (!isStoredDebugMap(parsed)) {
           throw new Error(
             "Debug map is not an object with fingerprint, output, sources, and ranges.",
@@ -412,7 +441,16 @@ export class EditorInformationProvider {
           entries.push(instruction);
           instructions.set(key, entries);
         }
-        artifacts.push({ file, map, output, sources, lines, instructions });
+        // Field and asset tables are fingerprinted above but are unused by inline information.
+        const { fingerprint, output: outputIdentity, target } = map;
+        artifacts.push({
+          file,
+          map: { fingerprint, output: outputIdentity, target },
+          output,
+          sources,
+          lines,
+          instructions,
+        });
         seen.add(sourceIdentity);
       } catch (error) {
         /* Malformed or partially published maps are retried after filesystem invalidation. */

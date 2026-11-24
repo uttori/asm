@@ -1,7 +1,8 @@
 import type { MappingCandidate } from "@uttori/asm-disassembler";
 import { RomImage } from "@uttori/asm-disassembler";
 
-import { snesRomAddressSpace, type AddressSpaceContext } from "../target/address-space.js";
+import { snesRomAddressSpace } from "../target/address-space.js";
+import { createSnesAddressContext } from "./address-identities.js";
 
 /** Supported SNES cartridge mappers, including `norom` for unmapped linear dumps. */
 export const SNES_MAPPERS = [
@@ -472,15 +473,6 @@ const HEADER_SPECS: ReadonlyArray<{
 ];
 
 /**
- * Build the default SA-1 bank list for a detected mapper.
- * @param mapper Cartridge mapping family selected by detection.
- */
-const defaultAddressContext = (mapper: SnesMapper): AddressSpaceContext => ({
-  mapper,
-  sa1banks: [0x000000, 0x100000, 0x200000, 0x300000, 0x400000, 0x500000, 0x600000, 0x700000],
-});
-
-/**
  * Score one header candidate against checksum, map mode, and size fields.
  * @param rom Headerless ROM view used for evidence gathering.
  * @param spec Mapper, file offset, and expected map-mode nibble.
@@ -558,7 +550,7 @@ const scoreCandidate = (
   if (resetVector >= 0x8000 && resetVector !== 0xffff) {
     const resetOffset = snesRomAddressSpace.toOutputOffset(
       resetVector,
-      defaultAddressContext(spec.mapper),
+      createSnesAddressContext(spec.mapper),
     );
     const opcode = rom.readByte(resetOffset);
     const plausible = opcode !== undefined && opcode !== 0x00 && opcode !== 0xff;

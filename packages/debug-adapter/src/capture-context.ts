@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import { lstat, open, readdir, readFile, link, unlink } from "node:fs/promises";
 import path from "node:path";
 
+import { verifyCartridgeCompanion } from "@uttori/asm-capture";
 import type {
   CaptureFileMetadata,
   CaptureFileSummary,
@@ -148,7 +149,7 @@ export class CaptureContextRecorder {
     const files: Partial<Record<string, { bytes: number; sha256: string }>> = {};
     for (const name of (await readdir(this.directory)).toSorted()) {
       if (
-        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|screen-\d+\.png)$/.test(
+        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
           name,
         )
       ) {
@@ -206,6 +207,21 @@ export class CaptureContextRecorder {
     if (files["graphics.act2"] && boundaries.graphicsWindowFrames !== null) {
       throw new Error("Capture context requires full-capture graphics from the native runtime.");
     }
+    for (const chip of ["superfx", "sa1"] as const)
+      {await verifyCartridgeCompanion(
+        chip,
+        this.directory,
+        {
+          ...this.#metadata,
+          clock: {
+            id: "snes.master",
+            numerator: summary.position.clockNumerator,
+            denominator: summary.position.clockDenominator,
+          },
+        },
+        boundaries,
+        Boolean(files[chip + ".act2"]),
+      );}
     const graphicsScope = nes ? "nes.cpu-bus-ppu" : "snes.cpu-bus-ppu";
     const manifest = path.join(this.directory, "manifest.json");
     const handle = await open(`${manifest}.partial`, "wx");

@@ -1,5 +1,5 @@
 import { open, link, unlink, lstat } from "node:fs/promises";
-import { compressCaptureChunk, captureU64, captureScope, captureChunkRecords, decodeCaptureChunk, captureCrc32c, validateCaptureCapabilities, validateCapturePosition, validateCaptureMetadata, nativePosition, exportCaptureJson, } from "@uttori/asm-capture";
+import { compressCaptureChunk, captureU64, captureScope, captureChunkRecords, decodeCaptureChunk, captureCrc32c, isInstructionCaptureScope, validateCaptureCapabilities, validateCapturePosition, validateCaptureMetadata, nativePosition, exportCaptureJson, } from "@uttori/asm-capture";
 import { CaptureContextRecorder } from "./capture-context.js";
 /** Yields briefly so native capture pumps can make progress between chunks. */
 const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -97,9 +97,7 @@ export class LosslessCaptureFileRecorder {
         const format = captureOutputFormat(options.format);
         // Reject before reserving files or arming the producer: legacy instruction JSON
         // cannot represent bus-only records without discarding their evidence.
-        if (scope !== "snes.65816.instructions" &&
-            scope !== "nes.2a03.instructions" &&
-            format !== "act2") {
+        if (!isInstructionCaptureScope(scope) && format !== "act2") {
             throw new Error("Bus capture requires ACT2 output. Instruction JSON cannot represent it.");
         }
         validateCaptureCapabilities(await options.transport({ operation: "capabilities", scope }), scope);

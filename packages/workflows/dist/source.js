@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, readResearchInputs, openRuntimeCaptureSource, importRuntimeTraceSourceIntoProject, importRuntimeBusTraceSourceIntoProject, pendingCaptureImportNotes, completeCaptureImportNotes, writeCaptureImportNotes, } from "@uttori/asm-disassembler";
-import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, verifySourceGeneration, sourceGit, sourceStatus, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
+import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, verifySourceGeneration, sourceGit, sourceStatus, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, validateSourceCodeWithdrawals, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
 import { importSourceCaptures } from "./source-capture-imports.js";
 import { createSourceMergeProgress } from "./source-progress.js";
 import { prepareSourceResearch } from "./source-research.js";
@@ -469,6 +469,13 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
         const local = sourceProjectLocalInputs(project);
         const pendingNotes = pendingCaptureImportNotes(local.evidence);
         const analyze = target.analyze;
+        const recipeFile = path.join(repository.root, ".uttori/generation-inputs.json");
+        const readWithdrawals = () => {
+            const recipe = fs.existsSync(recipeFile) ? readJson(recipeFile) : undefined;
+            // Analysis only depends on withdrawal approvals. Asset recipes and pristine files belong to Prepare.
+            return validateSourceCodeWithdrawals(isRecord(recipe) ? recipe.codeWithdrawals : undefined, Number.MAX_SAFE_INTEGER);
+        };
+        const codeWithdrawals = readWithdrawals();
         const result = analyze({
             projectDirectory: local.evidence,
             romFile: local.rom,
@@ -477,6 +484,14 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
             maxCallDepth: project.configuration.limits?.analysisCallDepth,
             onProgress: (progress) => operation.onProgress?.(progress.message),
             ...researchOptions,
+            codeWithdrawals,
+            assertResearchCurrent: () => {
+                researchOptions.assertResearchCurrent();
+                // A concurrent edit cannot authorize code removal after the analyzer selected its inputs.
+                if (canonicalJson(readWithdrawals()) !== canonicalJson(codeWithdrawals)) {
+                    throw new Error("Code withdrawal approvals changed during analysis. Retry with the current recipe.");
+                }
+            },
         });
         completeCaptureImportNotes(local.evidence, pendingNotes, result.status, result.addedCode);
         return result;
@@ -497,7 +512,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
             const catalogSnapshot = readSourceCaptureCatalog(repository.root, project.configuration.captures, project.configuration.romSha256);
             const archive = await fingerprintSourceCapture(capture, operation.signal, maxCaptureBytes);
             let graphicsResult;
-            const graphicsBindings = [];
+            const companionBindings = [];
             if (target.importPrimary) {
                 graphicsResult = await target.importPrimary({
                     project,
@@ -527,7 +542,31 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                     },
                 });
             onProgress(`Selected ${selected?.kind ?? "NES graphics"} importer.`);
+            const companions = [];
+            if (archive.companionSha256 &&
+                selected?.kind === "instructions" &&
+                selected.source.metadata.architecture === "snes.65816" &&
+                !operation.recoverPartial) {
+                // Only the manifest bound to this primary can nominate a companion for publication.
+                const contents = fs.readFileSync(path.join(capture + ".context", "manifest.json"));
+                if (sourceContentHash(contents) !== archive.companionSha256)
+                    throw new Error("Capture context changed during import.");
+                const manifest = JSON.parse(contents.toString("utf8"));
+                if (isRecord(manifest) && isRecord(manifest.files)) {
+                    for (const chip of ["superfx", "sa1"]) {
+                        const entry = manifest.files[chip + ".act2"];
+                        if (isRecord(entry) && typeof entry.sha256 === "string") {
+                            companions.push({
+                                chip,
+                                file: path.join(capture + ".context", chip + ".act2"),
+                                sha256: entry.sha256,
+                            });
+                        }
+                    }
+                }
+            }
             if (selected?.kind === "instructions" &&
+                companions.length === 0 &&
                 !target.companionArchive &&
                 !operation.recoverPartial) {
                 const retained = catalogSnapshot.catalog.captures.find((entry) => (entry.profile === "full" || entry.profile === "65816-analysis-v3") &&
@@ -578,6 +617,16 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 onMergeProgress: createSourceMergeProgress(onProgress),
                 ...researchOptions,
             };
+            // Check the same archive and companion manifest again before publishing newly indexed or cached facts.
+            const validatedIndexFor = (file, expected) => ({
+                directory: path.join(repository.root, ".uttori-local/validated-traces"),
+                identity: canonicalJson({ archive: expected, toolchain: host.fingerprint([]).sha256 }),
+                verify: async () => {
+                    const current = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
+                    if (canonicalJson(current) !== canonicalJson(expected))
+                        throw new Error("Capture archive or companion changed while indexing.");
+                },
+            });
             let result;
             if (graphicsResult) {
                 result = graphicsResult;
@@ -587,19 +636,50 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                     ...options,
                     storageStatistics: false,
                     recoverPartial: operation.recoverPartial,
-                    validatedIndex: {
-                        directory: path.join(repository.root, ".uttori-local/validated-traces"),
-                        identity: canonicalJson({ archive, toolchain: host.fingerprint([]).sha256 }),
-                        verify: async () => {
-                            if (canonicalJson(await fingerprintSourceCapture(capture, operation.signal, maxCaptureBytes)) !== canonicalJson(archive)) {
-                                throw new Error("Capture archive or companion changed while indexing.");
-                            }
-                        },
-                    },
+                    validatedIndex: validatedIndexFor(capture, archive),
                 });
             }
             else {
                 result = await importRuntimeBusTraceSourceIntoProject(selected.source, local.evidence, context, options);
+            }
+            // Reimport each authenticated stream independently. A retry can finish a companion
+            // after its primary has already committed without duplicating either set of facts.
+            for (const { chip, file, sha256 } of companions) {
+                const name = chip === "sa1" ? "SA-1" : "GSU";
+                try {
+                    const childArchive = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
+                    if (childArchive.sha256 !== sha256)
+                        throw new Error(`${name} companion checksum mismatch.`);
+                    const child = await openRuntimeCaptureSource(file, {
+                        signal: operation.signal,
+                        maxBytes: maxCaptureBytes,
+                    });
+                    if (child.kind !== "instructions" ||
+                        child.source.metadata.architecture !== `snes.${chip}`)
+                        throw new Error(`Invalid ${name} companion scope.`);
+                    const imported = await importRuntimeTraceSourceIntoProject(child.source, local.evidence, {
+                        ...context,
+                        sourceName: path.basename(capture) + "/" + path.basename(file),
+                        indexMode: "analysis",
+                    }, {
+                        ...options,
+                        storageStatistics: false,
+                        validatedIndex: validatedIndexFor(file, childArchive),
+                    });
+                    companionBindings.push({ sourceSha256: imported.sourceSha256, archive: childArchive });
+                    result = {
+                        ...result,
+                        changed: result.changed || imported.changed,
+                        added: {
+                            runtime: result.added.runtime + imported.added.runtime,
+                            evidence: result.added.evidence + imported.added.evidence,
+                        },
+                    };
+                    onProgress(`Imported ${imported.observedEvents.toLocaleString("en-US")} ${name} instructions.`);
+                }
+                catch (cause) {
+                    throw new SourceOperationError("committed-with-warning", `Primary committed. Retry the ${name} companion import: ${String(cause)}`, { cause });
+                }
             }
             if (target.importPrimary &&
                 target.companionArchive &&
@@ -623,7 +703,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                     if (graphicsArchive.sha256 !== graphics.sourceSha256) {
                         throw new Error("Graphics companion changed during import.");
                     }
-                    graphicsBindings.push({ sourceSha256: graphics.sourceSha256, archive: graphicsArchive });
+                    companionBindings.push({ sourceSha256: graphics.sourceSha256, archive: graphicsArchive });
                     // The CPU capture can be an exact retry while its newly supported graphics projection is new.
                     result = {
                         ...result,
@@ -657,7 +737,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                         sourceSha256: result.sourceSha256,
                         archive,
                     });
-                    for (const binding of graphicsBindings) {
+                    for (const binding of companionBindings) {
                         catalog = reconcileSourceCaptureCatalog(catalog, reports, binding);
                     }
                     writeSourceCaptureCatalog(repository.root, project.configuration.captures, catalog, catalogSnapshot.fileSha256);

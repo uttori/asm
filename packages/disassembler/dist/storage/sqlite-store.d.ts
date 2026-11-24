@@ -158,10 +158,11 @@ export declare class SqliteAnalysisStore {
     /**
      * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
      * @param kinds Runtime discriminators to include. Empty selects nothing.
+     * @param architecture Optional ISA filter for mixed-processor captures.
      * @returns Cursor consumed within the owning read transaction.
      * @yields {RuntimeEvidenceRecord} One matching decoded fact.
      */
-    runtimeRecordsByKinds(kinds: readonly RuntimeEvidenceRecord["kind"][]): IterableIterator<RuntimeEvidenceRecord>;
+    runtimeRecordsByKinds(kinds: readonly RuntimeEvidenceRecord["kind"][], architecture?: string): IterableIterator<RuntimeEvidenceRecord>;
     /**
      * Stream runtime facts without retaining the complete table. Consume before the owning transaction
      * returns or the connection closes. An escaped iterator does not preserve its original snapshot.
@@ -374,9 +375,9 @@ export declare class SqliteAnalysisStore {
      */
     prepareSourceExport(signal?: AbortSignal): void;
     /**
-     * Render inside one read snapshot, staging a lossless projection during the first cursor pass.
-     * The callback must synchronously consume all groups. Only a surviving dependency token can
-     * publish the staged cache after rendering releases its read lock; concurrent edits win.
+     * Render inside one read snapshot. On a cache miss, stage a lossless projection up to the cache
+     * budget. The callback must synchronously consume all groups even if staging stops. Only a
+     * surviving dependency token can publish the staged cache after rendering releases its read lock.
      */
     sourceExportSnapshot<T>(render: (groups: Iterable<readonly InstructionExportRecord[]>) => T, signal?: AbortSignal): T;
     /**

@@ -1,3 +1,4 @@
+import { byteAnchorRegions } from "../data-anchors.js";
 import { encodeSomDialogueCommand } from "./som-dialogue-command.js";
 /** The USA decoder indexes 61 little-endian pairs, including the overlapping short/long codes. */
 export const SOM_DIALOGUE_PAIR_COUNT = 61;
@@ -304,6 +305,7 @@ function hasDialogueLayoutShape(value) {
         value.format === "som-dialogue-script" &&
         value.version === 1 &&
         typeof value.dictionaryHex === "string" &&
+        (value.anchors === undefined || isRecord(value.anchors)) &&
         Array.isArray(value.segments) &&
         value.segments.length > 0 &&
         value.segments.length <= MAX_GLYPHS &&
@@ -395,6 +397,7 @@ export function readSomDialogueScriptLayout(value) {
     if (total > 65536) {
         throw new Error("Dialogue script exceeds one ROM bank.");
     }
+    byteAnchorRegions(value.anchors, total);
     return value;
 }
 /** The alternate renderer has a separate font; 7C..7E controls stay in raw segments. */
@@ -651,9 +654,12 @@ export function convertSomDialogueScript(source, options, resources) {
     }
     const layout = readSomDialogueScriptLayout(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources[options.layout].bytes)));
     const result = packSomDialogueScript(source.bytes, layout);
+    // Fixed-size packing keeps storage offsets stable even if an edit changes the DTE encoding.
+    const regions = byteAnchorRegions(layout.anchors, result.bytes.length);
     const output = {
         bytes: result.bytes,
         mediaType: "application/octet-stream",
+        ...(regions.length ? { regions } : {}),
         metadata: {
             nativePreserved: result.nativePreserved,
             fixedFieldOffsets: result.fixedFieldOffsets,

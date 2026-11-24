@@ -10,7 +10,7 @@ export { type SourceCaptureArchive, type SourceCaptureIdentity, type SourceCaptu
 export { type SourceScratchCleanup, pruneSourceScratch, createSourceScratch, } from "./source-project/scratch.js";
 export { registerSourcePinOwner, pruneSourcePins } from "./source-project/pins.js";
 export { durableReplace, syncDirectory, type FileLease, acquireFileLease, } from "./internal/durable-files.js";
-export { lostCodeRanges } from "./source-project/code-preservation.js";
+export { lostCodeRanges, validateSourceCodeWithdrawals, type SourceCodeWithdrawal, } from "./source-project/code-preservation.js";
 export { checkRawBlockConsumption, type RawBlockInput } from "./source-project/raw-consumption.js";
 export { publishSourceBuild, type SourceBuildReceipt } from "./source-project/build-publication.js";
 export type { SourceGenerationOptions, PreparedSourceGeneration, SourceInspection, } from "./source-project/generation-contracts.js";

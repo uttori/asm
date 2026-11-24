@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { ANALYSIS_PROJECT_FORMAT, ANALYSIS_PROJECT_SCHEMA_VERSION, RomImage, openAnalysisProjectStore, analysisProjectRevision, assertAnalysisProjectRevision, commitAnalysisProjectViewUpdate, validateAnalysisProject, validateProjectRom, publishAnalysisProject, } from "@uttori/asm-disassembler";
+import { ANALYSIS_PROJECT_FORMAT, ANALYSIS_PROJECT_SCHEMA_VERSION, RomImage, SA1_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, openAnalysisProjectStore, analysisProjectRevision, assertAnalysisProjectRevision, commitAnalysisProjectViewUpdate, validateAnalysisProject, validateProjectRom, publishAnalysisProject, } from "@uttori/asm-disassembler";
+import { validateSourceCodeWithdrawals, } from "@uttori/asm-disassembler/source-project";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { analyzeSnes65816 } from "./65816-analysis.js";
 import { createSnesAddressContext, SNES_CPU_ADDRESS_SPACE, SNES_FILE_ADDRESS_SPACE, SNES_SRAM_ADDRESS_SPACE_DESCRIPTOR, SNES_WRAM_ADDRESS_SPACE_DESCRIPTOR, } from "./address-identities.js";
@@ -10,6 +11,7 @@ import { detectSnesRom, isSnesMapper, } from "./rom-header.js";
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
+import { analyzeSuperFxRuntimeCode } from "./superfx-runtime-code.js";
 /** Stable target id written to native SNES analysis projects. */
 const TARGET_ID = "snes.sfc";
 const ARCHITECTURE_ID = "snes.65816";
@@ -254,7 +256,7 @@ const codeRanges = (records) => records.flatMap((record) => record.kind === "cfg
 /**
  * Runs bounded conservative 65816 analysis and atomically updates the native project.
  * Completion describes explored work, not proof that all code was found. An incomplete pass that
- * would discard previously decoded code throws before replacing saved analysis. This synchronous
+ * would discard previously decoded code outside reviewed ranges throws before replacing saved analysis. This synchronous
  * operation checks cancellation at phase boundaries and cannot observe queued abort callbacks mid-pass.
  * @param options Project, ROM, entry points, and work limits.
  * @returns Structured analysis counts and completion state.
@@ -273,11 +275,13 @@ export const analyzeSnesProject = (options) => {
             if (store.researchInputsIdentity() !== options.research?.hash) {
                 throw new Error("Analysis requires the selected Git research snapshot.");
             }
-            const revision = analysisProjectRevision(store.manifest());
+            const snapshot = store.manifest();
+            const revision = analysisProjectRevision(snapshot);
             store.prepareAnnotationQueries();
             progress("analyze", "Phase 2/6: grouping captured instruction variants in SQLite.");
             const groupingStarted = Date.now();
-            store.runtimeInstructionVariants(ARCHITECTURE_ID, SNES_CPU_ADDRESS_SPACE, ["p", "P", "e", "E", "db", "DB", "d", "D"], { p: { max: 255, mask: 0x30 }, P: { max: 255, mask: 0x30 } }, (processedObservations, totalObservations) => {
+            const sa1Board = ["sa1rom", "bigsa1rom"].includes(snapshot.mapping.mapper);
+            store.runtimeInstructionVariants(ARCHITECTURE_ID, SNES_CPU_ADDRESS_SPACE, sa1Board ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, (processedObservations, totalObservations) => {
                 const percent = totalObservations === 0 ? 100 : (processedObservations / totalObservations) * 100;
                 let remaining = "estimating remaining time";
                 if (processedObservations > 0) {
@@ -335,6 +339,7 @@ export const analyzeSnesProject = (options) => {
         headerSize: loaded.manifest.rom.headerSize,
     });
     validateProjectRom(loaded.manifest, rom);
+    const codeWithdrawals = validateSourceCodeWithdrawals(options.codeWithdrawals, rom.length);
     const mapper = loaded.manifest.mapping.mapper;
     if (!isSnesMapper(mapper)) {
         throw new Error(`Unsupported SNES mapper '${mapper}'.`);
@@ -377,8 +382,12 @@ export const analyzeSnesProject = (options) => {
         runtimeCandidates.set(record.address, candidate);
     }
     const rankedRuntime = [...runtimeCandidates.values()].toSorted((left, right) => right.count - left.count || left.address - right.address);
+    const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
     let addedRuntimeSeeds = 0;
     for (const candidate of rankedRuntime) {
+        // SA-1 bank selectors may change between visits. The captured-byte pass resolves these PCs.
+        if (sa1Board)
+            break;
         // RAM PCs are decoded from captured bytes below, not queued as ROM seeds.
         if (snesRomAddressSpace.toOutputOffset(candidate.address, addressContext) < 0) {
             continue;
@@ -448,16 +457,24 @@ export const analyzeSnesProject = (options) => {
     const capturedStore = openAnalysisProjectStore(projectDirectory);
     const capturedRecords = (() => {
         try {
-            const variants = capturedStore.runtimeInstructionVariants(ARCHITECTURE_ID, SNES_CPU_ADDRESS_SPACE, ["p", "P", "e", "E", "db", "DB", "d", "D"], { p: { max: 255, mask: 0x30 }, P: { max: 255, mask: 0x30 } }, undefined, (representatives) => {
+            const variants = capturedStore.runtimeInstructionVariants(ARCHITECTURE_ID, SNES_CPU_ADDRESS_SPACE, sa1Board ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, undefined, (representatives) => {
                 throwIfCancelled(options.signal);
                 progress("analyze", `Phase 5/6: staged ${count(representatives)} instruction representatives in storage order.`);
             });
             return capturedStore.transaction(() => {
                 assertAnalysisProjectRevision(capturedStore, loaded.revision);
-                return analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
+                const cpuRecords = analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
                     throwIfCancelled(options.signal);
                     progress("analyze", `Phase 5/6: ${message}`);
                 });
+                const spaces = loaded.manifest.addressSpaces;
+                const sa1 = spaces.some((space) => space.id === "snes.sa1.bus")
+                    ? analyzeSnesRuntimeCode(loaded.view, rom, mapper, capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.sa1"), undefined, "snes.sa1")
+                    : [];
+                const gsu = spaces.some((space) => space.id === "snes.superfx.bus")
+                    ? analyzeSuperFxRuntimeCode(rom, capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.superfx"))
+                    : [];
+                return sa1.length || gsu.length ? cpuRecords.concat(sa1, gsu) : cpuRecords;
             }, false);
         }
         finally {
@@ -465,14 +482,27 @@ export const analyzeSnesProject = (options) => {
         }
     })();
     const analysisRecords = [...editableRecords, ...result.records, ...capturedRecords];
+    let withdrawnCode;
     if (result.status === "incomplete") {
         const lost = lostCodeRanges(previousCode, codeRanges(analysisRecords));
-        if (lost.length > 0) {
-            const bytes = lost.reduce((total, range) => total + range.end - range.start, 0);
-            throw new Error(`Incomplete analysis would discard ${bytes} known code byte(s), starting at ROM offset ` +
-                `$${lost[0].start.toString(16).toUpperCase().padStart(6, "0")}. ` +
-                `The previous analysis was preserved. ${result.incompleteReasons.map(({ message }) => message).join(" ")} ` +
-                "Increase the analysis limits or narrow the entry points before regenerating source.");
+        const unreviewed = codeWithdrawals.length ? lostCodeRanges(lost, codeWithdrawals) : lost;
+        if (unreviewed.length > 0) {
+            const bytes = unreviewed.reduce((total, range) => total + range.end - range.start, 0);
+            // Show a bounded set of exact intervals even when the decode produces many context warnings.
+            const intervals = unreviewed.slice(0, 8).map(({ start, end }) => {
+                const startHex = start.toString(16).toUpperCase().padStart(6, "0");
+                const endHex = end.toString(16).toUpperCase().padStart(6, "0");
+                return `[$${startHex}, $${endHex})`;
+            });
+            const omitted = unreviewed.length > intervals.length
+                ? ` and ${unreviewed.length - intervals.length} more ranges`
+                : "";
+            throw new Error(`Incomplete analysis would discard ${bytes} known code byte(s) at ROM offsets ${intervals.join(", ")}${omitted}. ` +
+                "The previous analysis was preserved. " +
+                "Increase the analysis limits, narrow entry points, or record reviewed codeWithdrawals before regenerating source.");
+        }
+        if (lost.length) {
+            withdrawnCode = lost;
         }
     }
     const annotations = [
@@ -558,6 +588,7 @@ export const analyzeSnesProject = (options) => {
         projectDirectory,
         manifest: written,
         status: result.status,
+        ...(withdrawnCode ? { withdrawnCode } : {}),
         instructions: analysisRecords.filter((record) => record.kind === "cfg-node").length,
         capturedInstructions: capturedRecords.filter((record) => record.kind === "cfg-node").length,
         addedCode,

@@ -2,6 +2,7 @@ import {
   decodeTaggedRecords,
   decodeTaggedRecordViews,
   encodeTaggedRecords,
+  type TaggedRecord,
   type TaggedRecordLayout,
 } from "@uttori/asm-assets/data";
 
@@ -174,7 +175,7 @@ test("a size-changing edit moves the next record only with a larger owner budget
   const original = Uint8Array.of(0x2d, 7, 0);
   const decoded = decodeTaggedRecords(original, eventLayout, { start: 0, end: original.length });
   t.is(decoded.stop, undefined);
-  const edited = [
+  const edited: TaggedRecord[] = [
     { tag: 0x2d, fields: { mode: 6, extra: [0, 0x2d] } },
     { tag: 0, fields: {} },
   ];

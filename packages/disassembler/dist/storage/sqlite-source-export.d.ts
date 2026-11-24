@@ -11,10 +11,11 @@ export declare const SOURCE_EXPORT_CACHE: {
     readonly signature: "1";
 };
 /**
- * Build connection-local rows while rendering the same stream, without a second CFG pass.
+ * Build connection-local rows while rendering the same stream until the projection reaches its budget.
+ * The completion callback receives the staged SQLite allocation, or null when caching was skipped.
  * @yields {readonly InstructionExportRecord[]} One complete validated instruction group.
  */
-export declare function stageSourceExportGroups(database: DatabaseSync, groups: Iterable<readonly InstructionExportRecord[]>, complete: () => void, signal?: AbortSignal): Generator<readonly InstructionExportRecord[], void, unknown>;
+export declare function stageSourceExportGroups(database: DatabaseSync, groups: Iterable<readonly InstructionExportRecord[]>, maxBytes: number, complete: (allocatedBytes: number | null) => void, signal?: AbortSignal): Generator<readonly InstructionExportRecord[], void, unknown>;
 /** Publish only after the dependency token survives the read snapshot; rollback retains the old cache. */
 export declare function publishSourceExportCache(database: DatabaseSync): void;
 /** Release provisional rows even when validation, cancellation, or publication fails. */

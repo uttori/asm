@@ -844,11 +844,401 @@ var computeBytes = (bytes) => {
   }
   return ~crc >>> 0;
 };
+var crc32cBytes = (bytes, zeroChecksum = false) => {
+  let crc = -1;
+  let index = 0;
+  const length = bytes.length;
+  const blockEnd = length - 7;
+  for (; index < blockEnd; index += 8) {
+    let low = bytes[index] | bytes[index + 1] << 8 | bytes[index + 2] << 16 | bytes[index + 3] << 24;
+    if (zeroChecksum && index === 56) {
+      low = 0;
+    }
+    const mixed = crc ^ low;
+    crc = c7[mixed & 255] ^ c6[mixed >>> 8 & 255] ^ c5[mixed >>> 16 & 255] ^ c4[mixed >>> 24] ^ c3[bytes[index + 4]] ^ c2[bytes[index + 5]] ^ c1[bytes[index + 6]] ^ c0[bytes[index + 7]];
+  }
+  for (; index < length; index++) {
+    const byte = zeroChecksum && index >= 56 && index < 60 ? 0 : bytes[index];
+    crc = crc >>> 8 ^ c0[(crc ^ byte) & 255];
+  }
+  return ~crc >>> 0;
+};
+
+// packages/capture/src/capture-compression.ts
+import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+var chunkBytes = 262144;
+function validateFrame(frame, decodedBytes) {
+  if (frame.length < 6 || frame.readUInt32LE(0) !== 4247762216) {
+    throw new Error("Invalid capture Zstandard frame.");
+  }
+  const descriptor2 = frame[4];
+  if (!(descriptor2 & 32) || descriptor2 & 27) {
+    throw new Error(
+      "Capture Zstandard frame must use a bounded single segment without a dictionary."
+    );
+  }
+  const sizeBytes = [1, 2, 4, 8][descriptor2 >>> 6];
+  if (5 + sizeBytes > frame.length) {
+    throw new Error("Truncated capture Zstandard size.");
+  }
+  let contentSize;
+  if (sizeBytes === 8) {
+    contentSize = frame.readBigUInt64LE(5);
+  } else {
+    contentSize = BigInt(frame.readUIntLE(5, sizeBytes));
+    if (sizeBytes === 2) {
+      contentSize += 256n;
+    }
+  }
+  if (contentSize !== BigInt(decodedBytes)) {
+    throw new Error("Capture Zstandard content size disagrees with the envelope.");
+  }
+  let offset = 5 + sizeBytes;
+  let last = false;
+  while (!last) {
+    if (offset + 3 > frame.length) {
+      throw new Error("Truncated capture Zstandard block.");
+    }
+    const block = frame.readUIntLE(offset, 3);
+    const kind = block >>> 1 & 3;
+    const length = block >>> 3;
+    if (kind === 3 || length > Math.min(decodedBytes, 131072)) {
+      throw new Error("Invalid capture Zstandard block bound.");
+    }
+    last = Boolean(block & 1);
+    offset += 3 + (kind === 1 ? 1 : length);
+    if (offset > frame.length) {
+      throw new Error("Truncated capture Zstandard payload.");
+    }
+  }
+  if (descriptor2 & 4) {
+    offset += 4;
+  }
+  if (offset !== frame.length) {
+    throw new Error("Capture Zstandard frame has trailing or missing bytes.");
+  }
+}
+function decodeCaptureChunkBytes(bytes) {
+  if (bytes.length < 64 || bytes.length > chunkBytes) {
+    throw new Error("Capture chunk length exceeds bounds.");
+  }
+  const stored = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const codec = stored.readUInt16LE(6);
+  if (stored.toString("ascii", 0, 4) !== "ACT2" || stored.readUInt16LE(4) !== 2 || codec > 1 || stored.readUInt32LE(44) !== 64 || stored.readUInt32LE(60) !== 0) {
+    throw new Error("Unsupported capture envelope.");
+  }
+  const decodedLength = stored.readUInt32LE(52);
+  if (stored.readUInt32LE(48) !== stored.length - 64 || decodedLength > chunkBytes - 64 || codec === 0 && decodedLength !== stored.length - 64) {
+    throw new Error("Capture payload lengths disagree.");
+  }
+  if (crc32cBytes(stored, true) !== stored.readUInt32LE(56)) {
+    throw new Error("Capture checksum mismatch.");
+  }
+  if (codec === 0) {
+    return stored;
+  }
+  if (!decodedLength) {
+    throw new Error("Compressed capture payload is empty.");
+  }
+  const frame = stored.subarray(64);
+  validateFrame(frame, decodedLength);
+  const payload = zstdDecompressSync(frame, { maxOutputLength: decodedLength });
+  if (payload.length !== decodedLength) {
+    throw new Error("Capture decoded payload length disagrees.");
+  }
+  const raw = Buffer.concat([stored.subarray(0, 64), payload]);
+  raw.writeUInt16LE(0, 6);
+  raw.writeUInt32LE(decodedLength, 48);
+  raw.writeUInt32LE(crc32cBytes(raw, true), 56);
+  return raw;
+}
+
+// packages/capture/src/capture-nes-mapper.ts
+function validateNesMapper(mapper) {
+  if (mapper.length !== 18 || ![0, 4].includes(mapper[0]) || mapper[1] !== 0 || mapper[2] > 7 || mapper[3] > 1 || mapper[4] > 1 || mapper[13] > 1 || mapper[14] > 1 || mapper[15] > 1 || mapper[17] > 1) {
+    throw new Error("Invalid NES mapper dictionary.");
+  }
+}
+
+// packages/capture/src/capture-nes-timeline.ts
+function irq(r, at) {
+  if (r[at + 2] > 1 || r[at + 3] > 1 || r[at + 4] > 1 || r[at + 5] > 6 || r[at + 6] > 7 || r[at + 7] > 1) {
+    throw new Error("Invalid NES mapper IRQ state.");
+  }
+  return {
+    counter: r[at],
+    latch: r[at + 1],
+    enabled: !!r[at + 2],
+    output: !!r[at + 3],
+    a12: !!r[at + 4],
+    delay: r[at + 5],
+    pulse: r[at + 6],
+    mcAcc: !!r[at + 7]
+  };
+}
+function decodeNesTimeline(r) {
+  const kind = r[56], space = r[59], address2 = r.readUInt16LE(50);
+  if (kind > 3 || kind === 0 && (r[57] !== 1 || !space) || kind === 1 && r[57] === 2 || kind === 2 && r[57] !== 0 || kind === 3 && (r[57] !== 2 || r[58] !== r[98]) || r[57] > 2 || space > 3 || r[98] > 1 || r.subarray(99).some(Boolean) || r.readUInt16LE(52) > 340 || r.readUInt16LE(54) > 311 || kind !== 0 && (space || r.readUInt32LE(60)) || kind <= 1 && address2 > 16383 || kind === 1 && r[58] || kind === 2 && address2 < 49152 || kind === 3 && (address2 || r[58] > 1)) {
+    throw new Error("Invalid NES PPU timeline record.");
+  }
+  const mapper = [...r.subarray(80, 98)];
+  validateNesMapper(mapper);
+  if (kind !== 0 && mapper[0] !== 4) {
+    throw new Error("Mapper timing requires MMC3.");
+  }
+  const before = irq(r, 64), after = irq(r, 72);
+  if (kind === 1 && (before.a12 === after.a12 || after.a12 !== !!(address2 & 4096))) {
+    throw new Error("Invalid NES A12 transition.");
+  }
+  return {
+    sequence: String(r.readBigUInt64LE(8)),
+    cycle: String(r.readBigUInt64LE(24)),
+    deviceCycle: String(r.readBigUInt64LE(32)),
+    ordinal: String(r.readBigUInt64LE(40)),
+    pc: r.readUInt16LE(48),
+    address: address2,
+    dot: r.readUInt16LE(52),
+    scanline: r.readUInt16LE(54),
+    timeline: ["fetch", "a12", "mapper-write", "irq-pin"][kind],
+    source: ["cpu", "ppu", "cartridge"][r[57]],
+    value: r[58],
+    mapping: space ? { space: ["chr-rom", "chr-ram", "ciram"][space - 1], offset: r.readUInt32LE(60) } : null,
+    before,
+    after,
+    mapper,
+    cpuIrq: !!r[98]
+  };
+}
+
+// packages/capture/src/capture-nes-ppu.ts
+function decodeNesPPUState(bytes, offset) {
+  const state = {
+    v: bytes.readUInt16LE(offset),
+    t: bytes.readUInt16LE(offset + 2),
+    busAddress: bytes.readUInt16LE(offset + 4),
+    fineX: bytes[offset + 6],
+    writeLatch: bytes[offset + 7],
+    readBuffer: bytes[offset + 8],
+    oamAddress: bytes[offset + 9]
+  };
+  if (state.v > 32767 || state.t > 32767 || state.busAddress > 16383 || state.fineX > 7 || state.writeLatch > 1) {
+    throw new Error("Invalid NES PPU address/latch state.");
+  }
+  return state;
+}
+var physical = (value) => value === 4294967295 ? null : value;
+function decodeNesBusRecords(b, first, count) {
+  if (b.length !== 64 + count * 128) {
+    throw new Error("Invalid NES bus record length.");
+  }
+  const records = [];
+  for (let index = 0; index < count; index++) {
+    const at = 64 + index * 128;
+    const r = b.subarray(at, at + 128);
+    const sequence = first + BigInt(index), ordinal = r.readBigUInt64LE(32), cycle = r.readBigUInt64LE(24);
+    if (r.readUInt16LE(2) !== 1 || r.readUInt32LE(4) !== 128 || r.readBigUInt64LE(8) !== sequence || r.readUInt32LE(16) !== 1 || r.readUInt32LE(20) !== 1) {
+      throw new Error("Invalid NES bus/timeline envelope.");
+    }
+    if (index && cycle < BigInt(records[index - 1].cycle)) {
+      throw new Error("Capture clock moved backwards.");
+    }
+    if (r.readUInt16LE(0) === 5) {
+      records.push(decodeNesTimeline(r));
+      continue;
+    }
+    const direction = r[45], actor = r[46], context = r[47], target = r[102], outcome2 = r[103], n = r[104];
+    const hasWrites = n > 0;
+    if (r.readUInt16LE(0) !== 4 || direction > 1 || actor > 3 || context > 2 || ordinal !== 0n !== (context === 1) || r.readUInt16LE(56) > 340 || r.readUInt16LE(58) > 311 || r[101] > 7 || target > 5 || outcome2 > 1 || n > 2 || r[118] > 3 || r.subarray(105, 108).some(Boolean) || r[119] || r.readUInt32LE(124) || !target && (outcome2 || n) || target && !direction || target && outcome2 === 0 !== hasWrites || target === 5 && outcome2 !== 1) {
+      throw new Error("Invalid NES bus/PPU record.");
+    }
+    const mapper = [...r.subarray(60, 78)];
+    validateNesMapper(mapper);
+    const writes = [];
+    for (let byte = 0; byte < 2; byte++) {
+      const offset = r.readUInt32LE(108 + byte * 4), value = r[116 + byte];
+      if (byte >= n) {
+        if (offset || value) {
+          throw new Error("Unused NES PPU effect bytes must be zero.");
+        }
+      } else {
+        if (target === 2 && offset >= 2048 || target === 3 && (offset >= 32 || value >= 64) || target === 4 && offset >= 256) {
+          throw new Error("NES PPU destination exceeds its storage.");
+        }
+        writes.push({ offset, value });
+      }
+    }
+    const address2 = r.readUInt16LE(42);
+    const ppuPort = address2 >= 8192 && address2 < 16384 ? address2 & 7 : -1;
+    const dataWrite = direction === 1 && (ppuPort === 4 || ppuPort === 7);
+    if (!!target !== dataWrite || target && ppuPort === 4 && target !== 4 || target === 4 && ppuPort !== 4) {
+      throw new Error("NES PPU effect does not match its CPU port.");
+    }
+    let effect = null;
+    if (target) {
+      effect = {
+        target: ["chr-ram", "ciram", "palette", "oam", "chr-rom"][target - 1],
+        outcome: outcome2 ? "blocked" : "written",
+        bytes: writes
+      };
+    }
+    records.push({
+      sequence: String(sequence),
+      ordinal: String(ordinal),
+      cycle: String(cycle),
+      pc: r.readUInt16LE(40),
+      address: r.readUInt16LE(42),
+      value: r[44],
+      direction: direction ? "write" : "read",
+      actor: ["cpu", "oam-dma", "dmc-dma", "dma-dummy"][actor],
+      context: ["unattributed", "instruction", "interrupt"][context],
+      pcPrgOffset: physical(r.readUInt32LE(48)),
+      prgOffset: physical(r.readUInt32LE(52)),
+      dot: r.readUInt16LE(56),
+      scanline: r.readUInt16LE(58),
+      mapper,
+      before: decodeNesPPUState(r, 78),
+      after: decodeNesPPUState(r, 88),
+      control: r[98],
+      mask: r[99],
+      status: r[100],
+      lines: r[101],
+      ppuMapping: r[118] ? {
+        space: ["chr-rom", "chr-ram", "ciram"][r[118] - 1],
+        offset: r.readUInt32LE(120)
+      } : null,
+      effect
+    });
+  }
+  return records;
+}
+
+// packages/capture/src/target-payload.ts
+var snesLimits = {
+  a: 65535,
+  x: 65535,
+  y: 65535,
+  s: 65535,
+  d: 65535,
+  db: 255,
+  pb: 255,
+  pc: 65535,
+  p: 255,
+  e: 1
+};
+var nesLimits = {
+  a: 255,
+  x: 255,
+  y: 255,
+  s: 255,
+  p: 255,
+  pc: 65535,
+  mapper: 4,
+  select: 7,
+  prgMode: 1,
+  chrMode: 1,
+  ramEnabled: 1,
+  ramWritable: 1,
+  mirroring: 3,
+  irqLatch: 255,
+  irqEnabled: 1,
+  r0: 255,
+  r1: 255,
+  r2: 255,
+  r3: 255,
+  r4: 255,
+  r5: 255,
+  r6: 255,
+  r7: 255,
+  prg0: 4294967295
+};
+var bounded = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+function readCaptureTargetPayload(codec, version, state) {
+  if (codec === "snes.sa1" && version === 1 || codec === "snes.65816" && version === 2) {
+    if (!isSa1State(state, codec === "snes.65816")) {
+      throw new Error("Invalid SA-1 mapped instruction state.");
+    }
+    const snapshot = Object.freeze({ ...state });
+    if (codec === "snes.sa1") {
+      return Object.freeze({ codec, version: 1, state: snapshot });
+    }
+    return Object.freeze({ codec, version: 2, state: snapshot });
+  }
+  if (version === 1 && codec === "snes.superfx") {
+    const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
+    const origin = (v) => bounded(v, 16777215) || bounded(v, 4294967295) && (v === 4294967295 || v >= 2147483648 && v <= 2164260863);
+    if (Object.keys(state).length !== 6 || !bounded(sfr, 65535) || !bounded(sourceRegister, 15) || !bounded(destinationRegister, 15) || !origin(origin0) || !origin(origin1) || !origin(origin2)) {
+      throw new Error("Invalid GSU instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 })
+    });
+  }
+  if (version !== 1 || codec !== "snes.65816" && codec !== "nes.2a03") {
+    throw new Error("Unsupported capture target codec/version.");
+  }
+  const limits = codec === "snes.65816" ? snesLimits : nesLimits;
+  for (const [key, max] of Object.entries(limits)) {
+    const value = state[key];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
+      throw new Error(`Invalid ${codec} register ${key}.`);
+    }
+  }
+  for (const key of Object.keys(state)) {
+    if (Object.hasOwn(limits, key)) {
+      continue;
+    }
+    const value = state[key];
+    if (codec !== "nes.2a03" || !["prg1", "prg2"].includes(key) || typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 4294967295) {
+      throw new Error(`Unknown or invalid ${codec} field ${key}.`);
+    }
+  }
+  if (codec === "nes.2a03" && state.mapper !== 0 && state.mapper !== 4) {
+    throw new Error("Unsupported captured NES mapper.");
+  }
+  if (codec === "snes.65816") {
+    if (!isSnesState(state)) {
+      throw new Error("Invalid SNES state.");
+    }
+    return Object.freeze({ codec, version: 1, state: Object.freeze({ ...state }) });
+  }
+  if (!isNesState(state)) {
+    throw new Error("Invalid NES state.");
+  }
+  return Object.freeze({ codec, version: 1, state: Object.freeze({ ...state }) });
+}
+function isSnesState(state) {
+  return Object.keys(snesLimits).every((key) => typeof state[key] === "number");
+}
+function isNesState(state) {
+  return Object.keys(nesLimits).every((key) => typeof state[key] === "number");
+}
+function isSa1State(state, host) {
+  if (Object.keys(state).length !== 21 || !Object.entries(snesLimits).every(([key, max]) => bounded(state[key], max))) {
+    return false;
+  }
+  if (!["cxb", "dxb", "exb", "fxb"].every(
+    (key) => bounded(state[key], 135) && (state[key] & 120) === 0
+  )) {
+    return false;
+  }
+  if (!bounded(state.bwbank, host ? 31 : 255) || !bounded(state.bitmap2bpp, 1) || !bounded(state.vectorEntry, host ? 0 : 3)) {
+    return false;
+  }
+  return ["origin0", "origin1", "origin2", "origin3"].every((key) => {
+    const origin = state[key];
+    if (!bounded(origin, 4294967295)) {
+      return false;
+    }
+    return origin <= 16777215 || origin === 4294967295 || origin >= 2147483648 && origin <= 2147485695 || origin >= 2164260864 && origin <= 2214592511;
+  });
+}
 
 // packages/capture/src/capture-v2.ts
 var maxU64 = (1n << 64n) - 1n;
 var captureScope = (value) => {
-  if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
+  if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
     throw new Error("Unsupported capture scope.");
   }
   return value;
@@ -868,7 +1258,7 @@ var captureSession = (value) => {
 function isFieldRecord(value) {
   return typeof value === "object" && value !== null;
 }
-var bounded = (text, max) => typeof text === "string" && text.length > 0 && !text.includes("\0") && new TextEncoder().encode(text).length <= max;
+var bounded2 = (text, max) => typeof text === "string" && text.length > 0 && !text.includes("\0") && new TextEncoder().encode(text).length <= max;
 function validateCaptureRequest(value) {
   if (!isFieldRecord(value)) {
     throw new Error("Invalid capture request.");
@@ -936,7 +1326,7 @@ function validateCaptureRequest(value) {
       scope: value.scope
     });
     const producer = value.producer;
-    if (!bounded(value.file, 4096) || typeof value.file !== "string" || !/^(?:\/|[a-z]:[/\\]|\\\\)/i.test(value.file) || typeof value.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romContentSha256) || value.romFileSha256 !== void 0 && (typeof value.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romFileSha256)) || !isFieldRecord(producer) || !bounded(producer.id, 256) || !bounded(producer.revision, 1024) || Object.keys(producer).some((key) => !["id", "revision"].includes(key))) {
+    if (!bounded2(value.file, 4096) || typeof value.file !== "string" || !/^(?:\/|[a-z]:[/\\]|\\\\)/i.test(value.file) || typeof value.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romContentSha256) || value.romFileSha256 !== void 0 && (typeof value.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romFileSha256)) || !isFieldRecord(producer) || !bounded2(producer.id, 256) || !bounded2(producer.revision, 1024) || Object.keys(producer).some((key) => !["id", "revision"].includes(key))) {
       throw new Error(
         "Native file capture requires an absolute bounded path and exact ROM/producer identity."
       );
@@ -994,6 +1384,9 @@ function validateCaptureRequest(value) {
 var validateCaptureCapabilities = (value, scope = "snes.65816.instructions") => {
   captureScope(scope);
   let reserve = scope === "nes.2a03.instructions" ? 91 : 71;
+  if (scope === "snes.sa1.instructions" || scope === "snes.65816.instructions" && isFieldRecord(value) && value.requiredReserveBytes === 94) {
+    reserve = 94;
+  }
   if (scope === "nes.cpu-bus-ppu") {
     reserve = 128;
   }
@@ -1073,13 +1466,679 @@ var validateCapturePosition = (value, session, scope) => {
   assertCapturePosition(value, session, scope);
   return value;
 };
+var captureCrc32c = (bytes, zeroChecksum = false) => crc32cBytes(bytes, zeroChecksum);
+var captureChunkRecords = (chunk) => {
+  if ("instructions" in chunk) {
+    return chunk.instructions;
+  }
+  if (chunk.scope === "snes.cpu-bus") {
+    return chunk.accesses;
+  }
+  return chunk.events;
+};
+function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
+  captureSession(session);
+  captureScope(scope);
+  const b = decodeCaptureChunkBytes(bytes);
+  if (b.toString("hex", 8, 24) !== session) {
+    throw new Error("Capture chunk belongs to another session.");
+  }
+  const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count = b.readUInt32LE(40);
+  const through = first + BigInt(count) - 1n;
+  const maxRecords = scope === "snes.65816.instructions" || scope === "snes.superfx.instructions" ? 3854 : 4095;
+  if (!sequence || !first || !count || count > maxRecords || through > maxU64) {
+    throw new Error("Invalid capture sequence range.");
+  }
+  const identity = {
+    session,
+    sequence: String(sequence),
+    first: String(first),
+    through: String(through)
+  };
+  if (scope === "snes.cpu-bus") {
+    const accesses = [];
+    for (const access of decodeBusAccesses(b, first, count)) {
+      if ("kind" in access) {
+        throw new Error("Bus capture chunk contains a transfer marker.");
+      }
+      accesses.push(access);
+    }
+    return {
+      ...identity,
+      scope,
+      accesses
+    };
+  }
+  if (scope === "snes.cpu-bus-transfers" || scope === "snes.cpu-bus-ppu") {
+    return {
+      ...identity,
+      scope,
+      events: decodeBusAccesses(b, first, count, true, scope === "snes.cpu-bus-ppu")
+    };
+  }
+  if (scope === "nes.cpu-bus-ppu") {
+    return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
+  }
+  const nes = scope === "nes.2a03.instructions";
+  const gsu = scope === "snes.superfx.instructions";
+  const profiles = {
+    "snes.65816.instructions": { id: 0, codec: "snes.65816" },
+    "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
+    "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.sa1.instructions": { id: 3, codec: "snes.sa1" }
+  };
+  const { id: profileId, codec } = profiles[scope];
+  const instructions = [];
+  let offset = 64;
+  for (let i = 0; i < count; i++) {
+    if (offset + 68 > b.length) {
+      throw new Error("Truncated capture record.");
+    }
+    const length = b.readUInt32LE(offset + 4), n = b[offset + 48];
+    const event = first + BigInt(i), ordinal = b.readBigUInt64LE(offset + 32), address2 = b.readBigUInt64LE(offset + 40);
+    const version = b.readUInt16LE(offset + 2);
+    const hostMapping = scope === "snes.65816.instructions" && version === 2;
+    const mapped = hostMapping || scope === "snes.sa1.instructions";
+    let stateSize = nes ? 37 : 16;
+    if (mapped) {
+      stateSize = 39;
+    }
+    if (b.readUInt16LE(offset) !== 1 || version !== 1 && !hostMapping || b.readUInt32LE(offset + 16) !== profileId || b.readUInt32LE(offset + 20) !== profileId) {
+      throw new Error("Unsupported required capture record.");
+    }
+    if (n < 1 || n > (nes || gsu ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
+      throw new Error("Invalid instruction record length.");
+    }
+    if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || address2 > (nes ? 0xffffn : 0xffffffn)) {
+      throw new Error("Instruction identity disagrees with capture scope.");
+    }
+    const r = offset + 51 + n;
+    let state;
+    if (gsu) {
+      state = {
+        sfr: b.readUInt16LE(r),
+        sourceRegister: b[r + 2],
+        destinationRegister: b[r + 3],
+        origin0: b.readUInt32LE(r + 4),
+        origin1: b.readUInt32LE(r + 8),
+        origin2: b.readUInt32LE(r + 12)
+      };
+      for (let index = n; index < 3; index++) {
+        if (state["origin" + index] !== 4294967295) {
+          throw new Error("Unused GSU fetch origin.");
+        }
+      }
+    } else if (nes) {
+      state = {
+        a: b[r],
+        x: b[r + 1],
+        y: b[r + 2],
+        s: b[r + 3],
+        p: b[r + 4],
+        pc: b.readUInt16LE(r + 5),
+        mapper: b.readUInt16LE(r + 7),
+        select: b[r + 9],
+        prgMode: b[r + 10],
+        chrMode: b[r + 11],
+        ramEnabled: b[r + 20],
+        ramWritable: b[r + 21],
+        mirroring: b[r + 22],
+        irqLatch: b[r + 23],
+        irqEnabled: b[r + 24]
+      };
+      for (let bank = 0; bank < 8; bank++) {
+        state[`r${bank}`] = b[r + 12 + bank];
+      }
+      for (let byte = 0; byte < n; byte++) {
+        state[`prg${byte}`] = b.readUInt32LE(r + 25 + byte * 4);
+      }
+      if (state.pc !== Number(address2) || ![0, 4].includes(state.mapper) || state.select > 7 || state.prgMode > 1 || state.chrMode > 1) {
+        throw new Error("Captured NES PC/mapper state is invalid.");
+      }
+    } else {
+      state = {
+        a: b.readUInt16LE(r),
+        x: b.readUInt16LE(r + 2),
+        y: b.readUInt16LE(r + 4),
+        s: b.readUInt16LE(r + 6),
+        d: b.readUInt16LE(r + 8),
+        db: b[r + 10],
+        pb: b[r + 11],
+        pc: b.readUInt16LE(r + 12),
+        p: b[r + 14],
+        e: b[r + 15]
+      };
+      if (mapped) {
+        for (let slot = 0; slot < 4; slot++) {
+          const origin = b.readUInt32LE(r + 16 + 4 * slot);
+          if (slot >= n && origin !== 4294967295) {
+            throw new Error("Unused SA-1 fetch origin.");
+          }
+          state["origin" + slot] = origin;
+        }
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, field) => {
+          state[name] = b[r + 32 + field];
+        });
+      }
+      if (state.e > 1 || (state.pb << 16 | state.pc) !== Number(address2)) {
+        throw new Error("Captured PC/state mismatch.");
+      }
+    }
+    const cycle = b.readBigUInt64LE(offset + 24);
+    if (i && cycle < BigInt(instructions[i - 1].cycle)) {
+      throw new Error("Capture clock moved backwards.");
+    }
+    instructions.push({
+      sequence: String(event),
+      ordinal: String(ordinal),
+      cycle: String(cycle),
+      address: Number(address2),
+      detail: { bytes: [...b.subarray(offset + 51, r)], state },
+      target: readCaptureTargetPayload(codec, version, state)
+    });
+    offset += length;
+  }
+  if (offset !== b.length) {
+    throw new Error("Capture record count does not consume the payload exactly.");
+  }
+  return {
+    ...identity,
+    scope,
+    instructions
+  };
+}
+var decodeBusAccesses = (b, first, count, transfers = false, ppu = false) => {
+  if (!transfers && b.length !== 64 + count * 64) {
+    throw new Error("Invalid bus record payload length.");
+  }
+  const accesses = [];
+  const actors = ["cpu", "dma", "hdma"];
+  const phases = ["cpu", "dma", "hdma-table", "hdma-indirect", "hdma-transfer"];
+  const contexts = ["unattributed", "instruction", "interrupt", "wait", "stop"];
+  let lastCycle = 0n;
+  let offset = 64;
+  for (let i = 0; i < count; i++) {
+    if (offset + 64 > b.length) {
+      throw new Error("Truncated bus/transfer record.");
+    }
+    if (transfers && b.readUInt16LE(offset) === 3) {
+      const marker = decodeTransfer(b, offset, first + BigInt(i));
+      if (BigInt(marker.cycle) < lastCycle) {
+        throw new Error("Capture clock moved backwards.");
+      }
+      lastCycle = BigInt(marker.cycle);
+      accesses.push(marker);
+      offset += 80;
+      continue;
+    }
+    const extended = ppu && b.readUInt16LE(offset + 2) === 2;
+    const length = extended ? 88 : 64;
+    if (b.readUInt16LE(offset) !== 2 || b.readUInt16LE(offset + 2) !== (extended ? 2 : 1) || b.readUInt32LE(offset + 4) !== length || offset + length > b.length || b.readUInt32LE(offset + 16) !== 0 || b.readUInt32LE(offset + 20) !== 0 || b.readUInt16LE(offset + 62) !== 0) {
+      throw new Error("Unsupported required bus capture record.");
+    }
+    const event = first + BigInt(i);
+    const cycle = b.readBigUInt64LE(offset + 24);
+    const ordinal = b.readBigUInt64LE(offset + 32);
+    const address2 = b.readBigUInt64LE(offset + 40);
+    const pc = b.readUInt32LE(offset + 48);
+    const direction = b[offset + 53], actor = b[offset + 54], channel = b[offset + 55];
+    const phase = b[offset + 56], context = b[offset + 57];
+    const hcounter = b.readUInt16LE(offset + 58), vcounter = b.readUInt16LE(offset + 60);
+    if (b.readBigUInt64LE(offset + 8) !== event || address2 > 0xffffffn || pc > 16777215) {
+      throw new Error("Bus identity disagrees with capture scope.");
+    }
+    const expectedActor = phase === 0 ? 0 : 2;
+    const phaseActor = phase === 1 ? 1 : expectedActor;
+    if (direction > 1 || phase >= phases.length || actor !== phaseActor || (actor === 0 ? channel !== 255 : channel > 7) || (phase === 2 || phase === 3) && direction !== 0 || context >= contexts.length || ordinal !== 0n !== (context === 1) || hcounter >= 1368 || vcounter >= 313) {
+      throw new Error("Invalid bus attribution or timing fields.");
+    }
+    if (cycle < lastCycle) {
+      throw new Error("Capture clock moved backwards.");
+    }
+    lastCycle = cycle;
+    const port = Number(address2) & 65535;
+    const dataPort = direction === 1 && !(Number(address2) & 4194304) && [8452, 8472, 8473, 8482].includes(port);
+    if (ppu && extended !== dataPort) {
+      throw new Error("Missing or misplaced PPU effect.");
+    }
+    accesses.push({
+      ...extended ? { ppu: decodePPUEffect(b, offset, port) } : {},
+      sequence: String(event),
+      ordinal: String(ordinal),
+      cycle: String(cycle),
+      address: Number(address2),
+      pc,
+      value: b[offset + 52],
+      direction: direction === 0 ? "read" : "write",
+      actor: actors[actor],
+      channel: actor === 0 ? null : channel,
+      phase: phases[phase],
+      context: contexts[context],
+      hcounter,
+      vcounter
+    });
+    offset += length;
+  }
+  if (offset !== b.length) {
+    throw new Error("Capture record count does not consume the payload exactly.");
+  }
+  return accesses;
+};
+var decodeTransfer = (b, offset, event) => {
+  if (offset + 80 > b.length || b.readUInt16LE(offset + 2) !== 1 || b.readUInt32LE(offset + 4) !== 80 || b.readUInt32LE(offset + 16) !== 0 || b.readUInt32LE(offset + 20) !== 0 || b.readUInt32LE(offset + 76) !== 0) {
+    throw new Error("Unsupported transfer capture record.");
+  }
+  const sequence = b.readBigUInt64LE(offset + 8), ordinal = b.readBigUInt64LE(offset + 32), transferId = b.readBigUInt64LE(offset + 40), pc = b.readUInt32LE(offset + 48);
+  const boundary = b[offset + 52], actor = b[offset + 53], channel = b[offset + 54], context = b[offset + 55];
+  const hcounter = b.readUInt16LE(offset + 56), vcounter = b.readUInt16LE(offset + 58), transferred = b.readUInt32LE(offset + 72);
+  const owned = ordinal !== 0n;
+  if (sequence !== event || pc > 16777215 || boundary > 2 || actor !== 1 && actor !== 2 || channel > 7 || context > 4 || owned !== (context === 1) || hcounter >= 1368 || vcounter >= 313 || b[offset + 71] > 15 || boundary === 0 && (transferId !== event || transferred !== 0) || boundary !== 0 && (transferId >= event || transferred < 1 || transferred > 65536) || actor === 2 && (boundary === 2 || transferred > 4)) {
+    throw new Error("Invalid transfer boundary identity, attribution or counters.");
+  }
+  return {
+    kind: "transfer",
+    sequence: String(sequence),
+    ordinal: String(ordinal),
+    cycle: String(b.readBigUInt64LE(offset + 24)),
+    transferId: String(transferId),
+    pc,
+    boundary: ["begin", "complete", "interrupted"][boundary],
+    actor: actor === 1 ? "dma" : "hdma",
+    channel,
+    context: ["unattributed", "instruction", "interrupt", "wait", "stop"][context],
+    hcounter,
+    vcounter,
+    transferred,
+    configuration: {
+      dmap: b[offset + 60],
+      bbad: b[offset + 61],
+      a1t: b.readUInt16LE(offset + 62),
+      a1b: b[offset + 64],
+      dasb: b[offset + 65],
+      das: b.readUInt16LE(offset + 66),
+      a2a: b.readUInt16LE(offset + 68),
+      ntlr: b[offset + 70],
+      flags: b[offset + 71]
+    }
+  };
+};
+var decodePPUEffect = (b, offset, port) => {
+  const target = b[offset + 64], outcome2 = b[offset + 65], count = b[offset + 66], flags = b[offset + 67];
+  const hcounter = b.readUInt16LE(offset + 68), vcounter = b.readUInt16LE(offset + 70);
+  let expectedTarget = 1;
+  if (port === 8482) {
+    expectedTarget = 2;
+  }
+  if (port === 8452) {
+    expectedTarget = 3;
+  }
+  if (target !== expectedTarget || outcome2 > 2 || count > 2 || flags > 15 || (flags & 3) === 3 || target !== 1 && flags & 8 || hcounter >= 1368 || vcounter >= 313 || b.readUInt32LE(offset + 82) !== 0 || b.readUInt16LE(offset + 86) !== 0) {
+    throw new Error("Invalid PPU effect identity, flags or raster.");
+  }
+  if (outcome2 === 0 && (count === 0 || target === 1 && count !== 1 || target === 2 && count !== 2) || outcome2 !== 0 && count !== 0 || outcome2 === 1 && (target !== 1 || !(flags & 2)) || outcome2 === 2 && (target === 1 || flags & 2)) {
+    throw new Error("Invalid PPU effect outcome or byte count.");
+  }
+  const bytes = [];
+  const vramBytes = flags & 8 ? 131072 : 65536;
+  for (let i = 0; i < 2; i++) {
+    const address2 = b.readUInt32LE(offset + 72 + i * 4), value = b[offset + 80 + i];
+    if (i >= count) {
+      if (address2 || value) {
+        throw new Error("Nonzero unused PPU effect slot.");
+      }
+      continue;
+    }
+    let bound = vramBytes;
+    if (target === 2) {
+      bound = 512;
+    }
+    if (target === 3) {
+      bound = 544;
+    }
+    if (address2 >= bound || target === 1 && ((address2 & 1) !== (port & 1) || value !== b[offset + 52]) || target === 2 && (i === 0 ? (address2 & 1) !== 0 : address2 !== bytes[0].address + 1 || value !== (b[offset + 52] & 127)) || target === 3 && i === count - 1 && value !== b[offset + 52]) {
+      throw new Error("Invalid PPU physical byte address or value.");
+    }
+    bytes.push({ address: address2, value });
+  }
+  return {
+    target: ["vram", "cgram", "oam"][target - 1],
+    outcome: ["written", "blocked", "latched"][outcome2],
+    forcedBlank: Boolean(flags & 1),
+    renderingRestricted: Boolean(flags & 2),
+    implementation: flags & 4 ? "accurate" : "performance",
+    vramBytes: target === 1 ? vramBytes : null,
+    bytes,
+    hcounter,
+    vcounter
+  };
+};
+
+// packages/capture/src/capture-file-reader.ts
+var CaptureFrameReader = class {
+  #read;
+  #windowBytes;
+  #buffer = Buffer.alloc(0);
+  #start = 0;
+  #valid = 0;
+  /**
+   * Window bytes are in [1, 1048576], default 1 MiB. Every component must fit.
+   * The cap amortizes small metadata reads without loading an entire archive.
+   */
+  constructor(read, windowBytes = 1048576) {
+    if (!Number.isSafeInteger(windowBytes) || windowBytes < 1 || windowBytes > 1048576) {
+      throw new Error("Invalid capture read-ahead window.");
+    }
+    this.#read = read;
+    this.#windowBytes = windowBytes;
+  }
+  /**
+   * Read one validated component (at most 256 KiB), bounded by a snapshot or
+   * durable watermark. Short I/O is retried. Premature EOF is always an error.
+   * @param length Component bytes, no larger than the read window.
+   * @param offset Absolute nonnegative file position.
+   * @param limit Exclusive snapshot/durable byte boundary.
+   * @returns Owned component bytes, valid across subsequent refills.
+   */
+  async read(length, offset, limit) {
+    if (!Number.isSafeInteger(length) || length < 0 || length > Math.min(262144, this.#windowBytes) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || offset + length > limit) {
+      throw new Error("Torn capture frame or invalid component length.");
+    }
+    const relative = offset - this.#start;
+    let available = 0;
+    if (relative >= 0 && relative <= this.#valid) {
+      available = Math.min(this.#valid - relative, limit - offset);
+    }
+    if (available >= length) {
+      return Buffer.from(this.#buffer.subarray(relative, relative + length));
+    }
+    const nextLength = Math.min(this.#windowBytes, limit - offset);
+    const next = this.#buffer.length >= nextLength ? this.#buffer : Buffer.allocUnsafe(nextLength);
+    if (available) {
+      this.#buffer.copy(next, 0, relative, relative + available);
+    }
+    this.#buffer = next;
+    this.#valid = 0;
+    let got = available;
+    while (got < nextLength) {
+      const { bytesRead } = await this.#read(this.#buffer, got, nextLength - got, offset + got);
+      if (!bytesRead) {
+        throw new Error("Torn capture frame.");
+      }
+      got += bytesRead;
+    }
+    this.#start = offset;
+    this.#valid = got;
+    return Buffer.from(this.#buffer.subarray(0, length));
+  }
+};
+
+// packages/capture/src/capture-file.ts
+import { open, lstat } from "node:fs/promises";
+import { setImmediate as yieldToMessages } from "node:timers/promises";
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var consumerRejected = (failed) => failed;
+var CaptureTruncationError = class extends Error {
+};
+function validateCaptureMetadata(m) {
+  if (!isRecord(m)) {
+    throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
+  }
+  const producer = m.producer;
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+    throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
+  }
+}
+var checkCaptureSize = (size, options) => {
+  const limit = options.maxBytes ?? Number.MAX_SAFE_INTEGER;
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error("Capture maximum bytes must be a positive safe integer.");
+  }
+  if (size > limit) {
+    throw new Error(
+      `Capture is ${(size / 1024 ** 3).toFixed(2)} GiB and exceeds the import byte limit of ${(limit / 1024 ** 3).toFixed(2)} GiB (${limit} bytes). Increase limits.captureBytes in .uttori/project.json for a Git source project, or asm.trace.maxImportSizeMiB for other trace imports.`
+    );
+  }
+};
+function headerAllocationAccepted(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 4718656 && value <= 64 * 1024 * 1024;
+}
+function assertCaptureFileHeader(value) {
+  if (!isRecord(value)) {
+    throw new Error("Missing capture session header.");
+  }
+  validateCaptureMetadata(value);
+  captureSession(value.session);
+  captureScope(value.scope);
+  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
+    throw new Error("Capture scope and architecture disagree.");
+  }
+  const clock = value.clock;
+  if (!isRecord(clock) || clock.id !== (value.architecture === "65xx.2a03" ? "nes.master" : "snes.master") || !captureU64(clock.numerator) || !captureU64(clock.denominator)) {
+    throw new Error("Invalid session clock domain.");
+  }
+  if (value.format !== "uttori-ares-capture" || value.version !== 2 || value.ownership !== "durable-prefix" || value.compression !== "none" && value.compression !== "zstd" || value.checksum !== "crc32c" || value.maxChunkBytes !== 262144 || !headerAllocationAccepted(value.allocatedBytes)) {
+    throw new Error("Unsupported capture session contract.");
+  }
+}
+var validateCaptureFileHeader = (value) => {
+  assertCaptureFileHeader(value);
+  return value;
+};
+var readCaptureBytes = async (handle, length, offset) => {
+  const bytes = Buffer.allocUnsafe(length);
+  let got = 0;
+  while (got < length) {
+    const result = await handle.read(bytes, got, length - got, offset + got);
+    if (!result.bytesRead) {
+      throw new Error("Torn capture frame.");
+    }
+    got += result.bytesRead;
+  }
+  return bytes;
+};
+var readCaptureFileHeader = async (file, options = {}) => {
+  options.signal?.throwIfAborted();
+  const handle = await open(file, "r");
+  try {
+    checkCaptureSize((await handle.stat()).size, options);
+    const prefix = await readCaptureBytes(handle, 12, 0);
+    if (prefix.toString("ascii", 0, 4) !== "ACS2") {
+      throw new Error("Missing capture session header.");
+    }
+    const length = prefix.readUInt32LE(4);
+    if (length > 65536) {
+      throw new Error("Capture metadata length exceeds bounds.");
+    }
+    const body = await readCaptureBytes(handle, length, 12);
+    if (captureCrc32c(body) !== prefix.readUInt32LE(8)) {
+      throw new Error("Capture metadata checksum mismatch.");
+    }
+    options.signal?.throwIfAborted();
+    return validateCaptureFileHeader(
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body))
+    );
+  } finally {
+    await handle.close();
+  }
+};
+var recoverCaptureFile = async (file, accept, options = {}) => {
+  options.signal?.throwIfAborted();
+  const handle = await open(file, "r");
+  let before;
+  try {
+    before = await handle.stat();
+    checkCaptureSize(before.size, options);
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+  let offset = 0;
+  const reader = new CaptureFrameReader((buffer, start, length, position) => {
+    options.signal?.throwIfAborted();
+    return handle.read(buffer, start, length, position);
+  });
+  const read = async (length) => {
+    options.signal?.throwIfAborted();
+    if (offset + length > before.size) {
+      throw new CaptureTruncationError("Torn capture frame or missing terminal frame.");
+    }
+    checkCaptureSize(offset + length, options);
+    const started = options.onTiming ? performance.now() : 0;
+    const b = await reader.read(length, offset, before.size);
+    options.onTiming?.("read", performance.now() - started);
+    offset += length;
+    return b;
+  };
+  const json = async (prefix) => {
+    const length = prefix.readUInt32LE(4);
+    if (length > 65536) {
+      throw new Error("Capture metadata length exceeds bounds.");
+    }
+    const body = await read(length);
+    if (captureCrc32c(body) !== prefix.readUInt32LE(8)) {
+      throw new Error("Capture metadata checksum mismatch.");
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  };
+  let header;
+  try {
+    const prefix = await read(12);
+    if (prefix.toString("ascii", 0, 4) !== "ACS2") {
+      throw new Error("Missing capture session header.");
+    }
+    header = validateCaptureFileHeader(await json(prefix));
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+  let chunkThrough = 0n, eventThrough = 0n, lastCycle = 0n;
+  let pending;
+  let consumerFailed = false;
+  try {
+    while (true) {
+      const prefix = await read(12), magic = prefix.toString("ascii", 0, 4);
+      if (magic === "ACT2") {
+        if (pending) {
+          throw new Error("Uncommitted capture chunk before another chunk.");
+        }
+        const envelope = Buffer.concat([prefix, await read(52)]);
+        if (envelope.readUInt16LE(6) !== 0 && header.compression === "none") {
+          throw new Error("Compressed chunk in an uncompressed capture session.");
+        }
+        const length = envelope.readUInt32LE(48);
+        if (length > 262144 - 64) {
+          throw new Error("Capture chunk exceeds negotiated bound.");
+        }
+        const bytes = Buffer.concat([envelope, await read(length)]);
+        const started = options.onTiming ? performance.now() : 0;
+        pending = decodeCaptureChunk(bytes, header.session, header.scope);
+        options.onTiming?.("decode", performance.now() - started);
+        if (BigInt(pending.sequence) !== chunkThrough + 1n || BigInt(pending.first) !== eventThrough + 1n || BigInt(captureChunkRecords(pending)[0].cycle) < lastCycle) {
+          throw new Error("Noncontiguous capture history.");
+        }
+      } else if (magic === "ACK2") {
+        const checkpoint = await json(prefix);
+        if (!isRecord(checkpoint) || !pending || checkpoint.session !== header.session || checkpoint.chunkThrough !== pending.sequence || checkpoint.eventThrough !== pending.through) {
+          throw new Error("Checkpoint does not match the pending chunk.");
+        }
+        if (accept) {
+          try {
+            const started = options.onTiming ? performance.now() : 0;
+            await accept(pending);
+            options.onTiming?.("consume", performance.now() - started);
+          } catch (error) {
+            consumerFailed = true;
+            throw error;
+          }
+        }
+        chunkThrough = BigInt(pending.sequence);
+        eventThrough = BigInt(pending.through);
+        lastCycle = BigInt(captureChunkRecords(pending).at(-1).cycle);
+        pending = void 0;
+        options.onProgress?.(offset, before.size);
+        await yieldToMessages(void 0, { signal: options.signal });
+      } else if (magic === "END2") {
+        const terminal = validateCapturePosition(await json(prefix), header.session, header.scope);
+        if (pending || terminal.state !== "complete" || captureU64(terminal.producedThrough) !== eventThrough || captureU64(terminal.producedChunks) !== chunkThrough) {
+          throw new Error("Terminal capture totals disagree with the committed prefix.");
+        }
+        const after = await handle.stat();
+        if (after.size !== offset) {
+          throw new Error("Unexpected bytes after capture terminal.");
+        }
+        if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
+          throw new Error("Capture archive changed while being read.");
+        }
+        options.onProgress?.(offset, before.size);
+        options.signal?.throwIfAborted();
+        return {
+          header,
+          complete: true,
+          chunkThrough: String(chunkThrough),
+          eventThrough: String(eventThrough)
+        };
+      } else {
+        throw new Error("Unknown required capture frame.");
+      }
+    }
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    if (consumerRejected(consumerFailed)) {
+      throw error;
+    }
+    return {
+      header,
+      complete: false,
+      chunkThrough: String(chunkThrough),
+      eventThrough: String(eventThrough),
+      reason: error instanceof Error ? error.message : String(error),
+      ...error instanceof CaptureTruncationError ? { reasonCode: "truncated" } : {}
+    };
+  } finally {
+    await handle.close();
+  }
+};
 
 // packages/capture/src/capture-context.ts
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile } from "node:fs/promises";
+import { lstat as lstat2, readFile } from "node:fs/promises";
 import path from "node:path";
-var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+async function verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal) {
+  const session = boundaries[chip + "Session"];
+  const through = boundaries[chip + "EventThrough"];
+  if (!present && session === void 0 && through === void 0) {
+    return;
+  }
+  if (!present || typeof session !== "string") {
+    throw new Error(`Incomplete ${chip} companion.`);
+  }
+  const file = path.join(directory, chip + ".act2");
+  const header = await readCaptureFileHeader(file, { signal });
+  if (header.scope !== `snes.${chip}.instructions` || header.session !== session || header.romContentSha256 !== identity.romContentSha256 || header.producer.id !== identity.producer.id || header.producer.revision !== identity.producer.revision || identity.clock !== void 0 && (identity.clock.numerator !== header.clock.numerator || identity.clock.denominator !== header.clock.denominator)) {
+    throw new Error("Cartridge processor companion identity mismatch.");
+  }
+  const start = isRecord2(boundaries.start) ? boundaries.start.masterClock : void 0;
+  const end = isRecord2(boundaries.end) ? boundaries.end.masterClock : void 0;
+  const firstClock = captureU64(start), lastClock = captureU64(end);
+  if (firstClock > lastClock) {
+    throw new Error("Invalid cartridge processor capture clock window.");
+  }
+  const result = await recoverCaptureFile(
+    file,
+    (chunk) => {
+      if (!("instructions" in chunk) || chunk.scope !== `snes.${chip}.instructions` || BigInt(chunk.instructions[0].cycle) < firstClock || BigInt(chunk.instructions.at(-1).cycle) > lastClock) {
+        throw new Error("Cartridge instruction outside the parent capture window.");
+      }
+    },
+    { signal }
+  );
+  if (!result.complete || result.eventThrough !== through) {
+    throw new Error("Cartridge processor companion terminal count mismatch.");
+  }
+}
+var verifySuperFxCompanion = verifyCartridgeCompanion.bind(void 0, "superfx");
+var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var digestFile = async (file, signal) => {
   const hash = createHash("sha256");
   for await (const bytes of createReadStream(file, { signal })) {
@@ -1090,19 +2149,19 @@ var digestFile = async (file, signal) => {
   }
   return hash.digest("hex");
 };
-var verifyCaptureContext = async (directory, identity, signal) => {
+var verifyContext = async (directory, identity, scope, signal) => {
   signal?.throwIfAborted();
   const metadataFile = path.join(directory, "manifest.json");
-  const metadataStat = await lstat(metadataFile);
+  const metadataStat = await lstat2(metadataFile);
   if (!metadataStat.isFile() || metadataStat.isSymbolicLink() || metadataStat.size > 1048576) {
     throw new Error("Invalid capture context manifest.");
   }
   const manifest = JSON.parse(await readFile(metadataFile, "utf8"));
-  if (!isRecord(manifest)) {
+  if (!isRecord2(manifest)) {
     throw new Error("Invalid capture context manifest.");
   }
-  const producer = isRecord(manifest.producer) ? manifest.producer : void 0;
-  if (manifest.format !== "uttori-capture-context" || manifest.version !== 1 || manifest.romContentSha256 !== identity.romContentSha256 || !isRecord(producer) || producer.id !== identity.producer.id || producer.revision !== identity.producer.revision || !isRecord(manifest.files)) {
+  const producer = isRecord2(manifest.producer) ? manifest.producer : void 0;
+  if (manifest.format !== "uttori-capture-context" || manifest.version !== 1 || manifest.romContentSha256 !== identity.romContentSha256 || !isRecord2(producer) || producer.id !== identity.producer.id || producer.revision !== identity.producer.revision || !isRecord2(manifest.files)) {
     throw new Error("Capture context does not match the supplied recording identity.");
   }
   const nes = manifest.architecture === "65xx.2a03";
@@ -1113,31 +2172,46 @@ var verifyCaptureContext = async (directory, identity, signal) => {
   if (nes && manifest.scope !== "nes.2a03.instructions" && manifest.scope !== "nes.cpu-bus-ppu") {
     throw new Error("Invalid NES capture context scope.");
   }
-  if (nes && manifest.scope === "nes.2a03.instructions" && !files["graphics.act2"]) {
+  if (scope === "complete" && nes && manifest.scope === "nes.2a03.instructions" && !files["graphics.act2"]) {
     throw new Error("NES instruction context is missing its graphics companion.");
   }
-  for (const name of [
+  const replayFiles = [
     "start.bst",
-    ...nes ? ["ram-start.bin", "ram-end.bin", "start-extra.bin", "end-state.bin"] : ["wram-start.bin", "wram-end.bin"],
+    ...nes ? ["start-extra.bin", "end-state.bin"] : ["wram-end.bin"],
     "inputs.bin",
     "identity.txt",
     "machine.json",
     "start-clock.txt",
     "end-clock.txt",
     "boundaries.json"
-  ]) {
+  ];
+  const required = [...replayFiles];
+  if (scope === "complete") {
+    if (nes) {
+      required.push("ram-start.bin", "ram-end.bin");
+    } else {
+      required.push("wram-start.bin");
+    }
+  }
+  for (const name of required) {
     if (!files[name]) {
       throw new Error(`Capture context is missing ${name}.`);
     }
   }
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
-    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|screen-\d+\.png)$/.test(
+    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
       name
-    ) || !isRecord(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
+    )) {
       throw new Error("Invalid capture context artifact descriptor.");
     }
-    const file = path.join(directory, name), stat2 = await lstat(file);
+    if (scope === "replay" && !required.includes(name)) {
+      continue;
+    }
+    if (!isRecord2(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
+      throw new Error("Invalid capture context artifact descriptor.");
+    }
+    const file = path.join(directory, name), stat2 = await lstat2(file);
     if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size !== artifact.bytes || name === "start.bst" && (stat2.size < 538 || stat2.size > 32 * 1048576) || name.startsWith("wram-") && (nes || stat2.size !== 131072) || name.startsWith("ram-") && (!nes || stat2.size !== 2048) || name === "start-extra.bin" && (!nes || stat2.size !== 38) || name === "end-state.bin" && (!nes || stat2.size < 2048 || stat2.size > 32 * 1048576) || name === "inputs.bin" && stat2.size % 18) {
       throw new Error(`Capture context artifact size/type mismatch: ${name}.`);
     }
@@ -1145,7 +2219,21 @@ var verifyCaptureContext = async (directory, identity, signal) => {
       throw new Error(`Capture context checksum mismatch: ${name}.`);
     }
   }
+  if (scope === "complete") {
+    for (const chip of ["superfx", "sa1"]) {
+      const present = Boolean(files[chip + ".act2"]);
+      const boundaries = manifest.boundaries;
+      if (!present && (!isRecord2(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
+        continue;
+      }
+      if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord2(boundaries)) {
+        throw new Error("Unexpected cartridge processor companion.");
+      }
+      await verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal);
+    }
+  }
 };
+var verifyCaptureContext = (directory, identity, signal) => verifyContext(directory, identity, "complete", signal);
 
 // packages/debug-adapter/src/sidecar-protocol.ts
 var DEBUG_SIDECAR_PROTOCOL = "uttori-asm-debug-sidecar";
@@ -1187,7 +2275,7 @@ var DEFAULT_DEBUG_SIDECAR_LIMITS = Object.freeze({
   maxQueuedMessages: 1024,
   maxQueuedBytes: 8388608
 });
-var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var listed = (values, value) => typeof value === "string" && values.some((item) => item === value);
 var positiveInteger = (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 var nonNegativeInteger = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -1199,7 +2287,7 @@ function assertDebugSidecarSessionToken(value) {
 }
 var assertRequestBounds = (command, args, limits) => {
   const record2 = args ?? {};
-  if (!isRecord2(record2)) {
+  if (!isRecord3(record2)) {
     throw new Error("Sidecar request arguments must be an object.");
   }
   if (command === "readMemory") {
@@ -1230,7 +2318,7 @@ var assertRequestBounds = (command, args, limits) => {
   }
 };
 function assertDebugSidecarMessage(value, limits = DEFAULT_DEBUG_SIDECAR_LIMITS) {
-  if (!isRecord2(value)) {
+  if (!isRecord3(value)) {
     throw new Error("Sidecar message must be an object.");
   }
   if (value.protocol !== DEBUG_SIDECAR_PROTOCOL) {
@@ -1266,7 +2354,7 @@ function assertDebugSidecarMessage(value, limits = DEFAULT_DEBUG_SIDECAR_LIMITS)
     if (!listed(DEBUG_SIDECAR_EVENTS, value.event)) {
       throw new Error(`Unsupported sidecar event '${String(value.event)}'.`);
     }
-    if (!isRecord2(value.body)) {
+    if (!isRecord3(value.body)) {
       throw new Error("Sidecar event body must be an object.");
     }
     return;
@@ -1415,9 +2503,9 @@ var DEBUG_SIDECAR_SESSION_ENV = "UTTORI_ASM_DEBUG_SESSION";
 
 // packages/debug-adapter/src/sidecar-server.ts
 var isStepKind = (value) => value === "instruction" || value === "over" || value === "in" || value === "out";
-var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record = (value, context) => {
-  if (!isRecord3(value)) {
+  if (!isRecord4(value)) {
     throw new Error(`${context} must be an object.`);
   }
   return value;
@@ -2441,9 +3529,9 @@ var nodeAresProcessRuntime = Object.freeze({
     timer.unref();
   })
 });
-var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var manifestRecord = (value) => {
-  if (!isRecord4(value)) {
+  if (!isRecord5(value)) {
     throw new Error("Ares runtime manifest must be an object.");
   }
   return value;
@@ -3373,9 +4461,9 @@ function tokenizeExpression(input, source, site = "public") {
       if (nextIndex === index + 1 && (char === "?" || char === "@")) {
         throw new ExpressionSyntaxError({ kind: "unsupported", reason: "token" });
       }
-      const open = skipWhitespace(input, nextIndex);
-      if (input[open] === "(" && previousToken?.type !== "dot") {
-        const call = readCallSyntax(input, value, open, site, source);
+      const open2 = skipWhitespace(input, nextIndex);
+      if (input[open2] === "(" && previousToken?.type !== "dot") {
+        const call = readCallSyntax(input, value, open2, site, source);
         tokens.push({
           type: "expression",
           node: {
@@ -3439,16 +4527,16 @@ function tokenizeExpression(input, source, site = "public") {
   }
   return tokens;
 }
-function readCallSyntax(input, name, open, site, source) {
+function readCallSyntax(input, name, open2, site, source) {
   const args = [];
-  let start = open + 1;
+  let start = open2 + 1;
   let depth = 0;
   let quote = "";
   const append = (end) => {
     const raw = input.slice(start, end);
     const text = raw.trim();
     if (!text) {
-      if (start > open + 1 && isSourceTextArgument(name, args.length)) {
+      if (start > open2 + 1 && isSourceTextArgument(name, args.length)) {
         throw new ExpressionSyntaxError(
           { kind: "invalid", reason: "operand" },
           { message: `Missing function argument for '${name}'.` }
@@ -8004,11 +9092,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord5(value) {
+function isRecord6(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord5(configured) ? configured : {};
+  const value = isRecord6(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -8046,7 +9134,7 @@ function createNesAddressSpace({
 }) {
   if (options.sourceStyle === "asar") {
     const nes = state.get(nes65xxSessionStateKey);
-    const physical = (address2) => {
+    const physical2 = (address2) => {
       if (!Number.isSafeInteger(address2) || address2 < 0 || address2 >= nes.linker.imageSize) {
         throw new Error(
           `NES physical write offset ${address2} is outside the fixed cartridge layout.`
@@ -8057,7 +9145,7 @@ function createNesAddressSpace({
     return {
       addressWidth: 32,
       defaultOrigin: 0,
-      normalizeForWrite: physical,
+      normalizeForWrite: physical2,
       advance: (address2, amount) => address2 + amount,
       toOutputOffset(address2) {
         if (!Number.isSafeInteger(address2) || address2 < 0 || address2 > nes.linker.imageSize) {
@@ -8069,7 +9157,7 @@ function createNesAddressSpace({
         const address2 = offset - nes.header.length;
         return address2 >= 0 && address2 < nes.linker.imageSize ? address2 : -1;
       },
-      validateWrite: physical
+      validateWrite: physical2
     };
   }
   return {
@@ -18620,6 +19708,9 @@ var AresRspDebugBackend = class {
     if (!this.#nes && "scope" in request && (request.scope === "nes.2a03.instructions" || request.scope === "nes.cpu-bus-ppu")) {
       throw new Error("NES capture requires a Famicom runtime.");
     }
+    if ("scope" in request && (request.scope === "snes.superfx.instructions" || request.scope === "snes.sa1.instructions")) {
+      throw new Error("Cartridge instructions are recorded in the instruction context companion.");
+    }
     if (request.operation === "context") {
       const identity = this.#nativeFileIdentity;
       if (!identity) {
@@ -18710,6 +19801,8 @@ var AresRspDebugBackend = class {
       const negotiation2 = request.operation === "file-start" || request.operation === "file-capabilities";
       const scope = negotiation2 ? request.scope ?? this.#instructionScope() : this.#captureScope;
       const scopes = {
+        "snes.superfx.instructions": "superfx",
+        "snes.sa1.instructions": "sa1",
         "snes.65816.instructions": "instructions",
         "nes.2a03.instructions": "instructions",
         "nes.cpu-bus-ppu": "bus-ppu",

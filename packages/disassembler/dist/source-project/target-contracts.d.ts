@@ -3,6 +3,7 @@ import type { StaticAnalysisIncompleteReason } from "../analysis/static-analysis
 import type { completeCaptureImportNotes } from "../project/capture-notes.js";
 import type { ResearchSnapshot } from "../research-inputs/inputs.js";
 import type { SourceBuildCoverage } from "./build-coverage.js";
+import type { SourceCodeWithdrawal } from "./code-preservation.js";
 import type { SourceGenerationOptions, PreparedSourceGeneration, SourceInspection } from "./generation-contracts.js";
 import type { SourceBuildVerification } from "./merge.js";
 import type { SourceProject } from "./project.js";
@@ -52,6 +53,8 @@ export interface SourceAnalysisOptions {
     readonly romFile: string;
     /** Git-tracked research applied on top of imported evidence. */
     readonly research?: ResearchSnapshot;
+    /** Reviewed original byte ranges that may leave code coverage during an incomplete refresh. */
+    readonly codeWithdrawals?: readonly SourceCodeWithdrawal[];
     /** Throws when tracked research changed after the snapshot was read. */
     readonly assertResearchCurrent?: () => void;
     /** Cancels analysis before results are published. */

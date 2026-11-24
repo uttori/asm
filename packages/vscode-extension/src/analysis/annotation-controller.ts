@@ -99,7 +99,7 @@ export class AnalysisAnnotationController implements Disposable {
   /** Snapshot-backed information service feeding decorations and hovers. */
   readonly provider: EditorInformationService;
   readonly #decoration: TextEditorDecorationType;
-  readonly #disposables: Disposable[] = [];
+  readonly #disposables: { dispose(): unknown }[] = [];
   readonly #timers = new Map<TextEditor, ReturnType<typeof setTimeout>>();
   readonly #generations = new WeakMap<TextEditor, number>();
   readonly #reportedIssues = new Set<string>();

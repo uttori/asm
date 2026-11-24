@@ -3,7 +3,65 @@ import { createReadStream } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { CaptureFileMetadata } from "./capture-file.js";
+import {
+  readCaptureFileHeader,
+  recoverCaptureFile,
+  type CaptureFileMetadata,
+  type CaptureFileHeader,
+} from "./capture-file.js";
+import { captureU64 } from "./capture-v2.js";
+
+/** Authenticate a cartridge processor stream against the parent session, clock window and terminal count. */
+export async function verifyCartridgeCompanion(
+  chip: "superfx" | "sa1",
+  directory: string,
+  identity: Pick<CaptureFileMetadata, "romContentSha256" | "producer"> &
+    Partial<Pick<CaptureFileHeader, "clock">>,
+  boundaries: Record<string, unknown>,
+  present: boolean,
+  signal?: AbortSignal,
+): Promise<void> {
+  const session = boundaries[chip + "Session"];
+  const through = boundaries[chip + "EventThrough"];
+  if (!present && session === undefined && through === undefined) {return;}
+  if (!present || typeof session !== "string") {throw new Error(`Incomplete ${chip} companion.`);}
+  const file = path.join(directory, chip + ".act2");
+  const header = await readCaptureFileHeader(file, { signal });
+  if (
+    header.scope !== `snes.${chip}.instructions` ||
+    header.session !== session ||
+    header.romContentSha256 !== identity.romContentSha256 ||
+    header.producer.id !== identity.producer.id ||
+    header.producer.revision !== identity.producer.revision ||
+    (identity.clock !== undefined &&
+      (identity.clock.numerator !== header.clock.numerator ||
+        identity.clock.denominator !== header.clock.denominator))
+  )
+    {throw new Error("Cartridge processor companion identity mismatch.");}
+  const start = isRecord(boundaries.start) ? boundaries.start.masterClock : undefined;
+  const end = isRecord(boundaries.end) ? boundaries.end.masterClock : undefined;
+  const firstClock = captureU64(start),
+    lastClock = captureU64(end);
+  if (firstClock > lastClock) {throw new Error("Invalid cartridge processor capture clock window.");}
+  const result = await recoverCaptureFile(
+    file,
+    (chunk) => {
+      // The reader already proves monotone clocks within and between chunks.
+      if (
+        !("instructions" in chunk) ||
+        chunk.scope !== `snes.${chip}.instructions` ||
+        BigInt(chunk.instructions[0].cycle) < firstClock ||
+        BigInt(chunk.instructions.at(-1)!.cycle) > lastClock
+      )
+        {throw new Error("Cartridge instruction outside the parent capture window.");}
+    },
+    { signal },
+  );
+  if (!result.complete || result.eventThrough !== through)
+    {throw new Error("Cartridge processor companion terminal count mismatch.");}
+}
+/** Compatibility entry point for existing GSU-only capture clients. */
+export const verifySuperFxCompanion = verifyCartridgeCompanion.bind(undefined, "superfx");
 /**
  * Narrow companion JSON to a plain object before reading manifest fields.
  * @param value Parsed JSON root.
@@ -93,8 +151,8 @@ const verifyContext = async (
   ];
   const required = [...replayFiles];
   if (scope === "complete") {
-    if (nes) required.push("ram-start.bin", "ram-end.bin");
-    else required.push("wram-start.bin");
+    if (nes) {required.push("ram-start.bin", "ram-end.bin");}
+    else {required.push("wram-start.bin");}
   }
   for (const name of required) {
     if (!files[name]) {
@@ -104,14 +162,14 @@ const verifyContext = async (
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
     if (
-      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|screen-\d+\.png)$/.test(
+      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
         name,
       )
     ) {
       throw new Error("Invalid capture context artifact descriptor.");
     }
     // Replay opens only its state, inputs, endpoint and identity; imported extras can be removed.
-    if (scope === "replay" && !required.includes(name)) continue;
+    if (scope === "replay" && !required.includes(name)) {continue;}
     if (
       !isRecord(artifact) ||
       typeof artifact.bytes !== "number" ||
@@ -139,6 +197,22 @@ const verifyContext = async (
     }
     if ((await digestFile(file, signal)) !== artifact.sha256) {
       throw new Error(`Capture context checksum mismatch: ${name}.`);
+    }
+  }
+  if (scope === "complete") {
+    for (const chip of ["superfx", "sa1"] as const) {
+      const present = Boolean(files[chip + ".act2"]);
+      const boundaries = manifest.boundaries;
+      if (
+        !present &&
+        (!isRecord(boundaries) ||
+          (boundaries[chip + "Session"] === undefined &&
+            boundaries[chip + "EventThrough"] === undefined))
+      )
+        {continue;}
+      if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord(boundaries))
+        {throw new Error("Unexpected cartridge processor companion.");}
+      await verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal);
     }
   }
 };

@@ -47,7 +47,7 @@ import {
   snesSessionStateKey,
   type SnesSessionState,
 } from "./session-state.js";
-import { snesRomAddressSpace } from "./target/address-space.js";
+import { DEFAULT_SA1_BANKS, snesRomAddressSpace } from "./target/address-space.js";
 import { createSnesLinkTarget, createSnesSourceLinkRecipe } from "./target/link-target.js";
 import { directiveCatalog } from "./tooling/directive-catalog.js";
 import { cpu65816Catalog, spc700Catalog, superFxCatalog } from "./tooling/instruction-catalog.js";
@@ -249,7 +249,7 @@ const createInitialState = (context: {
   const options = targetOptions(context.targetOptions);
   return {
     mapper: "lorom",
-    sa1Banks: [0 << 20, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1],
+    sa1Banks: [...DEFAULT_SA1_BANKS],
     checksumEnabled: options.checksumEnabled,
     checksumMode: options.checksumMode,
     bankCrossMode: "full",

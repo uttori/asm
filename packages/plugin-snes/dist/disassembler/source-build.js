@@ -2,6 +2,7 @@ import path from "node:path";
 import { Assembler, parseExpressionNode, isReferenceExpressionNode, NodeAssemblySnapshotProvider, createDebugMap, } from "@uttori/asm-core";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceContentHash, linkSourceAssembly, sourceMappingFromLink, } from "@uttori/asm-disassembler/source-project";
+import { verifySnesAssetSymbolPlacements, } from "./asset-requirements.js";
 import { checkSnesSourceLayout, checkSnesPlacements, } from "./rom-layout/check.js";
 import { checkSnesCodeFlow } from "./rom-layout/code-flow.js";
 import { checkSnesRomExpansion } from "./rom-layout/expansion.js";
@@ -213,11 +214,8 @@ export function inspectSnesSource(options) {
         assembler.dispose();
     }
 }
-/**
- * Publish a matching ROM/map pair only after all source and target checks pass. Inspection used
- * by placement previews has no publication path and cannot replace the last successful build.
- */
-export function buildSnesSource(options) {
+/** Produce the same validated byte identities for a selected build and a pure generation. */
+function checkedSnesSourceBuild(options) {
     options.signal?.throwIfAborted();
     for (const hash of [options.toolchainSha256, options.configurationSha256]) {
         if (!/^[\da-f]{64}$/.test(hash)) {
@@ -239,13 +237,55 @@ export function buildSnesSource(options) {
             .map((diagnostic) => `${diagnostic.file ?? entrySource}:${diagnostic.line ?? 1}: ${diagnostic.code}: ${diagnostic.message}`)
             .join("\n"));
     }
+    if (options.assetSymbolPlacements?.length) {
+        const headerSize = options.link?.recipe.targetOptions?.headerSize === 512 ? 512 : 0;
+        verifySnesAssetSymbolPlacements(mapping, options.assetSymbolPlacements, headerSize);
+    }
+    const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
+    const debugMap = canonicalJson(map);
+    const verification = {
+        outputSha256: map.output.sha256,
+        debugMapSha256: sourceContentHash(debugMap),
+        toolchainSha256: options.toolchainSha256,
+        checks: [
+            "assembly",
+            ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
+            ...(options.originalContainer ? ["complete-container-equality"] : []),
+            "emitted-range-overlap",
+            "declared-output-size",
+            "program-bank-boundaries",
+            "input-freshness",
+            ...(options.states?.length ? ["declared-cpu-widths"] : []),
+            ...(options.extents?.length ? ["declared-fixed-extents"] : []),
+            ...(options.placements ? ["declared-placements-and-references"] : []),
+            ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
+            ...(options.originalContent ? ["pure-ROM-equality"] : []),
+            ...(options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : []),
+            ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
+        ],
+    };
+    return {
+        root,
+        output,
+        mapping,
+        debugMap,
+        debugMapFingerprint: map.fingerprint.value,
+        verification,
+    };
+}
+/** Verify a generation in memory because Prepare retains its proof and source tree in Git. */
+export function verifySnesSourceBuild(options) {
+    return checkedSnesSourceBuild(options).verification;
+}
+/** Publish a matching ROM/map pair only after all source and target checks pass. */
+export function buildSnesSource(options) {
+    const { root, output, mapping, debugMap, debugMapFingerprint, verification } = checkedSnesSourceBuild(options);
     const sources = mapping.fileList
         .map((file) => ({
         path: path.relative(root, file.name).replaceAll(path.sep, "/"),
         sha256: file.sha256,
     }))
         .toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-    const outputSha256 = sourceContentHash(output);
     const inputSha256 = sourceContentHash(canonicalJson({
         sources,
         ...(options.link
@@ -263,6 +303,9 @@ export function buildSnesSource(options) {
                 : null,
         },
         originalContent: options.originalContent ? sourceContentHash(options.originalContent) : null,
+        ...(options.assetSymbolPlacements?.length
+            ? { assetSymbolPlacements: options.assetSymbolPlacements }
+            : {}),
         rawBlocks: options.rawBlocks
             ? {
                 directory: options.rawBlocks.directory,
@@ -271,28 +314,6 @@ export function buildSnesSource(options) {
             }
             : null,
     }));
-    const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
-    const debugMap = canonicalJson(map);
-    const verification = {
-        outputSha256,
-        debugMapSha256: sourceContentHash(debugMap),
-        toolchainSha256: options.toolchainSha256,
-        checks: [
-            "assembly",
-            ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
-            ...(options.originalContainer ? ["complete-container-equality"] : []),
-            "emitted-range-overlap",
-            "declared-output-size",
-            "program-bank-boundaries",
-            "input-freshness",
-            ...(options.states?.length ? ["declared-cpu-widths"] : []),
-            ...(options.extents?.length ? ["declared-fixed-extents"] : []),
-            ...(options.placements ? ["declared-placements-and-references"] : []),
-            ...(options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : []),
-            ...(options.originalContent ? ["pure-ROM-equality"] : []),
-            ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
-        ],
-    };
     // Immutable content-addressed outputs keep the last successful build usable if another fails.
     // Publish the receipt last so a process interrupted between files cannot expose a mixed pair.
     const directory = path.join(options.outputDirectory, inputSha256);
@@ -307,7 +328,7 @@ export function buildSnesSource(options) {
             : {}),
         inputs: sources,
         outputSize: output.length,
-        debugMapFingerprint: map.fingerprint.value,
+        debugMapFingerprint,
         verification,
         contracts: {
             cpuStates: options.states?.length ?? 0,
@@ -318,7 +339,7 @@ export function buildSnesSource(options) {
         directory: options.outputDirectory,
         receipt: result,
         output,
-        debugMap: debugMap,
+        debugMap,
         signal: options.signal,
     });
 }

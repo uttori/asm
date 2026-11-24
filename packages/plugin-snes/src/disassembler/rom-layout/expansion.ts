@@ -1,3 +1,4 @@
+import { getChecksumHeaderOffset } from "../../asar/compatibility.js";
 import type { SnesLayoutDiagnostic } from "./check.js";
 import type { SnesMovableObject } from "./relocate.js";
 
@@ -23,6 +24,56 @@ export const expansionHeaderOffset = (policy: SnesRomExpansionPolicy): number =>
  */
 const powerOfTwo = (value: number) =>
   Number.isSafeInteger(value) && value > 0 && Number.isInteger(Math.log2(value));
+
+/** Check an explicitly shortened Super FX build without changing the bound original ROM. */
+export function checkSnesRomTruncation(
+  output: Uint8Array,
+  original: Uint8Array,
+  size: number,
+): SnesLayoutDiagnostic[] {
+  const header = getChecksumHeaderOffset("sfxrom");
+  const mapMode = header + 0x15;
+  const cartridgeType = header + 0x16;
+  if (
+    !powerOfTwo(original.length) ||
+    !powerOfTwo(size) ||
+    size < 0x10000 ||
+    size >= original.length ||
+    (original[mapMode] & 0x0f) !== 0 ||
+    ![0x13, 0x14, 0x15, 0x1a].includes(original[cartridgeType])
+  ) {
+    throw new Error("Truncation requires a smaller power-of-two Super FX ROM of at least 64 KiB.");
+  }
+  // The source layout reports size errors separately, before the output can be published.
+  if (output.length !== size) {return [];}
+  const diagnostics: SnesLayoutDiagnostic[] = [];
+  if (output[mapMode] !== original[mapMode] || output[cartridgeType] !== original[cartridgeType]) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Truncation must preserve the cartridge map and chipset.",
+      offset: mapMode,
+    });
+  }
+  if (output[header + 0x17] !== Math.log2(size) - 10) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Cartridge ROM-size header does not match the truncated capacity.",
+      offset: header + 0x17,
+    });
+  }
+  const complement = output[header + 0x1c] | (output[header + 0x1d] << 8);
+  const checksum = output[header + 0x1e] | (output[header + 0x1f] << 8);
+  // A valid checksum pair contributes 510 to the byte sum for every power-of-two ROM.
+  const sum = output.reduce((value, byte) => (value + byte) & 0xffff, 0);
+  if ((checksum ^ complement) !== 0xffff || checksum !== sum) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Truncated ROM checksum/complement must cover the complete output.",
+      offset: header + 0x1c,
+    });
+  }
+  return diagnostics;
+}
 
 /** Reject unsupported capacities before allocation, including accidental shrinkage and mapper changes. */
 export function assertSnesRomExpansion(

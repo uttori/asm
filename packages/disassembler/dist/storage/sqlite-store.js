@@ -11,7 +11,7 @@ import { ANALYSIS_PROJECT_MANIFEST, } from "../model/project-types.js";
 import { validateAnalysisProjectManifest, validateLoadedShards, } from "../model/project-validation.js";
 import { isFiniteNumber, isRecord, isStringArray, requireMetadataRecord, } from "../model/record-shape.js";
 import { validateResearchSnapshot, } from "../research-inputs/inputs.js";
-import { SNES_ANALYSIS_TRACE_PROFILE, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, snesAnalysisTraceState, } from "../runtime/runtime-analysis-profile.js";
+import { SNES_ANALYSIS_TRACE_PROFILE, SA1_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, snesAnalysisTraceState, } from "../runtime/runtime-analysis-profile.js";
 import { mergeRuntimeEvidence, inspectRuntimeEvidence, } from "../runtime/runtime-evidence.js";
 import { annotationQueryIndexesReady, ensureAnnotationQueryIndexes, readSqliteAnnotationView, readInstructionExecutionSummary, } from "./sqlite-annotation-query.js";
 import { prepareGraph, publishGraph, isCallGraph } from "./sqlite-graph-query.js";
@@ -1135,15 +1135,17 @@ export class SqliteAnalysisStore {
     /**
      * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
      * @param kinds Runtime discriminators to include. Empty selects nothing.
+     * @param architecture Optional ISA filter for mixed-processor captures.
      * @returns Cursor consumed within the owning read transaction.
      * @yields {RuntimeEvidenceRecord} One matching decoded fact.
      */
-    *runtimeRecordsByKinds(kinds) {
+    *runtimeRecordsByKinds(kinds, architecture) {
         if (kinds.length === 0) {
             return;
         }
-        const statement = this.#database.prepare(`${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})`);
-        for (const row of statement.iterate(...kinds)) {
+        const statement = this.#database.prepare(`${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})${architecture ? " AND r.architecture=?" : ""}`);
+        const parameters = architecture ? [...kinds, architecture] : kinds;
+        for (const row of statement.iterate(...parameters)) {
             yield runtimeFromRow(row);
         }
     }
@@ -1733,14 +1735,15 @@ export class SqliteAnalysisStore {
         }, signal);
     }
     /**
-     * Render inside one read snapshot, staging a lossless projection during the first cursor pass.
-     * The callback must synchronously consume all groups. Only a surviving dependency token can
-     * publish the staged cache after rendering releases its read lock; concurrent edits win.
+     * Render inside one read snapshot. On a cache miss, stage a lossless projection up to the cache
+     * budget. The callback must synchronously consume all groups even if staging stops. Only a
+     * surviving dependency token can publish the staged cache after rendering releases its read lock.
      */
     sourceExportSnapshot(render, signal) {
         this.prepareAnnotationQueries();
         signal?.throwIfAborted();
-        if (sourceExportCacheReady(this.#database)) {
+        const { cacheMaxBytes } = readStoragePolicy(this.#database);
+        if (cacheMaxBytes === 0 || sourceExportCacheReady(this.#database)) {
             const completion = { complete: false };
             const result = this.transaction(() => {
                 const records = this.instructionExportGroups();
@@ -1766,11 +1769,15 @@ export class SqliteAnalysisStore {
             installQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, ["analysis", "evidence"]);
             writeQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, pending, null);
         });
-        const completion = { complete: false };
+        const completion = {
+            complete: false,
+            allocatedBytes: null,
+        };
         try {
             const result = this.transaction(() => {
-                const groups = stageSourceExportGroups(this.#database, this.instructionExportGroups(), () => {
+                const groups = stageSourceExportGroups(this.#database, this.instructionExportGroups(), cacheMaxBytes, (allocatedBytes) => {
                     completion.complete = true;
+                    completion.allocatedBytes = allocatedBytes;
                 }, signal);
                 try {
                     return render(groups);
@@ -1789,8 +1796,17 @@ export class SqliteAnalysisStore {
                 if (this.#database
                     .prepare("SELECT signature FROM query_cache WHERE name=?")
                     .get(SOURCE_EXPORT_CACHE.key)?.signature === pending) {
-                    publishSourceExportCache(this.#database);
-                    writeQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, SOURCE_EXPORT_CACHE.signature, true);
+                    const { allocatedBytes } = completion;
+                    if (allocatedBytes === null ||
+                        allocatedBytes > readStoragePolicy(this.#database).cacheMaxBytes) {
+                        this.#database
+                            .prepare("DELETE FROM query_cache WHERE name=?")
+                            .run(SOURCE_EXPORT_CACHE.key);
+                    }
+                    else {
+                        publishSourceExportCache(this.#database);
+                        writeQueryCache(this.#database, SOURCE_EXPORT_CACHE.key, SOURCE_EXPORT_CACHE.signature, true);
+                    }
                 }
             });
             return result;
@@ -2014,7 +2030,9 @@ export class SqliteAnalysisStore {
         if (manifest.target !== "snes.sfc") {
             throw new Error("Analysis retention currently requires a SNES project.");
         }
-        const variants = this.runtimeInstructionVariants("snes.65816", "snes.cpu", SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, (processed, total) => onProgress?.(`Grouping ${processed}/${total} instruction observations.`));
+        const variants = this.runtimeInstructionVariants("snes.65816", "snes.cpu", ["sa1rom", "bigsa1rom"].includes(manifest.mapping.mapper)
+            ? SA1_ANALYSIS_STATE_FIELDS
+            : SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, (processed, total) => onProgress?.(`Grouping ${processed}/${total} instruction observations.`));
         const staging = path.join(path.dirname(this.file), `.analysis-retention-${randomUUID()}.sqlite`);
         let target;
         const lifecycle = { attached: false };

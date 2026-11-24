@@ -1,6 +1,7 @@
 /** Supported assembly and embedding entry point; specialized host contracts have explicit subpaths. */
 export { ANALYSIS_PROJECT_FORMAT, ANALYSIS_PROJECT_SCHEMA_VERSION, ANALYSIS_PROJECT_MANIFEST, } from "./model/project-types.js";
 export { resolveProjectNativeAssetId } from "./model/project-asset-ids.js";
+export { SA1_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, } from "./runtime/runtime-analysis-profile.js";
 export { EvidencePool } from "./model/evidence-pool.js";
 export { withCompactAnalysisOwnership } from "./model/analysis-ownership.js";
 export { validateSourceLabelName, legacySourceLabelName, projectSourceLabelNames, } from "./model/project-labels.js";

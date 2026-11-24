@@ -34,6 +34,7 @@ import {
   formatCpu65816Instruction,
   type Cpu65816DecodeState,
 } from "../architectures/65816-decoder.js";
+import { formatSuperFxInstruction } from "../architectures/superfx-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import {
   createSnesAddressContext,
@@ -87,6 +88,7 @@ import {
   type SnesStructRomField,
   type SnesStructRomRecord,
 } from "./struct-map.js";
+import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
 import {
   indexSnesTypedData,
   snesTypedDataAt,
@@ -114,6 +116,10 @@ export interface SnesSourceExportOptions {
 
 /** One accepted instruction variant scheduled for emission at a ROM offset. */
 interface PlannedInstruction {
+  /** Enter GSU assembly only for verified cartridge extents. */
+  readonly superFx?: true;
+  /** Observed processors sharing this 65816 encoding on an SA-1 board. */
+  readonly execution?: "SA-1" | "S-CPU and SA-1";
   /** Native accepted boundary, which can differ from the export's canonical bus alias. */
   readonly nativeAddress: number;
   /** Inclusive headerless ROM start of the encoded instruction. */
@@ -1349,6 +1355,67 @@ const planInstructions = (
     if (sourceAddress < 0) {
       continue;
     }
+    if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+      // A physical byte shared by different processors or decoder variants has no unique source spelling.
+      if (
+        group.length !== records.length ||
+        records.some((node) => node.addressSpace !== "snes.superfx.bus")
+      )
+        {continue;}
+      const first = records[0];
+      const bytes = rom.read(offset, first.size);
+      if (!bytes) {continue;}
+      const spellings = records.map((node) => {
+        if (node.size !== first.size) {return undefined;}
+        const decoded = decodeCapturedSuperFx(bytes, node.address, node.incomingState);
+        if (
+          !decoded ||
+          decoded.specificationId !== node.specificationId ||
+          decoded.opcode !== node.opcode
+        )
+          {return undefined;}
+        if (decoded.mode === "relative") {
+          // The two-digit branch operand preserves the displacement across CPU/GSU bank aliases.
+          return decoded.mnemonic + " " + hex(bytes[1], 2);
+        }
+        const mnemonic = formatSuperFxInstruction(decoded);
+        // The assembler emits the prefix for ALT-dependent mnemonics. The captured selector already owns that byte.
+        if (node.incomingState.alt !== 0)
+          {return "db " + [...bytes].map((byte) => hex(byte, 2)).join(",") + " ; " + mnemonic;}
+        return mnemonic;
+      });
+      const line = spellings[0];
+      if (line && spellings.every((spelling) => spelling === line)) {
+        candidates.set(offset, {
+          nativeAddress: first.address,
+          start: offset,
+          end: offset + first.size,
+          superFx: true,
+          source: line,
+          nodeIds: records.map((entry) => entry.id),
+        });
+      }
+      continue;
+    }
+    const sa1 = group.some((node) => node.addressSpace === "snes.sa1.bus");
+    if (sa1 && records.length !== group.length) {
+      // The other CPU may have observed an incompatible width for these exact bytes.
+      const accepted = new Set(records);
+      if (
+        group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node))
+      )
+        {continue;}
+    }
+    const shared =
+      sa1 &&
+      records.some(
+        (node) =>
+          node.addressSpace === SNES_CPU_ADDRESS_SPACE &&
+          isCapturedRomInstruction(node, runtimeEvidence),
+      );
+    let execution: PlannedInstruction["execution"];
+    if (sa1) {execution = shared ? "S-CPU and SA-1" : "SA-1";}
+    const dynamicMap = mapper === "sa1rom" || mapper === "bigsa1rom";
     const variants = records
       .toSorted((left, right) => left.id.localeCompare(right.id))
       .map((record) => {
@@ -1366,10 +1433,11 @@ const planInstructions = (
           record,
           instruction: result.instruction,
           source: formatSnes65816SourceInstruction(
-            result.instruction,
+            // SA-1 data operands cannot borrow S-CPU register or WRAM names.
+            sa1 ? { ...result.instruction, references: [] } : result.instruction,
             ramVariables,
             sourceAddress,
-            sourceLabels,
+            dynamicMap ? undefined : sourceLabels,
             structFields,
             indexedStructFields,
           ),
@@ -1426,7 +1494,7 @@ const planInstructions = (
           },
           undefined,
           sourceAddress,
-          sourceLabels,
+          dynamicMap ? undefined : sourceLabels,
         ),
       );
       if (numericSources.some((numericSource) => numericSource !== numericSources[0])) {
@@ -1434,7 +1502,7 @@ const planInstructions = (
       }
       renderedSource = numericSources[0];
     }
-    const use = instructionUses?.get(offset);
+    const use = sa1 ? undefined : instructionUses?.get(offset);
     if (use) {
       // Every context must agree with the explicit operand contract. Observed accesses remain
       // comments even when a different DBR/direct-page context forced the numeric fallback above.
@@ -1452,7 +1520,9 @@ const planInstructions = (
       end: offset + first.record.size,
       source: renderedSource,
       nodeIds: resolved.map((entry) => entry.record.id),
-      flow: sourceFlowTarget(first.instruction, sourceAddress),
+      execution,
+      // A reset-map label can point to a different ROM bank than the executed transfer.
+      flow: dynamicMap ? undefined : sourceFlowTarget(first.instruction, sourceAddress),
       ...(use ? { structComments: renderSnesStructUseComments(use) } : {}),
     });
     if (resolved.some(({ record }) => hasReviewedExtent(record))) {
@@ -1823,7 +1893,7 @@ const planSnes65816Source = (
       }
       const offset = toFileOffset(record.addressSpace, record.address, mapper, rom.length);
       if (offset !== undefined) {
-        const field = structIndex.at(offset)[0];
+        const field = structIndex.at(offset).at(0);
         if (field) {
           typedFunctionTargets.set(offset, field);
           return false;
@@ -2120,6 +2190,8 @@ const emitSnes65816Source = (
       });
       modulePlacements.push({ section: name, load: name, run: name });
     }
+    let inSuperFx = false;
+    let execution: PlannedInstruction["execution"];
     let nextAddress: number | undefined;
     let table: { name: string; nextIndex: number } | undefined;
     for (const [spanIndex, span] of bankSpans.entries()) {
@@ -2144,6 +2216,16 @@ const emitSnes65816Source = (
         lines.push("endDataStructs");
         table = undefined;
         closedTable = true;
+      }
+      if (span.instruction?.execution !== execution) {
+        if (execution) {lines.push("; End " + execution + " coverage");}
+        execution = span.instruction?.execution;
+        if (execution) {lines.push("; Executed by " + execution);}
+      }
+      const useSuperFx = span.instruction?.superFx === true;
+      if (inSuperFx !== useSuperFx) {
+        lines.push(useSuperFx ? "arch superfx" : "arch 65816");
+        inSuperFx = useSuperFx;
       }
       if (nextAddress !== address) {
         if (!options.module) {
@@ -2376,6 +2458,8 @@ const emitSnes65816Source = (
     if (table) {
       lines.push("endDataStructs");
     }
+    if (execution) {lines.push("; End " + execution + " coverage");}
+    if (inSuperFx) {lines.push("arch 65816");}
     emitFile(directory, bankPath, formatComments(`${lines.join("\n")}\n`), "source", files);
   }
 

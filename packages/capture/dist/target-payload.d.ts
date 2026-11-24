@@ -21,6 +21,25 @@ export interface SnesInstructionState {
     /** Emulation mode flag; only 0 or 1 is accepted on the wire. */
     readonly e: number;
 }
+/** 65816 snapshot on an SA-1 board. Origins tag ROM, I-RAM, linear BW-RAM, bitmap pixels or unknown. */
+export interface Sa1InstructionState extends SnesInstructionState {
+    /** Ordered fetch origins. Unused slots are 0xffffffff. */
+    readonly origin0: number;
+    readonly origin1: number;
+    readonly origin2: number;
+    readonly origin3: number;
+    /** Raw C/D/E/F window latches, including each LoROM remap-enable bit. */
+    readonly cxb: number;
+    readonly dxb: number;
+    readonly exb: number;
+    readonly fxb: number;
+    /** BMAPS for S-CPU or BMAP for SA-1, including its bitmap-window selector. */
+    readonly bwbank: number;
+    /** Zero selects 4-bit pixels, one selects 2-bit pixels. */
+    readonly bitmap2bpp: number;
+    /** First dispatched instruction after a witnessed reset (1), NMI (2) or IRQ (3). */
+    readonly vectorEntry: number;
+}
 /** Mapper registers and physical fetch offsets accompany the 2A03 CPU state. */
 export interface NesInstructionState {
     /** Accumulator at the instruction boundary. */
@@ -78,6 +97,18 @@ export interface NesInstructionState {
 }
 /** Frozen instruction-state envelope keyed by target codec. */
 export type CaptureTargetPayload = {
+    readonly codec: "snes.sa1";
+    readonly version: 1;
+    readonly state: Readonly<Sa1InstructionState>;
+} | {
+    readonly codec: "snes.65816";
+    readonly version: 2;
+    readonly state: Readonly<Sa1InstructionState>;
+} | {
+    readonly codec: "snes.superfx";
+    readonly version: 1;
+    readonly state: Readonly<SuperFxInstructionState>;
+} | {
     /** SNES 65816 ACT2 profile identifier. */
     readonly codec: "snes.65816";
     /** Wire version; only 1 is accepted. */
@@ -92,6 +123,15 @@ export type CaptureTargetPayload = {
     /** Validated CPU and mapper snapshot for the NES profile. */
     readonly state: Readonly<NesInstructionState>;
 };
+/** Each origin is a ROM offset, a RAM offset with bit 31 set, or 0xffffffff for an unknown backing. */
+export interface SuperFxInstructionState {
+    readonly sfr: number;
+    readonly sourceRegister: number;
+    readonly destinationRegister: number;
+    readonly origin0: number;
+    readonly origin1: number;
+    readonly origin2: number;
+}
 /** Validate and copy at the transport boundary; callers never retain an untrusted mutable input. */
 export declare function readCaptureTargetPayload(codec: string, version: number, state: Readonly<Record<string, unknown>>): CaptureTargetPayload;
 //# sourceMappingURL=target-payload.d.ts.map

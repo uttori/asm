@@ -25,44 +25,62 @@ export function* uncachedSourceExportRecords(database) {
 /** Layout includes the complete incoming state; targets still check every variant against ROM. */
 export const SOURCE_EXPORT_CACHE = { key: "source_export", signature: "1" };
 /**
- * Build connection-local rows while rendering the same stream, without a second CFG pass.
+ * Build connection-local rows while rendering the same stream until the projection reaches its budget.
+ * The completion callback receives the staged SQLite allocation, or null when caching was skipped.
  * @yields {readonly InstructionExportRecord[]} One complete validated instruction group.
  */
-export function* stageSourceExportGroups(database, groups, complete, signal) {
+export function* stageSourceExportGroups(database, groups, maxBytes, complete, signal) {
     database.exec(`CREATE TEMP TABLE source_export_rows (
     file_offset INTEGER NOT NULL,id TEXT NOT NULL,payload TEXT NOT NULL,
     PRIMARY KEY(file_offset,id)) WITHOUT ROWID;
     CREATE TEMP TABLE source_export_evidence (id INTEGER PRIMARY KEY,payload TEXT NOT NULL);`);
     const insert = database.prepare("INSERT INTO temp.source_export_rows VALUES(?,?,?)");
     const dictionary = database.prepare("INSERT INTO temp.source_export_evidence VALUES(?,?)");
+    const pageSize = Number(database.prepare("PRAGMA temp.page_size").get()?.page_size);
+    const pageCount = database.prepare("PRAGMA temp.page_count");
+    const allocatedBytes = () => pageSize * Number(pageCount.get()?.page_count);
     const evidenceSets = new Map();
     let nextId = 0;
     let retainedBytes = 0;
+    let payloadBytes = 0;
+    let cacheable = allocatedBytes() <= maxBytes;
     for (const group of groups) {
         signal?.throwIfAborted();
-        for (const record of group) {
-            const { evidence, ...instruction } = record;
-            const key = JSON.stringify(evidence);
-            let id = evidenceSets.get(key);
-            if (id === undefined) {
-                id = nextId++;
-                const bytes = key.length * 2;
-                // Interning is optional compression. Cap retained JS keys at eight MiB and 4,096 entries;
-                // unusual all-unique provenance remains correct through additional disk dictionary rows.
-                if (evidenceSets.size < 4096 && retainedBytes + bytes <= 8 * 1024 ** 2) {
-                    evidenceSets.set(key, id);
-                    retainedBytes += bytes;
+        if (cacheable) {
+            for (const record of group) {
+                const { evidence, ...instruction } = record;
+                const key = JSON.stringify(evidence);
+                const existing = evidenceSets.get(key);
+                const id = existing ?? nextId;
+                const payload = JSON.stringify([instruction, id]);
+                payloadBytes += Buffer.byteLength(record.id) + Buffer.byteLength(payload);
+                if (existing === undefined) {
+                    payloadBytes += Buffer.byteLength(key);
                 }
-                dictionary.run(id, key);
+                // Refuse an oversized row before writing it. The page check below also accounts for
+                // SQLite overhead. Either limit only disables caching, so the renderer still sees this group.
+                if (payloadBytes > maxBytes) {
+                    cacheable = false;
+                    break;
+                }
+                if (existing === undefined) {
+                    nextId++;
+                    const bytes = key.length * 2;
+                    // Bound the in-memory interning keys. Other provenance stays in the on-disk dictionary.
+                    if (evidenceSets.size < 4096 && retainedBytes + bytes <= 8 * 1024 ** 2) {
+                        evidenceSets.set(key, id);
+                        retainedBytes += bytes;
+                    }
+                    dictionary.run(id, key);
+                }
+                insert.run(record.fileOffset, record.id, payload);
             }
-            // Repeated provenance dominates CFG projections. Intern exact ordered arrays, retaining
-            // every ID and all state fields rather than reducing the variants that exporters must vote on.
-            insert.run(record.fileOffset, record.id, JSON.stringify([instruction, id]));
+            cacheable &&= allocatedBytes() <= maxBytes;
         }
         yield group;
     }
     // A consumer that stops early must never publish an apparently complete projection.
-    complete();
+    complete(cacheable ? allocatedBytes() : null);
 }
 /** Publish only after the dependency token survives the read snapshot; rollback retains the old cache. */
 export function publishSourceExportCache(database) {

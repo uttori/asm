@@ -42,6 +42,44 @@ var ANALYSIS_PROJECT_FORMAT = "uttori-asm-analysis";
 var ANALYSIS_PROJECT_SCHEMA_VERSION = 3;
 var ANALYSIS_PROJECT_MANIFEST = "analysis.json";
 
+// packages/disassembler/src/runtime/runtime-analysis-profile.ts
+var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
+var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+var SA1_ANALYSIS_STATE_FIELDS = [
+  ...SNES_ANALYSIS_STATE_FIELDS,
+  "origin0",
+  "origin1",
+  "origin2",
+  "origin3",
+  "cxb",
+  "dxb",
+  "exb",
+  "fxb",
+  "bwbank",
+  "bitmap2bpp",
+  "vectorEntry"
+];
+var SNES_ANALYSIS_STATE_MASKS = {
+  p: { max: 255, mask: 48 },
+  P: { max: 255, mask: 48 }
+};
+function snesAnalysisTraceState(state) {
+  const result = {};
+  const fields = Object.hasOwn(state, "origin0") ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS;
+  for (const field of fields) {
+    if (!Object.hasOwn(state, field)) {
+      continue;
+    }
+    const value = state[field];
+    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
+      result[field] = value & 48;
+    } else {
+      result[field] = value;
+    }
+  }
+  return result;
+}
+
 // packages/disassembler/src/model/evidence-pool.ts
 var EvidencePool = class {
   #strings = /* @__PURE__ */ new Map();
@@ -1262,29 +1300,6 @@ var TraceCache = class {
     this.#random = 2654435769;
   }
 };
-
-// packages/disassembler/src/runtime/runtime-analysis-profile.ts
-var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
-var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
-var SNES_ANALYSIS_STATE_MASKS = {
-  p: { max: 255, mask: 48 },
-  P: { max: 255, mask: 48 }
-};
-function snesAnalysisTraceState(state) {
-  const result = {};
-  for (const field of SNES_ANALYSIS_STATE_FIELDS) {
-    if (!Object.hasOwn(state, field)) {
-      continue;
-    }
-    const value = state[field];
-    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
-      result[field] = value & 48;
-    } else {
-      result[field] = value;
-    }
-  }
-  return result;
-}
 
 // packages/disassembler/src/project/project-store.ts
 var fs5 = __toESM(require("node:fs"), 1);
@@ -6651,17 +6666,19 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
   /**
    * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
    * @param kinds Runtime discriminators to include. Empty selects nothing.
+   * @param architecture Optional ISA filter for mixed-processor captures.
    * @returns Cursor consumed within the owning read transaction.
    * @yields {RuntimeEvidenceRecord} One matching decoded fact.
    */
-  *runtimeRecordsByKinds(kinds) {
+  *runtimeRecordsByKinds(kinds, architecture) {
     if (kinds.length === 0) {
       return;
     }
     const statement = this.#database.prepare(
-      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})`
+      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})${architecture ? " AND r.architecture=?" : ""}`
     );
-    for (const row of statement.iterate(...kinds)) {
+    const parameters = architecture ? [...kinds, architecture] : kinds;
+    for (const row of statement.iterate(...parameters)) {
       yield runtimeFromRow(row);
     }
   }
@@ -7530,7 +7547,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     const variants = this.runtimeInstructionVariants(
       "snes.65816",
       "snes.cpu",
-      SNES_ANALYSIS_STATE_FIELDS,
+      ["sa1rom", "bigsa1rom"].includes(manifest.mapping.mapper) ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
       SNES_ANALYSIS_STATE_MASKS,
       (processed, total) => onProgress?.(`Grouping ${processed}/${total} instruction observations.`)
     );

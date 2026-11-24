@@ -37,7 +37,7 @@ export interface SnesAddressIdentity {
 }
 /**
  * Builds the mapper context used by `snesRomAddressSpace`.
- * Default `sa1banks` are 1 MiB slots `$000000`–`$700000` for SA-1 / Super FX.
+ * SA-1 source addresses use the same reset bank windows as the assembler.
  * @param mapper Detected or user-selected cartridge mapper.
  * @param [sa1banks] Optional SA-1 bank bases. Ignored by LoROM/HiROM.
  * @returns Context consumed by file↔CPU translation.

@@ -10,7 +10,7 @@ export { parseSourceCaptureCatalog, readSourceCaptureCatalog, reconcileSourceCap
 export { pruneSourceScratch, createSourceScratch, } from "./source-project/scratch.js";
 export { registerSourcePinOwner, pruneSourcePins } from "./source-project/pins.js";
 export { durableReplace, syncDirectory, acquireFileLease, } from "./internal/durable-files.js";
-export { lostCodeRanges } from "./source-project/code-preservation.js";
+export { lostCodeRanges, validateSourceCodeWithdrawals, } from "./source-project/code-preservation.js";
 export { checkRawBlockConsumption } from "./source-project/raw-consumption.js";
 export { publishSourceBuild } from "./source-project/build-publication.js";
 export { SourceOperationError } from "./source-project/errors.js";

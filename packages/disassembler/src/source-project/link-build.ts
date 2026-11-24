@@ -13,7 +13,12 @@ import {
   type LinkResult,
 } from "@uttori/asm-core/linker";
 
-import { acquireFileLease, durableReplace, syncDirectory } from "../internal/durable-files.js";
+import {
+  acquireFileLease,
+  durableReplace,
+  matchesFileSha256,
+  syncDirectory,
+} from "../internal/durable-files.js";
 
 /** Paths select one immutable artifact set. Consumers open current.json once and use only these paths. */
 export interface LinkedBuildReceipt {
@@ -130,7 +135,7 @@ export function publishLinkedBuild(
       }
       for (const [name, hash] of Object.entries(hashes)) {
         const file = path.join(build, name);
-        if (!fs.lstatSync(file).isFile() || artifactHash(fs.readFileSync(file)) !== hash) {
+        if (!matchesFileSha256(file, artifacts.get(name)!, hash, signal)) {
           throw new Error("Existing linked artifact is corrupt.");
         }
       }

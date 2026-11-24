@@ -63,6 +63,8 @@ export interface SomDialogueScriptLayout {
     readonly version: 1;
     /** ROM dictionary bytes pin the language/version used to pack this script. */
     readonly dictionaryHex: string;
+    /** Reviewed one-byte storage anchors, named by byte offset from the fixed-size script start. */
+    readonly anchors?: Readonly<Record<string, number>>;
     /** Raw commands and text spans alternate; native bytes define immutable field sizes. */
     readonly segments: readonly ({
         readonly kind: "raw" | "text";

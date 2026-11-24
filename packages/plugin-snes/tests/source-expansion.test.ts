@@ -25,6 +25,44 @@ function checksum(bytes: Buffer, header: number): void {
   bytes.writeUInt16LE(value, header + 0x1e);
 }
 
+test("explicit Super FX truncation verifies the assembled header and checksum", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "source-truncation-"));
+  t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+  const original = Buffer.alloc(0x20000, 0xff);
+  original.set([0x20, 0x13, 0x07], 0x7fd5);
+  const assembly = `sfxrom
+org $008000
+fillbyte $FF
+fill $7FD5
+db $20,$13,$06
+fill $0028
+org $018000
+fill $8000
+`;
+  const file = path.join(root, "main.asm");
+  fs.writeFileSync(file, assembly);
+  const build = {
+    root,
+    entrySource: "main.asm",
+    environment: await createSnesAssemblerEnvironment(),
+    expectedSize: 0x10000,
+    rawBlocks: { directory: "raw", original, blockSize: 0x1000 },
+  };
+  t.throws(() => inspectSnesSource(build), { message: /explicit expansion policy/ });
+  const result = inspectSnesSource({ ...build, truncate: true });
+  t.deepEqual(result.diagnostics, []);
+  const expected = Buffer.from(original.subarray(0, 0x10000));
+  expected[0x7fd7] = 6;
+  checksum(expected, 0x7fc0);
+  t.deepEqual(Buffer.from(result.output), expected);
+  const corrupt = inspectSnesSource({
+    ...build,
+    truncate: true,
+    targetOptions: { checksumEnabled: false },
+  });
+  t.regex(corrupt.diagnostics[0].message, /checksum/);
+});
+
 for (const mapper of ["hirom", "lorom"] as const) {
   test(`${mapper} explicit expansion preserves existing bytes and supports repeated asset relocation`, async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "source-expansion-"));

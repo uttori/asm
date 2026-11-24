@@ -1,5 +1,6 @@
 import { type AssemblyModuleOptions, type AssemblerEnvironment, type AddressToLineMapping } from "@uttori/asm-core";
 import { type SourceBuildCoverage, type SourceBuildVerification, type SourceLinkBuild, type SourceModuleInspection } from "@uttori/asm-disassembler/source-project";
+import { type SnesAssetSymbolPlacement } from "./asset-requirements.js";
 import { type SnesPlacementContract, type SnesFixedExtent, type SnesInstructionStateContract, type SnesLayoutDiagnostic } from "./rom-layout/check.js";
 import { type SnesRomExpansionPolicy } from "./rom-layout/expansion.js";
 /** Build normal editable source. Original-ROM equality is requested only for pure generations. */
@@ -35,6 +36,8 @@ export interface BuildSnesSourceOptions {
     readonly placements?: SnesPlacementContract;
     /** Exact headerless ROM bytes, supplied only when verifying a pristine generation. */
     readonly originalContent?: Uint8Array;
+    /** Original symbol offsets used to verify a pristine generation's exported asset owners. */
+    readonly assetSymbolPlacements?: readonly SnesAssetSymbolPlacement[];
     /** Original-ROM block directory and immutable bytes for checking edits no longer consumed after regeneration. */
     readonly rawBlocks?: {
         readonly directory: string;
@@ -110,9 +113,8 @@ export type InspectSnesModuleOptions = Pick<InspectSnesSourceOptions, "root" | "
 export declare function inspectSnesSourceModule(options: InspectSnesModuleOptions): SourceModuleInspection;
 /** Assemble one immutable input snapshot; return diagnostics for placement previews without publishing output. */
 export declare function inspectSnesSource(options: InspectSnesSourceOptions): SnesSourceInspection;
-/**
- * Publish a matching ROM/map pair only after all source and target checks pass. Inspection used
- * by placement previews has no publication path and cannot replace the last successful build.
- */
+/** Verify a generation in memory because Prepare retains its proof and source tree in Git. */
+export declare function verifySnesSourceBuild(options: Omit<BuildSnesSourceOptions, "outputDirectory">): SourceBuildVerification;
+/** Publish a matching ROM/map pair only after all source and target checks pass. */
 export declare function buildSnesSource(options: BuildSnesSourceOptions): SnesSourceBuild;
 //# sourceMappingURL=source-build.d.ts.map

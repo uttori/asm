@@ -239,8 +239,11 @@ export async function previewSourceGeneration(repository, candidate, overlays = 
         incoming.inputs.romSha256 !== previous.inputs.romSha256) {
         throw new Error("Incoming generation has a different project or ROM identity.");
     }
-    const snapshot = (await sourceGit(repository.root, ["commit-tree", sourceTree, "-p", head], {
+    // Git puts these commit IDs in conflict markers. Stable private commits keep an unchanged
+    // preview from creating different conflict blobs and trees on every retry.
+    const snapshot = (await sourceGit(repository.root, ["commit-tree", "--no-gpg-sign", sourceTree, "-p", head], {
         input: "Source preview snapshot\n",
+        previewCommit: true,
     })).stdout
         .toString("utf8")
         .trim();
@@ -252,9 +255,7 @@ export async function previewSourceGeneration(repository, candidate, overlays = 
     const conflicts = end < 0 ? fields.filter(Boolean) : fields.slice(0, end);
     // A tree ID in a JSON response is not a GC root. Pin the result and both inputs in an isolated
     // review commit; this ref never becomes a source or pure-generation parent.
-    const review = (await sourceGit(repository.root, ["commit-tree", resultTree, "-p", snapshot, "-p", candidate], {
-        input: "Retained source regeneration preview\n",
-    })).stdout
+    const review = (await sourceGit(repository.root, ["commit-tree", "--no-gpg-sign", resultTree, "-p", snapshot, "-p", candidate], { input: "Retained source regeneration preview\n", previewCommit: true })).stdout
         .toString("utf8")
         .trim();
     const ref = `refs/uttori/previews/${sourceContentHash(repository.gitDirectory).slice(0, 24)}`;

@@ -433,9 +433,9 @@ test("inferred function names do not split typed ROM rows", async (t) => {
     options,
   );
   const bank = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
-  t.regex(bank, /; Ruins resident\ndataStruct RoomActors\[7\], \{/);
-  t.regex(bank, /JSL\.l \(RoomActors\[7\]\.id \+ \$1\)/);
-  t.notRegex(bank, /Fn_80802[12]|dataStruct RoomActors\[8\],/);
+  t.regex(bank, /; Ruins resident\ndataStruct RoomActors\[7], {/);
+  t.regex(bank, /JSL\.l \(RoomActors\[7]\.id \+ \$1\)/);
+  t.notRegex(bank, /Fn_80802[12]|dataStruct RoomActors\[8],/);
   t.regex(bank, /ReviewedDataByte:/);
   t.regex(bank, /Fn_808028:/);
   const romFile = path.join(directory, "original.sfc");

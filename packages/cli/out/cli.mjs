@@ -2646,6 +2646,28 @@ var init_capture_nes_ppu = __esm({
 
 // packages/capture/src/target-payload.ts
 function readCaptureTargetPayload(codec, version, state) {
+  if (codec === "snes.sa1" && version === 1 || codec === "snes.65816" && version === 2) {
+    if (!isSa1State(state, codec === "snes.65816")) {
+      throw new Error("Invalid SA-1 mapped instruction state.");
+    }
+    const snapshot = Object.freeze({ ...state });
+    if (codec === "snes.sa1") {
+      return Object.freeze({ codec, version: 1, state: snapshot });
+    }
+    return Object.freeze({ codec, version: 2, state: snapshot });
+  }
+  if (version === 1 && codec === "snes.superfx") {
+    const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
+    const origin = (v) => bounded(v, 16777215) || bounded(v, 4294967295) && (v === 4294967295 || v >= 2147483648 && v <= 2164260863);
+    if (Object.keys(state).length !== 6 || !bounded(sfr, 65535) || !bounded(sourceRegister, 15) || !bounded(destinationRegister, 15) || !origin(origin0) || !origin(origin1) || !origin(origin2)) {
+      throw new Error("Invalid GSU instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 })
+    });
+  }
   if (version !== 1 || codec !== "snes.65816" && codec !== "nes.2a03") {
     throw new Error("Unsupported capture target codec/version.");
   }
@@ -2685,7 +2707,27 @@ function isSnesState(state) {
 function isNesState(state) {
   return Object.keys(nesLimits).every((key3) => typeof state[key3] === "number");
 }
-var snesLimits, nesLimits;
+function isSa1State(state, host2) {
+  if (Object.keys(state).length !== 21 || !Object.entries(snesLimits).every(([key3, max]) => bounded(state[key3], max))) {
+    return false;
+  }
+  if (!["cxb", "dxb", "exb", "fxb"].every(
+    (key3) => bounded(state[key3], 135) && (state[key3] & 120) === 0
+  )) {
+    return false;
+  }
+  if (!bounded(state.bwbank, host2 ? 31 : 255) || !bounded(state.bitmap2bpp, 1) || !bounded(state.vectorEntry, host2 ? 0 : 3)) {
+    return false;
+  }
+  return ["origin0", "origin1", "origin2", "origin3"].every((key3) => {
+    const origin = state[key3];
+    if (!bounded(origin, 4294967295)) {
+      return false;
+    }
+    return origin <= 16777215 || origin === 4294967295 || origin >= 2147483648 && origin <= 2147485695 || origin >= 2164260864 && origin <= 2214592511;
+  });
+}
+var snesLimits, nesLimits, bounded;
 var init_target_payload = __esm({
   "packages/capture/src/target-payload.ts"() {
     "use strict";
@@ -2727,10 +2769,14 @@ var init_target_payload = __esm({
       r7: 255,
       prg0: 4294967295
     };
+    bounded = (value, max) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
   }
 });
 
 // packages/capture/src/capture-v2.ts
+function isInstructionCaptureScope(scope) {
+  return scope === "snes.65816.instructions" || scope === "nes.2a03.instructions" || scope === "snes.superfx.instructions" || scope === "snes.sa1.instructions";
+}
 function isFieldRecord(value) {
   return typeof value === "object" && value !== null;
 }
@@ -2801,7 +2847,7 @@ function validateCaptureRequest(value) {
       scope: value.scope
     });
     const producer = value.producer;
-    if (!bounded(value.file, 4096) || typeof value.file !== "string" || !/^(?:\/|[a-z]:[/\\]|\\\\)/i.test(value.file) || typeof value.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romContentSha256) || value.romFileSha256 !== void 0 && (typeof value.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romFileSha256)) || !isFieldRecord(producer) || !bounded(producer.id, 256) || !bounded(producer.revision, 1024) || Object.keys(producer).some((key3) => !["id", "revision"].includes(key3))) {
+    if (!bounded2(value.file, 4096) || typeof value.file !== "string" || !/^(?:\/|[a-z]:[/\\]|\\\\)/i.test(value.file) || typeof value.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romContentSha256) || value.romFileSha256 !== void 0 && (typeof value.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(value.romFileSha256)) || !isFieldRecord(producer) || !bounded2(producer.id, 256) || !bounded2(producer.revision, 1024) || Object.keys(producer).some((key3) => !["id", "revision"].includes(key3))) {
       throw new Error(
         "Native file capture requires an absolute bounded path and exact ROM/producer identity."
       );
@@ -2925,7 +2971,7 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
   }
   const sequence = b.readBigUInt64LE(24), first = b.readBigUInt64LE(32), count2 = b.readUInt32LE(40);
   const through = first + BigInt(count2) - 1n;
-  const maxRecords = scope === "snes.65816.instructions" ? 3854 : 4095;
+  const maxRecords = scope === "snes.65816.instructions" || scope === "snes.superfx.instructions" ? 3854 : 4095;
   if (!sequence || !first || !count2 || count2 > maxRecords || through > maxU64) {
     throw new Error("Invalid capture sequence range.");
   }
@@ -2960,6 +3006,14 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     return { ...identity3, scope, events: decodeNesBusRecords(b, first, count2) };
   }
   const nes = scope === "nes.2a03.instructions";
+  const gsu = scope === "snes.superfx.instructions";
+  const profiles = {
+    "snes.65816.instructions": { id: 0, codec: "snes.65816" },
+    "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
+    "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.sa1.instructions": { id: 3, codec: "snes.sa1" }
+  };
+  const { id: profileId, codec } = profiles[scope];
   const instructions = [];
   let offset = 64;
   for (let i = 0; i < count2; i++) {
@@ -2968,10 +3022,17 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     }
     const length = b.readUInt32LE(offset + 4), n = b[offset + 48];
     const event = first + BigInt(i), ordinal = b.readBigUInt64LE(offset + 32), address3 = b.readBigUInt64LE(offset + 40);
-    if (b.readUInt16LE(offset) !== 1 || b.readUInt16LE(offset + 2) !== 1 || b.readUInt32LE(offset + 16) !== (nes ? 1 : 0) || b.readUInt32LE(offset + 20) !== (nes ? 1 : 0)) {
+    const version = b.readUInt16LE(offset + 2);
+    const hostMapping = scope === "snes.65816.instructions" && version === 2;
+    const mapped = hostMapping || scope === "snes.sa1.instructions";
+    let stateSize = nes ? 37 : 16;
+    if (mapped) {
+      stateSize = 39;
+    }
+    if (b.readUInt16LE(offset) !== 1 || version !== 1 && !hostMapping || b.readUInt32LE(offset + 16) !== profileId || b.readUInt32LE(offset + 20) !== profileId) {
       throw new Error("Unsupported required capture record.");
     }
-    if (n < 1 || n > (nes ? 3 : 4) || length !== (nes ? 88 : 67) + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== (nes ? 37 : 16)) {
+    if (n < 1 || n > (nes || gsu ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
       throw new Error("Invalid instruction record length.");
     }
     if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || address3 > (nes ? 0xffffn : 0xffffffn)) {
@@ -2979,7 +3040,21 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     }
     const r = offset + 51 + n;
     let state;
-    if (nes) {
+    if (gsu) {
+      state = {
+        sfr: b.readUInt16LE(r),
+        sourceRegister: b[r + 2],
+        destinationRegister: b[r + 3],
+        origin0: b.readUInt32LE(r + 4),
+        origin1: b.readUInt32LE(r + 8),
+        origin2: b.readUInt32LE(r + 12)
+      };
+      for (let index = n; index < 3; index++) {
+        if (state["origin" + index] !== 4294967295) {
+          throw new Error("Unused GSU fetch origin.");
+        }
+      }
+    } else if (nes) {
       state = {
         a: b[r],
         x: b[r + 1],
@@ -3019,6 +3094,18 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
         p: b[r + 14],
         e: b[r + 15]
       };
+      if (mapped) {
+        for (let slot = 0; slot < 4; slot++) {
+          const origin = b.readUInt32LE(r + 16 + 4 * slot);
+          if (slot >= n && origin !== 4294967295) {
+            throw new Error("Unused SA-1 fetch origin.");
+          }
+          state["origin" + slot] = origin;
+        }
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name4, field) => {
+          state[name4] = b[r + 32 + field];
+        });
+      }
       if (state.e > 1 || (state.pb << 16 | state.pc) !== Number(address3)) {
         throw new Error("Captured PC/state mismatch.");
       }
@@ -3033,7 +3120,7 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
       cycle: String(cycle),
       address: Number(address3),
       detail: { bytes: [...b.subarray(offset + 51, r)], state },
-      target: readCaptureTargetPayload(nes ? "nes.2a03" : "snes.65816", 1, state)
+      target: readCaptureTargetPayload(codec, version, state)
     });
     offset += length;
   }
@@ -3046,7 +3133,7 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     instructions
   };
 }
-var maxU64, captureScope, captureU64, captureSession, bounded, validateCaptureCapabilities, validateCapturePosition, captureCrc32c, captureChunkRecords, decodeBusAccesses, decodeTransfer, decodePPUEffect;
+var maxU64, captureScope, captureU64, captureSession, bounded2, validateCaptureCapabilities, validateCapturePosition, captureCrc32c, captureChunkRecords, decodeBusAccesses, decodeTransfer, decodePPUEffect;
 var init_capture_v2 = __esm({
   "packages/capture/src/capture-v2.ts"() {
     "use strict";
@@ -3056,7 +3143,7 @@ var init_capture_v2 = __esm({
     init_target_payload();
     maxU64 = (1n << 64n) - 1n;
     captureScope = (value) => {
-      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
+      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
         throw new Error("Unsupported capture scope.");
       }
       return value;
@@ -3073,10 +3160,13 @@ var init_capture_v2 = __esm({
       }
       return value;
     };
-    bounded = (text4, max) => typeof text4 === "string" && text4.length > 0 && !text4.includes("\0") && new TextEncoder().encode(text4).length <= max;
+    bounded2 = (text4, max) => typeof text4 === "string" && text4.length > 0 && !text4.includes("\0") && new TextEncoder().encode(text4).length <= max;
     validateCaptureCapabilities = (value, scope = "snes.65816.instructions") => {
       captureScope(scope);
       let reserve = scope === "nes.2a03.instructions" ? 91 : 71;
+      if (scope === "snes.sa1.instructions" || scope === "snes.65816.instructions" && isFieldRecord(value) && value.requiredReserveBytes === 94) {
+        reserve = 94;
+      }
       if (scope === "nes.cpu-bus-ppu") {
         reserve = 128;
       }
@@ -3362,7 +3452,7 @@ function validateCaptureMetadata(m) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
   const producer = m.producer;
-  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord13(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord13(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
 }
@@ -3376,7 +3466,7 @@ function assertCaptureFileHeader(value) {
   validateCaptureMetadata(value);
   captureSession(value.session);
   captureScope(value.scope);
-  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03")) {
+  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
     throw new Error("Capture scope and architecture disagree.");
   }
   const clock = value.clock;
@@ -3591,7 +3681,7 @@ var init_capture_file = __esm({
       if (!verified.complete) {
         throw new Error(`Capture archive is incomplete: ${verified.reason}`);
       }
-      if (verified.header.scope !== "snes.65816.instructions" && verified.header.scope !== "nes.2a03.instructions") {
+      if (!isInstructionCaptureScope(verified.header.scope)) {
         throw new Error(
           "Bus capture cannot be exported as an instruction trace. Retain the ACT2 archive."
         );
@@ -3620,7 +3710,7 @@ var init_capture_file = __esm({
         );
         let first = true;
         const result = await recoverCaptureFile(archive, async (chunk2) => {
-          if (chunk2.scope !== "snes.65816.instructions" && chunk2.scope !== "nes.2a03.instructions") {
+          if (!("instructions" in chunk2) || chunk2.scope !== verified.header.scope) {
             throw new Error("Capture scope changed during instruction export.");
           }
           await h.writeFile(
@@ -3893,17 +3983,53 @@ var init_capture_file = __esm({
 });
 
 // packages/capture/src/capture-context.ts
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 import { createReadStream as createReadStream2 } from "node:fs";
 import { lstat as lstat2, readFile } from "node:fs/promises";
 import path10 from "node:path";
-var isRecord14, digestFile, verifyCaptureContext;
+async function verifyCartridgeCompanion(chip, directory, identity3, boundaries, present, signal) {
+  const session = boundaries[chip + "Session"];
+  const through = boundaries[chip + "EventThrough"];
+  if (!present && session === void 0 && through === void 0) {
+    return;
+  }
+  if (!present || typeof session !== "string") {
+    throw new Error(`Incomplete ${chip} companion.`);
+  }
+  const file = path10.join(directory, chip + ".act2");
+  const header = await readCaptureFileHeader(file, { signal });
+  if (header.scope !== `snes.${chip}.instructions` || header.session !== session || header.romContentSha256 !== identity3.romContentSha256 || header.producer.id !== identity3.producer.id || header.producer.revision !== identity3.producer.revision || identity3.clock !== void 0 && (identity3.clock.numerator !== header.clock.numerator || identity3.clock.denominator !== header.clock.denominator)) {
+    throw new Error("Cartridge processor companion identity mismatch.");
+  }
+  const start = isRecord14(boundaries.start) ? boundaries.start.masterClock : void 0;
+  const end = isRecord14(boundaries.end) ? boundaries.end.masterClock : void 0;
+  const firstClock = captureU64(start), lastClock = captureU64(end);
+  if (firstClock > lastClock) {
+    throw new Error("Invalid cartridge processor capture clock window.");
+  }
+  const result = await recoverCaptureFile(
+    file,
+    (chunk2) => {
+      if (!("instructions" in chunk2) || chunk2.scope !== `snes.${chip}.instructions` || BigInt(chunk2.instructions[0].cycle) < firstClock || BigInt(chunk2.instructions.at(-1).cycle) > lastClock) {
+        throw new Error("Cartridge instruction outside the parent capture window.");
+      }
+    },
+    { signal }
+  );
+  if (!result.complete || result.eventThrough !== through) {
+    throw new Error("Cartridge processor companion terminal count mismatch.");
+  }
+}
+var verifySuperFxCompanion, isRecord14, digestFile, verifyContext, verifyCaptureContext, verifyCaptureReplayContext;
 var init_capture_context = __esm({
   "packages/capture/src/capture-context.ts"() {
     "use strict";
+    init_capture_file();
+    init_capture_v2();
+    verifySuperFxCompanion = verifyCartridgeCompanion.bind(void 0, "superfx");
     isRecord14 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
     digestFile = async (file, signal) => {
-      const hash3 = createHash10("sha256");
+      const hash3 = createHash11("sha256");
       for await (const bytes3 of createReadStream2(file, { signal })) {
         if (!Buffer.isBuffer(bytes3)) {
           throw new Error(`Expected binary capture context data in ${path10.basename(file)}.`);
@@ -3912,7 +4038,7 @@ var init_capture_context = __esm({
       }
       return hash3.digest("hex");
     };
-    verifyCaptureContext = async (directory, identity3, signal) => {
+    verifyContext = async (directory, identity3, scope, signal) => {
       signal?.throwIfAborted();
       const metadataFile = path10.join(directory, "manifest.json");
       const metadataStat = await lstat2(metadataFile);
@@ -3935,28 +4061,43 @@ var init_capture_context = __esm({
       if (nes && manifest.scope !== "nes.2a03.instructions" && manifest.scope !== "nes.cpu-bus-ppu") {
         throw new Error("Invalid NES capture context scope.");
       }
-      if (nes && manifest.scope === "nes.2a03.instructions" && !files["graphics.act2"]) {
+      if (scope === "complete" && nes && manifest.scope === "nes.2a03.instructions" && !files["graphics.act2"]) {
         throw new Error("NES instruction context is missing its graphics companion.");
       }
-      for (const name4 of [
+      const replayFiles = [
         "start.bst",
-        ...nes ? ["ram-start.bin", "ram-end.bin", "start-extra.bin", "end-state.bin"] : ["wram-start.bin", "wram-end.bin"],
+        ...nes ? ["start-extra.bin", "end-state.bin"] : ["wram-end.bin"],
         "inputs.bin",
         "identity.txt",
         "machine.json",
         "start-clock.txt",
         "end-clock.txt",
         "boundaries.json"
-      ]) {
+      ];
+      const required = [...replayFiles];
+      if (scope === "complete") {
+        if (nes) {
+          required.push("ram-start.bin", "ram-end.bin");
+        } else {
+          required.push("wram-start.bin");
+        }
+      }
+      for (const name4 of required) {
         if (!files[name4]) {
           throw new Error(`Capture context is missing ${name4}.`);
         }
       }
       for (const [name4, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|screen-\d+\.png)$/.test(
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
           name4
-        ) || !isRecord14(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
+        )) {
+          throw new Error("Invalid capture context artifact descriptor.");
+        }
+        if (scope === "replay" && !required.includes(name4)) {
+          continue;
+        }
+        if (!isRecord14(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
           throw new Error("Invalid capture context artifact descriptor.");
         }
         const file = path10.join(directory, name4), stat3 = await lstat2(file);
@@ -3967,7 +4108,22 @@ var init_capture_context = __esm({
           throw new Error(`Capture context checksum mismatch: ${name4}.`);
         }
       }
+      if (scope === "complete") {
+        for (const chip of ["superfx", "sa1"]) {
+          const present = Boolean(files[chip + ".act2"]);
+          const boundaries = manifest.boundaries;
+          if (!present && (!isRecord14(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
+            continue;
+          }
+          if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord14(boundaries)) {
+            throw new Error("Unexpected cartridge processor companion.");
+          }
+          await verifyCartridgeCompanion(chip, directory, identity3, boundaries, present, signal);
+        }
+      }
     };
+    verifyCaptureContext = (directory, identity3, signal) => verifyContext(directory, identity3, "complete", signal);
+    verifyCaptureReplayContext = (directory, identity3, signal) => verifyContext(directory, identity3, "replay", signal);
   }
 });
 
@@ -3988,6 +4144,7 @@ __export(src_exports, {
   decodeNesPPUState: () => decodeNesPPUState,
   decodeNesTimeline: () => decodeNesTimeline,
   exportCaptureJson: () => exportCaptureJson,
+  isInstructionCaptureScope: () => isInstructionCaptureScope,
   nativePosition: () => nativePosition,
   readCaptureFileHeader: () => readCaptureFileHeader,
   readCaptureTargetPayload: () => readCaptureTargetPayload,
@@ -3998,7 +4155,10 @@ __export(src_exports, {
   validateCaptureRequest: () => validateCaptureRequest,
   validateCaptureResult: () => validateCaptureResult,
   validateNesMapper: () => validateNesMapper,
-  verifyCaptureContext: () => verifyCaptureContext
+  verifyCaptureContext: () => verifyCaptureContext,
+  verifyCaptureReplayContext: () => verifyCaptureReplayContext,
+  verifyCartridgeCompanion: () => verifyCartridgeCompanion,
+  verifySuperFxCompanion: () => verifySuperFxCompanion
 });
 var init_src = __esm({
   "packages/capture/src/index.ts"() {
@@ -9341,20 +9501,20 @@ var parseAsarTableLine = (line, rtl, lineNumber) => {
     if (eq < 1 || eq !== line.length - 2) {
       throw invalidTableLine(lineNumber);
     }
-    const hex15 = line.slice(0, eq);
-    if (!/^[\dA-Fa-f]+$/.test(hex15)) {
+    const hex16 = line.slice(0, eq);
+    if (!/^[\dA-Fa-f]+$/.test(hex16)) {
       throw invalidTableLine(lineNumber);
     }
-    return { char: line[eq + 1], value: Number.parseInt(hex15, 16) };
+    return { char: line[eq + 1], value: Number.parseInt(hex16, 16) };
   }
   if (line[1] !== "=" || line[3] === "x" || line[3] === "X") {
     throw invalidTableLine(lineNumber);
   }
-  const hex14 = line.slice(2);
-  if (!/^[\dA-Fa-f]+$/.test(hex14)) {
+  const hex15 = line.slice(2);
+  if (!/^[\dA-Fa-f]+$/.test(hex15)) {
     throw invalidTableLine(lineNumber);
   }
-  return { char: line[0], value: Number.parseInt(hex14, 16) };
+  return { char: line[0], value: Number.parseInt(hex15, 16) };
 };
 var handleClearTable = ({ session }) => {
   session.characterMappings.clear();
@@ -10336,11 +10496,11 @@ function scalar(text4, start, force) {
   const expression2 = parseDirectiveExpression(text4, true, { text: text4, offset: 0, line: 0 });
   let spelling = "expression";
   let literalBytes;
-  const hex14 = /^\$([\da-f]+)$/i.exec(text4);
+  const hex15 = /^\$([\da-f]+)$/i.exec(text4);
   const binary = /^%([01]+)$/.exec(text4);
-  if (hex14) {
+  if (hex15) {
     spelling = "hex";
-    literalBytes = Math.max(1, Math.ceil(hex14[1].length / 2));
+    literalBytes = Math.max(1, Math.ceil(hex15[1].length / 2));
   } else if (binary) {
     spelling = "binary";
     literalBytes = Math.max(1, Math.ceil(binary[1].length / 8));
@@ -14769,12 +14929,13 @@ var AssetAssemblyService = class _AssetAssemblyService {
   #fields(fields2, bindings, size) {
     const seen = /* @__PURE__ */ new Set();
     let end = 0;
-    const declared = fields2.toSorted((left, right) => left.offset - right.offset).map((field) => {
+    const declared = [];
+    for (const field of fields2.toSorted((left, right) => left.offset - right.offset)) {
       const { reference: reference2, offset, size: width, scalar: scalar3 } = field;
       if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width) || width <= 0 || offset < end || offset + width > size) {
         throw new Error(`Invalid or overlapping includeAsset field '${reference2}'.`);
       }
-      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || scalar3.endian !== "little" && scalar3.endian !== "big")) {
+      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || !["little", "big"].includes(scalar3.endian))) {
         throw new Error(`Invalid scalar format for includeAsset field '${reference2}'.`);
       }
       const binding = bindings.get(reference2);
@@ -14783,8 +14944,8 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       seen.add(reference2);
       end = offset + width;
-      return { ...field, binding };
-    });
+      declared.push({ ...field, binding });
+    }
     for (const key3 of bindings.keys()) {
       if (!seen.has(key3)) {
         throw new Error(`includeAsset binding refers to missing field '${key3}'.`);
@@ -14797,12 +14958,16 @@ var AssetAssemblyService = class _AssetAssemblyService {
     const { session } = this;
     const fields2 = this.lastEmission?.fields;
     if (!session.canEmitBytes || !fields2?.length) {
-      for (const byte of bytes3) session.write1(byte);
+      for (const byte of bytes3) {
+        session.write1(byte);
+      }
       return;
     }
     const overrides = fields2.flatMap(
       ({ reference: reference2, offset, scalar: scalar3, binding }) => {
-        if (!scalar3 || !binding) return [];
+        if (!scalar3 || !binding) {
+          return [];
+        }
         const signBit = 2 ** (8 * scalar3.width - 1);
         const minimum = scalar3.signed ? -signBit : 0;
         const maximum = scalar3.signed ? signBit - 1 : signBit * 2 - 1;
@@ -14830,7 +14995,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
     }
     let cursor = 0;
     for (const override of overrides) {
-      while (cursor < override.offset) session.write1(bytes3[cursor++]);
+      while (cursor < override.offset) {
+        session.write1(bytes3[cursor++]);
+      }
       if ("expression" in override) {
         session.writeRelocation(override.expression, override.encoding);
       } else {
@@ -14842,7 +15009,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
       }
       cursor += override.encoding.width;
     }
-    while (cursor < bytes3.length) session.write1(bytes3[cursor++]);
+    while (cursor < bytes3.length) {
+      session.write1(bytes3[cursor++]);
+    }
   }
   /**
    * Resolve a provider path using the current source, macro and include search order.
@@ -19568,6 +19737,8 @@ var Assembler = class _Assembler {
   traceListener = null;
   /** Active command contexts so nested byte writes inherit the right source line. */
   traceCommandStack = [];
+  /** Typed encoders attribute byte ranges to their source without changing enclosing trace events. */
+  #instructionWriteSource;
   /** Textual define bindings established by define directives. */
   defines = /* @__PURE__ */ new Map();
   /** Bare numeric values exposed only while executing typed `for` loops. */
@@ -21598,7 +21769,7 @@ var Assembler = class _Assembler {
     if (!this.collectSourceMetadata) {
       return;
     }
-    const command = this.traceCommandStack.at(-1);
+    const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
     const target = this.environment.getTarget(this.targetId);
     this.addressToLineMapping.includeByte(
       command?.file ?? this.currentFile,
@@ -22654,7 +22825,11 @@ var Assembler = class _Assembler {
       bindingFailure
     );
     const previousRangeKind = this.moduleRangeKind;
+    const previousWriteSource = this.#instructionWriteSource;
     this.moduleRangeKind = "instruction";
+    if (capture) {
+      this.#instructionWriteSource = node.source;
+    }
     const assertLive = () => {
       frame.currentAddress();
     };
@@ -22750,6 +22925,7 @@ var Assembler = class _Assembler {
     } finally {
       frame.close();
       this.moduleRangeKind = previousRangeKind;
+      this.#instructionWriteSource = previousWriteSource;
     }
   }
   /**
@@ -24260,6 +24436,40 @@ var canonicalJson = (value) => `${JSON.stringify(canonicalValue(value), void 0, 
 var DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 var DEBUG_MAP_SCHEMA_VERSION = 1;
 var sha256 = (value) => createHash("sha256").update(value).digest("hex");
+function debugMapFingerprint(payload) {
+  const hash3 = createHash("sha256");
+  const keys = Object.keys(
+    Object.fromEntries(
+      Object.keys(payload).toSorted((a, b) => a.localeCompare(b)).map((key3) => [key3, true])
+    )
+  );
+  hash3.update("{");
+  let separator = "\n";
+  for (const key3 of keys) {
+    const value = payload[key3];
+    if (!Array.isArray(value) || value.length === 0) {
+      const property = canonicalJson({ [key3]: value }).slice(2, -3);
+      if (property) {
+        hash3.update(separator).update(property);
+        separator = ",\n";
+      }
+      continue;
+    }
+    hash3.update(`${separator}  ${JSON.stringify(key3)}: [
+`);
+    for (let start = 0; start < value.length; start += 1024) {
+      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      if (start > 0) {
+        hash3.update(",\n");
+      }
+      hash3.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+    }
+    hash3.update("\n  ]");
+    separator = ",\n";
+  }
+  return hash3.update(`${separator === "\n" ? "" : "\n"}}
+`).digest("hex");
+}
 var createDebugMap = (options) => {
   const sourceRoot = path2.resolve(options.sourceRoot ?? process.cwd());
   const entries3 = options.mapping.fileList.map((entry, originalId) => {
@@ -24316,7 +24526,7 @@ var createDebugMap = (options) => {
   };
   return {
     ...payload,
-    fingerprint: { algorithm: "sha256", value: sha256(canonicalJson(payload)) }
+    fingerprint: { algorithm: "sha256", value: debugMapFingerprint(payload) }
   };
 };
 var validateDebugMap = (map, output) => {
@@ -24328,7 +24538,7 @@ var validateDebugMap = (map, output) => {
   if (map.schemaVersion !== DEBUG_MAP_SCHEMA_VERSION) {
     issues.push(`Unsupported debug-map schema ${String(map.schemaVersion)}.`);
   }
-  const actualFingerprint = sha256(canonicalJson(payload));
+  const actualFingerprint = debugMapFingerprint(payload);
   if (fingerprint.algorithm !== "sha256" || fingerprint.value !== actualFingerprint) {
     issues.push("Debug-map fingerprint mismatch.");
   }
@@ -24412,6 +24622,44 @@ var LinkError = class extends Error {
 var ANALYSIS_PROJECT_FORMAT = "uttori-asm-analysis";
 var ANALYSIS_PROJECT_SCHEMA_VERSION = 3;
 var ANALYSIS_PROJECT_MANIFEST = "analysis.json";
+
+// packages/disassembler/src/runtime/runtime-analysis-profile.ts
+var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
+var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+var SA1_ANALYSIS_STATE_FIELDS = [
+  ...SNES_ANALYSIS_STATE_FIELDS,
+  "origin0",
+  "origin1",
+  "origin2",
+  "origin3",
+  "cxb",
+  "dxb",
+  "exb",
+  "fxb",
+  "bwbank",
+  "bitmap2bpp",
+  "vectorEntry"
+];
+var SNES_ANALYSIS_STATE_MASKS = {
+  p: { max: 255, mask: 48 },
+  P: { max: 255, mask: 48 }
+};
+function snesAnalysisTraceState(state) {
+  const result = {};
+  const fields2 = Object.hasOwn(state, "origin0") ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS;
+  for (const field of fields2) {
+    if (!Object.hasOwn(state, field)) {
+      continue;
+    }
+    const value = state[field];
+    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
+      result[field] = value & 48;
+    } else {
+      result[field] = value;
+    }
+  }
+  return result;
+}
 
 // packages/disassembler/src/model/evidence-pool.ts
 var EvidencePool = class {
@@ -25965,29 +26213,6 @@ var TraceCache = class {
   }
 };
 
-// packages/disassembler/src/runtime/runtime-analysis-profile.ts
-var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
-var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
-var SNES_ANALYSIS_STATE_MASKS = {
-  p: { max: 255, mask: 48 },
-  P: { max: 255, mask: 48 }
-};
-function snesAnalysisTraceState(state) {
-  const result = {};
-  for (const field of SNES_ANALYSIS_STATE_FIELDS) {
-    if (!Object.hasOwn(state, field)) {
-      continue;
-    }
-    const value = state[field];
-    if ((field === "p" || field === "P") && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) {
-      result[field] = value & 48;
-    } else {
-      result[field] = value;
-    }
-  }
-  return result;
-}
-
 // packages/disassembler/src/runtime/trace-chunk-formatter.ts
 var TraceChunkFormatter = class {
   /** Repeated instruction snapshots reuse their indented text; large arbitrary JSON bypasses it. */
@@ -26203,6 +26428,7 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
   const sourceName = string(context.sourceName, "Instruction trace source name");
   const addressSpace = string(artifact.addressSpace, "Instruction trace project address space");
   const indexMode = context.indexMode ?? "full";
+  const compactWdc = indexMode === "analysis" && (artifact.architecture === "snes.65816" || artifact.architecture === "snes.sa1");
   const maxIndexRecords = runtimeTraceIndexRecordLimit(indexMode, context.maxIndexRecords, storage);
   const envelope = canonicalJson({ ...artifact, chunks: [] });
   const split = envelope.indexOf('  "chunks": []') + '  "chunks": '.length;
@@ -26281,7 +26507,7 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
       memoryLoss += detail.droppedMemoryAccesses ?? 0;
       const address3 = chunk2.addresses[offset];
       const base = { architecture: artifact.architecture, count: 1, evidence: [] };
-      const state = indexMode === "analysis" && artifact.architecture === "snes.65816" ? snesAnalysisTraceState(detail.state) : detail.state;
+      const state = compactWdc ? snesAnalysisTraceState(detail.state) : detail.state;
       const content = JSON.stringify({ address: address3, bytes: detail.bytes, state });
       const cacheable = content.length <= 1024;
       let key3 = cacheable ? instructionIdentities.get(content) : void 0;
@@ -26378,7 +26604,7 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
     const prepared = checkpoint(recovery);
     recovery = prepared.recovery;
     const sourceSha256 = prepared.sourceSha256;
-    const profile = indexMode === "analysis" && artifact.architecture === "snes.65816" ? SNES_ANALYSIS_TRACE_PROFILE : "full";
+    const profile = compactWdc ? SNES_ANALYSIS_TRACE_PROFILE : "full";
     storage?.onSource?.(sourceSha256, profile);
     const evidenceId = `runtime:instruction-trace:${sourceSha256}`;
     const evidenceIds = [evidenceId];
@@ -26558,7 +26784,7 @@ async function* traceEntries(file, options) {
     }
     parts2.push(text4);
   };
-  const decoder3 = new StringDecoder("utf8");
+  const decoder4 = new StringDecoder("utf8");
   const stream = createReadStream(file, { highWaterMark: 64 * 1024 });
   let bytesRead = 0;
   try {
@@ -26571,7 +26797,7 @@ async function* traceEntries(file, options) {
       }
       bytesRead += bytes3.length;
       checkSize(bytesRead);
-      const text4 = decoder3.write(bytes3);
+      const text4 = decoder4.write(bytes3);
       let tokenStart = mode3 === "token" ? 0 : -1;
       for (let index = 0; index < text4.length; index++) {
         const char = text4[index];
@@ -26699,7 +26925,7 @@ async function* traceEntries(file, options) {
       options.onProgress?.(bytesRead, before.size);
     }
     options.signal?.throwIfAborted();
-    if (decoder3.end() || mode3 !== "end" || !keys.has("chunks")) {
+    if (decoder4.end() || mode3 !== "end" || !keys.has("chunks")) {
       fail2();
     }
     const after = await stat(file);
@@ -29215,7 +29441,7 @@ var analysisAddress = (record7) => {
 };
 
 // packages/disassembler/src/storage/sqlite-store.ts
-import { createHash as createHash8, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash9, randomUUID as randomUUID3 } from "node:crypto";
 import fs6 from "node:fs";
 import path7 from "node:path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
@@ -29225,7 +29451,7 @@ import fs4 from "node:fs";
 import path6 from "node:path";
 
 // packages/disassembler/src/internal/durable-files.ts
-import { randomUUID } from "node:crypto";
+import { createHash as createHash6, randomUUID } from "node:crypto";
 import fs3 from "node:fs";
 import os2 from "node:os";
 import path4 from "node:path";
@@ -29237,6 +29463,37 @@ function errorCode(error) {
 }
 function isRecord8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function matchesFileSha256(file, expected, sha2564, signal) {
+  signal?.throwIfAborted();
+  const size = typeof expected === "string" ? Buffer.byteLength(expected) : expected.byteLength;
+  const metadata = fs3.lstatSync(file, { throwIfNoEntry: false });
+  if (!metadata?.isFile() || metadata.size !== size) {
+    return false;
+  }
+  const fd = fs3.openSync(file, fs3.constants.O_RDONLY | fs3.constants.O_NONBLOCK);
+  try {
+    const opened = fs3.fstatSync(fd);
+    if (opened.dev !== metadata.dev || opened.ino !== metadata.ino || opened.size !== size) {
+      return false;
+    }
+    const hash3 = createHash6("sha256");
+    const buffer = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
+    let remaining = size;
+    while (remaining > 0) {
+      signal?.throwIfAborted();
+      const count2 = fs3.readSync(fd, buffer, 0, Math.min(remaining, buffer.length), null);
+      if (count2 === 0) {
+        return false;
+      }
+      hash3.update(buffer.subarray(0, count2));
+      remaining -= count2;
+    }
+    const final = fs3.fstatSync(fd);
+    return final.size === size && final.ctimeMs === opened.ctimeMs && hash3.digest("hex") === sha2564;
+  } finally {
+    fs3.closeSync(fd);
+  }
 }
 function durableReplace(file, bytes3, mode3) {
   ensureDurableDirectory(path4.dirname(path4.resolve(file)));
@@ -29331,9 +29588,9 @@ function acquireFileLease(file) {
 }
 
 // packages/disassembler/src/internal/source-inputs.ts
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import path5 from "node:path";
-var sourceContentHash = (value) => createHash6("sha256").update(value).digest("hex");
+var sourceContentHash = (value) => createHash7("sha256").update(value).digest("hex");
 function assertSourcePath(relative5) {
   if (!relative5 || relative5.includes("\0") || relative5.includes("\\") || path5.isAbsolute(relative5) || /^[A-Za-z]:/.test(relative5) || relative5.split("/").some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) {
     throw new Error(`Invalid source project path: ${relative5}`);
@@ -30798,7 +31055,7 @@ BEGIN SELECT RAISE(ABORT,'Duplicate runtime identity'); END;
 `;
 
 // packages/disassembler/src/storage/sqlite-runtime-storage.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 
 // packages/disassembler/src/storage/sqlite-runtime-history.ts
 import { TextDecoder as TextDecoder3, types as types2 } from "node:util";
@@ -30984,7 +31241,7 @@ var collectRuntimeHistory = (db) => {
 };
 
 // packages/disassembler/src/storage/sqlite-runtime-storage.ts
-var runtimeFactFingerprint = (record7, columns2) => createHash7("sha256").update(
+var runtimeFactFingerprint = (record7, columns2) => createHash8("sha256").update(
   JSON.stringify(
     {
       accessedAddress: columns2.accessedAddress,
@@ -33140,17 +33397,19 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
   /**
    * Stream only requested runtime kinds, avoiding raw-row and decoded-row arrays on the JS heap.
    * @param kinds Runtime discriminators to include. Empty selects nothing.
+   * @param architecture Optional ISA filter for mixed-processor captures.
    * @returns Cursor consumed within the owning read transaction.
    * @yields {RuntimeEvidenceRecord} One matching decoded fact.
    */
-  *runtimeRecordsByKinds(kinds) {
+  *runtimeRecordsByKinds(kinds, architecture) {
     if (kinds.length === 0) {
       return;
     }
     const statement = this.#database.prepare(
-      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})`
+      `${RUNTIME_SELECT} WHERE r.kind IN (${kinds.map(() => "?").join(", ")})${architecture ? " AND r.architecture=?" : ""}`
     );
-    for (const row of statement.iterate(...kinds)) {
+    const parameters = architecture ? [...kinds, architecture] : kinds;
+    for (const row of statement.iterate(...parameters)) {
       yield runtimeFromRow(row);
     }
   }
@@ -34019,7 +34278,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
     const variants = this.runtimeInstructionVariants(
       "snes.65816",
       "snes.cpu",
-      SNES_ANALYSIS_STATE_FIELDS,
+      ["sa1rom", "bigsa1rom"].includes(manifest.mapping.mapper) ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
       SNES_ANALYSIS_STATE_MASKS,
       (processed, total) => onProgress?.(`Grouping ${processed}/${total} instruction observations.`)
     );
@@ -34061,7 +34320,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
             }
             const state = snesAnalysisTraceState(sample.state);
             retainedSources.add(match[1].slice("runtime:instruction-trace:".length));
-            const identity3 = createHash8("sha256").update(
+            const identity3 = createHash9("sha256").update(
               JSON.stringify(
                 {
                   address: sample.address,
@@ -34382,7 +34641,7 @@ var validateAnalysisProject = (directory, rom) => {
 };
 
 // packages/disassembler/src/project/project-transaction.ts
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 import * as fs8 from "node:fs";
 import path9 from "node:path";
 var ANALYSIS_PROJECT_REVISION_FORMAT = "uttori-asm-analysis-revision";
@@ -34402,7 +34661,7 @@ var AnalysisProjectStaleError = class extends Error {
 var analysisProjectRevision = (manifest) => ({
   format: ANALYSIS_PROJECT_REVISION_FORMAT,
   version: ANALYSIS_PROJECT_REVISION_VERSION,
-  manifestSha256: createHash9("sha256").update(canonicalJson(manifest)).digest("hex")
+  manifestSha256: createHash10("sha256").update(canonicalJson(manifest)).digest("hex")
 });
 var assertAnalysisProjectRevision = (store, expected) => {
   const actual = analysisProjectRevision(store.manifest());
@@ -34533,7 +34792,7 @@ function withAnalysisReadSession(directory, action) {
 }
 
 // packages/disassembler/src/project/runtime-trace-project.ts
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 import path13 from "node:path";
 
 // packages/disassembler/src/runtime/capture-instruction-source.ts
@@ -34612,10 +34871,10 @@ var createRuntimeCaptureSource = async (file, options = {}) => {
     }
     return createRuntimeTraceFileSource(file, options);
   }
-  const { readCaptureFileHeader: readCaptureFileHeader2, recoverCaptureFile: recoverCaptureFile2 } = await Promise.resolve().then(() => (init_src(), src_exports));
+  const { isInstructionCaptureScope: isInstructionCaptureScope2, readCaptureFileHeader: readCaptureFileHeader2, recoverCaptureFile: recoverCaptureFile2 } = await Promise.resolve().then(() => (init_src(), src_exports));
   const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
   const header = await readCaptureFileHeader2(file, limits);
-  if (header.scope !== "snes.65816.instructions" && header.scope !== "nes.2a03.instructions") {
+  if (!isInstructionCaptureScope2(header.scope)) {
     throw new Error(
       "This ACT2 file contains CPU/DMA/HDMA bus accesses. Instruction import requires an instruction capture."
     );
@@ -34643,7 +34902,7 @@ var createRuntimeCaptureSource = async (file, options = {}) => {
       const result = await recoverCaptureFile2(
         file,
         (chunk2) => {
-          if (chunk2.scope !== "snes.65816.instructions" && chunk2.scope !== "nes.2a03.instructions") {
+          if (!("instructions" in chunk2) || chunk2.scope !== header.scope) {
             throw new Error("Capture scope changed during instruction import.");
           }
           if (BigInt(chunk2.through) >= BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -34781,8 +35040,32 @@ async function importRuntimeTraceSourceIntoProject(source2, directory, context, 
     }
     const beforeStorage = options.storageStatistics === false ? void 0 : store.storageSnapshot();
     let retainedReport;
-    const manifest = store.transaction(() => store.manifest(), false);
+    let manifest = store.transaction(() => store.manifest(), false);
     const expected = analysisProjectRevision(manifest);
+    const architecture = source2.metadata.architecture;
+    if (architecture === "snes.superfx" || architecture === "snes.sa1") {
+      const bus = architecture + ".bus";
+      const name4 = architecture === "snes.sa1" ? "SA-1" : "Super FX";
+      if (manifest.target !== "snes.sfc" || source2.metadata.addressSpace !== bus) {
+        throw new Error(
+          `A ${name4} instruction capture requires a SNES project and its program bus.`
+        );
+      }
+      if (!manifest.addressSpaces.some((space) => space.id === bus)) {
+        manifest = {
+          ...manifest,
+          addressSpaces: [
+            ...manifest.addressSpaces,
+            {
+              id: bus,
+              name: name4 + " program bus",
+              addressBits: 24,
+              kind: "cpu"
+            }
+          ]
+        };
+      }
+    }
     if (manifest.target === "65xx.nes" && source2.metadata.romFileSha256 !== manifest.rom.sha256) {
       throw new Error(
         "NES capture full-file identity does not match the original cartridge header and payload."
@@ -34798,7 +35081,7 @@ async function importRuntimeTraceSourceIntoProject(source2, directory, context, 
     let publication;
     let validate3;
     if (options.validatedIndex && !options.recoverPartial) {
-      const key3 = createHash11("sha256").update(
+      const key3 = createHash12("sha256").update(
         canonicalJson({
           version: 1,
           identity: options.validatedIndex.identity,
@@ -35235,10 +35518,10 @@ function completeCaptureImportNotes(directory, pending, status, addedCode) {
 }
 
 // packages/disassembler/src/source/source-export.ts
-import { createHash as createHash12 } from "node:crypto";
+import { createHash as createHash13 } from "node:crypto";
 var SOURCE_EXPORT_FORMAT = "uttori-asm-source-export";
 var SOURCE_EXPORT_SCHEMA_VERSION = 1;
-var sourceExportSha256 = (value) => createHash12("sha256").update(value).digest("hex");
+var sourceExportSha256 = (value) => createHash13("sha256").update(value).digest("hex");
 
 // packages/disassembler/src/research-inputs/symbols.ts
 var isArray3 = (value) => Array.isArray(value);
@@ -35571,9 +35854,9 @@ async function openRuntimeCaptureSource(file, options = {}) {
     await handle.close();
   }
   if (magic.toString("ascii") === "ACS2") {
-    const { readCaptureFileHeader: readCaptureFileHeader2 } = await Promise.resolve().then(() => (init_src(), src_exports));
+    const { isInstructionCaptureScope: isInstructionCaptureScope2, readCaptureFileHeader: readCaptureFileHeader2 } = await Promise.resolve().then(() => (init_src(), src_exports));
     const header = await readCaptureFileHeader2(file, options);
-    if (header.scope !== "snes.65816.instructions" && header.scope !== "nes.2a03.instructions") {
+    if (!isInstructionCaptureScope2(header.scope)) {
       return { kind: "bus", source: await createRuntimeBusCaptureSource(file, options) };
     }
   }
@@ -42219,20 +42502,20 @@ var AudioWAV = class extends data_buffer_default {
     try {
       let bytes3 = 0;
       const text4 = [];
-      const decoder3 = new TextDecoder();
+      const decoder4 = new TextDecoder();
       const inflator = new Inflate({ chunkSize: 16384 });
       inflator.onData = (output) => {
         bytes3 += output.length;
         if (bytes3 > limit) {
           throw new RangeError(`ResU exceeds maxResUSize (${limit} bytes)`);
         }
-        text4.push(decoder3.decode(output, { stream: true }));
+        text4.push(decoder4.decode(output, { stream: true }));
       };
       inflator.push(data, false);
       if (inflator.err || !inflator.ended) {
         throw new Error(inflator.msg || "Incomplete ResU compressed stream");
       }
-      text4.push(decoder3.decode());
+      text4.push(decoder4.decode());
       const decompressed = text4.join("");
       debug2("Inflated Size:", bytes3);
       value.data = JSON.parse(decompressed);
@@ -45767,12 +46050,14 @@ function extendIndexedPngPalette(source2, colors, preserveChunks = []) {
 
 // packages/assets/src/data-anchors.ts
 function byteAnchorRegions(anchors, length) {
-  if (anchors === void 0) return [];
+  if (anchors === void 0) {
+    return [];
+  }
   if (anchors === null || typeof anchors !== "object" || Array.isArray(anchors)) {
     throw new Error("Storage anchors must be an object that maps names to byte offsets.");
   }
   return Object.entries(anchors).map(([reference2, offset]) => {
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
+    if (!/^[A-Z_a-z]\w*$/.test(reference2) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= length) {
       throw new Error(`Invalid storage anchor '${reference2}'.`);
     }
     return { reference: reference2, offset, size: 1 };
@@ -46319,7 +46604,9 @@ function withImageEncoders(native) {
             verification: "PNG indexes, palette, and RGBA reconstruction"
           }
         } : encoder.encode(document2, tileOptions, resources2);
-        if (anchors === void 0) return result;
+        if (anchors === void 0) {
+          return result;
+        }
         const primary = result.outputs[encoder.primaryOutput];
         const regions = byteAnchorRegions(anchors, primary.bytes.length);
         return {
@@ -47773,7 +48060,7 @@ function decodeCreditsText(bytes3) {
   return [...bytes3].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
 }
 function encodeCreditsText(text4, geometry, byteLength) {
-  if (/[^A-Z .\n]/.test(text4) || text4.length > MAX_GLYPHS) {
+  if (/[^\n .A-Z]/.test(text4) || text4.length > MAX_GLYPHS) {
     throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
   }
   let column = geometry.initialColumn ?? 0;
@@ -47788,8 +48075,8 @@ function encodeCreditsText(text4, geometry, byteLength) {
     throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
   }
   return Uint8Array.from(
-    [...text4],
-    (character) => character === "\n" ? 127 : character.charCodeAt(0)
+    { length: text4.length },
+    (_, index) => text4[index] === "\n" ? 127 : text4.charCodeAt(index)
   );
 }
 function validateLegacyJapaneseGlyphs(bytes3, geometry) {
@@ -51984,7 +52271,7 @@ async function encodeAsepriteDocument(document2, signal) {
           fields2.u32(layer.tileset);
         }
         if (layer.uuid) {
-          fields2.raw(Uint8Array.from(layer.uuid.match(/../g), (hex14) => Number.parseInt(hex14, 16)));
+          fields2.raw(Uint8Array.from(layer.uuid.match(/../g), (hex15) => Number.parseInt(hex15, 16)));
         }
         chunks.push(chunk(8196, fields2.build()));
         if (layer.userData !== void 0) {
@@ -53900,9 +54187,9 @@ var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
 var WORLD_OVERVIEW_COLOR_COUNT = 192;
 var PALETTE_COLUMNS = 16;
+var toByte = (value) => value << 3 | value >> 2;
 function worldOverviewRgba(pixels2) {
   const rgba = new Uint8Array(pixels2.length * 4);
-  const toByte = (value) => value << 3 | value >> 2;
   for (let i = 0; i < pixels2.length; i++) {
     const color = pixels2[i];
     rgba.set(
@@ -54888,7 +55175,7 @@ var loadProjectEnvironment = async (options) => {
 };
 
 // packages/plugin-loader-node/src/toolchain.ts
-import { createHash as createHash13 } from "node:crypto";
+import { createHash as createHash14 } from "node:crypto";
 import fs13 from "node:fs";
 import { createRequire as createRequire2 } from "node:module";
 import path17 from "node:path";
@@ -54916,7 +55203,7 @@ function packageRoot(file) {
   }
   return fs13.realpathSync(directory);
 }
-var hash = (bytes3) => createHash13("sha256").update(bytes3).digest("hex");
+var hash = (bytes3) => createHash14("sha256").update(bytes3).digest("hex");
 function fingerprintNodeToolchain(moduleFiles, bundles = []) {
   const seen = /* @__PURE__ */ new Set();
   const packages = [];
@@ -55923,7 +56210,7 @@ function parse65816Operands(mnemonic, text4) {
   }
   const body = text4.trim().replace(/^#/, "").trim();
   const base = body.replace(/,\s*[sxy]$/i, "").trim();
-  const hex14 = /^\$([\da-f]+)$/i.exec(base);
+  const hex15 = /^\$([\da-f]+)$/i.exec(base);
   const hinted = /^_([\da-f]{2})[\da-f]{4}/i.exec(text4.trim());
   let wholeScalar = operandScalarSyntax(body, text4.indexOf(body));
   if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
@@ -55954,7 +56241,7 @@ function parse65816Operands(mnemonic, text4) {
       bankWord: text4.includes("<:") || text4.includes("bank(") || text4.includes("bankbyte("),
       indexedLabel: /,\s*x$/i.test(text4) && !/^[\d!#$%([]/.test(text4.trim()),
       ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
-      ...hex14 ? { hexDigits: hex14[1].length } : {},
+      ...hex15 ? { hexDigits: hex15[1].length } : {},
       ...Number.isNaN(repeat2) ? {} : { impliedRepeat: repeat2 }
     }
   };
@@ -56557,7 +56844,7 @@ function parseSpcOperands(mnemonic, text4) {
       bitBody = dotted[1].trim();
     }
     const bitHex = /^\$([\da-f]+)$/i.exec(bitBody);
-    const hex14 = /^\$([\da-f]+)$/i.exec(display);
+    const hex15 = /^\$([\da-f]+)$/i.exec(display);
     const reg = /^(a|x|y|ya|sp|p|psw|c)$/i.exec(part.text);
     parts2.push({
       ...shape ? { shape } : {},
@@ -56570,7 +56857,7 @@ function parseSpcOperands(mnemonic, text4) {
       display,
       wholeDisplay: part.text,
       register: reg?.[1].toLowerCase() ?? "",
-      hexDigits: hex14?.[1].length ?? 0,
+      hexDigits: hex15?.[1].length ?? 0,
       bareHex: !reg && /^[\d$a-f]+$/i.test(part.text),
       hexPrefix: Number.parseInt(part.text.replace(/\$/g, ""), 16) || 0,
       filteredHex: Number.parseInt(part.text.replace(/[^\da-f]/gi, ""), 16) || 0,
@@ -57497,6 +57784,53 @@ var SuperFxDecoder = class {
     };
   }
 };
+var hex4 = (value, width) => `$${value.toString(16).toUpperCase().padStart(width * 2, "0")}`;
+function formatSuperFxInstruction(instruction) {
+  if (instruction.architecture !== "snes.superfx") {
+    throw new Error(`Cannot format architecture '${instruction.architecture}' as SuperFX.`);
+  }
+  const values = instruction.operands.map((operand) => operand.value ?? 0);
+  const registers = instruction.operands.map((operand) => operand.register ?? "R0");
+  let operands = "";
+  switch (instruction.mode) {
+    case "relative":
+      operands = hex4(instruction.operands[0]?.targetAddress ?? 0, 3);
+      break;
+    case "register":
+      operands = registers[0];
+      break;
+    case "registerIndirect":
+      operands = `(${registers[0]})`;
+      break;
+    case "immediateNibble":
+      operands = `#${values[0]}`;
+      break;
+    case "registerImmediate8":
+      operands = `${registers[0]},#${hex4(values[1], 1)}`;
+      break;
+    case "registerImmediate16":
+      operands = `${registers[0]},#${hex4(values[1], 2)}`;
+      break;
+    case "registerRegister":
+      operands = `${registers[0]},${registers[1]}`;
+      break;
+    case "registerRegisterIndirect":
+      operands = `${registers[0]},(${registers[1]})`;
+      break;
+    case "registerIndirectRegister":
+      operands = `(${registers[0]}),${registers[1]}`;
+      break;
+    case "registerRamShort":
+    case "registerRamAbsolute":
+      operands = `${registers[0]},(${hex4(values[1], 2)})`;
+      break;
+    case "ramShortRegister":
+    case "ramAbsoluteRegister":
+      operands = `(${hex4(values[0], 2)}),${registers[1]}`;
+      break;
+  }
+  return operands ? `${instruction.mnemonic} ${operands}` : instruction.mnemonic;
+}
 
 // packages/plugin-snes/src/architectures/superfx-syntax.ts
 function register4(text4) {
@@ -58705,7 +59039,7 @@ var TypedSpc700 = class {
           mode3 = "parentheses";
         }
       }
-      const hex14 = expanded.generated || part.hexDigits > 0;
+      const hex15 = expanded.generated || part.hexDigits > 0;
       const value = expanded.generated ? expanded.value : part.hexPrefix;
       let register5 = part.register;
       if (s?.kind === "memory" && "kind" in s.address) {
@@ -58717,9 +59051,9 @@ var TypedSpc700 = class {
         register: register5,
         mode: mode3,
         digits,
-        hex: hex14,
+        hex: hex15,
         value,
-        width: hex14 && digits <= 2 ? 1 : 2
+        width: hex15 && digits <= 2 ? 1 : 2
       };
     });
     const a = parts2.at(0), b = parts2.at(1), n = parts2.length;
@@ -59429,7 +59763,7 @@ var encodeSuperFxMoveShortAddress = (addrVal, mode3 = "hardware") => {
   return addrVal >> 1 & 255;
 };
 var getChecksumHeaderOffset = (mapper) => {
-  if (mapper === "lorom" || mapper === "sa1rom" || mapper === "bigsa1rom") {
+  if (["lorom", "sfxrom", "sa1rom", "bigsa1rom"].includes(mapper)) {
     return 32704;
   }
   return 65472;
@@ -60118,7 +60452,7 @@ function validateRecords(records) {
     const record7 = object2(entry, "Tagged record");
     if (record7.id !== void 0) {
       invariant(
-        typeof record7.id === "string" && /^[A-Za-z_]\w*$/.test(record7.id) && !ids.has(record7.id),
+        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
         "Duplicate or invalid tagged record ID."
       );
       ids.add(record7.id);
@@ -60287,7 +60621,7 @@ var taggedRecordEncoder = {
     validateRecords(data.records);
     const owner = data.id;
     invariant(
-      owner === void 0 || typeof owner === "string" && /^[A-Za-z_]\w*$/.test(owner),
+      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
       "Invalid tagged record owner ID."
     );
     const metadata = {
@@ -60422,6 +60756,9 @@ var optionSchemaFor = (id2) => {
 function isAssetFormatRegion(value) {
   return typeof value === "object" && value !== null && "reference" in value && typeof value.reference === "string" && "offset" in value && typeof value.offset === "number" && "size" in value && typeof value.size === "number";
 }
+function isAssetFormatField(value) {
+  return isAssetFormatRegion(value) && "expression" in value && typeof value.expression === "string" && (!("scalar" in value) || value.scalar === void 0 || typeof value.scalar === "object" && value.scalar !== null);
+}
 var snesAssetFormats = encoders.map((encoder) => ({
   id: encoder.id,
   version: encoder.version,
@@ -60450,6 +60787,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
       const { data } = result.outputs;
       const fields2 = data.metadata?.taggedFields;
       const regions = data.metadata?.taggedRegions;
+      if (fields2 !== void 0 && (!Array.isArray(fields2) || !fields2.every(isAssetFormatField))) {
+        throw new Error("Tagged record encoder returned invalid asset fields.");
+      }
       if (regions !== void 0 && (!Array.isArray(regions) || !regions.every(isAssetFormatRegion))) {
         throw new Error("Tagged record encoder returned invalid asset regions.");
       }
@@ -61095,6 +61435,7 @@ function snesDirectiveSyntax(id2) {
 }
 
 // packages/plugin-snes/src/target/address-space.ts
+var DEFAULT_SA1_BANKS = [0, 1048576, -1, -1, 2097152, 3145728, -1, -1];
 var snesRomAddressSpace = {
   name: "snes-rom",
   addressWidth: 24,
@@ -61324,7 +61665,7 @@ function createSnesLinkTarget() {
           "A headered link requires an explicit 512-byte container region."
         );
       }
-      const context = { mapper, sa1banks: [0, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1] };
+      const context = { mapper, sa1banks: DEFAULT_SA1_BANKS };
       for (const allocation of allocations) {
         if (allocation.outputOffset === void 0 || allocation.size === 0) {
           continue;
@@ -62109,7 +62450,7 @@ var createInitialState = (context) => {
   const options = targetOptions(context.targetOptions);
   return {
     mapper: "lorom",
-    sa1Banks: [0 << 20, 1 << 20, -1, -1, 2 << 20, 3 << 20, -1, -1],
+    sa1Banks: [...DEFAULT_SA1_BANKS],
     checksumEnabled: options.checksumEnabled,
     checksumMode: options.checksumMode,
     bankCrossMode: "full",
@@ -62701,16 +63042,7 @@ var SNES_SRAM_ADDRESS_SPACE_DESCRIPTOR = Object.freeze({
   addressBits: 24,
   kind: "memory"
 });
-var createSnesAddressContext = (mapper, sa1banks = [
-  0,
-  1048576,
-  2097152,
-  3145728,
-  4194304,
-  5242880,
-  6291456,
-  7340032
-]) => ({ mapper, sa1banks });
+var createSnesAddressContext = (mapper, sa1banks = DEFAULT_SA1_BANKS) => ({ mapper, sa1banks });
 var mirrorsForOffset = (fileOffset, context, canonical2) => {
   const lowWords = /* @__PURE__ */ new Set([
     canonical2 & 65535,
@@ -63223,7 +63555,7 @@ var identifySnesHardwareRegister = (address3) => {
   }
   return void 0;
 };
-var hex4 = (value, width) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex5 = (value, width) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 var SNES_HARDWARE_DEFINES_SOURCE = "defines.asm";
 var snesHardwareDefineRecords = () => {
   const values = [...FIXED_REGISTER_DEFINITIONS, ...FIXED_REGISTER_ALIASES];
@@ -63276,7 +63608,7 @@ var INTERRUPT_STATUS_MASKS = [
   }
 ];
 var renderConstants = (constants2, width) => constants2.map(
-  ({ symbol, value, description }) => `${symbol} = ${hex4(value, width)} ; ${description}`
+  ({ symbol, value, description }) => `${symbol} = ${hex5(value, width)} ; ${description}`
 );
 var renderSnesHardwareDefines = () => {
   const lines = [
@@ -63285,7 +63617,7 @@ var renderSnesHardwareDefines = () => {
     "",
     "; PPU, APU, WRAM, controller, and CPU registers.",
     ...snesHardwareDefineRecords().map(
-      ({ symbol, address: address3, description }) => `${symbol} = ${hex4(address3, 4)} ; ${description}`
+      ({ symbol, address: address3, description }) => `${symbol} = ${hex5(address3, 4)} ; ${description}`
     ),
     "",
     "; Common controller masks (16-bit auto-joypad result).",
@@ -63297,7 +63629,7 @@ var renderSnesHardwareDefines = () => {
     "; MDMAEN/HDMAEN channel masks.",
     ...Array.from(
       { length: 8 },
-      (_, channel) => `DMA_CHANNEL_${channel} = ${hex4(1 << channel, 2)} ; Select DMA/HDMA channel ${channel}.`
+      (_, channel) => `DMA_CHANNEL_${channel} = ${hex5(1 << channel, 2)} ; Select DMA/HDMA channel ${channel}.`
     ),
     ""
   ];
@@ -63577,10 +63909,6 @@ var HEADER_SPECS = [
   { mapper: "sfxrom", offset: 32704, mode: 0 },
   { mapper: "sa1rom", offset: 32704, mode: 3 }
 ];
-var defaultAddressContext = (mapper) => ({
-  mapper,
-  sa1banks: [0, 1048576, 2097152, 3145728, 4194304, 5242880, 6291456, 7340032]
-});
 var scoreCandidate = (rom, spec) => {
   const header = rom.read(spec.offset, 64);
   if (!header) {
@@ -63642,7 +63970,7 @@ var scoreCandidate = (rom, spec) => {
   if (resetVector >= 32768 && resetVector !== 65535) {
     const resetOffset = snesRomAddressSpace.toOutputOffset(
       resetVector,
-      defaultAddressContext(spec.mapper)
+      createSnesAddressContext(spec.mapper)
     );
     const opcode = rom.readByte(resetOffset);
     const plausible = opcode !== void 0 && opcode !== 0 && opcode !== 255;
@@ -64004,7 +64332,7 @@ var annotationsFor = (result, runEvidence) => {
 };
 var analyzeSnes65816 = (rom, mapper, options = {}) => {
   const context = createSnesAddressContext(mapper);
-  const decoder3 = new Cpu65816Decoder();
+  const decoder4 = new Cpu65816Decoder();
   const source2 = new Uint8ArrayDecoderSource(rom.bytes());
   const evidenceById = new Map((options.evidence ?? []).map((record7) => [record7.id, record7]));
   const annotations = (options.annotations ?? []).filter(
@@ -64226,7 +64554,7 @@ var analyzeSnes65816 = (rom, mapper, options = {}) => {
             evidence: blocked.evidence
           };
         }
-        const decoded2 = decoder3.decode({
+        const decoded2 = decoder4.decode({
           source: source2,
           offset: identity3.fileOffset,
           logicalAddress: address3,
@@ -64291,7 +64619,7 @@ var analyzeSnes65816 = (rom, mapper, options = {}) => {
 };
 
 // packages/plugin-snes/src/disassembler/dizraw-import.ts
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 var SUBSTITUTIONS = [
   ["0001E", "ZQ"],
   ["B0001", "Zq"],
@@ -64518,7 +64846,7 @@ var importDizRaw = (xml, options = {}) => {
   if (!mapper) {
     throw new Error(`Unsupported .dizraw mapper '${dataAttributes.RomMapMode}'.`);
   }
-  const sourceSha256 = createHash14("sha256").update(xml).digest("hex");
+  const sourceSha256 = createHash15("sha256").update(xml).digest("hex");
   const sourceName = options.sourceName ?? "import.dizraw";
   const evidenceId = `import:dizraw:${sourceSha256.slice(0, 16)}`;
   const labelsElement = element(data.body, "Labels");
@@ -64900,7 +65228,7 @@ var isSnesRamMapFile = (value) => {
   }
   return Array.isArray(value.variables) && value.variables.every(isRamMapVariableInput);
 };
-var hex5 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex7 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 var cleanText = (value, field) => {
   const cleaned = value.replaceAll(/\s+/g, " ").trim();
   if (!cleaned) {
@@ -64987,7 +65315,7 @@ var validateSnesRamMap = (value) => {
     }
     const address3 = parseAddress(input2.address, memory);
     if (addresses.has(address3)) {
-      throw new Error(`Duplicate RAM-map address '${hex5(address3)}'. Combine aliases in one entry.`);
+      throw new Error(`Duplicate RAM-map address '${hex7(address3)}'. Combine aliases in one entry.`);
     }
     addresses.add(address3);
     const size = input2.size ?? 1;
@@ -65043,7 +65371,7 @@ var validateSnesRamMap = (value) => {
     const current = sorted2[index];
     if (current.address < previous.address + previous.size) {
       throw new Error(
-        `RAM-map variables '${previous.name}' and '${current.name}' overlap at ${hex5(current.address)}.`
+        `RAM-map variables '${previous.name}' and '${current.name}' overlap at ${hex7(current.address)}.`
       );
     }
   }
@@ -65133,7 +65461,7 @@ var renderSnesRamDefines = (variables, options = {}) => {
       const sentence = /[!.?]$/.test(comment2) ? comment2 : `${comment2}.`;
       return [
         ...index > 0 && variables[index - 1]?.category !== variable.category ? [""] : [],
-        `${variable.name} = ${hex5(variable.address)} ; ${sentence}`
+        `${variable.name} = ${hex7(variable.address)} ; ${sentence}`
       ];
     }),
     ""
@@ -65610,7 +65938,7 @@ var text = (value) => {
   }
   return value.replaceAll(/\s+/g, " ").trim();
 };
-var hex7 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex8 = (value) => `$${value.toString(16).toUpperCase()}`;
 var validateSnesStructInstructionUses = (value, structures, bindings, constants2 = []) => {
   if (value === void 0) {
     return [];
@@ -65628,7 +65956,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
       const entry = record4(input2);
       const address3 = integer5(entry.address, 0, 16777215);
       if (addresses.has(address3)) {
-        throw new Error(`Duplicate struct instruction use at ${hex7(address3)}.`);
+        throw new Error(`Duplicate struct instruction use at ${hex8(address3)}.`);
       }
       addresses.add(address3);
       if (!Array.isArray(entry.expectedBytes) || entry.expectedBytes.length < 1 || entry.expectedBytes.length > 4) {
@@ -65728,7 +66056,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
       };
     } catch (error) {
       const address3 = isRecord29(input2) ? input2.address : void 0;
-      const location2 = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex7(address3)}` : "";
+      const location2 = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex8(address3)}` : "";
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`instructionUses[${index}]${location2}: ${detail}`, { cause: error });
     }
@@ -65743,14 +66071,14 @@ var indexSnesStructInstructionUses = (uses, rom, toFileOffset2) => {
     const offset = toFileOffset2(use.address);
     const last = toFileOffset2(use.address + use.expectedBytes.length - 1);
     if (offset === void 0 || offset < 0 || last !== offset + use.expectedBytes.length - 1) {
-      throw new Error(`Struct instruction use at ${hex7(use.address)} is not contiguous ROM.`);
+      throw new Error(`Struct instruction use at ${hex8(use.address)} is not contiguous ROM.`);
     }
     if (result.has(offset)) {
-      throw new Error(`Aliased struct instruction uses at ROM ${hex7(offset)}.`);
+      throw new Error(`Aliased struct instruction uses at ROM ${hex8(offset)}.`);
     }
     const bytes3 = rom.read(offset, use.expectedBytes.length);
     if (!bytes3 || use.expectedBytes.some((byte, index) => byte !== bytes3[index])) {
-      throw new Error(`Stale struct instruction bytes at ${hex7(use.address)}.`);
+      throw new Error(`Stale struct instruction bytes at ${hex8(use.address)}.`);
     }
     for (const observation of use.observations) {
       if (observation.romSha256 !== rom.identity.contentSha256) {
@@ -65764,18 +66092,18 @@ var indexSnesStructInstructionUses = (uses, rom, toFileOffset2) => {
 var applySnesStructInstructionOperand = (instruction, source2, use) => {
   if (instruction.size !== use.expectedBytes.length || use.expectedBytes.some((byte, index) => instruction.bytes[index] !== byte)) {
     throw new Error(
-      `Struct instruction use at ${hex7(use.address)} does not match the decoded instruction.`
+      `Struct instruction use at ${hex8(use.address)} does not match the decoded instruction.`
     );
   }
   if (use.observations.length && !instruction.references.some(({ kind }) => kind === "data" || kind === "pointer")) {
-    throw new Error(`Struct observations at ${hex7(use.address)} require a memory operand.`);
+    throw new Error(`Struct observations at ${hex8(use.address)} require a memory operand.`);
   }
   if (use.stackOperand) {
     const operand2 = instruction.operands[0];
     const indirect = instruction.mode === "stackRelativeIndirectIndexedY";
     if (instruction.mode !== "stackRelative" && !indirect || instruction.operands.length !== 1 || operand2.kind !== "address" || operand2.width !== 1 || operand2.value !== use.stackOperand.value) {
       throw new Error(
-        `Struct stackOperand '${use.stackOperand.expression}' does not match the encoded stack displacement at ${hex7(use.address)}.`
+        `Struct stackOperand '${use.stackOperand.expression}' does not match the encoded stack displacement at ${hex8(use.address)}.`
       );
     }
     if (indirect) {
@@ -65803,7 +66131,7 @@ var applySnesStructInstructionOperand = (instruction, source2, use) => {
     const operand2 = instruction.operands.length > 0 ? instruction.operands[0] : void 0;
     if (!mode3 || instruction.operands.length !== 1 || operand2?.kind !== "address" || operand2.width !== mode3[0] || operand2.value !== use.memoryOperand.value || !instruction.references.some(({ kind }) => kind === "data" || kind === "pointer")) {
       throw new Error(
-        `Struct memoryOperand '${use.memoryOperand.expression}' does not match the encoded memory address at ${hex7(use.address)}.`
+        `Struct memoryOperand '${use.memoryOperand.expression}' does not match the encoded memory address at ${hex8(use.address)}.`
       );
     }
     const width = ["", "b", "w", "l"][mode3[0]];
@@ -65816,7 +66144,7 @@ var applySnesStructInstructionOperand = (instruction, source2, use) => {
   const statusMask = instruction.mode === "signature" && ["REP", "SEP"].includes(instruction.mnemonic);
   if (instruction.mode !== "immediate" && !statusMask || instruction.operands.length !== 1 || operand?.width !== 1 && operand?.width !== 2 || operand.value !== use.operand.value || use.operand.value >= 2 ** (operand.width * 8)) {
     throw new Error(
-      `Struct operand '${use.operand.expression}' does not match the encoded immediate at ${hex7(use.address)}.`
+      `Struct operand '${use.operand.expression}' does not match the encoded immediate at ${hex8(use.address)}.`
     );
   }
   if (statusMask) {
@@ -65836,7 +66164,7 @@ var SNES_STRUCT_MAP_SOURCE = "struct-map.json";
 var SNES_STRUCT_DEFINES_SOURCE = "structs.asm";
 var widths = { db: 1, dw: 2, dl: 3, dd: 4 };
 var fieldType = (field) => field.type ?? (["", "db", "dw", "dl", "dd"][field.size] || `db[${field.size}]`);
-var hex8 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex9 = (value) => `$${value.toString(16).toUpperCase()}`;
 var comment = (value) => value.replaceAll(/\s+/g, " ").trim();
 var isRecord30 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isStringList2 = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
@@ -66074,17 +66402,17 @@ var renderSnesStructDefines = (map) => {
     ""
   ];
   for (const constant of map.constants ?? []) {
-    lines.push(`; ${constant.description}`, `${constant.name} = ${hex8(constant.value)}`, "");
+    lines.push(`; ${constant.description}`, `${constant.name} = ${hex9(constant.value)}`, "");
   }
   const render = (name4, base, structure, detail, binding) => {
-    lines.push(`; ${name4}: ${hex8(structure.size)} bytes per record.`);
+    lines.push(`; ${name4}: ${hex9(structure.size)} bytes per record.`);
     for (const note of detail) {
       lines.push(`; ${note}`);
     }
-    lines.push(`struct ${name4} ${hex8(base)}`);
+    lines.push(`struct ${name4} ${hex9(base)}`);
     for (const field of completeFields(structure)) {
       lines.push(
-        `  .${field.name}: ${fieldType(field)} ; +${hex8(field.offset)}${field.description ? ` ${field.description}` : ""}`
+        `  .${field.name}: ${fieldType(field)} ; +${hex9(field.offset)}${field.description ? ` ${field.description}` : ""}`
       );
     }
     lines.push(
@@ -66123,7 +66451,7 @@ var indexSnesStructFields = (map, indexed = false) => {
         const expression2 = fieldExpression(binding, index, field);
         for (let offset = 0; offset < field.size; offset++) {
           const address3 = binding.address + index * binding.structure.size + field.offset + offset;
-          result.set(address3, offset === 0 ? expression2 : `(${expression2} + ${hex8(offset)})`);
+          result.set(address3, offset === 0 ? expression2 : `(${expression2} + ${hex9(offset)})`);
         }
       }
     }
@@ -66139,7 +66467,7 @@ var indexSnesStructFields = (map, indexed = false) => {
           const expression2 = `${binding.name}.${field.name}`;
           result.set(
             base + field.offset + offset,
-            offset === 0 ? expression2 : `(${expression2} + ${hex8(offset)})`
+            offset === 0 ? expression2 : `(${expression2} + ${hex9(offset)})`
           );
         }
       }
@@ -66206,7 +66534,7 @@ var renderSnesStructInitializerFields = (record7, bytes3) => {
 };
 var renderSnesStructData = (field, start, bytes3) => {
   const offset = start - field.start;
-  const expression2 = offset === 0 ? field.expression : `${field.expression} + ${hex8(offset)}`;
+  const expression2 = offset === 0 ? field.expression : `${field.expression} + ${hex9(offset)}`;
   const width = offset === 0 && bytes3.length === field.end - field.start && bytes3.length <= 4 ? bytes3.length : 1;
   const values = [];
   for (let index = 0; index < bytes3.length; index += width) {
@@ -66223,6 +66551,86 @@ var renderSnesStructData = (field, start, bytes3) => {
     `  ${["", "db", "dw", "dl", "dd"][width]} ${values.join(", ")} ; ${expression2}`
   ];
 };
+
+// packages/plugin-snes/src/disassembler/superfx-runtime-code.ts
+import { createHash as createHash16 } from "node:crypto";
+var decoder2 = new SuperFxDecoder();
+function decodeCapturedSuperFx(bytes3, address3, state) {
+  const { alt, sourceRegister, destinationRegister } = state;
+  if (typeof alt !== "number" || !isSuperFxAltState(alt) || typeof sourceRegister !== "number" || typeof destinationRegister !== "number") {
+    return void 0;
+  }
+  const decodeState2 = {
+    alt,
+    sourceRegister,
+    destinationRegister,
+    programBank: address3 >>> 16
+  };
+  const decoded2 = decoder2.decode({
+    source: new Uint8ArrayDecoderSource(Uint8Array.from(bytes3)),
+    offset: 0,
+    logicalAddress: address3,
+    state: decodeState2
+  });
+  return decoded2.kind === "instruction" && decoded2.instruction.size === bytes3.length ? decoded2.instruction : void 0;
+}
+function analyzeSuperFxRuntimeCode(rom, runtime) {
+  const nodes = /* @__PURE__ */ new Map();
+  const original = rom.bytes();
+  for (const sample of runtime) {
+    if (sample.kind !== "runtime-instruction" || sample.architecture !== "snes.superfx" || sample.addressSpace !== "snes.superfx.bus") {
+      continue;
+    }
+    const { sfr, sourceRegister, destinationRegister } = sample.state;
+    if (typeof sfr !== "number") {
+      continue;
+    }
+    const incomingState = {
+      alt: sfr >>> 8 & 3,
+      with: sfr >>> 12 & 1,
+      sourceRegister,
+      destinationRegister
+    };
+    const instruction = decodeCapturedSuperFx(sample.bytes, sample.address, incomingState);
+    if (!instruction) {
+      continue;
+    }
+    const origins = sample.bytes.map((_, i) => sample.state["origin" + i]);
+    const start = origins[0];
+    const backed = typeof start === "number" && start >= 0 && start + sample.bytes.length <= original.length && sample.bytes.every((value, i) => origins[i] === start + i && original[start + i] === value);
+    const variant = createHash16("sha256").update(JSON.stringify([sample.address, sample.bytes, incomingState, origins])).digest("hex").slice(0, 24);
+    const id2 = "runtime:code:gsu:" + variant;
+    const previous = nodes.get(id2);
+    if (previous) {
+      nodes.set(id2, {
+        ...previous,
+        evidence: [.../* @__PURE__ */ new Set([...previous.evidence, ...sample.evidence])].toSorted()
+      });
+      continue;
+    }
+    nodes.set(id2, {
+      id: id2,
+      kind: "cfg-node",
+      address: sample.address,
+      addressSpace: sample.addressSpace,
+      ...backed ? { fileOffset: start } : {},
+      bytes: sample.bytes,
+      size: instruction.size,
+      opcode: instruction.opcode,
+      specificationId: instruction.specificationId,
+      mnemonic: instruction.mnemonic,
+      mode: instruction.mode,
+      context: [],
+      incomingState,
+      outgoingState: {},
+      effectiveAddresses: [],
+      entryPoint: "captured:" + sample.evidence[0],
+      evidencePath: [id2],
+      evidence: sample.evidence
+    });
+  }
+  return [...nodes.values()];
+}
 
 // packages/plugin-snes/src/disassembler/typed-data.ts
 var WIDTHS = {
@@ -66336,10 +66744,10 @@ var renderFlowLabel = (source2, flow, name4, labelAddress) => {
     operand = `(${name4} & $FFFF)`;
   } else if (flow.mode === "absoluteLong" && flow.address !== labelAddress) {
     if ((flow.address & 65535) === (labelAddress & 65535)) {
-      operand = `((${name4} & $FFFF) | ${hex9(flow.address & 16711680, 6)})`;
+      operand = `((${name4} & $FFFF) | ${hex10(flow.address & 16711680, 6)})`;
     } else {
       const delta = flow.address - labelAddress;
-      operand = `(${name4} ${delta < 0 ? "-" : "+"} ${hex9(Math.abs(delta), 6)})`;
+      operand = `(${name4} ${delta < 0 ? "-" : "+"} ${hex10(Math.abs(delta), 6)})`;
     }
   }
   return `${source2.slice(0, source2.indexOf(" "))} ${operand}`;
@@ -66407,7 +66815,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     }
     if (span.instruction || span.structured || span.structField || span.structRecord) {
       throw new Error(
-        `Asset include boundary at ROM offset ${hex9(offset)} splits typed data or code.`
+        `Asset include boundary at ROM offset ${hex10(offset)} splits typed data or code.`
       );
     }
     spans.splice(index, 1, { ...span, end: offset }, { ...span, start: offset });
@@ -66422,7 +66830,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     }
     if (spans[index]?.start !== entry.start || Math.floor(entry.start / bankSize) !== Math.floor((entry.end - 1) / bankSize)) {
       throw new Error(
-        `Asset include at ROM offset ${hex9(entry.start)} does not start on one bank-local span.`
+        `Asset include at ROM offset ${hex10(entry.start)} does not start on one bank-local span.`
       );
     }
     let end = entry.start;
@@ -66451,7 +66859,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       }
       if (span.start !== end || span.end > entry.end || span.instruction || span.structured || !atStart && remainingMetadata.some((line) => line.name)) {
         throw new Error(
-          `Asset include at ROM offset ${hex9(entry.start)} conflicts with exported data or metadata.`
+          `Asset include at ROM offset ${hex10(entry.start)} conflicts with exported data or metadata.`
         );
       }
       if (atStart && assetSymbols.size) {
@@ -66468,7 +66876,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       index++;
     }
     if (end !== entry.end) {
-      throw new Error(`Asset include at ROM offset ${hex9(entry.start)} has no exact end boundary.`);
+      throw new Error(`Asset include at ROM offset ${hex10(entry.start)} has no exact end boundary.`);
     }
     result.push({
       start: entry.start,
@@ -66486,8 +66894,8 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
   }
   return result;
 };
-var hex9 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
-var byteList = (bytes3) => [...bytes3].map((byte) => hex9(byte, 2)).join(", ");
+var hex10 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var byteList = (bytes3) => [...bytes3].map((byte) => hex10(byte, 2)).join(", ");
 var asciiString = (bytes3) => {
   if (![...bytes3].every((byte) => byte >= 32 && byte <= 126)) {
     return void 0;
@@ -66524,7 +66932,7 @@ var wordField = (start, value, symbol, comment2, role = "snes-header") => ({
   start,
   end: start + 2,
   role,
-  lines: [`${symbol}:`, `  dw ${hex9(value, 4)} ; ${comment2}`]
+  lines: [`${symbol}:`, `  dw ${hex10(value, 4)} ; ${comment2}`]
 });
 var asciiComment = (value) => `"${value.replaceAll('"', '\\"')}"`;
 var structuredRomLayout = (rom, mapper) => {
@@ -66649,7 +67057,7 @@ var structuredRomLayout = (rom, mapper) => {
     if (vector.state && vector.targetAddress === void 0) {
       comment2 = `${mode3} ${vector.name} vector is unpopulated.`;
     } else if (vector.state) {
-      comment2 = `${mode3} ${vector.name} handler. Target bank is forced to $00 -> ${hex9(vector.targetAddress, 6)}.`;
+      comment2 = `${mode3} ${vector.name} handler. Target bank is forced to $00 -> ${hex10(vector.targetAddress, 6)}.`;
     }
     fields2.push(wordField(vector.fileOffset, vector.value, vector.symbol, comment2, "vectors"));
   }
@@ -66739,7 +67147,7 @@ var formatSnes65816SourceInstruction = (instruction, ramVariables, sourceAddress
       symbolic = `(${variableExpression} & $FFFF)`;
       const encodedBank = rawValue & 16711680;
       if (encodedBank !== 0) {
-        symbolic += ` | ${hex9(encodedBank, 6)}`;
+        symbolic += ` | ${hex10(encodedBank, 6)}`;
       }
     } else if (rawWidth !== 3) {
       symbolic = `${variableExpression} & ${rawWidth === 1 ? "$FF" : "$FFFF"}`;
@@ -66928,7 +67336,7 @@ var rejectedByAnnotation = (node, annotations, runtimeEvidence) => {
   );
 };
 var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables, structure, sourceLabels, structFields, indexedStructFields, instructionGroups, instructionUses) => {
-  const decoder3 = new Cpu65816Decoder();
+  const decoder4 = new Cpu65816Decoder();
   const source2 = new Uint8ArrayDecoderSource(rom.bytes());
   const runtimeEvidence = new Set(
     shards.evidence.filter((record7) => record7.source === "runtime").map((record7) => record7.id)
@@ -67029,9 +67437,63 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
     if (sourceAddress < 0) {
       continue;
     }
+    if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+      if (group.length !== records.length || records.some((node) => node.addressSpace !== "snes.superfx.bus")) {
+        continue;
+      }
+      const first2 = records[0];
+      const bytes3 = rom.read(offset, first2.size);
+      if (!bytes3) {
+        continue;
+      }
+      const spellings = records.map((node) => {
+        if (node.size !== first2.size) {
+          return void 0;
+        }
+        const decoded2 = decodeCapturedSuperFx(bytes3, node.address, node.incomingState);
+        if (!decoded2 || decoded2.specificationId !== node.specificationId || decoded2.opcode !== node.opcode) {
+          return void 0;
+        }
+        if (decoded2.mode === "relative") {
+          return decoded2.mnemonic + " " + hex10(bytes3[1], 2);
+        }
+        const mnemonic = formatSuperFxInstruction(decoded2);
+        if (node.incomingState.alt !== 0) {
+          return "db " + [...bytes3].map((byte) => hex10(byte, 2)).join(",") + " ; " + mnemonic;
+        }
+        return mnemonic;
+      });
+      const line = spellings[0];
+      if (line && spellings.every((spelling) => spelling === line)) {
+        candidates.set(offset, {
+          nativeAddress: first2.address,
+          start: offset,
+          end: offset + first2.size,
+          superFx: true,
+          source: line,
+          nodeIds: records.map((entry) => entry.id)
+        });
+      }
+      continue;
+    }
+    const sa1 = group.some((node) => node.addressSpace === "snes.sa1.bus");
+    if (sa1 && records.length !== group.length) {
+      const accepted = new Set(records);
+      if (group.some((node) => isCapturedRomInstruction(node, runtimeEvidence) && !accepted.has(node))) {
+        continue;
+      }
+    }
+    const shared = sa1 && records.some(
+      (node) => node.addressSpace === SNES_CPU_ADDRESS_SPACE && isCapturedRomInstruction(node, runtimeEvidence)
+    );
+    let execution;
+    if (sa1) {
+      execution = shared ? "S-CPU and SA-1" : "SA-1";
+    }
+    const dynamicMap = mapper === "sa1rom" || mapper === "bigsa1rom";
     const variants = records.toSorted((left, right) => left.id.localeCompare(right.id)).map((record7) => {
       const state = decodeState(record7.incomingState);
-      const result = decoder3.decode({ source: source2, offset, logicalAddress: record7.address, state });
+      const result = decoder4.decode({ source: source2, offset, logicalAddress: record7.address, state });
       if (result.kind !== "instruction" || result.instruction.size !== record7.size || result.instruction.opcode !== record7.opcode || result.instruction.specificationId !== record7.specificationId) {
         return void 0;
       }
@@ -67039,10 +67501,11 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
         record: record7,
         instruction: result.instruction,
         source: formatSnes65816SourceInstruction(
-          result.instruction,
+          // SA-1 data operands cannot borrow S-CPU register or WRAM names.
+          sa1 ? { ...result.instruction, references: [] } : result.instruction,
           ramVariables,
           sourceAddress,
-          sourceLabels,
+          dynamicMap ? void 0 : sourceLabels,
           structFields,
           indexedStructFields
         )
@@ -67080,7 +67543,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
           },
           void 0,
           sourceAddress,
-          sourceLabels
+          dynamicMap ? void 0 : sourceLabels
         )
       );
       if (numericSources.some((numericSource) => numericSource !== numericSources[0])) {
@@ -67088,7 +67551,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       }
       renderedSource = numericSources[0];
     }
-    const use = instructionUses?.get(offset);
+    const use = sa1 ? void 0 : instructionUses?.get(offset);
     if (use) {
       for (const variant of resolved) {
         renderedSource = applySnesStructInstructionOperand(
@@ -67104,7 +67567,9 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       end: offset + first.record.size,
       source: renderedSource,
       nodeIds: resolved.map((entry) => entry.record.id),
-      flow: sourceFlowTarget(first.instruction, sourceAddress),
+      execution,
+      // A reset-map label can point to a different ROM bank than the executed transfer.
+      flow: dynamicMap ? void 0 : sourceFlowTarget(first.instruction, sourceAddress),
       ...use ? { structComments: renderSnesStructUseComments(use) } : {}
     });
     if (resolved.some(({ record: record7 }) => hasReviewedExtent(record7))) {
@@ -67185,7 +67650,7 @@ var planSpans = (rom, mapper, shards, instructions, metadata, annotations, struc
   for (const [offset, instruction] of instructions) {
     if (structIndex.overlapping(offset, instruction.end).length > 0) {
       throw new Error(
-        `ROM struct overlaps decoded code at ${hex9(offset)}. Resolve the conflicting evidence before export.`
+        `ROM struct overlaps decoded code at ${hex10(offset)}. Resolve the conflicting evidence before export.`
       );
     }
     cuts.add(offset);
@@ -67351,7 +67816,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
       }
       const offset = toFileOffset(record7.addressSpace, record7.address, mapper, rom.length);
       if (offset !== void 0) {
-        const field = structIndex.at(offset)[0];
+        const field = structIndex.at(offset).at(0);
         if (field) {
           typedFunctionTargets.set(offset, field);
           return false;
@@ -67389,7 +67854,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
   for (const [offset, use] of instructionUses ?? []) {
     if (!instructions.has(offset)) {
       throw new Error(
-        `Struct instruction use at ${hex9(use.address)} requires an accepted instruction.`
+        `Struct instruction use at ${hex10(use.address)} requires an accepted instruction.`
       );
     }
   }
@@ -67601,12 +68066,14 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
       });
       modulePlacements.push({ section: name4, load: name4, run: name4 });
     }
+    let inSuperFx = false;
+    let execution;
     let nextAddress;
     let table;
     for (const [spanIndex, span] of bankSpans.entries()) {
       const address3 = snesRomAddressSpace.fromOutputOffset(span.start, context);
       if (address3 < 0) {
-        throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex9(span.start)}.`);
+        throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex10(span.start)}.`);
       }
       const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
       const metadataIndent = span.structRecord ? "" : "  ";
@@ -67617,9 +68084,23 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
         table = void 0;
         closedTable = true;
       }
+      if (span.instruction?.execution !== execution) {
+        if (execution) {
+          lines.push("; End " + execution + " coverage");
+        }
+        execution = span.instruction?.execution;
+        if (execution) {
+          lines.push("; Executed by " + execution);
+        }
+      }
+      const useSuperFx = span.instruction?.superFx === true;
+      if (inSuperFx !== useSuperFx) {
+        lines.push(useSuperFx ? "arch superfx" : "arch 65816");
+        inSuperFx = useSuperFx;
+      }
       if (nextAddress !== address3) {
         if (!options.module) {
-          lines.push("", `org ${hex9(address3)}`);
+          lines.push("", `org ${hex10(address3)}`);
         } else if (nextAddress !== void 0) {
           throw new Error(
             "Relocatable source spans must explicitly retain every intervening byte."
@@ -67655,7 +68136,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
             let name4 = emittedLabels.get(targetOffset);
             if (!name4 && field) {
               const displacement = targetOffset - field.start;
-              name4 = displacement ? `(${field.expression} + ${hex9(displacement, 1)})` : field.expression;
+              name4 = displacement ? `(${field.expression} + ${hex10(displacement, 1)})` : field.expression;
             }
             if (name4) {
               const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
@@ -67680,7 +68161,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
           lines.push(`  ; ${comment2}`);
         }
         for (const annotation of span.assetInteriorComments ?? []) {
-          lines.push(`  ; At asset offset ${hex9(annotation.offset - span.start)}:`);
+          lines.push(`  ; At asset offset ${hex10(annotation.offset - span.start)}:`);
           lines.push(...renderedMetadata(annotation.lines));
         }
         lines.push(`  ${span.assetInclude}`);
@@ -67797,7 +68278,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
             const block = Math.floor(offset / blockSize) * blockSize;
             const end = Math.min(span.end, block + blockSize);
             const name4 = `assets/raw/${block.toString(16).padStart(6, "0")}.bin`;
-            lines.push(`  incbin "../${name4}":${hex9(offset - block, 4)}..${hex9(end - block, 4)}`);
+            lines.push(`  incbin "../${name4}":${hex10(offset - block, 4)}..${hex10(end - block, 4)}`);
             offset = end;
           }
           spans.push({
@@ -67816,6 +68297,12 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     }
     if (table) {
       lines.push("endDataStructs");
+    }
+    if (execution) {
+      lines.push("; End " + execution + " coverage");
+    }
+    if (inSuperFx) {
+      lines.push("arch 65816");
     }
     emitFile(directory, bankPath, formatComments(`${lines.join("\n")}
 `), "source", files);
@@ -68265,6 +68752,16 @@ var SourceGitError = class extends Error {
 };
 function sourceGit(root, args, options = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+  if (options.previewCommit) {
+    Object.assign(env, {
+      GIT_AUTHOR_NAME: "Uttori Source Preview",
+      GIT_AUTHOR_EMAIL: "preview@uttori.invalid",
+      GIT_AUTHOR_DATE: "@0 +0000",
+      GIT_COMMITTER_NAME: "Uttori Source Preview",
+      GIT_COMMITTER_EMAIL: "preview@uttori.invalid",
+      GIT_COMMITTER_DATE: "@0 +0000"
+    });
+  }
   for (const key3 of [
     "GIT_DIR",
     "GIT_COMMON_DIR",
@@ -68555,13 +69052,13 @@ function readSourceInputSnapshot(bytes3) {
 }
 
 // packages/disassembler/src/source-project/pins.ts
-import { createHash as createHash15 } from "node:crypto";
+import { createHash as createHash17 } from "node:crypto";
 import fs19 from "node:fs";
 import path23 from "node:path";
 function isRecord31(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-var ownerId2 = (gitDirectory) => createHash15("sha256").update(gitDirectory).digest("hex").slice(0, 24);
+var ownerId2 = (gitDirectory) => createHash17("sha256").update(gitDirectory).digest("hex").slice(0, 24);
 async function registry4(repository) {
   const common = (await sourceGit(repository.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.toString().replace(/\n$/, "");
   return { common, directory: path23.join(common, "uttori-source", "pin-owners") };
@@ -69139,14 +69636,14 @@ var SourceOperationError = class extends Error {
 };
 
 // packages/disassembler/src/source-project/snapshot-index.ts
-import { createHash as createHash16 } from "node:crypto";
+import { createHash as createHash18 } from "node:crypto";
 import fs22 from "node:fs";
 import path26 from "node:path";
 function matchesRawBlob(root, entry, buffer, fileMode) {
   const file = path26.join(root, entry.file);
   try {
     const stat3 = fs22.lstatSync(file);
-    const hash3 = createHash16("sha1");
+    const hash3 = createHash18("sha1");
     if (entry.mode === "120000") {
       if (!stat3.isSymbolicLink()) {
         return false;
@@ -69483,8 +69980,9 @@ async function previewSourceGeneration(repository, candidate, overlays = []) {
   if (incoming.inputs.project !== previous.inputs.project || incoming.inputs.romSha256 !== previous.inputs.romSha256) {
     throw new Error("Incoming generation has a different project or ROM identity.");
   }
-  const snapshot = (await sourceGit(repository.root, ["commit-tree", sourceTree, "-p", head], {
-    input: "Source preview snapshot\n"
+  const snapshot = (await sourceGit(repository.root, ["commit-tree", "--no-gpg-sign", sourceTree, "-p", head], {
+    input: "Source preview snapshot\n",
+    previewCommit: true
   })).stdout.toString("utf8").trim();
   const merged = await sourceGit(
     repository.root,
@@ -69496,9 +69994,11 @@ async function previewSourceGeneration(repository, candidate, overlays = []) {
   assertSourceObjectId(resultTree);
   const end = fields2.indexOf("");
   const conflicts = end < 0 ? fields2.filter(Boolean) : fields2.slice(0, end);
-  const review = (await sourceGit(repository.root, ["commit-tree", resultTree, "-p", snapshot, "-p", candidate], {
-    input: "Retained source regeneration preview\n"
-  })).stdout.toString("utf8").trim();
+  const review = (await sourceGit(
+    repository.root,
+    ["commit-tree", "--no-gpg-sign", resultTree, "-p", snapshot, "-p", candidate],
+    { input: "Retained source regeneration preview\n", previewCommit: true }
+  )).stdout.toString("utf8").trim();
   const ref = `refs/uttori/previews/${sourceContentHash(repository.gitDirectory).slice(0, 24)}`;
   await registerSourcePinOwner(repository);
   await sourceGit(repository.root, ["update-ref", "--no-deref", ref, review]);
@@ -69746,7 +70246,7 @@ async function finishSourceGeneration(repository, options) {
       }
     }
     const staged = (await sourceGit(repository.root, ["write-tree"])).stdout.toString("utf8").trim();
-    const expectedTree = options.expectedTree ?? status.journal.reviewed?.resultTree;
+    const expectedTree = options.expectedTree;
     if (expectedTree && expectedTree !== staged) {
       throw new SourceOperationError(
         "stale",
@@ -70034,7 +70534,7 @@ function synchronizeSourceResearch(project) {
 }
 
 // packages/disassembler/src/source-project/captures.ts
-import { createHash as createHash17 } from "node:crypto";
+import { createHash as createHash19 } from "node:crypto";
 import fs25 from "node:fs";
 import path29 from "node:path";
 function errorCode3(error) {
@@ -70239,7 +70739,7 @@ async function fingerprintSourceCapture(file, signal, maxBytes = DEFAULT_SOURCE_
       `Capture archive '${file}' is ${(Number(before.size) / 1024 ** 3).toFixed(2)} GiB and exceeds the project's byte budget of ${(maxBytes / 1024 ** 3).toFixed(2)} GiB (${maxBytes} bytes). Increase limits.captureBytes in .uttori/project.json to import this archive.`
     );
   }
-  const hash3 = createHash17("sha256");
+  const hash3 = createHash19("sha256");
   let bytes3 = 0;
   for await (const chunk2 of fs25.createReadStream(file, { signal })) {
     if (!Buffer.isBuffer(chunk2)) {
@@ -70511,23 +71011,36 @@ function publishSourceBuild(options) {
     }
     const record7 = canonicalJson(receipt);
     const completed = path32.join(build, "build.json");
-    if (fs27.existsSync(completed) && fs27.readFileSync(completed, "utf8") !== record7) {
+    const exists = fs27.existsSync(completed);
+    if (exists && fs27.readFileSync(completed, "utf8") !== record7) {
       throw new Error("Completed build identity cannot be republished with a different receipt.");
     }
-    const identity3 = {
-      inputSha256: receipt.inputSha256,
-      outputFile: receipt.outputFile,
-      debugMapFile: receipt.debugMapFile
-    };
-    durableReplace(
-      path32.join(build, "owner.json"),
-      canonicalJson({ format: "uttori-source-build-owner-v1", ...identity3 })
-    );
-    durableReplace(path32.join(build, "pending.json"), canonicalJson(identity3));
-    durableReplace(receipt.outputFile, output);
-    durableReplace(receipt.debugMapFile, debugMap);
-    durableReplace(path32.join(build, "build.json"), record7);
-    fs27.rmSync(path32.join(build, "pending.json"));
+    const { signal } = options;
+    const verification = exists ? receipt.verification : void 0;
+    const outputCurrent = verification && matchesFileSha256(receipt.outputFile, output, verification.outputSha256, signal);
+    const mapCurrent = verification && matchesFileSha256(receipt.debugMapFile, debugMap, verification.debugMapSha256, signal);
+    const pending = path32.join(build, "pending.json");
+    if (!outputCurrent || !mapCurrent) {
+      const identity3 = {
+        inputSha256: receipt.inputSha256,
+        outputFile: receipt.outputFile,
+        debugMapFile: receipt.debugMapFile
+      };
+      durableReplace(
+        path32.join(build, "owner.json"),
+        canonicalJson({ format: "uttori-source-build-owner-v1", ...identity3 })
+      );
+      durableReplace(pending, canonicalJson(identity3));
+      if (!outputCurrent) {
+        durableReplace(receipt.outputFile, output);
+      }
+      if (!mapCurrent) {
+        durableReplace(receipt.debugMapFile, debugMap);
+      }
+      durableReplace(completed, record7);
+    }
+    fs27.rmSync(pending, { force: true });
+    signal?.throwIfAborted();
     durableReplace(path32.join(directory, "current.json"), record7);
     const summary = {
       version: 1,
@@ -70559,10 +71072,10 @@ import fs28 from "node:fs";
 import path33 from "node:path";
 
 // packages/core/src/linker/envelope.ts
-import { createHash as createHash19, timingSafeEqual } from "node:crypto";
+import { createHash as createHash21, timingSafeEqual } from "node:crypto";
 
 // packages/core/src/linker/value.ts
-import { createHash as createHash18 } from "node:crypto";
+import { createHash as createHash20 } from "node:crypto";
 function stableJson(value) {
   return JSON.stringify(portableValue(value));
 }
@@ -70643,7 +71156,7 @@ function restoreValue(value, depth = 0, budget = { nodes: 0 }) {
   return value;
 }
 function artifactHash(value) {
-  return createHash18("sha256").update(value).digest("hex");
+  return createHash20("sha256").update(value).digest("hex");
 }
 function isRecord37(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -70721,7 +71234,7 @@ function decodeEnvelope(source2, magic) {
   return { metadata, payload: bytes3.slice(HEADER_SIZE + metadataSize) };
 }
 function digest(bytes3) {
-  return createHash19("sha256").update(bytes3.subarray(0, 20)).update(bytes3.subarray(HEADER_SIZE)).digest();
+  return createHash21("sha256").update(bytes3.subarray(0, 20)).update(bytes3.subarray(HEADER_SIZE)).digest();
 }
 
 // packages/core/src/linker/validation.ts
@@ -72189,7 +72702,7 @@ function publishLinkedBuild(result, directory, outputName = "program.rom", signa
       }
       for (const [name4, hash3] of Object.entries(hashes)) {
         const file = path33.join(build, name4);
-        if (!fs28.lstatSync(file).isFile() || artifactHash(fs28.readFileSync(file)) !== hash3) {
+        if (!matchesFileSha256(file, artifacts.get(name4), hash3, signal)) {
           throw new Error("Existing linked artifact is corrupt.");
         }
       }
@@ -74867,6 +75380,43 @@ function checkSnesCodeFlow(output, mapping, contract2, declared = []) {
 // packages/plugin-snes/src/disassembler/rom-layout/expansion.ts
 var expansionHeaderOffset = (policy) => policy.mapper === "lorom" ? 32704 : 65472;
 var powerOfTwo = (value) => Number.isSafeInteger(value) && value > 0 && Number.isInteger(Math.log2(value));
+function checkSnesRomTruncation(output, original, size) {
+  const header = getChecksumHeaderOffset("sfxrom");
+  const mapMode = header + 21;
+  const cartridgeType = header + 22;
+  if (!powerOfTwo(original.length) || !powerOfTwo(size) || size < 65536 || size >= original.length || (original[mapMode] & 15) !== 0 || ![19, 20, 21, 26].includes(original[cartridgeType])) {
+    throw new Error("Truncation requires a smaller power-of-two Super FX ROM of at least 64 KiB.");
+  }
+  if (output.length !== size) {
+    return [];
+  }
+  const diagnostics = [];
+  if (output[mapMode] !== original[mapMode] || output[cartridgeType] !== original[cartridgeType]) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Truncation must preserve the cartridge map and chipset.",
+      offset: mapMode
+    });
+  }
+  if (output[header + 23] !== Math.log2(size) - 10) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Cartridge ROM-size header does not match the truncated capacity.",
+      offset: header + 23
+    });
+  }
+  const complement = output[header + 28] | output[header + 29] << 8;
+  const checksum = output[header + 30] | output[header + 31] << 8;
+  const sum = output.reduce((value, byte) => value + byte & 65535, 0);
+  if ((checksum ^ complement) !== 65535 || checksum !== sum) {
+    diagnostics.push({
+      code: "truncation",
+      message: "Truncated ROM checksum/complement must cover the complete output.",
+      offset: header + 28
+    });
+  }
+  return diagnostics;
+}
 function assertSnesRomExpansion(original, size, policy) {
   if (!policy) {
     if (size !== original.length) {
@@ -75099,9 +75649,14 @@ function inspectSnesSource(options) {
         "Expansion requires the immutable original raw-block contract and editable source."
       );
     }
+    if (options.truncate && (!options.rawBlocks || options.originalContent || options.expansion)) {
+      throw new Error(
+        "Truncation requires the immutable original raw-block contract and editable source."
+      );
+    }
     if (options.rawBlocks) {
       diagnostics.push(
-        ...checkSnesRomExpansion(
+        ...options.truncate ? checkSnesRomTruncation(content, options.rawBlocks.original, options.expectedSize) : checkSnesRomExpansion(
           content,
           options.rawBlocks.original,
           options.expectedSize,
@@ -75134,7 +75689,7 @@ function inspectSnesSource(options) {
     assembler.dispose();
   }
 }
-function buildSnesSource(options) {
+function checkedSnesSourceBuild(options) {
   options.signal?.throwIfAborted();
   for (const hash3 of [options.toolchainSha256, options.configurationSha256]) {
     if (!/^[\da-f]{64}$/.test(hash3)) {
@@ -75159,11 +75714,48 @@ function buildSnesSource(options) {
     const headerSize = options.link?.recipe.targetOptions?.headerSize === 512 ? 512 : 0;
     verifySnesAssetSymbolPlacements(mapping, options.assetSymbolPlacements, headerSize);
   }
+  const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
+  const debugMap = canonicalJson(map);
+  const verification = {
+    outputSha256: map.output.sha256,
+    debugMapSha256: sourceContentHash(debugMap),
+    toolchainSha256: options.toolchainSha256,
+    checks: [
+      "assembly",
+      ...options.link ? ["object-serialization", "link-placement-and-relocations"] : [],
+      ...options.originalContainer ? ["complete-container-equality"] : [],
+      "emitted-range-overlap",
+      "declared-output-size",
+      "program-bank-boundaries",
+      "input-freshness",
+      ...options.states?.length ? ["declared-cpu-widths"] : [],
+      ...options.extents?.length ? ["declared-fixed-extents"] : [],
+      ...options.placements ? ["declared-placements-and-references"] : [],
+      ...options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : [],
+      ...options.truncate ? ["declared-truncation-header-and-checksum"] : [],
+      ...options.originalContent ? ["pure-ROM-equality"] : [],
+      ...options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : [],
+      ...options.rawBlocks ? ["edited-raw-byte-consumption"] : []
+    ]
+  };
+  return {
+    root,
+    output,
+    mapping,
+    debugMap,
+    debugMapFingerprint: map.fingerprint.value,
+    verification
+  };
+}
+function verifySnesSourceBuild(options) {
+  return checkedSnesSourceBuild(options).verification;
+}
+function buildSnesSource(options) {
+  const { root, output, mapping, debugMap, debugMapFingerprint: debugMapFingerprint2, verification } = checkedSnesSourceBuild(options);
   const sources = mapping.fileList.map((file) => ({
     path: path37.relative(root, file.name).replaceAll(path37.sep, "/"),
     sha256: file.sha256
   })).toSorted((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
-  const outputSha256 = sourceContentHash(output);
   const inputSha256 = sourceContentHash(
     canonicalJson({
       sources,
@@ -75186,29 +75778,6 @@ function buildSnesSource(options) {
       } : null
     })
   );
-  const map = createDebugMap({ target: "snes.sfc", output, mapping, sourceRoot: root });
-  const debugMap = canonicalJson(map);
-  const verification = {
-    outputSha256,
-    debugMapSha256: sourceContentHash(debugMap),
-    toolchainSha256: options.toolchainSha256,
-    checks: [
-      "assembly",
-      ...options.link ? ["object-serialization", "link-placement-and-relocations"] : [],
-      ...options.originalContainer ? ["complete-container-equality"] : [],
-      "emitted-range-overlap",
-      "declared-output-size",
-      "program-bank-boundaries",
-      "input-freshness",
-      ...options.states?.length ? ["declared-cpu-widths"] : [],
-      ...options.extents?.length ? ["declared-fixed-extents"] : [],
-      ...options.placements ? ["declared-placements-and-references"] : [],
-      ...options.expansion ? ["declared-expansion-header-checksum-and-ownership"] : [],
-      ...options.originalContent ? ["pure-ROM-equality"] : [],
-      ...options.assetSymbolPlacements?.length ? ["original-asset-symbol-offsets"] : [],
-      ...options.rawBlocks ? ["edited-raw-byte-consumption"] : []
-    ]
-  };
   const directory = path37.join(options.outputDirectory, inputSha256);
   const outputFile = path37.join(directory, "program.sfc");
   const debugMapFile = path37.join(directory, "program.sfc.debug.json");
@@ -75219,7 +75788,7 @@ function buildSnesSource(options) {
     ...options.rawBlocks ? { coverage: sourceBuildCoverage(mapping, options.root, options.rawBlocks) } : {},
     inputs: sources,
     outputSize: output.length,
-    debugMapFingerprint: map.fingerprint.value,
+    debugMapFingerprint: debugMapFingerprint2,
     verification,
     contracts: {
       cpuStates: options.states?.length ?? 0,
@@ -75464,9 +76033,9 @@ async function prepareSnesGeneration(options) {
     );
     options.onProgress?.("Assembling generated source and verifying original-ROM equality.");
     const loaded = await options.loadEnvironment(path38.join(source2, configuration.path));
-    let build;
+    let verification;
     try {
-      build = buildSnesSource({
+      verification = verifySnesSourceBuild({
         root: temporary,
         ...link2 ? { link: link2, originalContainer: rom.fileBytes() } : {},
         entrySource: `${options.sourceRoot}/${entrySource}`,
@@ -75481,7 +76050,6 @@ async function prepareSnesGeneration(options) {
           original: rom.read(0, rom.length),
           blockSize: 4096
         },
-        outputDirectory: path38.join(temporary, "build"),
         toolchainSha256: options.inputs.toolchainSha256,
         configurationSha256: sourceContentHash(configurationBytes),
         signal: options.signal
@@ -75501,10 +76069,10 @@ async function prepareSnesGeneration(options) {
             module: link2.module.id,
             recipeSha256: sourceContentHash(canonicalJson(link2.recipe)),
             originalContainerSha256: rom.identity.sha256,
-            outputSha256: build.verification.outputSha256,
+            outputSha256: verification.outputSha256,
             outputSize: rom.identity.fileSize,
             toolchainSha256: options.inputs.toolchainSha256,
-            checks: build.verification.checks
+            checks: verification.checks
           })
         )
       });
@@ -75518,7 +76086,7 @@ async function prepareSnesGeneration(options) {
     });
     return {
       generation,
-      verification: build.verification,
+      verification,
       files: generated.size,
       codeBytes: manifest.spans.filter((span) => span.role === "code").reduce((sum, span) => sum + span.end - span.start, 0),
       withdrawnCode
@@ -75535,7 +76103,7 @@ async function prepareSnesGeneration(options) {
 // packages/plugin-snes/src/disassembler/rom-layout/source-relocation.ts
 import fs31 from "node:fs";
 import path39 from "node:path";
-var hex10 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex11 = (value) => `$${value.toString(16).toUpperCase()}`;
 function boundary(lines, symbol, table = false) {
   if (!/^[A-Z_a-z][\w.]*$/.test(symbol)) {
     throw new Error(`Unsupported source boundary: ${symbol}`);
@@ -75564,7 +76132,7 @@ function rawLines(options, file, start, end) {
       if (!options.expansion || end > options.expectedSize) {
         throw new Error("Raw storage beyond the original ROM requires declared expansion.");
       }
-      lines.push(`  fillbyte ${hex10(options.expansion.fillByte)}`, `  fill ${hex10(end - offset)}`);
+      lines.push(`  fillbyte ${hex11(options.expansion.fillByte)}`, `  fill ${hex11(end - offset)}`);
       break;
     }
     const block = Math.floor(offset / blockSize) * blockSize;
@@ -75580,7 +76148,7 @@ function rawLines(options, file, start, end) {
     if (/[\n\r"]/.test(relative5)) {
       throw new Error("Raw include path cannot be represented in assembly.");
     }
-    lines.push(`  incbin "${relative5}":${hex10(offset - block)}..${hex10(through - block)}`);
+    lines.push(`  incbin "${relative5}":${hex11(offset - block)}..${hex11(through - block)}`);
     offset = through;
   }
   return lines;
@@ -75721,10 +76289,10 @@ function prepareSnesSourceRelocation(options) {
   const body = objectFile.lines.slice(start, end + 1);
   const suffix = objectFile.lines.slice(afterIndex);
   const writeObject = (destination, restore) => {
-    const lines = [beginMarker, `org ${hex10(options.logicalAddress(destination))}`, ...body];
+    const lines = [beginMarker, `org ${hex11(options.logicalAddress(destination))}`, ...body];
     if (restore) {
       lines.push(
-        `org ${hex10(options.logicalAddress(object8.originalStart))}`,
+        `org ${hex11(options.logicalAddress(object8.originalStart))}`,
         ...rawLines(options.build, object8.file, object8.originalStart, object8.originalEnd)
       );
     }
@@ -75738,7 +76306,7 @@ function prepareSnesSourceRelocation(options) {
         )
       );
     }
-    lines.push(`org ${hex10(options.logicalAddress(object8.originalEnd))}`, endMarker);
+    lines.push(`org ${hex11(options.logicalAddress(object8.originalEnd))}`, endMarker);
     save2(object8.file, [...prefix, ...lines, ...suffix]);
   };
   let movedLength;
@@ -75758,7 +76326,7 @@ function prepareSnesSourceRelocation(options) {
       throw new Error("Typed relocation requires one plain addressed array with firstindex 0.");
     }
     const lines = [...definition.lines];
-    lines[declaration] = `struct ${object8.startSymbol} ${hex10(options.logicalAddress(destination))}`;
+    lines[declaration] = `struct ${object8.startSymbol} ${hex11(options.logicalAddress(destination))}`;
     lines[finish] = `endstruct count ${count2} firstindex 0`;
     save2(object8.structure.file, lines);
   };
@@ -75856,7 +76424,7 @@ function prepareSnesSourceRelocation(options) {
       }
       lines.push(...rawLines(options.build, pool.file, cursor, item.start));
       cursor = item.start + item.length;
-      lines.push(`org ${hex10(options.logicalAddress(cursor))}`);
+      lines.push(`org ${hex11(options.logicalAddress(cursor))}`);
     }
     lines.push(...rawLines(options.build, pool.file, cursor, pool.end));
     save2(pool.file, [...file.lines.slice(0, first + 1), ...lines, ...file.lines.slice(last)]);
@@ -75942,7 +76510,7 @@ function prepareSnesSourceRelocation(options) {
   for (let offset = 0; offset < final.output.length; offset++) {
     if (final.output[offset] !== inspected.output[offset] && !allowed.some(([allowedStart, allowedEnd]) => offset >= allowedStart && offset < allowedEnd)) {
       throw new Error(
-        `Relocation changes undeclared bytes at ${hex10(offset)}. Add the missing reference or reconcile source placement.`
+        `Relocation changes undeclared bytes at ${hex11(offset)}. Add the missing reference or reconcile source placement.`
       );
     }
   }
@@ -75981,7 +76549,7 @@ import * as fs32 from "node:fs";
 import path40 from "node:path";
 
 // packages/plugin-snes/src/disassembler/runtime-code.ts
-import { createHash as createHash20 } from "node:crypto";
+import { createHash as createHash22 } from "node:crypto";
 var runtimeDecodeState = (sample) => {
   const value = (key3, max) => {
     const entry = sample.state[key3] ?? sample.state[key3.toUpperCase()];
@@ -76010,12 +76578,16 @@ var runtimeDecodeState = (sample) => {
   };
 };
 var known3 = (entry) => entry === void 0 || entry === "unknown" ? { kind: "unknown" } : { kind: "known", value: Number(entry) };
-var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onProgress) => {
+var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onProgress, processor = "snes.65816") => {
+  const addressSpace = processor === "snes.sa1" ? "snes.sa1.bus" : "snes.cpu";
+  const prefix = processor === "snes.sa1" ? "runtime:code:sa1:" : "runtime:code:";
+  const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
   const evidencePool = new EvidencePool();
-  const decoder3 = new Cpu65816Decoder();
+  const decoder4 = new Cpu65816Decoder();
   const context = createSnesAddressContext(mapper);
   const romBytes = rom.bytes();
   const nodes = /* @__PURE__ */ new Map();
+  const backingKeys = /* @__PURE__ */ new Map();
   const instructions = /* @__PURE__ */ new Map();
   const records = [];
   let observations = 0;
@@ -76023,12 +76595,21 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
     if (++observations % 1e4 === 0) {
       onProgress?.(`Decoded ${observations} instruction observations into ${nodes.size} variants.`);
     }
-    if (sample.kind !== "runtime-instruction" || sample.architecture !== "snes.65816" || sample.addressSpace !== "snes.cpu") {
+    if (sample.kind !== "runtime-instruction" || sample.architecture !== processor || sample.addressSpace !== addressSpace) {
       continue;
     }
     const state = runtimeDecodeState(sample);
-    const variant = createHash20("sha256").update(canonicalJson({ address: sample.address, bytes: sample.bytes, state })).digest("hex").slice(0, 24);
-    const id2 = `runtime:code:${variant}`;
+    const mapped = sa1Board || processor === "snes.sa1" || Object.hasOwn(sample.state, "origin0");
+    const origins = mapped ? sample.bytes.map((_, i) => sample.state["origin" + i] ?? null) : void 0;
+    const variant = createHash22("sha256").update(
+      canonicalJson({
+        address: sample.address,
+        bytes: sample.bytes,
+        state,
+        ...origins ? { origins } : {}
+      })
+    ).digest("hex").slice(0, 24);
+    const id2 = prefix + variant;
     const duplicate = nodes.get(id2);
     if (duplicate) {
       nodes.set(id2, {
@@ -76037,7 +76618,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
       });
       continue;
     }
-    const decoded2 = decoder3.decode({
+    const decoded2 = decoder4.decode({
       source: new Uint8ArrayDecoderSource(Uint8Array.from(sample.bytes)),
       offset: 0,
       logicalAddress: sample.address,
@@ -76048,7 +76629,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
         records.push({
           id: `${id2}:unresolved`,
           kind: "unresolved",
-          addressSpace: "snes.cpu",
+          addressSpace,
           address: sample.address,
           flowKind: "decode",
           indirect: false,
@@ -76059,7 +76640,11 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
       continue;
     }
     const instruction = decoded2.instruction;
-    const fileOffset = snesRomAddressSpace.toOutputOffset(sample.address, context);
+    let fileOffset = snesRomAddressSpace.toOutputOffset(sample.address, context);
+    if (origins) {
+      const start = origins[0];
+      fileOffset = typeof start === "number" && Number.isInteger(start) && origins.every((origin, i) => origin === start + i) ? start : -1;
+    }
     const matchesRom = fileOffset >= 0 && fileOffset + sample.bytes.length <= rom.length && sample.bytes.every((byte, index) => romBytes[fileOffset + index] === byte);
     const incomingState = {
       e: known3(state.e),
@@ -76073,7 +76658,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
     nodes.set(id2, {
       id: id2,
       kind: "cfg-node",
-      addressSpace: "snes.cpu",
+      addressSpace,
       address: sample.address,
       ...matchesRom ? { fileOffset } : {},
       bytes: sample.bytes,
@@ -76090,7 +76675,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
       evidence: evidencePool.sorted([...prior?.evidence ?? [], ...sample.evidence]),
       effectiveAddresses: instruction.references.filter((ref) => ref.kind === "data" || ref.kind === "pointer").map((ref) => {
         const indexed = instruction.mode.includes("Indexed") || instruction.mode.includes("Indirect") || instruction.mode.startsWith("stackRelative");
-        const hardware = ref.address === void 0 ? void 0 : identifySnesHardwareRegister(ref.address);
+        const hardware = processor === "snes.sa1" || ref.address === void 0 ? void 0 : identifySnesHardwareRegister(ref.address);
         let resolved = {};
         if (ref.address !== void 0) {
           resolved = indexed ? { baseAddress: ref.address } : { address: ref.address };
@@ -76110,6 +76695,9 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
         );
       })
     });
+    if (origins) {
+      backingKeys.set(id2, String(origins[0] ?? "unknown"));
+    }
     instructions.set(id2, instruction);
   }
   onProgress?.(
@@ -76148,7 +76736,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
       edges.push({
         id: `${node.id}:edge:${index}`,
         kind: "cfg-edge",
-        addressSpace: "snes.cpu",
+        addressSpace,
         from: node.id,
         fromAddress: node.address,
         ...destination ? { to: destination.id } : {},
@@ -76202,7 +76790,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
     records.push({
       id: `${entry}:function`,
       kind: "function",
-      addressSpace: "snes.cpu",
+      addressSpace,
       address: node.address,
       source: "runtime-call-target",
       evidencePath: [entry],
@@ -76219,16 +76807,26 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
   for (const edge of edges) {
     records.push(edge);
   }
-  for (const [address3, variants] of byAddress) {
+  const conflictGroups = /* @__PURE__ */ new Map();
+  if (backingKeys.size) {
+    for (const node of nodes.values()) {
+      const key3 = node.address.toString(16) + ":" + (backingKeys.get(node.id) ?? "unmapped");
+      const variants = conflictGroups.get(key3) ?? [];
+      variants.push(node);
+      conflictGroups.set(key3, variants);
+    }
+  }
+  for (const [location2, variants] of backingKeys.size ? conflictGroups : byAddress) {
+    const key3 = typeof location2 === "number" ? location2.toString(16) : location2;
     const encodings3 = new Set(
       variants.map((node) => `${node.specificationId}:${node.size}:${node.bytes?.join(",")}`)
     );
     if (encodings3.size > 1) {
       records.push({
-        id: `runtime:code:variants:${address3.toString(16)}`,
+        id: prefix + "variants:" + key3,
         kind: "conflict",
-        addressSpace: "snes.cpu",
-        address: address3,
+        addressSpace,
+        address: variants[0].address,
         conflictKind: "runtime-code-variants",
         message: "Captured executions disagree on instruction bytes or decoding. All variants and their trace evidence are retained.",
         nodes: variants.map((node) => node.id),
@@ -76457,15 +77055,17 @@ var analyzeSnesProject = (options) => {
       if (store.researchInputsIdentity() !== options.research?.hash) {
         throw new Error("Analysis requires the selected Git research snapshot.");
       }
-      const revision = analysisProjectRevision(store.manifest());
+      const snapshot = store.manifest();
+      const revision = analysisProjectRevision(snapshot);
       store.prepareAnnotationQueries();
       progress("analyze", "Phase 2/6: grouping captured instruction variants in SQLite.");
       const groupingStarted = Date.now();
+      const sa1Board2 = ["sa1rom", "bigsa1rom"].includes(snapshot.mapping.mapper);
       store.runtimeInstructionVariants(
         ARCHITECTURE_ID,
         SNES_CPU_ADDRESS_SPACE,
-        ["p", "P", "e", "E", "db", "DB", "d", "D"],
-        { p: { max: 255, mask: 48 }, P: { max: 255, mask: 48 } },
+        sa1Board2 ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
+        SNES_ANALYSIS_STATE_MASKS,
         (processedObservations, totalObservations) => {
           const percent = totalObservations === 0 ? 100 : processedObservations / totalObservations * 100;
           let remaining = "estimating remaining time";
@@ -76573,8 +77173,12 @@ var analyzeSnesProject = (options) => {
   const rankedRuntime = [...runtimeCandidates.values()].toSorted(
     (left, right) => right.count - left.count || left.address - right.address
   );
+  const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
   let addedRuntimeSeeds = 0;
   for (const candidate of rankedRuntime) {
+    if (sa1Board) {
+      break;
+    }
     if (snesRomAddressSpace.toOutputOffset(candidate.address, addressContext) < 0) {
       continue;
     }
@@ -76654,8 +77258,8 @@ var analyzeSnesProject = (options) => {
       const variants = capturedStore.runtimeInstructionVariants(
         ARCHITECTURE_ID,
         SNES_CPU_ADDRESS_SPACE,
-        ["p", "P", "e", "E", "db", "DB", "d", "D"],
-        { p: { max: 255, mask: 48 }, P: { max: 255, mask: 48 } },
+        sa1Board ? SA1_ANALYSIS_STATE_FIELDS : SNES_ANALYSIS_STATE_FIELDS,
+        SNES_ANALYSIS_STATE_MASKS,
         void 0,
         (representatives) => {
           throwIfCancelled(options.signal);
@@ -76667,10 +77271,24 @@ var analyzeSnesProject = (options) => {
       );
       return capturedStore.transaction(() => {
         assertAnalysisProjectRevision(capturedStore, loaded.revision);
-        return analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
+        const cpuRecords = analyzeSnesRuntimeCode(loaded.view, rom, mapper, variants, (message) => {
           throwIfCancelled(options.signal);
           progress("analyze", `Phase 5/6: ${message}`);
         });
+        const spaces = loaded.manifest.addressSpaces;
+        const sa1 = spaces.some((space) => space.id === "snes.sa1.bus") ? analyzeSnesRuntimeCode(
+          loaded.view,
+          rom,
+          mapper,
+          capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.sa1"),
+          void 0,
+          "snes.sa1"
+        ) : [];
+        const gsu = spaces.some((space) => space.id === "snes.superfx.bus") ? analyzeSuperFxRuntimeCode(
+          rom,
+          capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.superfx")
+        ) : [];
+        return sa1.length || gsu.length ? cpuRecords.concat(sa1, gsu) : cpuRecords;
       }, false);
     } finally {
       capturedStore.close();
@@ -76810,7 +77428,7 @@ var analyzeSnesProject = (options) => {
 
 // packages/plugin-snes/src/disassembler/rom-layout/source-expansion.ts
 import path41 from "node:path";
-var hex11 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex12 = (value) => `$${value.toString(16).toUpperCase()}`;
 function prepareSnesSourceExpansion(options) {
   const { build, size, expansion } = options;
   if (!build.rawBlocks || build.originalContent || size <= build.expectedSize) {
@@ -76886,12 +77504,12 @@ function prepareSnesSourceExpansion(options) {
       throw new Error("Expansion storage has no contiguous mapper-proven bank address.");
     }
     entry.lines.push(
-      `org ${hex11(options.logicalAddress(start))}`,
+      `org ${hex12(options.logicalAddress(start))}`,
       `${startSymbol}:`,
-      `  fillbyte ${hex11(expansion.fillByte)}`,
-      `  fill ${hex11(end - start)}`,
+      `  fillbyte ${hex12(expansion.fillByte)}`,
+      `  fill ${hex12(end - start)}`,
       `${endSymbol}:`,
-      `  db ${hex11(expansion.fillByte)}`
+      `  db ${hex12(expansion.fillByte)}`
     );
     freeSpace.push({
       id: id2,
@@ -76925,7 +77543,7 @@ function prepareSnesSourceExpansion(options) {
   }
   for (let offset = 0; offset < before.output.length; offset++) {
     if (offset !== sizeOffset && !(offset >= header + 28 && offset < header + 32) && before.output[offset] !== final.output[offset]) {
-      throw new Error(`Expansion changed unrelated existing bytes at ${hex11(offset)}.`);
+      throw new Error(`Expansion changed unrelated existing bytes at ${hex12(offset)}.`);
     }
   }
   return { size, expansion, freeSpace, edits, outputSha256: sourceContentHash(final.output) };
@@ -77321,7 +77939,7 @@ function checkedMapper(value) {
 import fs34 from "node:fs";
 import path43 from "node:path";
 function assertSourceLayout(value, romSha256) {
-  if (typeof value !== "object" || value === null || !("format" in value) || value.format !== "uttori-snes-layout" || !("version" in value) || value.version !== 1 || !("romSha256" in value) || value.romSha256 !== romSha256 || !("size" in value) || typeof value.size !== "number" || !Number.isSafeInteger(value.size) || value.size <= 0 || !("states" in value) || !isUnknownArray9(value.states) || !("extents" in value) || !isUnknownArray9(value.extents)) {
+  if (typeof value !== "object" || value === null || !("format" in value) || value.format !== "uttori-snes-layout" || !("version" in value) || value.version !== 1 || !("romSha256" in value) || value.romSha256 !== romSha256 || !("size" in value) || typeof value.size !== "number" || !Number.isSafeInteger(value.size) || value.size <= 0 || !("states" in value) || !isUnknownArray9(value.states) || !("extents" in value) || !isUnknownArray9(value.extents) || "truncate" in value && (value.truncate !== true || "expansion" in value)) {
     throw new Error("Invalid SNES source layout contract.");
   }
 }
@@ -77435,6 +78053,7 @@ async function withSourceBuild(project, host2, signal, run) {
         targetOptions: loaded.targetOptions,
         expectedSize: layout2.size,
         expansion: layout2.expansion,
+        truncate: layout2.truncate,
         rawBlocks: {
           directory: path43.join(path43.dirname(project.configuration.buildConfig), "assets/raw"),
           original: original.read(0, original.length),
@@ -77638,7 +78257,7 @@ var snesSourceTarget = {
 };
 
 // packages/workflows/src/asset-interchange/record-store.ts
-import { createHash as createHash21, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash23, randomUUID as randomUUID10 } from "node:crypto";
 import fs36 from "node:fs";
 import path45 from "node:path";
 
@@ -77659,7 +78278,7 @@ function assetPath(file) {
 
 // packages/workflows/src/asset-interchange/record-store.ts
 function assetHash(bytes3) {
-  return createHash21("sha256").update(bytes3).digest("hex");
+  return createHash23("sha256").update(bytes3).digest("hex");
 }
 var storagePath = assetPath;
 var stagingPattern = /^\.staging-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
@@ -80634,7 +81253,7 @@ function getCpuAssemblyForms(cpu) {
 }
 
 // packages/plugin-65xx/src/decoder.ts
-var hex12 = (value, width = 2) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex13 = (value, width = 2) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 var sizeOf = (form) => form.encoding.length + form.operands.reduce((sum, field) => sum + field.width, 0);
 function cpu6502Specifications(cpu) {
   return getCpuDecodeTable(cpu).map((form) => ({
@@ -80688,7 +81307,7 @@ var Cpu6502Decoder = class {
         kind: "error",
         code: "invalidOpcode",
         offset,
-        message: `Unsupported ${this.cpu.id} opcode ${hex12(opcode)}.`
+        message: `Unsupported ${this.cpu.id} opcode ${hex13(opcode)}.`
       };
     }
     const size = sizeOf(form);
@@ -80777,7 +81396,7 @@ var Cpu6502Decoder = class {
 function formatCpu6502Instruction(instruction, addressExpression) {
   const form = getOpcodeForm(instruction.opcode);
   if (!form.canonical) {
-    return `.byte ${[...instruction.bytes].map((byte) => hex12(byte)).join(", ")} ; ${form.mnemonic}`;
+    return `.byte ${[...instruction.bytes].map((byte) => hex13(byte)).join(", ")} ; ${form.mnemonic}`;
   }
   const operand = instruction.operands.at(0);
   const value = operand?.value ?? 0;
@@ -80790,53 +81409,53 @@ function formatCpu6502Instruction(instruction, addressExpression) {
       text4 = "A";
       break;
     case "immediate":
-      text4 = `#${hex12(value)}`;
+      text4 = `#${hex13(value)}`;
       break;
     case "relative":
-      text4 = hex12(operand.targetAddress, 4);
+      text4 = hex13(operand.targetAddress, 4);
       break;
     case "zeroPage":
-      text4 = addressExpression ?? hex12(value);
+      text4 = addressExpression ?? hex13(value);
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "zeroPageIndexedX":
-      text4 = `${addressExpression ?? hex12(value)},X`;
+      text4 = `${addressExpression ?? hex13(value)},X`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "zeroPageIndexedY":
-      text4 = `${addressExpression ?? hex12(value)},Y`;
+      text4 = `${addressExpression ?? hex13(value)},Y`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "absolute":
-      text4 = addressExpression ?? hex12(value, 4);
+      text4 = addressExpression ?? hex13(value, 4);
       suffix = ".w";
       break;
     case "absoluteIndexedX":
-      text4 = `${addressExpression ?? hex12(value, 4)},X`;
+      text4 = `${addressExpression ?? hex13(value, 4)},X`;
       suffix = ".w";
       break;
     case "absoluteIndexedY":
-      text4 = `${addressExpression ?? hex12(value, 4)},Y`;
+      text4 = `${addressExpression ?? hex13(value, 4)},Y`;
       suffix = ".w";
       break;
     case "indirect":
-      text4 = `(${addressExpression ?? hex12(value, 4)})`;
+      text4 = `(${addressExpression ?? hex13(value, 4)})`;
       suffix = ".w";
       break;
     case "indexedIndirectX":
-      text4 = `(${addressExpression ?? hex12(value)},X)`;
+      text4 = `(${addressExpression ?? hex13(value)},X)`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "indirectIndexedY":
-      text4 = `(${addressExpression ?? hex12(value)}),Y`;
+      text4 = `(${addressExpression ?? hex13(value)}),Y`;
       break;
     // Other 65xx dialect modes cannot occur in an NMOS opcode table.
     case "absoluteIndexedIndirect":
@@ -81133,7 +81752,7 @@ var initialNesAnalysisState = () => ({
   x: null,
   y: null
 });
-var decoder2 = new Cpu6502Decoder(ricoh2a03Cpu);
+var decoder3 = new Cpu6502Decoder(ricoh2a03Cpu);
 function decodeNesInstruction(rom, address3, state) {
   const offsets = [];
   const bytes3 = [];
@@ -81145,7 +81764,7 @@ function decodeNesInstruction(rom, address3, state) {
     offsets.push(offset);
     bytes3.push(rom.readPrg(offset));
   }
-  const result = decoder2.decode({
+  const result = decoder3.decode({
     source: new Uint8ArrayDecoderSource(bytes3),
     offset: 0,
     logicalAddress: address3
@@ -82369,7 +82988,7 @@ ${layout2}
     "source-raw.json",
     canonicalJson({ format: "uttori-source-raw", version: 1, romSha256, blockSize: 4096 })
   );
-  const decoder3 = new Cpu6502Decoder(ricoh2a03Cpu);
+  const decoder4 = new Cpu6502Decoder(ricoh2a03Cpu);
   let codeBytes = 0;
   const ranges = [];
   const main = [
@@ -82508,7 +83127,7 @@ ${layout2}
       }
       const node = byOffset.get(offset);
       if (node && !data && offset + node.size <= nextMarker && segment.name.startsWith("PRG_")) {
-        const decoded2 = decoder3.decode({
+        const decoded2 = decoder4.decode({
           source: new Uint8ArrayDecoderSource(payload.subarray(offset, offset + node.size)),
           offset: 0,
           logicalAddress: segment.origin + offset - start
@@ -82689,13 +83308,44 @@ function inspectNesSource(options) {
     assembler.dispose();
   }
 }
-function buildNesSource(options) {
+function checkedNesSourceBuild(options) {
   for (const hash3 of [options.toolchainSha256, options.configurationSha256]) {
     if (!/^[\da-f]{64}$/.test(hash3)) {
       throw new Error("NES build requires exact configuration and toolchain hashes.");
     }
   }
   const { output, mapping, snapshots: snapshots2 } = inspectNesSource({ ...options, overlays: void 0 });
+  const map = createDebugMap({ target: "65xx.nes", output, mapping, sourceRoot: options.root });
+  const debugMap = canonicalJson(map);
+  const verification = {
+    outputSha256: map.output.sha256,
+    debugMapSha256: sourceContentHash(debugMap),
+    toolchainSha256: options.toolchainSha256,
+    checks: [
+      "assembly",
+      ...options.link ? ["object-serialization", "link-placement-and-relocations"] : [],
+      ...options.link && options.originalContent ? ["complete-container-equality"] : [],
+      "ines-sections",
+      "declared-output-size",
+      "input-freshness",
+      ...options.rawBlocks ? ["edited-raw-byte-consumption"] : [],
+      ...options.originalContent ? ["pure-ROM-equality"] : []
+    ]
+  };
+  return {
+    output,
+    mapping,
+    snapshots: snapshots2,
+    debugMap,
+    debugMapFingerprint: map.fingerprint.value,
+    verification
+  };
+}
+function verifyNesSourceBuild(options) {
+  return checkedNesSourceBuild(options).verification;
+}
+function buildNesSource(options) {
+  const { output, mapping, snapshots: snapshots2, debugMap, debugMapFingerprint: debugMapFingerprint2, verification } = checkedNesSourceBuild(options);
   const inputs = [...snapshots2].map(([file, bytes3]) => ({
     path: path46.relative(options.root, file).split(path46.sep).join("/"),
     sha256: sourceContentHash(bytes3)
@@ -82712,8 +83362,6 @@ function buildNesSource(options) {
       original: options.originalContent ? sourceContentHash(options.originalContent) : null
     })
   );
-  const map = createDebugMap({ target: "65xx.nes", output, mapping, sourceRoot: options.root });
-  const mapBytes = canonicalJson(map);
   const directory = path46.join(options.outputDirectory, inputSha256);
   const outputFile = path46.join(directory, "program.nes");
   const debugMapFile = `${outputFile}.debug.json`;
@@ -82724,29 +83372,15 @@ function buildNesSource(options) {
     ...options.rawBlocks ? { coverage: sourceBuildCoverage(mapping, options.root, options.rawBlocks) } : {},
     inputs,
     outputSize: output.length,
-    debugMapFingerprint: map.fingerprint.value,
+    debugMapFingerprint: debugMapFingerprint2,
     contracts: { cpuStates: 0, fixedExtents: 0 },
-    verification: {
-      outputSha256: sourceContentHash(output),
-      debugMapSha256: sourceContentHash(mapBytes),
-      toolchainSha256: options.toolchainSha256,
-      checks: [
-        "assembly",
-        ...options.link ? ["object-serialization", "link-placement-and-relocations"] : [],
-        ...options.link && options.originalContent ? ["complete-container-equality"] : [],
-        "ines-sections",
-        "declared-output-size",
-        "input-freshness",
-        ...options.rawBlocks ? ["edited-raw-byte-consumption"] : [],
-        ...options.originalContent ? ["pure-ROM-equality"] : []
-      ]
-    }
+    verification
   };
   return publishSourceBuild({
     directory: options.outputDirectory,
     receipt: result,
     output,
-    debugMap: mapBytes,
+    debugMap,
     signal: options.signal
   });
 }
@@ -82958,9 +83592,9 @@ async function prepareNesGeneration(options) {
       (file) => fs38.readFileSync(file)
     );
     const loaded = await options.loadEnvironment(path47.join(source2, configuration.path));
-    let build;
+    let verification;
     try {
-      build = buildNesSource({
+      verification = verifyNesSourceBuild({
         root: temporary,
         ...link2 ? { link: link2 } : {},
         entrySource: `${options.sourceRoot}/${entrySource}`,
@@ -82969,7 +83603,6 @@ async function prepareNesGeneration(options) {
         targetOptions: loaded.targetOptions,
         expectedSize: cartridge.bytes().length,
         originalContent: cartridge.bytes(),
-        outputDirectory: path47.join(temporary, "build"),
         toolchainSha256: options.inputs.toolchainSha256,
         configurationSha256: sourceContentHash(configurationBytes),
         signal: options.signal
@@ -82988,10 +83621,10 @@ async function prepareNesGeneration(options) {
             module: link2.module.id,
             recipeSha256: sourceContentHash(canonicalJson(link2.recipe)),
             originalContainerSha256: rom.identity.sha256,
-            outputSha256: build.verification.outputSha256,
+            outputSha256: verification.outputSha256,
             outputSize: rom.identity.fileSize,
             toolchainSha256: options.inputs.toolchainSha256,
-            checks: build.verification.checks
+            checks: verification.checks
           })
         )
       });
@@ -83005,7 +83638,7 @@ async function prepareNesGeneration(options) {
     });
     return {
       generation,
-      verification: build.verification,
+      verification,
       files: generated.size,
       codeBytes: manifest.spans.filter((span) => span.role === "code").reduce((sum, span) => sum + span.end - span.start, 0),
       withdrawnCode
@@ -83021,7 +83654,7 @@ async function prepareNesGeneration(options) {
 
 // packages/plugin-65xx/src/nes/ppu.ts
 init_src();
-import { createHash as createHash22 } from "node:crypto";
+import { createHash as createHash24 } from "node:crypto";
 import { createReadStream as createReadStream3 } from "node:fs";
 async function summarizeNesPPUCapture(file, options) {
   const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
@@ -83030,7 +83663,7 @@ async function summarizeNesPPUCapture(file, options) {
     throw new Error("NES PPU capture scope or cartridge identity mismatch.");
   }
   const hash3 = async () => {
-    const h = createHash22("sha256");
+    const h = createHash24("sha256");
     for await (const bytes3 of createReadStream3(file, { signal: options.signal })) {
       if (!Buffer.isBuffer(bytes3)) {
         throw new Error("Expected binary PPU capture data.");
@@ -87232,7 +87865,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       );
       const archive = await fingerprintSourceCapture(capture, operation2.signal, maxCaptureBytes);
       let graphicsResult;
-      const graphicsBindings = [];
+      const companionBindings = [];
       if (target.importPrimary) {
         graphicsResult = await target.importPrimary({
           project,
@@ -87264,7 +87897,27 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
         }
       });
       onProgress(`Selected ${selected?.kind ?? "NES graphics"} importer.`);
-      if (selected?.kind === "instructions" && !target.companionArchive && !operation2.recoverPartial) {
+      const companions = [];
+      if (archive.companionSha256 && selected?.kind === "instructions" && selected.source.metadata.architecture === "snes.65816" && !operation2.recoverPartial) {
+        const contents = fs42.readFileSync(path55.join(capture + ".context", "manifest.json"));
+        if (sourceContentHash(contents) !== archive.companionSha256) {
+          throw new Error("Capture context changed during import.");
+        }
+        const manifest = JSON.parse(contents.toString("utf8"));
+        if (isRecord48(manifest) && isRecord48(manifest.files)) {
+          for (const chip of ["superfx", "sa1"]) {
+            const entry = manifest.files[chip + ".act2"];
+            if (isRecord48(entry) && typeof entry.sha256 === "string") {
+              companions.push({
+                chip,
+                file: path55.join(capture + ".context", chip + ".act2"),
+                sha256: entry.sha256
+              });
+            }
+          }
+        }
+      }
+      if (selected?.kind === "instructions" && companions.length === 0 && !target.companionArchive && !operation2.recoverPartial) {
         const retained = catalogSnapshot.catalog.captures.find(
           (entry) => (entry.profile === "full" || entry.profile === "65816-analysis-v3") && entry.archives.some(
             (prior) => prior.sha256 === archive.sha256 && prior.bytes === archive.bytes && prior.companionSha256 === archive.companionSha256
@@ -87306,6 +87959,16 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
         onMergeProgress: createSourceMergeProgress(onProgress),
         ...researchOptions
       };
+      const validatedIndexFor = (file, expected) => ({
+        directory: path55.join(repository.root, ".uttori-local/validated-traces"),
+        identity: canonicalJson({ archive: expected, toolchain: host2.fingerprint([]).sha256 }),
+        verify: async () => {
+          const current = await fingerprintSourceCapture(file, operation2.signal, maxCaptureBytes);
+          if (canonicalJson(current) !== canonicalJson(expected)) {
+            throw new Error("Capture archive or companion changed while indexing.");
+          }
+        }
+      });
       let result;
       if (graphicsResult) {
         result = graphicsResult;
@@ -87318,17 +87981,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
             ...options,
             storageStatistics: false,
             recoverPartial: operation2.recoverPartial,
-            validatedIndex: {
-              directory: path55.join(repository.root, ".uttori-local/validated-traces"),
-              identity: canonicalJson({ archive, toolchain: host2.fingerprint([]).sha256 }),
-              verify: async () => {
-                if (canonicalJson(
-                  await fingerprintSourceCapture(capture, operation2.signal, maxCaptureBytes)
-                ) !== canonicalJson(archive)) {
-                  throw new Error("Capture archive or companion changed while indexing.");
-                }
-              }
-            }
+            validatedIndex: validatedIndexFor(capture, archive)
           }
         );
       } else {
@@ -87338,6 +87991,58 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
           context,
           options
         );
+      }
+      for (const { chip, file, sha256: sha2564 } of companions) {
+        const name4 = chip === "sa1" ? "SA-1" : "GSU";
+        try {
+          const childArchive = await fingerprintSourceCapture(
+            file,
+            operation2.signal,
+            maxCaptureBytes
+          );
+          if (childArchive.sha256 !== sha2564) {
+            throw new Error(`${name4} companion checksum mismatch.`);
+          }
+          const child = await openRuntimeCaptureSource(file, {
+            signal: operation2.signal,
+            maxBytes: maxCaptureBytes
+          });
+          if (child.kind !== "instructions" || child.source.metadata.architecture !== `snes.${chip}`) {
+            throw new Error(`Invalid ${name4} companion scope.`);
+          }
+          const imported = await importRuntimeTraceSourceIntoProject(
+            child.source,
+            local.evidence,
+            {
+              ...context,
+              sourceName: path55.basename(capture) + "/" + path55.basename(file),
+              indexMode: "analysis"
+            },
+            {
+              ...options,
+              storageStatistics: false,
+              validatedIndex: validatedIndexFor(file, childArchive)
+            }
+          );
+          companionBindings.push({ sourceSha256: imported.sourceSha256, archive: childArchive });
+          result = {
+            ...result,
+            changed: result.changed || imported.changed,
+            added: {
+              runtime: result.added.runtime + imported.added.runtime,
+              evidence: result.added.evidence + imported.added.evidence
+            }
+          };
+          onProgress(
+            `Imported ${imported.observedEvents.toLocaleString("en-US")} ${name4} instructions.`
+          );
+        } catch (cause) {
+          throw new SourceOperationError(
+            "committed-with-warning",
+            `Primary committed. Retry the ${name4} companion import: ${String(cause)}`,
+            { cause }
+          );
+        }
       }
       if (target.importPrimary && target.companionArchive && selected?.kind === "instructions" && fs42.existsSync(`${capture}.context/manifest.json`)) {
         try {
@@ -87360,7 +88065,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
           if (graphicsArchive.sha256 !== graphics2.sourceSha256) {
             throw new Error("Graphics companion changed during import.");
           }
-          graphicsBindings.push({ sourceSha256: graphics2.sourceSha256, archive: graphicsArchive });
+          companionBindings.push({ sourceSha256: graphics2.sourceSha256, archive: graphicsArchive });
           result = {
             ...result,
             changed: result.changed || graphics2.changed,
@@ -87396,7 +88101,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
             sourceSha256: result.sourceSha256,
             archive
           });
-          for (const binding of graphicsBindings) {
+          for (const binding of companionBindings) {
             catalog = reconcileSourceCaptureCatalog(catalog, reports, binding);
           }
           writeSourceCaptureCatalog(
@@ -89202,7 +89907,7 @@ async function executeAssetSourceOperation(value, options = {}) {
 }
 
 // packages/game-secret-of-mana/src/room-adapter.ts
-import { createHash as createHash23 } from "node:crypto";
+import { createHash as createHash25 } from "node:crypto";
 import path63 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
@@ -89617,7 +90322,7 @@ function decodeSomRoomMetatiles(bytes3) {
   }
   return words;
 }
-function hex13(bytes3) {
+function hex14(bytes3) {
   let result = "";
   for (const byte of bytes3) {
     result += byte.toString(16).padStart(2, "0");
@@ -89806,8 +90511,8 @@ function loadSomRoomNative(room, reader) {
       },
       tilesets: {
         [`${id2}:${room.header[2]}:${room.header[1] & 127}`]: {
-          graphics: hex13(graphics2),
-          graphicsKnown: hex13(known4),
+          graphics: hex14(graphics2),
+          graphicsKnown: hex14(known4),
           colors,
           layerWords
         }
@@ -90239,7 +90944,7 @@ var somRoomSourceAdapter = {
         const before = current.source(file), original = parseRoomPreview(before);
         preview.provenance = {
           ...object5(preview.provenance),
-          romSha256: createHash23("sha256").update(expected).digest("hex")
+          romSha256: createHash25("sha256").update(expected).digest("hex")
         };
         if (canonicalJson(original) !== canonicalJson(preview)) {
           files.push({ path: file, before, after: json(preview) });
@@ -90507,7 +91212,7 @@ var somAssetSourceHost = {
 };
 
 // packages/game-secret-of-mana/src/sprite-adapter.ts
-import { createHash as createHash24 } from "node:crypto";
+import { createHash as createHash26 } from "node:crypto";
 import path65 from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -90966,7 +91671,7 @@ function observedRuns(context, selection, source2) {
   const declaration = readSomObservationDeclaration(
     JSON.parse(new TextDecoder().decode(declarationBytes))
   ), bytes3 = context.read(selection.observations.proof), project = object7(JSON.parse(new TextDecoder().decode(context.read(".uttori/project.json"))));
-  if (project.romSha256 !== declaration.romSha256 || createHash24("sha256").update(bytes3).digest("hex") !== declaration.proofSha256) {
+  if (project.romSha256 !== declaration.romSha256 || createHash26("sha256").update(bytes3).digest("hex") !== declaration.proofSha256) {
     throw new Error("Observation proof does not match its declared ROM/source identity.");
   }
   let decoded2 = bytes3;

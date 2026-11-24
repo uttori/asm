@@ -7,6 +7,7 @@ import {
   captureChunkRecords,
   decodeCaptureChunk,
   captureCrc32c,
+  isInstructionCaptureScope,
   validateCaptureCapabilities,
   validateCapturePosition,
   validateCaptureMetadata,
@@ -152,11 +153,7 @@ export class LosslessCaptureFileRecorder {
     const format = captureOutputFormat(options.format);
     // Reject before reserving files or arming the producer: legacy instruction JSON
     // cannot represent bus-only records without discarding their evidence.
-    if (
-      scope !== "snes.65816.instructions" &&
-      scope !== "nes.2a03.instructions" &&
-      format !== "act2"
-    ) {
+    if (!isInstructionCaptureScope(scope) && format !== "act2") {
       throw new Error("Bus capture requires ACT2 output. Instruction JSON cannot represent it.");
     }
     validateCaptureCapabilities(

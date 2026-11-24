@@ -85,7 +85,9 @@ export interface NesSourceBuild {
 
 /** Assemble a complete iNES image without publication; stale dependencies invalidate the result. */
 export function inspectNesSource(
-  options: BuildNesSourceOptions & { readonly overlays?: ReadonlyMap<string, Uint8Array | null> },
+  options: Omit<BuildNesSourceOptions, "outputDirectory"> & {
+    readonly overlays?: ReadonlyMap<string, Uint8Array | null>;
+  },
 ) {
   options.signal?.throwIfAborted();
   const root = path.resolve(options.root);
@@ -178,14 +180,52 @@ export function inspectNesSource(
   }
 }
 
-/** Publish immutable matching artifacts, then advance the current-build pointer under one lease. */
-export function buildNesSource(options: BuildNesSourceOptions): NesSourceBuild {
+/** Produce the same validated byte identities for a selected build and a pure generation. */
+function checkedNesSourceBuild(options: Omit<BuildNesSourceOptions, "outputDirectory">) {
   for (const hash of [options.toolchainSha256, options.configurationSha256]) {
     if (!/^[\da-f]{64}$/.test(hash)) {
       throw new Error("NES build requires exact configuration and toolchain hashes.");
     }
   }
   const { output, mapping, snapshots } = inspectNesSource({ ...options, overlays: undefined });
+  const map = createDebugMap({ target: "65xx.nes", output, mapping, sourceRoot: options.root });
+  const debugMap = canonicalJson(map);
+  const verification: SourceBuildVerification = {
+    outputSha256: map.output.sha256,
+    debugMapSha256: sourceContentHash(debugMap),
+    toolchainSha256: options.toolchainSha256,
+    checks: [
+      "assembly",
+      ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
+      ...(options.link && options.originalContent ? ["complete-container-equality"] : []),
+      "ines-sections",
+      "declared-output-size",
+      "input-freshness",
+      ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
+      ...(options.originalContent ? ["pure-ROM-equality"] : []),
+    ],
+  };
+  return {
+    output,
+    mapping,
+    snapshots,
+    debugMap,
+    debugMapFingerprint: map.fingerprint.value,
+    verification,
+  };
+}
+
+/** Verify a generation in memory because Prepare retains its proof and source tree in Git. */
+export function verifyNesSourceBuild(
+  options: Omit<BuildNesSourceOptions, "outputDirectory">,
+): SourceBuildVerification {
+  return checkedNesSourceBuild(options).verification;
+}
+
+/** Publish immutable matching artifacts, then advance the current-build pointer under one lease. */
+export function buildNesSource(options: BuildNesSourceOptions): NesSourceBuild {
+  const { output, mapping, snapshots, debugMap, debugMapFingerprint, verification } =
+    checkedNesSourceBuild(options);
   const inputs = [...snapshots]
     .map(([file, bytes]) => ({
       path: path.relative(options.root, file).split(path.sep).join("/"),
@@ -206,8 +246,6 @@ export function buildNesSource(options: BuildNesSourceOptions): NesSourceBuild {
       original: options.originalContent ? sourceContentHash(options.originalContent) : null,
     }),
   );
-  const map = createDebugMap({ target: "65xx.nes", output, mapping, sourceRoot: options.root });
-  const mapBytes = canonicalJson(map);
   const directory = path.join(options.outputDirectory, inputSha256);
   const outputFile = path.join(directory, "program.nes");
   const debugMapFile = `${outputFile}.debug.json`;
@@ -220,29 +258,15 @@ export function buildNesSource(options: BuildNesSourceOptions): NesSourceBuild {
       : {}),
     inputs,
     outputSize: output.length,
-    debugMapFingerprint: map.fingerprint.value,
+    debugMapFingerprint,
     contracts: { cpuStates: 0, fixedExtents: 0 },
-    verification: {
-      outputSha256: sourceContentHash(output),
-      debugMapSha256: sourceContentHash(mapBytes),
-      toolchainSha256: options.toolchainSha256,
-      checks: [
-        "assembly",
-        ...(options.link ? ["object-serialization", "link-placement-and-relocations"] : []),
-        ...(options.link && options.originalContent ? ["complete-container-equality"] : []),
-        "ines-sections",
-        "declared-output-size",
-        "input-freshness",
-        ...(options.rawBlocks ? ["edited-raw-byte-consumption"] : []),
-        ...(options.originalContent ? ["pure-ROM-equality"] : []),
-      ],
-    },
+    verification,
   };
   return publishSourceBuild({
     directory: options.outputDirectory,
     receipt: result,
     output,
-    debugMap: mapBytes,
+    debugMap,
     signal: options.signal,
   });
 }

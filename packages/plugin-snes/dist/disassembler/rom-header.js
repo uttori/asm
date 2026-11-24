@@ -1,4 +1,5 @@
 import { snesRomAddressSpace } from "../target/address-space.js";
+import { createSnesAddressContext } from "./address-identities.js";
 /** Supported SNES cartridge mappers, including `norom` for unmapped linear dumps. */
 export const SNES_MAPPERS = [
     "lorom",
@@ -309,14 +310,6 @@ const HEADER_SPECS = [
     { mapper: "sa1rom", offset: 0x7fc0, mode: 0x3 },
 ];
 /**
- * Build the default SA-1 bank list for a detected mapper.
- * @param mapper Cartridge mapping family selected by detection.
- */
-const defaultAddressContext = (mapper) => ({
-    mapper,
-    sa1banks: [0x000000, 0x100000, 0x200000, 0x300000, 0x400000, 0x500000, 0x600000, 0x700000],
-});
-/**
  * Score one header candidate against checksum, map mode, and size fields.
  * @param rom Headerless ROM view used for evidence gathering.
  * @param spec Mapper, file offset, and expected map-mode nibble.
@@ -357,7 +350,7 @@ const scoreCandidate = (rom, spec) => {
     const resetVector = header[0x3c] | (header[0x3d] << 8);
     add("reset-vector", resetVector >= 0x8000 && resetVector !== 0xffff ? 3 : -4, `emulation RESET vector is $${resetVector.toString(16).padStart(4, "0")}`);
     if (resetVector >= 0x8000 && resetVector !== 0xffff) {
-        const resetOffset = snesRomAddressSpace.toOutputOffset(resetVector, defaultAddressContext(spec.mapper));
+        const resetOffset = snesRomAddressSpace.toOutputOffset(resetVector, createSnesAddressContext(spec.mapper));
         const opcode = rom.readByte(resetOffset);
         const plausible = opcode !== undefined && opcode !== 0x00 && opcode !== 0xff;
         add("reset-code", plausible ? 2 : -2, opcode === undefined

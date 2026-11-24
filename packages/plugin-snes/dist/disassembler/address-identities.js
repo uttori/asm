@@ -1,4 +1,4 @@
-import { snesRomAddressSpace } from "../target/address-space.js";
+import { DEFAULT_SA1_BANKS, snesRomAddressSpace, } from "../target/address-space.js";
 /** Address space id for headerless ROM file offsets (`RomImage` content bytes). */
 export const SNES_FILE_ADDRESS_SPACE = "rom.file";
 /** Address space id for the 24-bit SNES CPU bus. */
@@ -23,14 +23,12 @@ export const SNES_SRAM_ADDRESS_SPACE_DESCRIPTOR = Object.freeze({
 });
 /**
  * Builds the mapper context used by `snesRomAddressSpace`.
- * Default `sa1banks` are 1 MiB slots `$000000`–`$700000` for SA-1 / Super FX.
+ * SA-1 source addresses use the same reset bank windows as the assembler.
  * @param mapper Detected or user-selected cartridge mapper.
  * @param [sa1banks] Optional SA-1 bank bases. Ignored by LoROM/HiROM.
  * @returns Context consumed by file↔CPU translation.
  */
-export const createSnesAddressContext = (mapper, sa1banks = [
-    0x000000, 0x100000, 0x200000, 0x300000, 0x400000, 0x500000, 0x600000, 0x700000,
-]) => ({ mapper, sa1banks });
+export const createSnesAddressContext = (mapper, sa1banks = DEFAULT_SA1_BANKS) => ({ mapper, sa1banks });
 /**
  * List every CPU address that maps to the same headerless ROM offset.
  * @param fileOffset Byte index in the cartridge image.
