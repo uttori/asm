@@ -1032,8 +1032,8 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             entry.start === offset &&
             entry.end === offset + 1 &&
             typeof entry.state?.e === "boolean" &&
-            typeof entry.state?.m === "boolean" &&
-            typeof entry.state?.x === "boolean");
+            typeof entry.state.m === "boolean" &&
+            typeof entry.state.x === "boolean");
         if (!opcode || hasInteriorMetadata(offset, offset + size, true)) {
             continue;
         }

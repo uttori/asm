@@ -13,7 +13,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "96cf78a601aa6bf605aa93bfba637796d74fdfa411dba535c928382d52a5cd67"
+      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
     },
     {
       "file": "packages/capture/src/capture-compression.ts",

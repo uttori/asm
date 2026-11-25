@@ -26194,7 +26194,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         selector = reference2;
       } else if (value.kind === "object") {
         const { region, offset, size } = value.entries;
-        if (Object.keys(value.entries).length !== 3 || region?.kind !== "string" || offset?.kind !== "number" || size?.kind !== "number") {
+        if (Object.keys(value.entries).length !== 3 || region.kind !== "string" || offset.kind !== "number" || size.kind !== "number") {
           throw new Error(`Invalid includeAsset symbol '${name4}'.`);
         }
         reference2 = this.#text(region);
@@ -74177,7 +74177,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       continue;
     }
     const opcode = reviewedBoundaries.at(offset).find(
-      (entry) => entry.classification === "opcode" && entry.start === offset && entry.end === offset + 1 && typeof entry.state?.e === "boolean" && typeof entry.state?.m === "boolean" && typeof entry.state?.x === "boolean"
+      (entry) => entry.classification === "opcode" && entry.start === offset && entry.end === offset + 1 && typeof entry.state?.e === "boolean" && typeof entry.state.m === "boolean" && typeof entry.state.x === "boolean"
     );
     if (!opcode || hasInteriorMetadata(offset, offset + size, true)) {
       continue;
@@ -76613,7 +76613,8 @@ async function prepareSnesGeneration(options) {
         if (failure !== void 0) {
           throw new AggregateError(
             [failure, error],
-            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`
+            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`,
+            { cause: error }
           );
         }
         throw error;

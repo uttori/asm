@@ -8725,7 +8725,9 @@ var require_linkedMap = __commonJS({
         return this;
       }
       delete(key3) {
-        return !!this.remove(key3);
+        const existed = this._map.has(key3);
+        this.remove(key3);
+        return existed;
       }
       remove(key3) {
         const item = this._map.get(key3);
@@ -11605,7 +11607,7 @@ var require_main = __commonJS({
         DiagnosticRelatedInformation3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Location2.is(candidate.location) && Is2.string(candidate.message);
+          return Is2.objectLiteral(candidate) && Location2.is(candidate.location) && Is2.string(candidate.message);
         }
         DiagnosticRelatedInformation3.is = is;
       })(DiagnosticRelatedInformation2 || (exports3.DiagnosticRelatedInformation = DiagnosticRelatedInformation2 = {}));
@@ -11651,7 +11653,7 @@ var require_main = __commonJS({
         function is(value) {
           var _a;
           var candidate = value;
-          return Is2.defined(candidate) && Range10.is(candidate.range) && (Is2.string(candidate.message) || MarkupContent2.is(candidate.message)) && (Is2.number(candidate.severity) || Is2.undefined(candidate.severity)) && (Is2.integer(candidate.code) || Is2.string(candidate.code) || Is2.undefined(candidate.code)) && (Is2.undefined(candidate.codeDescription) || Is2.string((_a = candidate.codeDescription) === null || _a === void 0 ? void 0 : _a.href)) && (Is2.string(candidate.source) || Is2.undefined(candidate.source)) && (Is2.undefined(candidate.relatedInformation) || Is2.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation2.is));
+          return Is2.objectLiteral(candidate) && Range10.is(candidate.range) && (Is2.string(candidate.message) || MarkupContent2.is(candidate.message)) && (Is2.number(candidate.severity) || Is2.undefined(candidate.severity)) && (Is2.integer(candidate.code) || Is2.string(candidate.code) || Is2.undefined(candidate.code)) && (Is2.undefined(candidate.codeDescription) || Is2.string((_a = candidate.codeDescription) === null || _a === void 0 ? void 0 : _a.href)) && (Is2.string(candidate.source) || Is2.undefined(candidate.source)) && (Is2.undefined(candidate.relatedInformation) || Is2.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation2.is));
         }
         Diagnostic4.is = is;
         function is3_17(value) {
@@ -11685,7 +11687,7 @@ var require_main = __commonJS({
         Command3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.title) && (candidate.tooltip === void 0 || Is2.string(candidate.tooltip)) && Is2.string(candidate.command);
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.title) && (candidate.tooltip === void 0 || Is2.string(candidate.tooltip)) && Is2.string(candidate.command);
         }
         Command3.is = is;
       })(Command2 || (exports3.Command = Command2 = {}));
@@ -11764,7 +11766,7 @@ var require_main = __commonJS({
         TextDocumentEdit3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && OptionalVersionedTextDocumentIdentifier2.is(candidate.textDocument) && Array.isArray(candidate.edits);
+          return Is2.objectLiteral(candidate) && OptionalVersionedTextDocumentIdentifier2.is(candidate.textDocument) && Array.isArray(candidate.edits);
         }
         TextDocumentEdit3.is = is;
       })(TextDocumentEdit2 || (exports3.TextDocumentEdit = TextDocumentEdit2 = {}));
@@ -11941,7 +11943,7 @@ var require_main = __commonJS({
           function ChangeAnnotations2(annotations) {
             this._annotations = annotations === void 0 ? /* @__PURE__ */ Object.create(null) : annotations;
             this._counter = 0;
-            this._size = 0;
+            this._size = Object.keys(this._annotations).length;
           }
           ChangeAnnotations2.prototype.all = function() {
             return this._annotations;
@@ -11972,8 +11974,12 @@ var require_main = __commonJS({
             return id;
           };
           ChangeAnnotations2.prototype.nextId = function() {
-            this._counter++;
-            return this._counter.toString();
+            var id;
+            do {
+              this._counter++;
+              id = this._counter.toString();
+            } while (this._annotations[id] !== void 0);
+            return id;
           };
           return ChangeAnnotations2;
         })()
@@ -12154,7 +12160,7 @@ var require_main = __commonJS({
         TextDocumentIdentifier3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.uri);
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.uri);
         }
         TextDocumentIdentifier3.is = is;
       })(TextDocumentIdentifier2 || (exports3.TextDocumentIdentifier = TextDocumentIdentifier2 = {}));
@@ -12166,7 +12172,7 @@ var require_main = __commonJS({
         VersionedTextDocumentIdentifier3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.uri) && Is2.integer(candidate.version);
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.uri) && Is2.integer(candidate.version);
         }
         VersionedTextDocumentIdentifier3.is = is;
       })(VersionedTextDocumentIdentifier2 || (exports3.VersionedTextDocumentIdentifier = VersionedTextDocumentIdentifier2 = {}));
@@ -12178,7 +12184,7 @@ var require_main = __commonJS({
         OptionalVersionedTextDocumentIdentifier3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.uri) && (candidate.version === null || Is2.integer(candidate.version));
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.uri) && (candidate.version === null || Is2.integer(candidate.version));
         }
         OptionalVersionedTextDocumentIdentifier3.is = is;
       })(OptionalVersionedTextDocumentIdentifier2 || (exports3.OptionalVersionedTextDocumentIdentifier = OptionalVersionedTextDocumentIdentifier2 = {}));
@@ -12255,7 +12261,7 @@ var require_main = __commonJS({
         TextDocumentItem3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.uri) && Is2.string(candidate.languageId) && Is2.integer(candidate.version) && Is2.string(candidate.text);
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.uri) && Is2.string(candidate.languageId) && Is2.integer(candidate.version) && Is2.string(candidate.text);
         }
         TextDocumentItem3.is = is;
       })(TextDocumentItem2 || (exports3.TextDocumentItem = TextDocumentItem2 = {}));
@@ -12533,7 +12539,7 @@ var require_main = __commonJS({
         CodeActionContext3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.typedArray(candidate.diagnostics, Diagnostic3.is) && (candidate.only === void 0 || Is2.typedArray(candidate.only, Is2.string)) && (candidate.triggerKind === void 0 || candidate.triggerKind === CodeActionTriggerKind2.Invoked || candidate.triggerKind === CodeActionTriggerKind2.Automatic);
+          return Is2.objectLiteral(candidate) && Is2.typedArray(candidate.diagnostics, Diagnostic3.is) && (candidate.only === void 0 || Is2.typedArray(candidate.only, Is2.string)) && (candidate.triggerKind === void 0 || candidate.triggerKind === CodeActionTriggerKind2.Invoked || candidate.triggerKind === CodeActionTriggerKind2.Automatic);
         }
         CodeActionContext3.is = is;
       })(CodeActionContext2 || (exports3.CodeActionContext = CodeActionContext2 = {}));
@@ -12582,7 +12588,7 @@ var require_main = __commonJS({
         CodeLens3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Range10.is(candidate.range) && (Is2.undefined(candidate.command) || Command2.is(candidate.command));
+          return Is2.objectLiteral(candidate) && Range10.is(candidate.range) && (Is2.undefined(candidate.command) || Command2.is(candidate.command));
         }
         CodeLens3.is = is;
       })(CodeLens2 || (exports3.CodeLens = CodeLens2 = {}));
@@ -12594,7 +12600,7 @@ var require_main = __commonJS({
         FormattingOptions3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.uinteger(candidate.tabSize) && Is2.boolean(candidate.insertSpaces);
+          return Is2.objectLiteral(candidate) && Is2.uinteger(candidate.tabSize) && Is2.boolean(candidate.insertSpaces);
         }
         FormattingOptions3.is = is;
       })(FormattingOptions2 || (exports3.FormattingOptions = FormattingOptions2 = {}));
@@ -12606,7 +12612,7 @@ var require_main = __commonJS({
         DocumentLink3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Range10.is(candidate.range) && (Is2.undefined(candidate.target) || Is2.string(candidate.target));
+          return Is2.objectLiteral(candidate) && Range10.is(candidate.range) && (Is2.undefined(candidate.target) || Is2.string(candidate.target));
         }
         DocumentLink3.is = is;
       })(DocumentLink2 || (exports3.DocumentLink = DocumentLink2 = {}));
@@ -12714,7 +12720,7 @@ var require_main = __commonJS({
         InlineValueContext3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Range10.is(value.stoppedLocation);
+          return Is2.objectLiteral(candidate) && Range10.is(value.stoppedLocation);
         }
         InlineValueContext3.is = is;
       })(InlineValueContext2 || (exports3.InlineValueContext = InlineValueContext2 = {}));
@@ -12817,7 +12823,7 @@ var require_main = __commonJS({
         TextDocument3.create = create;
         function is(value) {
           var candidate = value;
-          return Is2.defined(candidate) && Is2.string(candidate.uri) && (Is2.undefined(candidate.languageId) || Is2.string(candidate.languageId)) && Is2.uinteger(candidate.lineCount) && Is2.func(candidate.getText) && Is2.func(candidate.positionAt) && Is2.func(candidate.offsetAt) ? true : false;
+          return Is2.objectLiteral(candidate) && Is2.string(candidate.uri) && (Is2.undefined(candidate.languageId) || Is2.string(candidate.languageId)) && Is2.uinteger(candidate.lineCount) && Is2.func(candidate.getText) && Is2.func(candidate.positionAt) && Is2.func(candidate.offsetAt) ? true : false;
         }
         TextDocument3.is = is;
         function applyEdits(document, edits) {
@@ -14242,7 +14248,7 @@ var require_protocol = __commonJS({
     (function(TextDocumentFilter2) {
       function is(value) {
         const candidate = value;
-        return Is2.string(candidate) || (Is2.string(candidate.language) || Is2.string(candidate.scheme) || GlobPattern.is(candidate.pattern));
+        return Is2.string(candidate) || Is2.objectLiteral(candidate) && (Is2.string(candidate.language) || Is2.string(candidate.scheme) || GlobPattern.is(candidate.pattern));
       }
       TextDocumentFilter2.is = is;
     })(TextDocumentFilter || (exports2.TextDocumentFilter = TextDocumentFilter = {}));
@@ -14250,7 +14256,7 @@ var require_protocol = __commonJS({
     (function(NotebookDocumentFilter2) {
       function is(value) {
         const candidate = value;
-        return Is2.objectLiteral(candidate) && (Is2.string(candidate.notebookType) || Is2.string(candidate.scheme) || Is2.string(candidate.pattern));
+        return Is2.objectLiteral(candidate) && (Is2.string(candidate.notebookType) || Is2.string(candidate.scheme) || GlobPattern.is(candidate.pattern));
       }
       NotebookDocumentFilter2.is = is;
     })(NotebookDocumentFilter || (exports2.NotebookDocumentFilter = NotebookDocumentFilter = {}));
@@ -14324,7 +14330,7 @@ var require_protocol = __commonJS({
     (function(TextDocumentRegistrationOptions2) {
       function is(value) {
         const candidate = value;
-        return candidate && (candidate.documentSelector === null || DocumentSelector.is(candidate.documentSelector));
+        return Is2.objectLiteral(candidate) && (candidate.documentSelector === null || DocumentSelector.is(candidate.documentSelector));
       }
       TextDocumentRegistrationOptions2.is = is;
     })(TextDocumentRegistrationOptions || (exports2.TextDocumentRegistrationOptions = TextDocumentRegistrationOptions = {}));
@@ -14807,9 +14813,9 @@ var require_async = __commonJS({
           }).then(() => {
             this.completionPromise = void 0;
             this.onSuccess = void 0;
-            const result = this.task();
+            const task2 = this.task;
             this.task = void 0;
-            return result;
+            return task2();
           });
         }
         if (delay2 >= 0 || this.timeout === void 0) {
@@ -14825,11 +14831,11 @@ var require_async = __commonJS({
           return void 0;
         }
         this.cancelTimeout();
-        const result = this.task();
+        const task = this.task;
         this.completionPromise = void 0;
         this.onSuccess = void 0;
         this.task = void 0;
-        return result;
+        return task();
       }
       isTriggered() {
         return this.timeout !== void 0;
@@ -16300,7 +16306,7 @@ var require_codeConverter = __commonJS({
         return result;
       }
       function asFormattingOptions(options, fileOptions) {
-        const result = { tabSize: options.tabSize, insertSpaces: options.insertSpaces };
+        const result = { ...options };
         if (fileOptions.trimTrailingWhitespace) {
           result.trimTrailingWhitespace = true;
         }
@@ -20584,6 +20590,7 @@ var require_diagnostic = __commonJS({
           return;
         }
         this.pullWorkspaceAsync().then(() => {
+          this.workspaceErrorCounter = 0;
           this.workspaceTimeout = (0, vscode_languageserver_protocol_1.RAL)().timer.setTimeout(() => {
             this.pullWorkspace();
           }, 2e3);
@@ -20692,6 +20699,9 @@ var require_diagnostic = __commonJS({
               return converted;
             };
             const provideDiagnostics = (resultIds2, token2, resultReporter2) => {
+              if (this.isDisposed === true || !this.client.isRunning()) {
+                return { items: [] };
+              }
               const partialResultToken = (0, vscode_languageserver_protocol_1.RAL)().crypto.randomUUID();
               const disposable = this.client.onProgress(vscode_languageserver_protocol_1.WorkspaceDiagnosticRequest.partialResult, partialResultToken, async (partialResult) => {
                 if (partialResult === void 0 || partialResult === null) {
@@ -20705,7 +20715,7 @@ var require_diagnostic = __commonJS({
                   try {
                     converted.items.push(await convertReport(item));
                   } catch (error) {
-                    this.client.error(`Converting workspace diagnostics failed.`, error);
+                    this.client.error(`Converting workspace diagnostics failed.`, error, false);
                   }
                 }
                 resultReporter2(converted);
@@ -20715,9 +20725,6 @@ var require_diagnostic = __commonJS({
                 previousResultIds: convertPreviousResultIds(resultIds2),
                 partialResultToken
               };
-              if (this.isDisposed === true || !this.client.isRunning()) {
-                return { items: [] };
-              }
               return this.client.sendRequest(vscode_languageserver_protocol_1.WorkspaceDiagnosticRequest.type, params, token2).then(async (result2) => {
                 if (token2.isCancellationRequested) {
                   return { items: [] };
@@ -20726,14 +20733,18 @@ var require_diagnostic = __commonJS({
                   items: []
                 };
                 for (const item of result2.items) {
-                  converted.items.push(await convertReport(item));
+                  try {
+                    converted.items.push(await convertReport(item));
+                  } catch (error) {
+                    this.client.error(`Converting workspace diagnostics failed.`, error, false);
+                  }
                 }
-                disposable.dispose();
                 resultReporter2(converted);
                 return { items: [] };
               }, (error) => {
+                return this.client.handleFailedRequest(vscode_languageserver_protocol_1.WorkspaceDiagnosticRequest.type, token2, error, { items: [] });
+              }).finally(() => {
                 disposable.dispose();
-                return this.client.handleFailedRequest(vscode_languageserver_protocol_1.DocumentDiagnosticRequest.type, token2, error, { items: [] });
               });
             };
             const middleware = this.client.middleware;
@@ -21032,7 +21043,7 @@ var require_diagnostic = __commonJS({
                 });
               }
             }
-            if (options.interFileDependencies && event.cells?.structure !== void 0) {
+            if (options.interFileDependencies && (textEvents.length > 0 || event.cells?.structure !== void 0)) {
               for (const cell of event.notebook.getCells()) {
                 if (matchesCell(cell) && !pulledUris.has(cell.document.uri.toString())) {
                   this.diagnosticRequestor.pull(cell.document, () => {
@@ -27302,7 +27313,9 @@ ${this.data2String(data)}` : message;
           await this.initialize(connection);
           resolve10();
         } catch (error) {
-          this.$state = ClientState.StartFailed;
+          if (this._onStart === promise) {
+            this.$state = ClientState.StartFailed;
+          }
           this.error(`${this._name} client: couldn't create connection to server.`, error, "force");
           reject2(error);
         }
@@ -27408,25 +27421,25 @@ ${this.data2String(data)}` : message;
         } catch (error) {
           if (this._clientOptions.initializationFailedHandler) {
             if (this._clientOptions.initializationFailedHandler(error)) {
-              void this.initialize(connection);
-            } else {
-              this.stopAfterFailedInitialize();
+              return this.initialize(connection);
             }
           } else if (error instanceof vscode_languageserver_protocol_1.ResponseError && error.data && error.data.retry) {
-            void vscode_1.window.showErrorMessage(error.message, { title: "Retry", id: "retry" }).then((item) => {
-              if (item && item.id === "retry") {
-                void this.initialize(connection);
-              } else {
-                this.stopAfterFailedInitialize();
-              }
-            });
+            const item = await Promise.race([
+              vscode_1.window.showErrorMessage(error.message, { title: "Retry", id: "retry" }),
+              connection.closed.then(() => {
+                throw new Error(`Connection to server got closed before initialization was retried.`);
+              })
+            ]);
+            if (item && item.id === "retry") {
+              return this.initialize(connection);
+            }
           } else {
             if (error && error.message) {
               void vscode_1.window.showErrorMessage(error.message);
             }
             this.error("Server initialization failed.", error);
-            this.stopAfterFailedInitialize();
           }
+          this.stopAfterFailedInitialize();
           throw error;
         }
       }
@@ -27512,6 +27525,7 @@ ${this.data2String(data)}` : message;
       cleanUp(mode) {
         this._fileEvents = [];
         this._fileEventDelayer.cancel();
+        this._pendingChangeDelayer.cancel();
         const disposables = this._listeners.splice(0, this._listeners.length);
         for (const disposable of disposables) {
           disposable.dispose();
@@ -28114,7 +28128,9 @@ ${error.message}`, void 0, handlerResult.handled === true ? false : "force");
         errorHandler(data[0], data[1], data[2]);
       });
       connection.onClose(closeHandler);
+      const closed = new Promise((resolve10) => connection.onClose(() => resolve10()));
       const result = {
+        closed,
         listen: () => connection.listen(),
         sendRequest: connection.sendRequest,
         onRequest: connection.onRequest,
@@ -66446,7 +66462,7 @@ var DiagnosticRelatedInformation;
   DiagnosticRelatedInformation2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Location.is(candidate.location) && Is.string(candidate.message);
+    return Is.objectLiteral(candidate) && Location.is(candidate.location) && Is.string(candidate.message);
   }
   DiagnosticRelatedInformation2.is = is;
 })(DiagnosticRelatedInformation || (DiagnosticRelatedInformation = {}));
@@ -66492,7 +66508,7 @@ var Diagnostic;
   function is(value) {
     var _a;
     const candidate = value;
-    return Is.defined(candidate) && Range3.is(candidate.range) && (Is.string(candidate.message) || MarkupContent.is(candidate.message)) && (Is.number(candidate.severity) || Is.undefined(candidate.severity)) && (Is.integer(candidate.code) || Is.string(candidate.code) || Is.undefined(candidate.code)) && (Is.undefined(candidate.codeDescription) || Is.string((_a = candidate.codeDescription) === null || _a === void 0 ? void 0 : _a.href)) && (Is.string(candidate.source) || Is.undefined(candidate.source)) && (Is.undefined(candidate.relatedInformation) || Is.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation.is));
+    return Is.objectLiteral(candidate) && Range3.is(candidate.range) && (Is.string(candidate.message) || MarkupContent.is(candidate.message)) && (Is.number(candidate.severity) || Is.undefined(candidate.severity)) && (Is.integer(candidate.code) || Is.string(candidate.code) || Is.undefined(candidate.code)) && (Is.undefined(candidate.codeDescription) || Is.string((_a = candidate.codeDescription) === null || _a === void 0 ? void 0 : _a.href)) && (Is.string(candidate.source) || Is.undefined(candidate.source)) && (Is.undefined(candidate.relatedInformation) || Is.typedArray(candidate.relatedInformation, DiagnosticRelatedInformation.is));
   }
   Diagnostic3.is = is;
   function is3_17(value) {
@@ -66522,7 +66538,7 @@ var Command;
   Command2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.title) && (candidate.tooltip === void 0 || Is.string(candidate.tooltip)) && Is.string(candidate.command);
+    return Is.objectLiteral(candidate) && Is.string(candidate.title) && (candidate.tooltip === void 0 || Is.string(candidate.tooltip)) && Is.string(candidate.command);
   }
   Command2.is = is;
 })(Command || (Command = {}));
@@ -66601,7 +66617,7 @@ var TextDocumentEdit;
   TextDocumentEdit2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && OptionalVersionedTextDocumentIdentifier.is(candidate.textDocument) && Array.isArray(candidate.edits);
+    return Is.objectLiteral(candidate) && OptionalVersionedTextDocumentIdentifier.is(candidate.textDocument) && Array.isArray(candidate.edits);
   }
   TextDocumentEdit2.is = is;
 })(TextDocumentEdit || (TextDocumentEdit = {}));
@@ -66702,7 +66718,7 @@ var TextDocumentIdentifier;
   TextDocumentIdentifier2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.uri);
+    return Is.objectLiteral(candidate) && Is.string(candidate.uri);
   }
   TextDocumentIdentifier2.is = is;
 })(TextDocumentIdentifier || (TextDocumentIdentifier = {}));
@@ -66714,7 +66730,7 @@ var VersionedTextDocumentIdentifier;
   VersionedTextDocumentIdentifier2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.uri) && Is.integer(candidate.version);
+    return Is.objectLiteral(candidate) && Is.string(candidate.uri) && Is.integer(candidate.version);
   }
   VersionedTextDocumentIdentifier2.is = is;
 })(VersionedTextDocumentIdentifier || (VersionedTextDocumentIdentifier = {}));
@@ -66726,7 +66742,7 @@ var OptionalVersionedTextDocumentIdentifier;
   OptionalVersionedTextDocumentIdentifier2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.uri) && (candidate.version === null || Is.integer(candidate.version));
+    return Is.objectLiteral(candidate) && Is.string(candidate.uri) && (candidate.version === null || Is.integer(candidate.version));
   }
   OptionalVersionedTextDocumentIdentifier2.is = is;
 })(OptionalVersionedTextDocumentIdentifier || (OptionalVersionedTextDocumentIdentifier = {}));
@@ -66803,7 +66819,7 @@ var TextDocumentItem;
   TextDocumentItem2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.uri) && Is.string(candidate.languageId) && Is.integer(candidate.version) && Is.string(candidate.text);
+    return Is.objectLiteral(candidate) && Is.string(candidate.uri) && Is.string(candidate.languageId) && Is.integer(candidate.version) && Is.string(candidate.text);
   }
   TextDocumentItem2.is = is;
 })(TextDocumentItem || (TextDocumentItem = {}));
@@ -67077,7 +67093,7 @@ var CodeActionContext;
   CodeActionContext2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.typedArray(candidate.diagnostics, Diagnostic.is) && (candidate.only === void 0 || Is.typedArray(candidate.only, Is.string)) && (candidate.triggerKind === void 0 || candidate.triggerKind === CodeActionTriggerKind.Invoked || candidate.triggerKind === CodeActionTriggerKind.Automatic);
+    return Is.objectLiteral(candidate) && Is.typedArray(candidate.diagnostics, Diagnostic.is) && (candidate.only === void 0 || Is.typedArray(candidate.only, Is.string)) && (candidate.triggerKind === void 0 || candidate.triggerKind === CodeActionTriggerKind.Invoked || candidate.triggerKind === CodeActionTriggerKind.Automatic);
   }
   CodeActionContext2.is = is;
 })(CodeActionContext || (CodeActionContext = {}));
@@ -67126,7 +67142,7 @@ var CodeLens;
   CodeLens2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Range3.is(candidate.range) && (Is.undefined(candidate.command) || Command.is(candidate.command));
+    return Is.objectLiteral(candidate) && Range3.is(candidate.range) && (Is.undefined(candidate.command) || Command.is(candidate.command));
   }
   CodeLens2.is = is;
 })(CodeLens || (CodeLens = {}));
@@ -67138,7 +67154,7 @@ var FormattingOptions;
   FormattingOptions2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.uinteger(candidate.tabSize) && Is.boolean(candidate.insertSpaces);
+    return Is.objectLiteral(candidate) && Is.uinteger(candidate.tabSize) && Is.boolean(candidate.insertSpaces);
   }
   FormattingOptions2.is = is;
 })(FormattingOptions || (FormattingOptions = {}));
@@ -67150,7 +67166,7 @@ var DocumentLink;
   DocumentLink2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Range3.is(candidate.range) && (Is.undefined(candidate.target) || Is.string(candidate.target));
+    return Is.objectLiteral(candidate) && Range3.is(candidate.range) && (Is.undefined(candidate.target) || Is.string(candidate.target));
   }
   DocumentLink2.is = is;
 })(DocumentLink || (DocumentLink = {}));
@@ -67258,7 +67274,7 @@ var InlineValueContext;
   InlineValueContext2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Range3.is(value.stoppedLocation);
+    return Is.objectLiteral(candidate) && Range3.is(value.stoppedLocation);
   }
   InlineValueContext2.is = is;
 })(InlineValueContext || (InlineValueContext = {}));
@@ -67360,7 +67376,7 @@ var TextDocument;
   TextDocument2.create = create;
   function is(value) {
     const candidate = value;
-    return Is.defined(candidate) && Is.string(candidate.uri) && (Is.undefined(candidate.languageId) || Is.string(candidate.languageId)) && Is.uinteger(candidate.lineCount) && Is.func(candidate.getText) && Is.func(candidate.positionAt) && Is.func(candidate.offsetAt) ? true : false;
+    return Is.objectLiteral(candidate) && Is.string(candidate.uri) && (Is.undefined(candidate.languageId) || Is.string(candidate.languageId)) && Is.uinteger(candidate.lineCount) && Is.func(candidate.getText) && Is.func(candidate.positionAt) && Is.func(candidate.offsetAt) ? true : false;
   }
   TextDocument2.is = is;
   function applyEdits(document, edits) {

@@ -176,9 +176,9 @@ export class AssetAssemblyService {
             else if (value.kind === "object") {
                 const { region, offset, size } = value.entries;
                 if (Object.keys(value.entries).length !== 3 ||
-                    region?.kind !== "string" ||
-                    offset?.kind !== "number" ||
-                    size?.kind !== "number") {
+                    region.kind !== "string" ||
+                    offset.kind !== "number" ||
+                    size.kind !== "number") {
                     throw new Error(`Invalid includeAsset symbol '${name}'.`);
                 }
                 reference = this.#text(region);

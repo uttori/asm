@@ -24946,7 +24946,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         selector = reference2;
       } else if (value.kind === "object") {
         const { region, offset, size } = value.entries;
-        if (Object.keys(value.entries).length !== 3 || region?.kind !== "string" || offset?.kind !== "number" || size?.kind !== "number") {
+        if (Object.keys(value.entries).length !== 3 || region.kind !== "string" || offset.kind !== "number" || size.kind !== "number") {
           throw new Error(`Invalid includeAsset symbol '${name}'.`);
         }
         reference2 = this.#text(region);

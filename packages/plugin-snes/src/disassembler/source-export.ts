@@ -1360,8 +1360,8 @@ const planInstructions = (
         (!staticBoundaryConflicts.has(record.id) || hasReviewedExtent(record)) &&
         !rejectedByAnnotation(record, annotations, runtimeEvidence, hasReviewedExtent) &&
         !hasInteriorMetadata(
-          record.fileOffset!,
-          record.fileOffset! + record.size,
+          record.fileOffset,
+          record.fileOffset + record.size,
           isCapturedRomInstruction(record, runtimeEvidence) || hasReviewedExtent(record),
         ),
     );
@@ -1579,8 +1579,8 @@ const planInstructions = (
         entry.start === offset &&
         entry.end === offset + 1 &&
         typeof entry.state?.e === "boolean" &&
-        typeof entry.state?.m === "boolean" &&
-        typeof entry.state?.x === "boolean",
+        typeof entry.state.m === "boolean" &&
+        typeof entry.state.x === "boolean",
     );
     if (!opcode || hasInteriorMetadata(offset, offset + size, true)) {
       continue;

@@ -4,8 +4,8 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "b15ea9cd26c4a2e6f3d78cefe2ad95ee2c7f3d630d5c38aa07298058c15693c3",
-  "noticesSha256": "8ebce5d2ddad0b9b7d88c0066418af55d8bdec2f3ba8f154a433698651f4eed5",
+  "sha256": "e1d1827b52b9f1ae2b1bd5eef34cde4d3d52f984770448252e9ab96fcbf9997f",
+  "noticesSha256": "848f8214526785b5e0c35d657166e43f2672f32d132d70e9c271675d02e85a67",
   "inputs": [
     {
       "file": "node_modules/@uttori/data-tools/dist/data-buffer.js",
@@ -269,7 +269,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/client.js",
-      "sha256": "32b44113ca065871b2b195b1abc460a8c70fc61cedca0d0fa5ec43564a05b8bd"
+      "sha256": "03bee3738fedf2663bbc9331e19550e43ff720a0e084daaa89db0d5561c9a691"
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/codeAction.js",
@@ -277,7 +277,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/codeConverter.js",
-      "sha256": "53d6dce4cf67d5c8cdb23c9b00e4cad990b83bc620b111b6d9cbd41c8685fdb3"
+      "sha256": "d195c9c8f9439d5de965bfd5b7460f4656f096bfb002a4dfe1ed708b8b4d595a"
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/codeLens.js",
@@ -305,7 +305,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/diagnostic.js",
-      "sha256": "6515c5583d357fadcbe677da34977521d34c0fbf6a4ae7a67d7b5887d4ebe698"
+      "sha256": "73d98f8147a47bb0ce66397e471f6975ce27ec6f662428e91787dfea2cb8b035"
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/documentHighlight.js",
@@ -457,7 +457,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/utils/async.js",
-      "sha256": "e747c7e5ad3fbd2a6c6c788f60bda42f99df137ae71d3e14775f754bec96646b"
+      "sha256": "814308d8abf2b52abde88675b89f1079b6d9b79ad3a73ad8437390246ea00a99"
     },
     {
       "file": "node_modules/vscode-languageclient/lib/common/utils/globPattern.js",
@@ -509,7 +509,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/node_modules/vscode-jsonrpc/lib/common/linkedMap.js",
-      "sha256": "9c2041c8828be66893ba5f97933cc7d3698a1bad2f34b742761e6f2a3e615346"
+      "sha256": "79d8a7b7691750afec4b782d741d3572a1247d6fe8d839e4ae4ca1a63a75dbb5"
     },
     {
       "file": "node_modules/vscode-languageclient/node_modules/vscode-jsonrpc/lib/common/messageBuffer.js",
@@ -605,7 +605,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/node_modules/vscode-languageserver-protocol/lib/common/protocol.js",
-      "sha256": "07f8786a8f601e519fd1034118d282b3c4b65256ebb7a621073255bfb347b8ea"
+      "sha256": "617ad1d3f921b5e3f0f69fec7004f850efb93e60af5113b51354649822e6aa98"
     },
     {
       "file": "node_modules/vscode-languageclient/node_modules/vscode-languageserver-protocol/lib/common/protocol.linkedEditingRange.js",
@@ -661,7 +661,7 @@
     },
     {
       "file": "node_modules/vscode-languageclient/node_modules/vscode-languageserver-types/lib/umd/main.js",
-      "sha256": "5e0ed93be118240c68968d45337b5a737e232078d2a5da7f2077b484d955b94b"
+      "sha256": "af9bd2bebf5aec0d11297960a5d4ba0cf6f0be20c7656b0408b5bbb1b2c461e2"
     },
     {
       "file": "node_modules/vscode-languageserver-textdocument/lib/umd/main.js",
@@ -669,7 +669,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "96cf78a601aa6bf605aa93bfba637796d74fdfa411dba535c928382d52a5cd67"
+      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
@@ -1089,7 +1089,7 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "f56174718acb20ee2b8605b8582e1a0614014c375005de9a5c97bc6e7d8d12a7"
+      "sha256": "e2e0aaa43c4b5150538847b4c5a351bfdeda6612c3b584e861c16cf05173bf85"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
@@ -1977,7 +1977,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "d58417d74c210b11d935b475e7ed4ee719ce715ac2fb1755fbacb3b7fb2ff16d"
+      "sha256": "2425424093da43e74bceb35126c6e562e87838728e5722ff67662c01593ad937"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",
@@ -1985,7 +1985,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation.ts",
-      "sha256": "2873a31cdc25ea3562ff379a7b4eee31f929a675f1d15e06f29e5680f497c3be"
+      "sha256": "1362918864732d63800e1ecf240a7d2c0c39695ba0ddeee84255bed1de8e6025"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
@@ -2105,7 +2105,7 @@
     },
     {
       "file": "packages/vscode-extension/node_modules/vscode-languageserver-types/lib/esm/main.js",
-      "sha256": "b19fb0b439f3a60cfeb0e623c0f8003263449ce4f989386eb8680ce75d13d91d"
+      "sha256": "30104a1340e9cc1513abffa41cb9da4fe42e9975a0ad42626edf459091527814"
     },
     {
       "file": "packages/vscode-extension/src/analysis/annotation-controller.ts",

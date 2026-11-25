@@ -17,7 +17,6 @@ export const createOperandResolver = (getCurrentAddress = (): number => 0): Oper
 // The caller chooses the interface exercised by this intentionally incomplete test double.
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
 export function testDouble<T>(value: object): T {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return value as T;
 }
 

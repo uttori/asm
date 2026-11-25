@@ -398,7 +398,7 @@ test("scratch cleanup retries transient recursive removal errors", async (t) => 
   let options: fs.RmOptions | undefined;
   try {
     fs.rmSync = ((file, settings) => {
-      if (String(file) === payload) options = settings;
+      if (String(file) === payload) {options = settings;}
       return remove(file, settings);
     }) as typeof fs.rmSync;
     scratch.dispose();

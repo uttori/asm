@@ -412,7 +412,7 @@ export async function prepareSnesGeneration(
         if (failure !== undefined) {
           throw new AggregateError(
             [failure, error],
-            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`,
+            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`, { cause: error },
           );
         }
         throw error;

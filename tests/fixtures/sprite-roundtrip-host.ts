@@ -78,7 +78,6 @@ const jsonBytes = (value: unknown): Uint8Array =>
 function readJson<T>(file: string): T {
   const value: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
   // Local session and project contracts are trusted inputs; downstream native checks reject corruption.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return value as T;
 }
 
