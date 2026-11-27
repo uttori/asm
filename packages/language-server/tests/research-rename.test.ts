@@ -63,10 +63,16 @@ test("RAM, constants, shared fields and struct types persist through repeated un
     structures: [
       { id: "Word", size: 2, fields: [{ name: "value", offset: 0, size: 2 }] },
       { id: "Unrelated", size: 2, fields: [{ name: "value", offset: 0, size: 2 }] },
+      {
+        id: "AliasWord",
+        sharedLayout: "Word",
+        size: 2,
+        fields: [{ name: "value", offset: 0, size: 2 }],
+      },
     ],
     bindings: [
       { name: "Table", structure: "Word", address: 0xc00000, fileOffset: 0, count: 2 },
-      { name: "Other", structure: "Word", address: 0xc00004, fileOffset: 4, count: 1 },
+      { name: "Other", structure: "AliasWord", address: 0xc00004, fileOffset: 4, count: 1 },
     ],
     instructionUses: [
       {
@@ -167,7 +173,12 @@ test("RAM, constants, shared fields and struct types persist through repeated un
   t.is(renamed.structures[0].id, "EntryRecord");
   t.is(renamed.structures[0].fields[0].name, "payload");
   t.is(renamed.structures[1].fields[0].name, "value");
-  t.true(renamed.bindings.every((item: { structure: string }) => item.structure === "EntryRecord"));
+  t.is(renamed.structures[2].fields[0].name, "payload");
+  t.is(renamed.structures[2].sharedLayout, "EntryRecord");
+  t.deepEqual(
+    renamed.bindings.map((item: { structure: string }) => item.structure),
+    ["EntryRecord", "AliasWord"],
+  );
   t.is(renamed.instructionUses[0].operand, "(Table[1].payload & $FFFF)");
   // Re-render just the declarations as a later generation would; normal source edits still assemble.
   buffers = buffers.map((item) => {
@@ -275,7 +286,10 @@ test("F2 changes source and persistent research in one versioned edit, including
     ],
   });
   // A full-game symbol catalog exceeds the layout document budget during F2.
-  fs.writeFileSync(path.join(root, "source/source-symbols.json"), symbolCatalog.padEnd(10 * 1024 * 1024));
+  fs.writeFileSync(
+    path.join(root, "source/source-symbols.json"),
+    symbolCatalog.padEnd(10 * 1024 * 1024),
+  );
   const file = path.join(root, "source/main.asm");
   const text = "org $C00000\nFn_C00000:\nJSL Fn_C00000\n";
   fs.writeFileSync(file, text);

@@ -1,8 +1,8 @@
 import type { AssetEncoder } from "./registry.js";
 /** One 8×8 tile of native palette indexes, with rows in display order. */
 export type Tile = readonly (readonly number[])[];
-/** Native planar depths; Mode 7 uses a separate byte-per-pixel layout. */
-export type PlanarDepth = 2 | 3 | 4 | 8;
+/** Stored planar depths, including single-plane glyph rows. Mode 7 uses byte-per-pixel storage. */
+export type PlanarDepth = 1 | 2 | 3 | 4 | 8;
 /** A CGRAM word retains bit 15 even though it has no displayed color channel. */
 export interface Bgr555Color {
     /** Five-bit red channel in CGRAM order. */

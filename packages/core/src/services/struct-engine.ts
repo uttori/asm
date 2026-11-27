@@ -1,4 +1,5 @@
 import { maximumAddressForWidth } from "../address-width.js";
+import type { AssemblySourceLocation } from "../diagnostics.js";
 import {
   checkedDeclaration,
   parseDeclarationNode,
@@ -8,6 +9,7 @@ import type { ExpressionNode } from "../ir/expression-node.js";
 import { setCommandKind, type NormalizedCommand } from "../ir/normalized-command.js";
 import type { ReferencePath } from "../ir/reference-path.js";
 import { DataStructEngine, type DataStructHost } from "./data-struct-engine.js";
+import { DataTypeEngine } from "./data-type-engine.js";
 
 /** Encoding information is separate from Asar's address-only member labels. */
 export interface StructField {
@@ -35,10 +37,14 @@ export interface StructDefinition {
   size: number;
   /** Mapping from member name (without the leading dot) to its offset. */
   labels: Map<string, number>;
+  /** Physical member declarations, shared by bindings for editor navigation. */
+  memberLocations?: Map<string, AssemblySourceLocation>;
   /** Optional alignment (if specified in endstruct). */
   align?: number;
   /** If this struct extends a parent. */
   parent?: string;
+  /** Shared fixed layout. Its members and stride are already final when opening the binding. */
+  layout?: string;
   /** Cached maximum child extension size, or zero when there are no extensions. */
   extensionSize: number;
   /** Absent on legacy API-created definitions. Never infer types from label distances. */
@@ -55,10 +61,11 @@ export type StructHost = DataStructHost & {
   operandResolver: { getnum(input: string | ExpressionNode): number };
   enterStructDefinition(base: number): void;
   restoreStructDefinition(): void;
+  getCurrentSourceLocation(): AssemblySourceLocation;
   recordSymbolDefinition(
     kind: "struct" | "structMember",
     name: string,
-    options?: { value?: number | string; containerName?: string },
+    options?: { file?: string; line?: number; value?: number | string; containerName?: string },
   ): void;
 };
 
@@ -67,8 +74,12 @@ export class StructEngine {
   /** Engine emitting indexed data struct tables for defined layouts. */
   readonly data: DataStructEngine;
 
+  /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
+  readonly typed: DataTypeEngine;
+
   constructor(readonly host: StructHost) {
     this.data = new DataStructEngine(host, this);
+    this.typed = new DataTypeEngine(host);
   }
 
   /**
@@ -84,6 +95,11 @@ export class StructEngine {
 
     const declaration = checkedDeclaration(command.parsed.declaration);
     if (declaration?.kind === "structField") {
+      if (currentStruct.layout !== undefined) {
+        throw new Error(
+          `Struct '${currentStruct.name}' uses a complete shared layout and cannot declare members.`,
+        );
+      }
       const labelName = declaration.name;
       const typed = declaration.storage;
       if (typed) {
@@ -108,6 +124,7 @@ export class StructEngine {
         );
       }
       currentStruct.labels.set(labelName, currentStruct.offset);
+      currentStruct.memberLocations?.set(labelName, this.host.getCurrentSourceLocation());
       this.host.recordSymbolDefinition("structMember", labelName, {
         value: currentStruct.offset,
         containerName: currentStruct.name,
@@ -176,18 +193,37 @@ export class StructEngine {
       }
     }
 
+    const layout = node.layout === undefined ? undefined : this.host.structs.get(node.layout);
+    if (node.layout !== undefined && (!layout || layout.parent || layout.extensionSize !== 0)) {
+      throw new Error(`Expected a previously declared fixed struct layout: '${node.layout}'.`);
+    }
+
+    // Copy the finalized offsets and stride. Each binding has its own base and index range.
     this.host.enterStructDefinition(base);
     this.host.currentStruct = {
       name: structName,
       base,
-      offset: 0,
+      offset: layout?.size ?? 0,
       size: 0,
-      labels: new Map(),
-      fields: new Map(),
+      labels: new Map(layout?.labels),
+      memberLocations: layout?.memberLocations ?? new Map(),
+      fields: new Map(layout?.fields),
       parent,
+      layout: node.layout,
       extensionSize: 0,
     };
     this.host.recordSymbolDefinition("struct", structName, { value: base });
+    for (const [name, offset] of layout?.labels ?? []) {
+      // A binding has no member text of its own. Navigate and rename at the layout declaration.
+      const location = layout?.memberLocations?.get(name);
+      if (!location) continue;
+      this.host.recordSymbolDefinition("structMember", name, {
+        file: location.file,
+        line: location.line,
+        value: offset,
+        containerName: structName,
+      });
+    }
   }
 
   /**
@@ -222,6 +258,11 @@ export class StructEngine {
         );
       }
       if (option === "align") {
+        if (currentStruct.layout !== undefined) {
+          throw new Error(
+            `Struct '${currentStruct.name}' uses the alignment of '${currentStruct.layout}'.`,
+          );
+        }
         align = value;
       } else if (option === "count") {
         count = value;

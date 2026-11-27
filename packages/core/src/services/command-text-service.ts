@@ -34,14 +34,16 @@ const isEscapedAt = (text: string, index: number): boolean => {
   return slashes % 2 === 1;
 };
 
-/** Only structured records and explicit asset calls acquire implicit physical-line continuation. */
+/** Structured records and parenthesized directives can continue across physical lines. */
 export function isStructuredCommandStart(text: string): boolean {
-  return /^(?:datastruct\b|\[|includeasset\s*\()/i.test(text.trimStart());
+  return /^(?:(?:datastruct|emit)\b|\[|(?:includeasset|fillwith)\s*\()/i.test(text.trimStart());
 }
 
-/** Keep a parenthesized include buffered until its outer call closes; quoted filenames never affect depth. */
+const directiveCall = /^(includeasset|fillwith)\s*\(/i;
+
+/** Buffer a parenthesized directive until the outer call closes, ignoring quoted delimiters. */
 export function isOpenStructuredCommand(text: string): boolean {
-  if (!/^includeasset\s*\(/i.test(text.trimStart())) {
+  if (!directiveCall.test(text.trimStart())) {
     return isOpenStructInitializer(text);
   }
   let depth = 0;
@@ -65,8 +67,8 @@ export function isOpenStructuredCommand(text: string): boolean {
 
 /** One buffered statement owns delimiter/quote state; offsets remain in the untouched source buffer. */
 class StructuredContinuation {
-  /** Whether continuation tracks an asset call or struct/datastruct literal. */
-  readonly kind: "asset" | "record" | undefined;
+  /** Parenthesized directives and brace-delimited records use different closing delimiters. */
+  readonly kind: "call" | "record" | undefined;
   /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
   depth = 0;
   /** Active quote character while scanning nested structured text. */
@@ -75,9 +77,9 @@ class StructuredContinuation {
   private slashes = 0;
 
   constructor(prefix: string) {
-    if (/^includeasset\s*\(/i.test(prefix.trimStart())) {
-      this.kind = "asset";
-    } else if (/^(?:datastruct\b|\[)/i.test(prefix.trimStart())) {
+    if (directiveCall.test(prefix.trimStart())) {
+      this.kind = "call";
+    } else if (/^(?:(?:datastruct|emit)\b|\[)/i.test(prefix.trimStart())) {
       this.kind = "record";
     }
   }
@@ -85,7 +87,7 @@ class StructuredContinuation {
   /** Scan only appended physical text, retaining the existing record and asset escape rules. */
   append(text: string): void {
     for (const char of text) {
-      if (this.kind === "asset") {
+      if (this.kind === "call") {
         if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
           if (this.quote === char) {
             this.quote = "";
@@ -267,7 +269,7 @@ export const preprocessBlockCommands = (
  * @returns Statement fragments.
  */
 const splitOnInlineStatementSeparator = (command: string): string[] => {
-  if (/^(?:datastruct\b|\[)/i.test(command.trimStart())) {
+  if (/^(?:(?:datastruct|emit)\b|\[)/i.test(command.trimStart())) {
     return [command];
   }
   const parts: string[] = [];
@@ -376,8 +378,9 @@ export const splitCommandIntoWords = (command: string): string[] => {
   const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
   const labelPrefix = label?.[0] ?? "";
   const remainder = trimmed.slice(labelPrefix.length);
-  if (/^includeasset\s*\(/i.test(remainder)) {
-    return [...(label ? [label[1]] : []), "includeasset", remainder.slice("includeasset".length)];
+  const call = directiveCall.exec(remainder);
+  if (call) {
+    return [...(label ? [label[1]] : []), call[1].toLowerCase(), remainder.slice(call[1].length)];
   }
   const words: string[] = [];
   let currentWord = "";

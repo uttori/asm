@@ -196,10 +196,11 @@ export type NamespaceDirectiveContext = SessionDirectiveContext<DirectiveNamespa
 
 /** Context for `fill`/`pad` and their `fillbyte`/`padbyte`-family pattern directives. */
 export type FillPadDirectiveContext = OperandDirectiveContext<
-  Pick<
-    DirectiveOutputCapability,
-    "fillbyte" | "padbyte" | "padUnit" | "currentTargetAddress" | "outputWriter" | "write1"
-  > &
+  Pick<DirectiveAddressCapability, "addressWidth"> &
+    Pick<
+      DirectiveOutputCapability,
+      "fillbyte" | "padbyte" | "padUnit" | "currentTargetAddress" | "outputWriter" | "write1"
+    > &
     Pick<DirectiveExpressionCapability, "resolvedefines">
 >;
 

@@ -167,7 +167,7 @@ export type DiagnosticDirectiveContext = SessionDirectiveContext<Pick<DirectiveE
 /** Context for `namespace` directives. */
 export type NamespaceDirectiveContext = SessionDirectiveContext<DirectiveNamespaceCapability>;
 /** Context for `fill`/`pad` and their `fillbyte`/`padbyte`-family pattern directives. */
-export type FillPadDirectiveContext = OperandDirectiveContext<Pick<DirectiveOutputCapability, "fillbyte" | "padbyte" | "padUnit" | "currentTargetAddress" | "outputWriter" | "write1"> & Pick<DirectiveExpressionCapability, "resolvedefines">>;
+export type FillPadDirectiveContext = OperandDirectiveContext<Pick<DirectiveAddressCapability, "addressWidth"> & Pick<DirectiveOutputCapability, "fillbyte" | "padbyte" | "padUnit" | "currentTargetAddress" | "outputWriter" | "write1"> & Pick<DirectiveExpressionCapability, "resolvedefines">>;
 /** Context for `+`/`-` relative label directives. */
 export type FlowControlDirectiveContext = SessionDirectiveContext<Pick<DirectiveExpressionCapability, "symbolScope">>;
 /** Context for `base`. */

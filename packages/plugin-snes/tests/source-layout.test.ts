@@ -31,6 +31,19 @@ test("research citations disappear from comments without rewriting quoted source
   t.is(omitAssemblyResearchReferences(cleaned), cleaned);
 });
 
+test("flat records fit through the last available column, including the row index", (t) => {
+  const fields = [{ assignment: "flag = $EA" }, { assignment: "bytes = [$01, $02]" }];
+  const prefix = "  [12] = ";
+  const expected = "  [12] = { flag = $EA, bytes = [$01, $02] }";
+  t.deepEqual(formatStructDeclaration(prefix, fields, 40, expected.length), [expected]);
+  t.deepEqual(formatStructDeclaration(prefix, fields, 100, expected.length - 1), [
+    "  [12] = {",
+    "    flag = $EA,",
+    "    bytes = [$01, $02]",
+    "  }",
+  ]);
+});
+
 test("field descriptions precede separate assignments and preserve assembled data", (t) => {
   const lines = formatStructDeclaration(
     "dataStruct Record, ",
@@ -38,6 +51,7 @@ test("field descriptions precede separate assignments and preserve assembled dat
       { assignment: "flag = $EA", description: "Opcode; kept with its field." },
       { assignment: "bytes = [$01, $02, $03]", description: "Following bytes." },
     ],
+    100,
     100,
   );
   t.deepEqual(lines, [
@@ -147,6 +161,7 @@ test("wrapped records and table rows preserve array bytes and instruction source
         prefix,
         [{ assignment: "flag = $EA" }, { assignment: `bytes = [${values.join(", ")}]` }],
         width,
+        100,
       );
       t.true(lines.length > 3);
       t.true(lines.every((line) => line.length <= width));

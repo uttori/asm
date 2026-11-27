@@ -60,7 +60,7 @@ export type CaptureNode = {
     /** Discriminant for captured declaration bodies. */
     type: "capture";
     /** Declaration family that owns the captured body and its closing keyword. */
-    captureKind: "macro" | "function" | "struct" | "dataStructs";
+    captureKind: "macro" | "function" | "struct" | "dataStructs" | "dataType";
     /** Opening declaration command. */
     header: NormalizedCommand;
     /** Body commands kept as inert syntax until the owning declaration consumes them. */

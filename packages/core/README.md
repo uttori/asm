@@ -33,6 +33,15 @@ Pass `fileProvider` and call `setIncludePaths()` for host-managed includes. Use 
 `analyzeSource()` provides recovery-oriented diagnostics. Assembly errors throw.
 Dispose each assembler session and any `PluginManager` your host creates.
 
+### Repeating a data pattern
+
+`fillWith(pattern, length)` writes exactly `length` bytes and preserves the pattern used by subsequent `fill` directives. Supply an unsigned scalar or a nonempty list of byte expressions. Hexadecimal and binary literals retain their written width, including leading zeroes. Scalars emit least-significant byte first. Lists emit bytes in source order. A partial final repetition stops at the requested length.
+
+```asm
+fillWith($0012, 5)          ; 12 00 12 00 12
+fillWith([$AA, $00, $55], 4) ; AA 00 55 AA
+```
+
 ## Entry Points
 
 - `@uttori/asm-core`: assembly sessions, environments, and portable browser entry.

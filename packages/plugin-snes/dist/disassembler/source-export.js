@@ -11,7 +11,7 @@ import { parseSnesAssetRequirements, verifySnesAssetRequirements, } from "./asse
 import { identifySnesHardwareRegister, renderSnesHardwareDefines, SNES_HARDWARE_DEFINES_SOURCE, } from "./hardware-registers.js";
 import { canonicalSnesWramAddress, indexSnesRamMap, loadSnesRamMap, renderSnesRamDefines, renderSnesRamMapSchema, SNES_RAM_DEFINES_SOURCE, SNES_RAM_MAP_SCHEMA_SOURCE, SNES_RAM_MAP_SOURCE, } from "./ram-map.js";
 import { isSnesMapper, parseSnesInternalRomHeader } from "./rom-header.js";
-import { formatStructDeclaration, omitAssemblyResearchReferences, wrapAssemblyComments, } from "./source-layout.js";
+import { formatStructDeclaration, omitAssemblyResearchReferences, resolveStructInlineWidth, wrapAssemblyComments, } from "./source-layout.js";
 import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
 import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
 import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
@@ -83,7 +83,7 @@ const renderFlowLabel = (source, flow, name, labelAddress) => {
     return `${source.slice(0, source.indexOf(" "))} ${operand}`;
 };
 /**
- * Accept version-1 asset include map documents from project JSON.
+ * Accept version-1 include map documents from project JSON.
  * @param value Parsed JSON root.
  */
 function isAssetIncludeFile(value) {
@@ -94,6 +94,48 @@ function isAssetIncludeFile(value) {
         return false;
     }
     return "entries" in value && Array.isArray(value.entries);
+}
+/** Source fragments are immutable assets in the generation payload and normal includes in the build. */
+const isNativeSourcePath = (value) => typeof value === "string" &&
+    /^assets\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.asm$/.test(value);
+/** Validate a native source owner before interpolating its path or symbols into assembly. */
+function nativeAssemblyInclude(value) {
+    if (typeof value !== "object" || value === null || !("assembly" in value))
+        return;
+    if (!("start" in value) ||
+        !("end" in value) ||
+        !("symbols" in value) ||
+        typeof value.start !== "number" ||
+        typeof value.end !== "number" ||
+        !Number.isSafeInteger(value.start) ||
+        !Number.isSafeInteger(value.end) ||
+        value.start < 0 ||
+        value.end <= value.start ||
+        !isNativeSourcePath(value.assembly) ||
+        typeof value.symbols !== "object" ||
+        value.symbols === null ||
+        Array.isArray(value.symbols) ||
+        "directive" in value) {
+        throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
+    }
+    const size = value.end - value.start;
+    const symbols = Object.create(null);
+    for (const [name, offset] of Object.entries(value.symbols)) {
+        if (!/^[A-Za-z_]\w*$/.test(name) ||
+            typeof offset !== "number" ||
+            !Number.isSafeInteger(offset) ||
+            offset < 0 ||
+            offset >= size) {
+            throw new Error(`Invalid native source symbol '${name}'.`);
+        }
+        symbols[name] = offset;
+    }
+    return {
+        start: value.start,
+        end: value.end,
+        directive: `incsrc "../${value.assembly}"`,
+        assemblySymbols: symbols,
+    };
 }
 /**
  * Validate one half-open ROM span and includeAsset directive entry.
@@ -107,7 +149,7 @@ function isAssetIncludeEntry(value) {
         return false;
     }
     const { start, end, directive } = value;
-    const validSpanAndComment = (typeof start === "number" &&
+    const validSpanAndComment = typeof start === "number" &&
         typeof end === "number" &&
         Number.isSafeInteger(start) &&
         Number.isSafeInteger(end) &&
@@ -115,7 +157,7 @@ function isAssetIncludeEntry(value) {
         end > start &&
         typeof directive === "string" &&
         directive.startsWith("includeAsset(") &&
-        (!("comment" in value) || (typeof value.comment === "string" && !/[\n\r]/.test(value.comment))));
+        (!("comment" in value) || (typeof value.comment === "string" && !/[\n\r]/.test(value.comment)));
     if (!validSpanAndComment) {
         return false;
     }
@@ -144,10 +186,21 @@ const loadAssetIncludeMap = (directory) => {
     }
     const entries = [];
     for (const entry of data.entries) {
+        const assembly = nativeAssemblyInclude(entry);
+        if (assembly) {
+            entries.push(assembly);
+            continue;
+        }
         if (!isAssetIncludeEntry(entry)) {
             throw new Error("asset-includes.json has an invalid ROM span or includeAsset directive.");
         }
         entries.push(entry);
+    }
+    const sourceDefinitions = data.sourceDefinitions === undefined ? [] : data.sourceDefinitions;
+    if (!Array.isArray(sourceDefinitions) ||
+        !sourceDefinitions.every(isNativeSourcePath) ||
+        new Set(sourceDefinitions).size !== sourceDefinitions.length) {
+        throw new Error("Native source definitions require unique assembly asset paths.");
     }
     const ordered = [...entries];
     ordered.sort((left, right) => left.start - right.start);
@@ -159,6 +212,7 @@ const loadAssetIncludeMap = (directory) => {
     return {
         sourceBytes,
         entries: ordered,
+        sourceDefinitions,
         requirements: parseSnesAssetRequirements(data.requirements),
     };
 };
@@ -203,10 +257,12 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
         let end = entry.start;
         const entryComments = entry.comment ? [entry.comment] : [];
         const interiorComments = [];
-        const assetSymbols = new Map();
+        const assetSymbols = new Map(Object.entries(entry.assemblySymbols ?? {}));
         let assetStartMetadata;
-        const symbolOption = parseAssetCall(entry.directive)?.options.symbols;
-        const declaredNames = symbolOption?.kind === "object" ? symbolOption.entries : {};
+        const symbolOption = entry.assemblySymbols
+            ? undefined
+            : parseAssetCall(entry.directive)?.options.symbols;
+        const declaredNames = entry.assemblySymbols ?? (symbolOption?.kind === "object" ? symbolOption.entries : {});
         while (index < spans.length && end < entry.end) {
             splitRawAt(entry.end);
             const span = spans[index];
@@ -216,6 +272,9 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             for (const line of spanMetadata) {
                 const { name, ...annotation } = line;
                 if (name && Object.hasOwn(declaredNames, name)) {
+                    if (entry.assemblySymbols && entry.assemblySymbols[name] !== span.start - entry.start) {
+                        throw new Error(`Native source symbol '${name}' has a different ROM offset.`);
+                    }
                     assetSymbols.set(name, span.start - entry.start);
                     if (annotation.comment || annotation.inlineComment || annotation.instructionComment) {
                         remainingMetadata.push(annotation);
@@ -259,6 +318,7 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             end: entry.end,
             role: "raw",
             assetInclude: entry.directive,
+            ...(entry.assemblySymbols ? { nativeAssembly: true } : {}),
             ...(assetSymbols.size ? { assetSymbols } : {}),
             ...(assetStartMetadata ? { assetStartMetadata } : {}),
             ...(entryComments.length ? { assetEntryComments: entryComments } : {}),
@@ -1028,7 +1088,9 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             !reviewedExtent(offset, size)) {
             continue;
         }
-        const opcode = reviewedBoundaries.at(offset).find((entry) => entry.classification === "opcode" &&
+        const opcode = reviewedBoundaries
+            .at(offset)
+            .find((entry) => entry.classification === "opcode" &&
             entry.start === offset &&
             entry.end === offset + 1 &&
             typeof entry.state?.e === "boolean" &&
@@ -1469,6 +1531,7 @@ const planSnes65816Source = (project, rom, directory, options) => {
     const configuration = fs.existsSync(configurationPath)
         ? fs.readFileSync(configurationPath)
         : Buffer.from(defaultConfiguration);
+    const structInlineWidth = resolveStructInlineWidth(JSON.parse(configuration.toString("utf8")), options.structInlineWidth);
     return {
         mapper,
         context,
@@ -1485,12 +1548,13 @@ const planSnes65816Source = (project, rom, directory, options) => {
         typedFunctionTargets,
         formatComments,
         structLineWidth,
+        structInlineWidth,
         configuration,
     };
 };
 /** Emit a completed plan without rereading authoring inputs or choosing instruction boundaries. */
 const emitSnes65816Source = (project, rom, directory, options, plan) => {
-    const { mapper, context, structure, assetIncludes, ramMap, structMap, typedData, instructions, metadata, bankSize, planned, emittedLabels, typedFunctionTargets, formatComments, structLineWidth, configuration, } = plan;
+    const { mapper, context, structure, assetIncludes, ramMap, structMap, typedData, instructions, metadata, bankSize, planned, emittedLabels, typedFunctionTargets, formatComments, structLineWidth, structInlineWidth, configuration, } = plan;
     const emitFile = (_root, relative, bytes, kind, files) => {
         const value = typeof bytes === "string" ? Buffer.from(bytes) : bytes;
         options.emitFile({ path: relative, bytes: value });
@@ -1524,7 +1588,15 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             if (span.structured) {
                 return [];
             }
-            return (metadata.get(span.start) ?? [])
+            const lines = [...(metadata.get(span.start) ?? [])];
+            // Interior labels move into the asset call. Editor renames still need their original research IDs.
+            for (const [name, offset] of span.assetSymbols ?? []) {
+                if (offset > 0) {
+                    const interior = metadata.get(span.start + offset) ?? [];
+                    lines.push(...interior.filter((line) => line.name === name));
+                }
+            }
+            return lines
                 .filter((line) => line.name && line.identity)
                 .map((line) => ({
                 id: line.inferredFunction
@@ -1693,7 +1765,17 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                     lines.push(`  ; At asset offset ${hex(annotation.offset - span.start)}:`);
                     lines.push(...renderedMetadata(annotation.lines));
                 }
-                lines.push(`  ${span.assetInclude}`);
+                if (span.nativeAssembly) {
+                    const anchor = `NativeSourceStart${span.start.toString(16).toUpperCase().padStart(6, "0")}`;
+                    // Relative assertions also work for relocatable output. They guard both extent and label order.
+                    lines.push(`${anchor}:`, `  ${span.assetInclude}`, `  assert pc() - ${anchor} == ${hex(span.end - span.start)}`);
+                    for (const [name, offset] of span.assetSymbols ?? []) {
+                        lines.push(`  assert ${name} - ${anchor} == ${hex(offset)}`);
+                    }
+                }
+                else {
+                    lines.push(`  ${span.assetInclude}`);
+                }
                 spans.push({
                     id: `asset:${span.start.toString(16).padStart(6, "0")}`,
                     source: "asset-includes.json",
@@ -1746,14 +1828,14 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 // Row comments belong to the binding index, so they neither split arrays nor create labels.
                 const entryComment = record.binding.entryComments?.[record.index];
                 if (table) {
-                    lines.push(...(entryComment ? [`  ; ${entryComment}`] : []), ...formatStructDeclaration(`  [${record.index}] = `, fields, structLineWidth));
+                    lines.push(...(entryComment ? [`  ; ${entryComment}`] : []), ...formatStructDeclaration(`  [${record.index}] = `, fields, structLineWidth, structInlineWidth));
                     table.nextIndex = record.index + 1;
                 }
                 else {
                     const reference = record.binding.count === 1 && record.index === 0
                         ? record.binding.name
                         : `${record.binding.name}[${record.index}]`;
-                    lines.push(...(entryComment ? [`; ${entryComment}`] : []), ...formatStructDeclaration(`dataStruct ${reference}, `, fields, structLineWidth));
+                    lines.push(...(entryComment ? [`; ${entryComment}`] : []), ...formatStructDeclaration(`dataStruct ${reference}, `, fields, structLineWidth, structInlineWidth));
                 }
                 spans.push({
                     id: `struct:${span.start.toString(16).padStart(6, "0")}`,
@@ -1860,6 +1942,7 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
         `incsrc "${SNES_HARDWARE_DEFINES_SOURCE}"`,
         `incsrc "${SNES_RAM_DEFINES_SOURCE}"`,
         ...(structMap ? [`incsrc "${SNES_STRUCT_DEFINES_SOURCE}"`] : []),
+        ...(assetIncludes?.sourceDefinitions.map((file) => `incsrc "${file}"`) ?? []),
         "",
         ...bankSources.map((source) => `incsrc "${source}"`),
         "",
@@ -1906,7 +1989,9 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
     if (options.module) {
         emitFile(directory, "link-recipe.json", canonicalJson(linkRecipe), "configuration", files);
     }
-    const assetSymbolPlacements = planned.flatMap(({ start, end, assetSymbols }) => assetSymbols ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : []);
+    const assetSymbolPlacements = planned.flatMap(({ start, end, assetSymbols, nativeAssembly }) => assetSymbols && !nativeAssembly
+        ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }]
+        : []);
     const manifest = {
         ...(assetSymbolPlacements.length ? { assetSymbolPlacements } : {}),
         ...(options.module

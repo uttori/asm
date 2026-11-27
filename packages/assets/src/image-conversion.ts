@@ -63,7 +63,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** Accept only SNES planar bit depths supported by tile encoders. */
 const isPlanarDepth = (value: number): value is PlanarDepth =>
-  value === 2 || value === 3 || value === 4 || value === 8;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 8;
 
 /** Accept indexed PNG source bit depths that map to planar depths. */
 const isSourceBitDepth = (value: unknown): value is IndexedImage["sourceBitDepth"] =>
@@ -829,7 +829,7 @@ export function withImageEncoders(native: readonly AssetEncoder[]): readonly Ass
         options: Readonly<Record<string, unknown>>,
         resources: Readonly<Record<string, AssetInput>>,
       ) => {
-        const { anchors, ...tileOptions } = options;
+        const { anchors, startByte, byteLength, ...tileOptions } = options;
         const image = document.kind === "indexed-image" || document.kind === "rgba-image";
         const result = image
           ? {
@@ -840,14 +840,30 @@ export function withImageEncoders(native: readonly AssetEncoder[]): readonly Ass
               },
             }
           : encoder.encode(document, tileOptions, resources);
-        if (anchors === undefined) {return result;}
-        // Shared views refer to encoded tile bytes, independent of the palette and preview outputs.
+        if (anchors === undefined && startByte === undefined && byteLength === undefined) {
+          return result;
+        }
         const primary = result.outputs[encoder.primaryOutput];
-        const regions = byteAnchorRegions(anchors, primary.bytes.length);
+        let bytes = primary.bytes;
+        // A stored fragment can start within a tile. Its anchors are relative to the emitted fragment.
+        if (startByte !== undefined || byteLength !== undefined) {
+          if (typeof startByte !== "number" || typeof byteLength !== "number") {
+            throw new Error("A tile byte slice requires numeric startByte and byteLength.");
+          }
+          integer(startByte, "startByte", 0, bytes.length);
+          integer(byteLength, "byteLength", 1, bytes.length - startByte);
+          bytes = bytes.subarray(startByte, startByte + byteLength);
+        }
+        const sliceOptions = startByte === undefined ? {} : { startByte, byteLength };
+        const regions = byteAnchorRegions(anchors, bytes.length);
         return {
           ...result,
-          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
-          normalizedOptions: { ...result.normalizedOptions, anchors },
+          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, bytes, regions } },
+          normalizedOptions: {
+            ...result.normalizedOptions,
+            ...sliceOptions,
+            ...(anchors === undefined ? {} : { anchors }),
+          },
         };
       },
     });

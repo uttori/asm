@@ -186,7 +186,11 @@ test("asset includes retain displaced record identities and their logical indexe
   map.entries[0].directive = multilineDirective;
   fs.writeFileSync(mapFile, JSON.stringify(map));
   renderSourceFixture(project, rom, directory, options);
-  t.true(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8").includes(multilineDirective));
+  t.true(
+    fs
+      .readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8")
+      .includes(multilineDirective),
+  );
 
   // Only whitespace inside the call may span lines; a second source command is rejected.
   map.entries[0].directive = `${multilineDirective}\norg $808000`;
@@ -219,7 +223,9 @@ test("asset includes retain displaced record identities and their logical indexe
     shards: { ...project.shards, labels: [bindingLabel] },
   };
   t.notThrows(() => renderSourceFixture(labeledProject, rom, directory, options));
-  t.true(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8").includes("RoomActors:"));
+  t.true(
+    fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8").includes("RoomActors:"),
+  );
 
   // The shared name is valid only at the binding's own ROM start.
   const misplacedProject: AnalysisProject = {
@@ -367,6 +373,63 @@ test("combined asset includes retain interior annotations and exact native outpu
   t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
 });
 
+test("native source fragments keep counted members and validate their physical symbols", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-native-source-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const original = fixture();
+  const bytes = original.rom.bytes();
+  bytes.set([1, 0xa1, 2, 0xa2, 0xa3], 0x20);
+  const rom = new RomImage(bytes, { headerSize: 0 });
+  const project = {
+    ...original.project,
+    manifest: { ...original.project.manifest, rom: rom.identity },
+  };
+  const native = "assets/native";
+  const map = {
+    version: 1,
+    sourceDefinitions: [`${native}/layout.asm`],
+    entries: [
+      {
+        start: 0x20,
+        end: 0x25,
+        assembly: `${native}/frames.asm`,
+        symbols: { First: 0, Second: 2 },
+      },
+    ],
+  };
+  const write = (file: string, text: string) => fs.writeFileSync(path.join(directory, file), text);
+  const recipe = "asset-includes.json";
+  write(recipe, JSON.stringify(map));
+  fs.mkdirSync(path.join(directory, native), { recursive: true });
+  write(
+    `${native}/layout.asm`,
+    "dataType Frame\n  .count: db = countof(.parts)\n  .parts: db[.count] max 2\nendDataType\n",
+  );
+  write(
+    `${native}/frames.asm`,
+    "dataStruct First: Frame, { parts = [$A1] }\ndataStruct Second: Frame, { parts = [$A2, $A3] }\n",
+  );
+  renderSourceFixture(project, rom, directory, options);
+  t.true(
+    fs
+      .readFileSync(path.join(directory, "main.asm"), "utf8")
+      .includes(`incsrc "${native}/layout.asm"`),
+  );
+  const bank = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
+  t.true(bank.includes('incsrc "../assets/native/frames.asm"'));
+  t.regex(bank, /assert Second - NativeSourceStart000020 == \$0*2/);
+  const romFile = path.join(directory, "original.sfc");
+  fs.writeFileSync(romFile, bytes);
+  t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
+  write(
+    recipe,
+    JSON.stringify({ ...map, entries: [{ ...map.entries[0], assembly: "../frames.asm" }] }),
+  );
+  t.throws(() => renderSourceFixture(project, rom, directory, options), {
+    message: /requires an assembly asset/,
+  });
+});
+
 test("combined asset includes still reject interior labels and observed code", (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-asset-interior-conflicts-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -396,6 +459,26 @@ test("combined asset includes still reject interior labels and observed code", (
   t.throws(() => renderSourceFixture(labelled, rom, directory, options), {
     message: /conflicts with exported data or metadata/,
   });
+  const anchored =
+    'includeAsset("../assets/poses.bin", "raw", anchors: { pose: 2 }, symbols: { SecondPoseTiles: "pose" })';
+  fs.writeFileSync(
+    mapFile,
+    JSON.stringify({ version: 1, entries: [{ start: 0x20, end: 0x24, directive: anchored }] }),
+  );
+  renderSourceFixture(labelled, rom, directory, options);
+  const catalog = JSON.parse(fs.readFileSync(path.join(directory, "source-symbols.json"), "utf8"));
+  const tiles = catalog.symbols.filter(
+    (symbol: { name: string }) => symbol.name === "SecondPoseTiles",
+  );
+  t.deepEqual(tiles, [
+    {
+      id: "interior-entry",
+      addressSpace: "rom.file",
+      address: 0x22,
+      name: "SecondPoseTiles",
+      evidence: ["legacy"],
+    },
+  ]);
   fs.writeFileSync(
     mapFile,
     JSON.stringify({ version: 1, entries: [{ start: 0, end: 5, directive }] }),
@@ -908,7 +991,10 @@ test("certain manual instruction extent recovers a curated use without a CFG nod
   });
   const output = renderSourceFixture(input, rom, directory, options);
   t.true(output.spans.some((span) => span.start === 0 && span.end === 2 && span.role === "code"));
-  t.regex(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"), /LDA\.b #BYTE_LIMIT/);
+  t.regex(
+    fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"),
+    /LDA\.b #BYTE_LIMIT/,
+  );
   const romFile = path.join(directory, "original.sfc");
   fs.writeFileSync(romFile, rom.bytes());
   t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
@@ -957,7 +1043,10 @@ test("captured struct-use width excludes only contradictory static widths", asyn
   };
   const output = renderSourceFixture(input, rom, directory, options);
   t.true(output.spans.some((span) => span.start === 0 && span.end === 2 && span.role === "code"));
-  t.regex(fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"), /LDY\.b #PIXELS_PER_TILE/);
+  t.regex(
+    fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8"),
+    /LDY\.b #PIXELS_PER_TILE/,
+  );
   const romFile = path.join(directory, "original.sfc");
   fs.writeFileSync(romFile, rom.bytes());
   t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);

@@ -2,9 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { RomImage, openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
 import {
   sourceFilePublicationEpoch,
+  acceptedSourceGeneration,
+  sourceMergeStatus,
+  verifySourceGeneration,
   readSourceLinkBuild,
   sourceProjectLocalInputs,
   sourceContentHash,
@@ -38,6 +41,7 @@ import {
 import { snesRomAddressSpace } from "@uttori/asm-plugin-snes/target";
 
 import { initializeSnesSourceProject } from "./source-initialize.js";
+import { readLocalSnesRom, readSnesGenerationRom } from "./source-rom.js";
 /** Shipping workers define this at bundle time; raw source hosts cannot authenticate code with one bundle hash. */
 declare const UTTORI_SOURCE_BUNDLED: boolean;
 /** Declared target bounds and CPU assumptions are Git inputs; absence never implies proof. */
@@ -189,7 +193,14 @@ async function withSourceBuild<T>(
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
-  const original = RomImage.load(originalFile);
+  let original = readLocalSnesRom(originalFile);
+  if (!original) {
+    const { head } = await sourceMergeStatus(project.repository);
+    const accepted = await acceptedSourceGeneration(project.repository, head);
+    const source = await verifySourceGeneration(project.repository, accepted);
+    const sourceRoot = path.posix.dirname(project.configuration.buildConfig);
+    original = await readSnesGenerationRom(project.repository, source, sourceRoot, signal);
+  }
   if (original.identity.contentSha256 !== project.configuration.romSha256) {
     throw new Error("The local original ROM does not match this source project.");
   }

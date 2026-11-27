@@ -314,8 +314,10 @@ try {
       const tableName = json(layoutFile).objects[0].startSymbol;
       source = replaceOnce(
         source,
-        `dataStructs ${tableName}\n  [0] = {\n    offset = $E26C`,
-        `dataStructs ${tableName}\n  [0] = {\n    offset = $E26B`,
+        new RegExp(
+          `(?<=dataStructs ${RegExp.escape(tableName)}\\n  \\[0\\] = \\{\\s+offset = )\\$E26C\\b`,
+        ),
+        "$E26B",
       );
       write(bank, source);
       const palette = json(paletteFile);

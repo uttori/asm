@@ -1,14 +1,32 @@
+/** Resolve the compact-record column budget from the SNES plugin's tracked render recipe. */
+export function resolveStructInlineWidth(configuration, override) {
+    const plugin = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
+    const width = override === undefined ? plugin?.options?.structInlineWidth : override;
+    if (width === undefined)
+        return 100;
+    if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
+        throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
+    }
+    return width;
+}
 /**
- * Emit one field per line, with its reviewed description immediately above it.
- * Width applies to numeric array continuations; indivisible identifiers stay intact.
+ * Keep a record on one line when it fits. Field descriptions stay above their assignments
+ * in expanded records, and long numeric arrays wrap without splitting values.
  * The prefix includes indentation and ends before the initializer's opening brace.
  * Callers validate width as an integer of at least 40 columns.
  * @param prefix Declaration text before the opening brace.
  * @param fields Ordered field initializers and optional prose.
- * @param width Preferred columns for numeric array continuations.
+ * @param width Preferred columns for expanded arrays.
+ * @param inlineWidth Maximum columns for a compact declaration, including indentation.
  * @returns Complete declaration lines, including braces.
  */
-export const formatStructDeclaration = (prefix, fields, width) => {
+export const formatStructDeclaration = (prefix, fields, width, inlineWidth) => {
+    // A single large array already rules out compact layout. Avoid copying it just to measure the row.
+    if (fields.every((field) => !field.description && field.assignment.length < inlineWidth)) {
+        const inline = `${prefix}{ ${fields.map((field) => field.assignment).join(", ")} }`;
+        if (inline.length <= inlineWidth && !inline.includes("\n"))
+            return [inline];
+    }
     const indent = prefix.match(/^\s*/)?.[0] ?? "";
     const fieldIndent = `${indent}  `;
     const lines = [`${prefix}{`];

@@ -23,6 +23,7 @@ import {
 import { CORE_DIRECTIVE_GROUPS, type CoreDirectiveGroup } from "./directive-groups.js";
 import { inheritCoreDataHandler, isCoreDataDirective } from "./directives/data.js";
 import { DirectiveRegistry, createDirectiveRegistry } from "./directives/registry.js";
+import { registerTextDirectives } from "./directives/text.js";
 import { NodeAssemblyFileProvider, type AssemblyFileProvider } from "./file-provider.js";
 import {
   withAstQualification,
@@ -114,6 +115,7 @@ import {
   type LoweredProgram,
 } from "./services/command-lowering-service.js";
 import { isBareLabelReference } from "./services/command-text-service.js";
+import { visitDataTypeExpressions } from "./services/data-type-engine.js";
 import { DefineEngine } from "./services/define-engine.js";
 import {
   DirectiveRuntimeService,
@@ -142,6 +144,7 @@ import {
   parseUnnamedLabelReference,
   type LabelEntry,
 } from "./services/symbol-scope-service.js";
+import { TextEncodingEngine } from "./services/text-encoding-engine.js";
 import { createTextSpan, sourceLineStarts, type SourceSpan } from "./source-location.js";
 import type { SourceOrigin } from "./source-provenance.js";
 import { ASAR_SYNTAX_PROFILE, type SyntaxProfile } from "./syntax-profile.js";
@@ -393,6 +396,9 @@ export class Assembler {
   // Character mapping support
   /** Character-to-byte mappings for the active text table. */
   public characterMappings: Map<string, number> = new Map();
+
+  /** Explicit codecs are separate from the legacy session-wide character table. */
+  readonly textEncoding = new TextEncodingEngine();
   /** Name of the character table currently selected. */
   public currentTable: string | null = null;
   /** Saved character mapping tables for nested table directives. */
@@ -1217,8 +1223,32 @@ export class Assembler {
     const fallbackSpan = command.source.normalizedSpan;
     const parsed = command.parsed;
 
+    if (parsed.declaration?.kind === "struct" && parsed.declaration.layout) {
+      this.recordSymbolReference("label", parsed.declaration.layout, {
+        span: command.source.tokenSpans[4] ?? fallbackSpan,
+      });
+    }
+
     if (command.keyword.toLowerCase() === "datastruct") {
       const record = parsed.declaration;
+      if (record?.kind === "typedDataStruct") {
+        this.recordSymbolReference("label", record.typeName, { span: fallbackSpan });
+        const raw = command.source.raw;
+        const lineStarts = sourceLineStarts(raw);
+        const literalStart = structInitializerStart(raw);
+        visitDataTypeExpressions(raw.slice(literalStart), (value, start) => {
+          this.collectExpressionReferences(
+            parseExpressionAtSite(value, "assembler", {
+              text: raw,
+              offset: literalStart + start,
+              line: command.source.line,
+              lineStarts,
+            }),
+            fallbackSpan,
+          );
+        });
+        return;
+      }
       if (record?.kind !== "dataStruct") {
         return;
       } // The directive reports its syntax error.
@@ -1473,6 +1503,9 @@ export class Assembler {
       session.coreDirectiveGroups,
       session.syntaxProfile.directivePrefixes,
     );
+    if (session.coreDirectiveGroups.includes("data")) {
+      registerTextDirectives(registry, session.textEncoding, session);
+    }
     registry.registerImmutableTyped(
       "includeasset",
       ({ text }) => {
@@ -2320,6 +2353,19 @@ export class Assembler {
       this.moduleAssetRemaining--;
     }
     this.moduleAssembly?.recordRange(this.moduleSource(), kind, 1, this.currentTargetAddress);
+  }
+
+  /** Supply ordinary label bindings so relocations and forward references can address members. */
+  recordDataInstance(name: string, offset: number, size: number): void {
+    this.symbolScope.setLabel(
+      name,
+      this.currentTargetBaseAddress + offset,
+      false,
+      false,
+      false,
+      false,
+      size,
+    );
   }
 
   /** Addressed record layouts acquire a section base only when they are actually initialized there. */
@@ -4542,6 +4588,8 @@ export class Assembler {
       this.setWritePosition(0);
     }
     this.structEngine.data.reset();
+    this.structEngine.typed.reset();
+    this.textEncoding.reset();
     if (stage === "resolveLayout") {
       // Rebuild relative-label tables from layout sizing only.
       this.forwardLabels = {};
@@ -5217,6 +5265,28 @@ export class Assembler {
     }
 
     if (node.kind === "capture") {
+      if (node.captureKind === "dataType") {
+        const [, name] = node.header.words;
+        if (node.header.words.length !== 2 || !node.footer || node.footer.words.length !== 1) {
+          throw new Error("Expected dataType Name followed by fields and endDataType.");
+        }
+        const declarations = node.commands.map((command) => {
+          if (!("source" in command)) throw new Error("Expected a dataType field.");
+          return command.command;
+        });
+        this.structEngine.typed.define(name, declarations);
+        this.recordSymbolDefinition("struct", name);
+        for (const command of node.commands) {
+          if (!("source" in command)) continue;
+          const field = /^\.(\w+):/.exec(command.command)?.[1];
+          if (field) {
+            this.currentFile = command.source.file;
+            this.currentLine = command.source.line;
+            this.recordSymbolDefinition("structMember", field, { containerName: name });
+          }
+        }
+        return;
+      }
       if (node.captureKind === "macro") {
         // An unterminated capture never installs a definition or executes its body.
         if (!node.footer) {
@@ -5371,6 +5441,7 @@ export class Assembler {
           this.executeAttributedCommand(command, () => this.dispatchLoweredNode(lowered));
           return;
         }
+        case "typedDataStruct":
         case "struct":
         case "endStruct":
         case "dataStruct":

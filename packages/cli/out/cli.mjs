@@ -844,7 +844,7 @@ var require_sort = __commonJS({
   "node_modules/semver/functions/sort.js"(exports, module) {
     "use strict";
     var compareBuild = require_compare_build();
-    var sort = (list2, loose) => list2.sort((a, b) => compareBuild(a, b, loose));
+    var sort = (list3, loose) => list3.sort((a, b) => compareBuild(a, b, loose));
     module.exports = sort;
   }
 });
@@ -854,7 +854,7 @@ var require_rsort = __commonJS({
   "node_modules/semver/functions/rsort.js"(exports, module) {
     "use strict";
     var compareBuild = require_compare_build();
-    var rsort = (list2, loose) => list2.sort((a, b) => compareBuild(b, a, loose));
+    var rsort = (list3, loose) => list3.sort((a, b) => compareBuild(b, a, loose));
     module.exports = rsort;
   }
 });
@@ -3220,11 +3220,11 @@ var init_capture_v2 = __esm({
     lastSession = "";
     lastSessionBytes = Buffer.alloc(16);
     byteList = (bytes3, start, end) => {
-      const list2 = [];
+      const list3 = [];
       for (let index = start; index < end; index++) {
-        list2.push(bytes3[index]);
+        list3.push(bytes3[index]);
       }
-      return list2;
+      return list3;
     };
     decodeBusAccesses = (b, first, count2, transfers = false, ppu = false) => {
       if (!transfers && b.length !== 64 + count2 * 64) {
@@ -7727,6 +7727,18 @@ function parseDeclaration(text4, words) {
       }
       return { kind: "struct", name: words[1], parent: words[3] };
     }
+    if (words[3]?.toLowerCase() === "using" || words.length > 3 && words[2].toLowerCase() === "using") {
+      if (words.length !== 5 || words[3].toLowerCase() !== "using" || !/^[A-Z_a-z]\w*$/.test(words[4])) {
+        throw new Error("Expected 'struct name base using layout'.");
+      }
+      return {
+        kind: "struct",
+        name: words[1],
+        base: expression(words[2]),
+        baseText: words[2],
+        layout: words[4]
+      };
+    }
     if (words.length > 2) {
       return { kind: "struct", name: words[1], base: expression(words[2]), baseText: words[2] };
     }
@@ -7785,6 +7797,10 @@ function parseDeclaration(text4, words) {
     if (args.length !== 2) {
       throw new Error("dataStruct syntax: dataStruct Record[index], { field = value }.");
     }
+    const typed = /^([A-Z_a-z]\w*)\s*:\s*([A-Z_a-z]\w*)$/.exec(args[0]);
+    if (typed) {
+      return { kind: "typedDataStruct", name: typed[1], typeName: typed[2], initializer: args[1] };
+    }
     const reference2 = /^([A-Z_a-z][\w.]*)(?:\[([^\]]+)])?$/.exec(args[0]);
     if (!reference2) {
       throw new Error(`Unknown dataStruct record '${args[0]}'.`);
@@ -7831,6 +7847,7 @@ var structDeclarationGuard = syntaxUnion(
     kind: syntaxLiteral("struct"),
     name: syntaxString,
     parent: syntaxOptional(syntaxString),
+    layout: syntaxOptional(syntaxString),
     base: syntaxOptional(syntaxExpression),
     baseText: syntaxOptional(syntaxString)
   }),
@@ -7855,6 +7872,12 @@ var structDeclarationGuard = syntaxUnion(
       index: syntaxOptional(syntaxExpression)
     }),
     fields: syntaxArray(initializerField)
+  }),
+  syntaxRecord({
+    kind: syntaxLiteral("typedDataStruct"),
+    name: syntaxString,
+    typeName: syntaxString,
+    initializer: syntaxString
   }),
   syntaxRecord({ kind: syntaxLiteral("dataStructs"), name: syntaxString }),
   syntaxRecord({ kind: syntaxLiteral("endDataStructs"), argumentCount: syntaxNumber })
@@ -7960,7 +7983,7 @@ function classifyCommand(command, words) {
   if (keyword === "undef") {
     return "defineCommand";
   }
-  if (keyword === "struct" || keyword === "endstruct" || keyword === "skip" || keyword === "datastruct" || keyword === "datastructs" || keyword === "enddatastructs" || /^\[[^\]]+]\s*=/.test(trimmed)) {
+  if (keyword === "struct" || keyword === "endstruct" || keyword === "skip" || keyword === "datatype" || keyword === "enddatatype" || keyword === "datastruct" || keyword === "datastructs" || keyword === "enddatastructs" || /^\[[^\]]+]\s*=/.test(trimmed)) {
     return "structCommand";
   }
   if (keyword === "function") {
@@ -8212,10 +8235,11 @@ var isEscapedAt = (text4, index) => {
   return slashes % 2 === 1;
 };
 function isStructuredCommandStart(text4) {
-  return /^(?:datastruct\b|\[|includeasset\s*\()/i.test(text4.trimStart());
+  return /^(?:(?:datastruct|emit)\b|\[|(?:includeasset|fillwith)\s*\()/i.test(text4.trimStart());
 }
+var directiveCall = /^(includeasset|fillwith)\s*\(/i;
 function isOpenStructuredCommand(text4) {
-  if (!/^includeasset\s*\(/i.test(text4.trimStart())) {
+  if (!directiveCall.test(text4.trimStart())) {
     return isOpenStructInitializer(text4);
   }
   let depth = 0;
@@ -8237,7 +8261,7 @@ function isOpenStructuredCommand(text4) {
   return depth > 0;
 }
 var StructuredContinuation = class {
-  /** Whether continuation tracks an asset call or struct/datastruct literal. */
+  /** Parenthesized directives and brace-delimited records use different closing delimiters. */
   kind;
   /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
   depth = 0;
@@ -8246,16 +8270,16 @@ var StructuredContinuation = class {
   previous = "";
   slashes = 0;
   constructor(prefix) {
-    if (/^includeasset\s*\(/i.test(prefix.trimStart())) {
-      this.kind = "asset";
-    } else if (/^(?:datastruct\b|\[)/i.test(prefix.trimStart())) {
+    if (directiveCall.test(prefix.trimStart())) {
+      this.kind = "call";
+    } else if (/^(?:(?:datastruct|emit)\b|\[)/i.test(prefix.trimStart())) {
       this.kind = "record";
     }
   }
   /** Scan only appended physical text, retaining the existing record and asset escape rules. */
   append(text4) {
     for (const char of text4) {
-      if (this.kind === "asset") {
+      if (this.kind === "call") {
         if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
           if (this.quote === char) {
             this.quote = "";
@@ -8392,7 +8416,7 @@ var preprocessBlockCommands = (block, commandBuffer = "", syntaxProfile = ASAR_S
   };
 };
 var splitOnInlineStatementSeparator = (command) => {
-  if (/^(?:datastruct\b|\[)/i.test(command.trimStart())) {
+  if (/^(?:(?:datastruct|emit)\b|\[)/i.test(command.trimStart())) {
     return [command];
   }
   const parts2 = [];
@@ -8469,8 +8493,9 @@ var splitCommandIntoWords = (command) => {
   const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
   const labelPrefix = label?.[0] ?? "";
   const remainder = trimmed.slice(labelPrefix.length);
-  if (/^includeasset\s*\(/i.test(remainder)) {
-    return [...label ? [label[1]] : [], "includeasset", remainder.slice("includeasset".length)];
+  const call = directiveCall.exec(remainder);
+  if (call) {
+    return [...label ? [label[1]] : [], call[1].toLowerCase(), remainder.slice(call[1].length)];
   }
   const words = [];
   let currentWord = "";
@@ -8770,16 +8795,16 @@ function materializeNumericData(statement) {
   const { literalData, ...ordinary } = statement;
   return { ...ordinary, operands: Array.from(literalDataOperands(literalData)) };
 }
-function compactNumericData(width, operands) {
-  if (operands.length < 8) {
-    return { width, operands };
+function compactNumericData(width, operands2) {
+  if (operands2.length < 8) {
+    return { width, operands: operands2 };
   }
   const literalData = [];
-  for (const { text: text4, expression: expression2 } of operands) {
+  for (const { text: text4, expression: expression2 } of operands2) {
     if (expression2.type !== "literal" || !expression2.span || expression2.parenthesized || expression2.numericValue !== void 0 && !Number.isFinite(expression2.numericValue) || Object.keys(expression2).some(
       (key3) => !["type", "value", "numericValue", "span"].includes(key3)
     ) || Object.keys(expression2.span).some((key3) => !["start", "end", "line"].includes(key3))) {
-      return { width, operands };
+      return { width, operands: operands2 };
     }
     literalData.push(
       text4,
@@ -8857,12 +8882,12 @@ function parseNumericDataStatement(command) {
   if (!data.operands.length) {
     return { width, emptyDirective: data.directive, operands: [] };
   }
-  const operands = [];
+  const operands2 = [];
   const physical2 = command.source.physical?.text ?? command.source.raw;
   let offset = (command.source.tokenSpans[0]?.start ?? physical2.indexOf(command.words[0])) + command.words[0].length;
   for (const text4 of data.operands) {
     if (/^["']/.test(text4.trim()) || text4.trim().startsWith("#") || /![\w{]/.test(text4)) {
-      operands.push(parseDataOperand(text4));
+      operands2.push(parseDataOperand(text4));
       continue;
     }
     const at = physical2.indexOf(text4, offset);
@@ -8885,9 +8910,9 @@ function parseNumericDataStatement(command) {
       );
     }
     compactExpressionSpans(parsed.node, relocate);
-    operands.push({ text: text4, expression: dataResolutionExpression(text4, parsed.node) });
+    operands2.push({ text: text4, expression: dataResolutionExpression(text4, parsed.node) });
   }
-  return compactNumericData(width, operands);
+  return compactNumericData(width, operands2);
 }
 function sliceTrailingCommand(command, count2) {
   if (count2 >= command.words.length) {
@@ -9033,6 +9058,33 @@ var registerFillPadDirectives = (registry5, context) => {
   pattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
   pattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
   registry5.registerImmutableTyped(
+    "fillwith",
+    parseFillWith,
+    syntaxRecord({
+      pattern: syntaxUnion(
+        syntaxExpression,
+        syntaxRecord({ bytes: syntaxArray(syntaxExpression) })
+      ),
+      length: syntaxExpression
+    }),
+    ({ pattern: pattern2, length }) => {
+      const count2 = context.operandResolver.getnum(length);
+      if (!Number.isSafeInteger(count2) || count2 < 0 || count2 > 2 ** context.session.addressWidth) {
+        if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) return;
+        throw new Error(
+          "fillWith length must be a nonnegative byte count within the target address space."
+        );
+      }
+      const bytes3 = context.operandResolver.deps.shouldDeferExpressionEvaluation() ? [0] : resolveFillWithPattern(context, pattern2);
+      if (!bytes3.length) {
+        throw new Error("fillWith requires a nonempty pattern.");
+      }
+      for (let index = 0; index < count2; index++) {
+        context.session.write1(bytes3[index % bytes3.length]);
+      }
+    }
+  );
+  registry5.registerImmutableTyped(
     "fill",
     parseFill,
     syntaxRecord({ expression: syntaxExpression }),
@@ -9045,6 +9097,62 @@ var registerFillPadDirectives = (registry5, context) => {
     (payload) => executePad(context, payload)
   );
 };
+function parseFillWith({ words }) {
+  const call = words.slice(1).join(" ").trim();
+  if (!call.startsWith("(") || !call.endsWith(")")) {
+    throw new Error("Expected fillWith(pattern, length).");
+  }
+  const args = splitInitializerList(call.slice(1, -1));
+  if (args.length !== 2) {
+    throw new Error("fillWith requires exactly two arguments.");
+  }
+  const [source2, length] = args;
+  return { pattern: parseFillWithPattern(source2), length: parseDirectiveExpression(length) };
+}
+function parseFillWithPattern(source2) {
+  return source2.startsWith("[") && source2.endsWith("]") ? {
+    bytes: splitInitializerList(source2.slice(1, -1)).map(
+      (item) => parseDirectiveExpression(item)
+    )
+  } : parseDirectiveExpression(source2);
+}
+function resolveFillWithPattern(context, input2) {
+  let pattern = input2;
+  if ("type" in pattern && pattern.type === "template" && pattern.form === "source") {
+    pattern = parseFillWithPattern(context.session.resolvedefines(pattern.text));
+  }
+  if (!("bytes" in pattern)) return scalarPatternBytes(context, pattern);
+  return pattern.bytes.map((item) => {
+    const value = context.operandResolver.getnum(item);
+    if (!Number.isInteger(value) || value < 0 || value > 255) {
+      throw new Error("fillWith byte-list elements must be integers in 0..255.");
+    }
+    return value;
+  });
+}
+function scalarPatternBytes(context, expression2) {
+  const literal = expression2.type === "literal" ? expression2.value : "";
+  let hex15;
+  if (/^(?:\$|0x)[\da-f]+$/i.test(literal)) {
+    hex15 = literal.replace(/^(?:\$|0x)/i, "");
+  } else if (/^%[01]+$/.test(literal)) {
+    const bits = literal.slice(1);
+    hex15 = BigInt("0b" + bits).toString(16).padStart(Math.ceil(bits.length / 4), "0");
+  } else if (/^\d+$/.test(literal)) {
+    hex15 = BigInt(literal).toString(16);
+  } else {
+    const value = context.operandResolver.getnum(expression2);
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new Error("fillWith scalar expression must resolve to a nonnegative safe integer.");
+    }
+    hex15 = value.toString(16);
+  }
+  const bytes3 = [];
+  for (let end = hex15.length; end > 0; end -= 2) {
+    bytes3.push(Number.parseInt(hex15.slice(Math.max(0, end - 2), end), 16));
+  }
+  return bytes3;
+}
 var parseFill = ({ words }) => {
   if (words.length !== 2) {
     throw new Error("FILL directive requires exactly one parameter (number of bytes to fill).");
@@ -9820,6 +9928,18 @@ var executeNamespace = (context, node) => {
 // packages/core/src/directives/struct-binary.ts
 var registerStructBinaryDirectives = (registry5, { session }) => {
   registry5.registerImmutableTyped(
+    "emit",
+    ({ text: text4 }) => {
+      const [type, initializer = "{}", extra] = splitInitializerList(text4.replace(/^\S+\s*/, ""));
+      if (!type || !/^[A-Z_a-z]\w*$/.test(type) || !initializer.startsWith("{") || extra) {
+        throw new Error("Expected emit Type[, { field = value }].");
+      }
+      return { type, initializer };
+    },
+    syntaxRecord({ type: syntaxString, initializer: syntaxString }),
+    ({ type, initializer }) => session.structEngine.typed.emit(void 0, type, initializer)
+  );
+  registry5.registerImmutableTyped(
     ["struct", "endstruct", "datastruct", "datastructs", "enddatastructs"],
     ({ text: text4, words, declaration }) => {
       const node = checkedDeclaration(declaration ?? parseDeclarationNode(text4, words));
@@ -9836,6 +9956,9 @@ var registerStructBinaryDirectives = (registry5, { session }) => {
           break;
         case "endStruct":
           session.structEngine.executeEndStruct(node);
+          break;
+        case "typedDataStruct":
+          session.structEngine.typed.emit(node.name, node.typeName, node.initializer);
           break;
         case "dataStruct":
           session.structEngine.data.executeRecord(node);
@@ -10080,6 +10203,306 @@ var createDirectiveRegistry = (contexts, enabledGroups = CORE_DIRECTIVE_GROUPS, 
   }
   return registry5;
 };
+
+// packages/core/src/services/text-encoding-engine.ts
+var MAX_TEXT_BYTES = 65536;
+function textEncodingName(value) {
+  if (!/^[A-Z_a-z]\w*$/.test(value)) {
+    throw new Error(`Invalid text encoding name '${value}'.`);
+  }
+  return value;
+}
+function textEncodingInteger(token, max = 65535) {
+  const hexadecimal = token.startsWith("$");
+  const digits = hexadecimal ? token.slice(1) : token;
+  const valid = hexadecimal ? /^[\dA-Fa-f]+$/.test(digits) : /^\d+$/.test(digits);
+  if (!valid) {
+    throw new Error(`Expected a text encoding integer, got '${token}'.`);
+  }
+  const value = Number.parseInt(digits, hexadecimal ? 16 : 10);
+  if (!Number.isSafeInteger(value) || value > max) {
+    throw new Error(`Text encoding integer out of range: ${token}.`);
+  }
+  return value;
+}
+function textLiteral(token) {
+  try {
+    if (token[0] !== '"') {
+      throw new Error("Unquoted text.");
+    }
+    const value = JSON.parse(token);
+    if (typeof value === "string") {
+      return value;
+    }
+  } catch {
+  }
+  throw new Error("Expected a double-quoted text literal with valid escapes.");
+}
+function list(token) {
+  if (!token.startsWith("[") || !token.endsWith("]")) {
+    throw new Error("Expected a bracketed text encoding list.");
+  }
+  return splitInitializerList(token.slice(1, -1));
+}
+function textEncodingBytes(token) {
+  return list(token).map((item) => textEncodingInteger(item, 255));
+}
+function parseEncodedTextArguments(source2) {
+  const args = splitInitializerList(source2);
+  const [encoding, literal] = args;
+  const options = args.at(2);
+  if (!encoding || !literal || args.length > 3) {
+    throw new Error('Expected Encoding, "text"[, packing: [Spelling, ...]].');
+  }
+  let packing = [];
+  if (options !== void 0) {
+    const match = /^packing:\s*(\[.*])$/s.exec(options);
+    if (!match) {
+      throw new Error("Expected packing: [Spelling, ...].");
+    }
+    packing = list(match[1]).map((item) => {
+      const open5 = item.indexOf("(");
+      if (open5 === -1) {
+        return { name: textEncodingName(item) };
+      }
+      if (!item.endsWith(")")) {
+        throw new Error(`Invalid text spelling selection '${item}'.`);
+      }
+      return {
+        name: textEncodingName(item.slice(0, open5)),
+        at: textEncodingInteger(item.slice(open5 + 1, -1))
+      };
+    });
+  }
+  return { encoding: textEncodingName(encoding), text: textLiteral(literal), packing };
+}
+function parseEncodedTextExpression(source2) {
+  if (!/^encode\s*\(/i.test(source2)) {
+    return void 0;
+  }
+  const match = /^encode\s*\((.*)\)$/is.exec(source2);
+  if (!match) {
+    throw new Error("Invalid encode(...) expression.");
+  }
+  return parseEncodedTextArguments(match[1]);
+}
+var TextEncodingEngine = class {
+  encodings = /* @__PURE__ */ new Map();
+  /** Discard declared codecs so the next pass sees definitions in source order. */
+  reset() {
+    this.encodings.clear();
+  }
+  get(name4) {
+    const encoding = this.encodings.get(name4);
+    if (!encoding) {
+      throw new Error(`Unknown text encoding '${name4}'.`);
+    }
+    return encoding;
+  }
+  /** Header and trailer bytes are emitted once per encoded value, including an empty one. */
+  define(name4, prefix, suffix) {
+    if (this.encodings.has(name4)) {
+      throw new Error(`Duplicate text encoding '${name4}'.`);
+    }
+    this.encodings.set(name4, {
+      glyphs: /* @__PURE__ */ new Map(),
+      spellings: /* @__PURE__ */ new Map(),
+      pages: [],
+      prefix,
+      suffix
+    });
+  }
+  /** Assign each Unicode scalar a consecutive glyph ID, rejecting duplicate assignments. */
+  map(name4, literal, first) {
+    const { glyphs } = this.get(name4);
+    const characters = Array.from(literal);
+    if (!characters.length || first + characters.length > 65536) {
+      throw new Error("Invalid text glyph range.");
+    }
+    characters.forEach((glyph, offset) => {
+      if (glyphs.has(glyph)) {
+        throw new Error(`Duplicate glyph '${glyph}' in '${name4}'.`);
+      }
+      glyphs.set(glyph, first + offset);
+    });
+  }
+  /** Give a verified alternative encoding a stable source name scoped to its profile. */
+  alias(name4, spelling, literal, bytes3) {
+    const { spellings } = this.get(name4);
+    if (!literal || !bytes3.length || spellings.has(spelling)) {
+      throw new Error(`Invalid or duplicate text spelling '${spelling}'.`);
+    }
+    spellings.set(spelling, { glyphs: Array.from(literal), bytes: bytes3 });
+  }
+  /** Select how a disjoint glyph range is encoded, optionally prefixing consecutive glyphs as a run. */
+  page(name4, first, last, byteBase, prefix, limit = 1) {
+    const { pages } = this.get(name4);
+    if (last < first || byteBase + last - first > 255 || limit < 1 || prefix !== void 0 && prefix + limit - 1 > 255 || pages.some((page) => first <= page.last && last >= page.first)) {
+      throw new Error(`Invalid or overlapping text page in '${name4}'.`);
+    }
+    pages.push({ first, last, byteBase, prefix, limit });
+  }
+  /** Encode the entire value before any bytes are written or its length is reserved. */
+  encode(value) {
+    const profile = this.get(value.encoding);
+    const glyphs = Array.from(value.text);
+    if (glyphs.length > MAX_TEXT_BYTES) {
+      throw new Error("Encoded text exceeds 65536 glyphs.");
+    }
+    const selections = this.selectSpellings(profile, glyphs, value.packing);
+    const result = [...profile.prefix];
+    for (let i = 0; i < glyphs.length; ) {
+      const selected2 = selections.get(i);
+      if (selected2) {
+        if (result.length + selected2.bytes.length > MAX_TEXT_BYTES) {
+          throw new Error("Encoded text exceeds 65536 bytes.");
+        }
+        for (const byte of selected2.bytes) {
+          result.push(byte);
+        }
+        i += selected2.glyphs.length;
+        continue;
+      }
+      const glyph = profile.glyphs.get(glyphs[i]);
+      if (glyph === void 0) {
+        throw new Error(`Unmapped glyph '${glyphs[i]}' in '${value.encoding}'.`);
+      }
+      if (!profile.pages.length && glyph <= 255) {
+        result.push(glyph);
+        i++;
+        continue;
+      }
+      const page = profile.pages.find(({ first, last }) => first <= glyph && glyph <= last);
+      if (!page) {
+        throw new Error(`Glyph '${glyphs[i]}' is outside the pages of '${value.encoding}'.`);
+      }
+      const run = [page.byteBase + glyph - page.first];
+      while (run.length < page.limit && !selections.has(i + run.length)) {
+        const next = profile.glyphs.get(glyphs[i + run.length]);
+        if (next === void 0 || next < page.first || next > page.last) {
+          break;
+        }
+        run.push(page.byteBase + next - page.first);
+      }
+      if (page.prefix !== void 0) {
+        result.push(page.prefix + run.length - 1);
+      }
+      for (const byte of run) {
+        result.push(byte);
+      }
+      i += run.length;
+    }
+    if (result.length + profile.suffix.length > MAX_TEXT_BYTES) {
+      throw new Error("Encoded text exceeds 65536 bytes.");
+    }
+    for (const byte of profile.suffix) {
+      result.push(byte);
+    }
+    return result;
+  }
+  selectSpellings(profile, glyphs, packing) {
+    const selections = /* @__PURE__ */ new Map();
+    const covered = /* @__PURE__ */ new Set();
+    for (const selection of packing) {
+      const spelling = profile.spellings.get(selection.name);
+      if (!spelling) {
+        throw new Error(`Unknown text spelling '${selection.name}'.`);
+      }
+      const matchesAt = (start) => spelling.glyphs.every((glyph, index) => glyphs[start + index] === glyph);
+      let at = selection.at;
+      if (at === void 0) {
+        for (let start = 0; start <= glyphs.length - spelling.glyphs.length; start++) {
+          if (!matchesAt(start)) {
+            continue;
+          }
+          if (at !== void 0) {
+            throw new Error(`Text spelling '${selection.name}' needs an explicit glyph index.`);
+          }
+          at = start;
+        }
+      }
+      if (at === void 0 || !matchesAt(at)) {
+        throw new Error(`Text spelling '${selection.name}' does not match the glyphs.`);
+      }
+      for (let i = at; i < at + spelling.glyphs.length; i++) {
+        if (covered.has(i)) {
+          throw new Error("Text spellings overlap.");
+        }
+        covered.add(i);
+      }
+      selections.set(at, spelling);
+    }
+    return selections;
+  }
+};
+
+// packages/core/src/directives/text.ts
+function registerTextDirectives(registry5, codecs, host2) {
+  const register5 = (keyword, min, max, execute3) => registry5.registerImmutableTyped(
+    keyword,
+    ({ text: text4 }) => {
+      const args = splitInitializerList(operands(text4));
+      if (args.length < min || args.length > max) {
+        throw new Error(`Invalid ${keyword} operand count.`);
+      }
+      return args;
+    },
+    syntaxArray(syntaxString),
+    execute3
+  );
+  register5(
+    "textencoding",
+    1,
+    3,
+    ([name4, prefix = "[]", suffix = "[]"]) => codecs.define(textEncodingName(name4), textEncodingBytes(prefix), textEncodingBytes(suffix))
+  );
+  register5(
+    "textmap",
+    3,
+    3,
+    ([name4, glyphs, first]) => codecs.map(name4, textLiteral(glyphs), textEncodingInteger(first))
+  );
+  register5(
+    "textalias",
+    4,
+    4,
+    ([name4, spelling, text4, bytes3]) => codecs.alias(name4, textEncodingName(spelling), textLiteral(text4), textEncodingBytes(bytes3))
+  );
+  register5("textpage", 4, 6, (args) => {
+    const [name4, first, last, base] = args;
+    const prefix = args.at(4);
+    const limit = args.at(5);
+    if (prefix === void 0 !== (limit === void 0)) {
+      throw new Error("A shifted text page needs both a prefix and a limit.");
+    }
+    codecs.page(
+      name4,
+      textEncodingInteger(first),
+      textEncodingInteger(last),
+      textEncodingInteger(base, 255),
+      prefix === void 0 ? void 0 : textEncodingInteger(prefix, 255),
+      limit === void 0 ? void 0 : textEncodingInteger(limit, 256)
+    );
+  });
+  registry5.registerImmutableTyped(
+    "text",
+    ({ text: text4 }) => parseEncodedTextArguments(operands(text4)),
+    syntaxRecord({
+      encoding: syntaxString,
+      text: syntaxString,
+      packing: syntaxArray(syntaxRecord({ name: syntaxString, at: syntaxOptional(syntaxNumber) }))
+    }),
+    (value) => {
+      const bytes3 = codecs.encode(value);
+      if (host2.canEmitBytes) {
+        host2.outputWriter.writeBytes(bytes3);
+      } else {
+        host2.outputWriter.step(bytes3.length);
+      }
+    }
+  );
+}
+var operands = (command) => command.replace(/^\S+\s*/, "");
 
 // packages/core/src/file-provider.ts
 var nodePath = typeof process === "undefined" ? void 0 : process.getBuiltinModule("node:path");
@@ -10798,10 +11221,10 @@ function instructionReferenceExpressions(syntax2, command) {
     });
     result.push(expression2);
   };
-  const operands = syntax2.operands.flatMap(
+  const operands2 = syntax2.operands.flatMap(
     (operand) => operand.kind === "template" ? operand.structure.operands : [operand]
   );
-  for (const operand of operands) {
+  for (const operand of operands2) {
     if (operand.kind === "immediate") {
       add(operand.value);
     }
@@ -10918,16 +11341,16 @@ var ReferencePlanner = class {
     return plan2;
   }
   /** Reuse physical projection only while both target grammar syntax and source occurrence match. */
-  instruction(operands, command) {
+  instruction(operands2, command) {
     const cached = this.instructions.get(command);
-    if (cached?.operands === operands && cached.source === command.source && cached.parsed === command.parsed && cached.keyword === command.keyword) {
+    if (cached?.operands === operands2 && cached.source === command.source && cached.parsed === command.parsed && cached.keyword === command.keyword) {
       return cached.expressions;
     }
     incrementInternalCounter("instructionReferencePlanBuilds");
-    const projected = instructionReferenceExpressions(operands, command);
+    const projected = instructionReferenceExpressions(operands2, command);
     const expressions = projected.length ? projected : EMPTY_REFERENCES;
     this.instructions.set(command, {
-      operands,
+      operands: operands2,
       source: command.source,
       parsed: command.parsed,
       keyword: command.keyword,
@@ -12105,12 +12528,12 @@ var PluginError = class extends Error {
 };
 
 // packages/core/src/lsp/directive-catalog.ts
-var descriptor = (keyword, summary, syntax2, group, operands) => ({
+var descriptor = (keyword, summary, syntax2, group, operands2) => ({
   keyword,
   summary,
   syntax: syntax2,
   group,
-  ...operands ? { operands } : {}
+  ...operands2 ? { operands: operands2 } : {}
 });
 var directiveCatalog = [
   ...[
@@ -12128,6 +12551,11 @@ var directiveCatalog = [
     ["filllong", "Set the long value used by fill.", "filllong value"],
     ["filldword", "Set the double word used by fill.", "filldword value"],
     ["fill", "Fill a number of bytes.", "fill count"],
+    [
+      "fillWith",
+      "Repeat a scalar or ordered byte list to an exact byte length, preserving the current fill pattern.",
+      "fillWith(pattern, length)"
+    ],
     ["padbyte", "Set the byte used by pad.", "padbyte value"],
     ["padword", "Set the word used by pad.", "padword value"],
     ["padlong", "Set the long value used by pad.", "padlong value"],
@@ -12205,9 +12633,14 @@ var directiveCatalog = [
   descriptor(
     "struct",
     "Define a non-emitting layout with .field: skip N or typed db/dw/dl/dd fields.",
-    "struct name [base | extends parent]",
+    "struct name [base [using layout] | extends parent]",
     "struct",
     [
+      {
+        keyword: "using",
+        summary: "Bind an existing fixed layout at a new address without emitting bytes.",
+        syntax: "struct name base using layout"
+      },
       {
         keyword: "extends",
         summary: "Inherit members from an existing struct.",
@@ -12239,10 +12672,53 @@ var directiveCatalog = [
     ]
   ),
   descriptor(
-    "datastruct",
-    "Emit one complete named record at its struct address. Checks fields, widths and pc().",
-    "dataStruct Record[index], { field = value, bytes = [value, ...] }",
+    "datatype",
+    "Define a reusable record layout with scalar fields, nested objects and counted arrays.",
+    "dataType Type\n  .field: dw\nendDataType",
     "struct"
+  ),
+  descriptor("enddatatype", "Close a reusable layout.", "endDataType", "struct"),
+  descriptor(
+    "datastruct",
+    "Emit an addressed record or place a named instance of a reusable data type.",
+    "dataStruct Record[index], { field = value }\ndataStruct Name: Type, { field = value }",
+    "struct"
+  ),
+  descriptor(
+    "emit",
+    "Emit an anonymous instance of a dataType.",
+    "emit Type[, { field = value }]",
+    "struct"
+  ),
+  descriptor(
+    "text",
+    "Write a literal using a named text encoding.",
+    'text Encoding, "text"[, packing: [Spelling]]',
+    "data"
+  ),
+  descriptor(
+    "textencoding",
+    "Declare a named encoding and optional framing bytes.",
+    "textEncoding Name[, [prefix], [suffix]]",
+    "data"
+  ),
+  descriptor(
+    "textmap",
+    "Assign consecutive glyph IDs to Unicode characters.",
+    'textMap Encoding, "characters", first',
+    "data"
+  ),
+  descriptor(
+    "textalias",
+    "Define a named alternative byte spelling for a visible phrase.",
+    'textAlias Encoding, Name, "phrase", [bytes]',
+    "data"
+  ),
+  descriptor(
+    "textpage",
+    "Map glyph IDs to bytes, optionally in prefix-coded runs.",
+    "textPage Encoding, first, last, base[, prefix, runLimit]",
+    "data"
   ),
   descriptor(
     "datastructs",
@@ -13177,9 +13653,9 @@ var PluginManager = class {
     };
   }
   #createActivationContext(transaction, options) {
-    const add = (list2, contribution) => {
+    const add = (list3, contribution) => {
       const contributionId = validateContributionId(contribution.id, transaction.manifest.id);
-      list2.push({
+      list3.push({
         pluginId: transaction.manifest.id,
         contributionId,
         registrationOrder: this.#registrationOrder++,
@@ -13367,8 +13843,8 @@ var PluginManager = class {
       transaction.lifecycles,
       transaction.targets
     ];
-    for (const list2 of lists) {
-      for (const record7 of list2) {
+    for (const list3 of lists) {
+      for (const record7 of list3) {
         this.#contributionOwners.set(record7.contributionId.toLowerCase(), record7.pluginId);
         deepFreeze(record7.value);
         Object.freeze(record7);
@@ -14151,7 +14627,7 @@ var ProgramModelBuilder = class {
         state.captures.pop();
         return;
       }
-      if (kind === "macro" || kind === "function" || kind === "dataStructs") {
+      if (kind === "macro" || kind === "function" || kind === "dataStructs" || kind === "dataType") {
         if (kind === "macro") {
           setCommandKind(command, "macroDefinitionOrInvoke");
         }
@@ -14175,6 +14651,8 @@ var ProgramModelBuilder = class {
       captureKind = "macro";
     } else if (keyword === "struct") {
       captureKind = "struct";
+    } else if (keyword === "datatype") {
+      captureKind = "dataType";
     } else if (keyword === "datastructs") {
       captureKind = "dataStructs";
     } else if (functionSource.toLowerCase().startsWith("function")) {
@@ -15563,6 +16041,15 @@ function checkAssetBinding(reference2, value, minimum, maximum) {
 }
 
 // packages/core/src/services/command-lowering-service.ts
+var sourceTemplatePattern = /<[^>]+>|\\[A-Z_a-z]/;
+function usesSourceTemplate(command) {
+  if (!sourceTemplatePattern.test(command)) return false;
+  if (/^\s*(?:text(?:map|alias)?\b|(?:emit|datastruct)\b.*\bencode\s*\()/is.test(command)) {
+    const unquoted = command.replace(/"(?:[^"\\]|\\[\s\S])*"/g, '""');
+    return sourceTemplatePattern.test(unquoted);
+  }
+  return true;
+}
 var CommandLoweringService = class {
   /** Assembler callbacks for directive lookup, keyword canonicalization and architecture selection. */
   host;
@@ -15577,7 +16064,7 @@ var CommandLoweringService = class {
   lowerStatement(command) {
     const keyword = this.host.canonicalizeDirectiveKeyword(command.keyword);
     const registry5 = this.host.directiveRegistry;
-    if (/<[^>]+>/.test(command.command) || /\\[A-Z_a-z]/.test(command.command)) {
+    if (usesSourceTemplate(command.command)) {
       return void 0;
     }
     const hasDirective = registry5.has(keyword);
@@ -15740,7 +16227,7 @@ var CommandLoweringService = class {
           source: source2
         };
       }
-      if (/<[^>]+>/.test(node.command) || /\\[A-Z_a-z]/.test(node.command)) {
+      if (usesSourceTemplate(node.command)) {
         const data = node.parsed.dataDirective && parseNumericDataStatement(node);
         if (data && data.operands.every((operand) => operand.expression.type === "string")) {
           return { kind: "numericData", statement: data, command: node, source: source2 };
@@ -15819,6 +16306,294 @@ function assertConditionalNode(node) {
     throw new Error(`Unknown executable node type: ${node.type}`);
   }
 }
+
+// packages/core/src/services/data-type-engine.ts
+var MAX_BYTES = 65536;
+var SCALARS = {
+  db: { width: 1, signed: false },
+  dw: { width: 2, signed: false },
+  dl: { width: 3, signed: false },
+  dd: { width: 4, signed: false },
+  s8: { width: 1, signed: true },
+  s16: { width: 2, signed: true },
+  s24: { width: 3, signed: true },
+  s32: { width: 4, signed: true }
+};
+var scalarValue = (text4) => ({
+  text: text4,
+  expression: parseDirectiveExpression(text4)
+});
+function visitDataTypeExpressions(initializer, visitor) {
+  parseValue(
+    initializer.trimStart(),
+    0,
+    initializer.length - initializer.trimStart().length,
+    visitor
+  );
+}
+function parseValue(text4, depth = 0, start = 0, visitor) {
+  if (depth > 64) throw new Error("Initializer nesting exceeds 64 levels.");
+  const items = () => {
+    let next = 1;
+    return splitInitializerList(text4.slice(1, -1)).map((item) => {
+      if (!visitor) return { text: item, offset: 0 };
+      const index = text4.indexOf(item, next);
+      next = index + item.length;
+      return { text: item, offset: start + index };
+    });
+  };
+  if (text4.startsWith("[")) {
+    if (!text4.endsWith("]")) throw new Error("Unclosed array initializer.");
+    return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
+  }
+  if (!text4.startsWith("{")) {
+    const encodedText = parseEncodedTextExpression(text4);
+    if (encodedText) return { encodedText };
+    visitor?.(text4, start);
+    return scalarValue(text4);
+  }
+  if (!text4.endsWith("}")) throw new Error("Unclosed record initializer.");
+  const record7 = /* @__PURE__ */ new Map();
+  for (const item of items()) {
+    const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
+    if (!match) throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
+    const [, name4, value] = match;
+    if (record7.has(name4)) throw new Error(`Duplicate initializer field '${name4}'.`);
+    const valueOffset = item.offset + item.text.length - value.length;
+    record7.set(name4, parseValue(value, depth + 1, valueOffset, visitor));
+  }
+  return record7;
+}
+function byteRange({ width, signed: signed2 }) {
+  const upper = 2 ** (width * 8 - Number(signed2));
+  return { minimum: signed2 ? -upper : 0, maximum: upper - 1 };
+}
+var DataTypeEngine = class {
+  constructor(host2) {
+    this.host = host2;
+  }
+  host;
+  types = /* @__PURE__ */ new Map();
+  emitted = /* @__PURE__ */ new Set();
+  initializers = /* @__PURE__ */ new Map();
+  /** Reset declaration and instance ownership at a pass boundary. Parsed values may be reused. */
+  reset() {
+    this.types.clear();
+    this.emitted.clear();
+  }
+  /** Install a closed layout. A field can use a scalar or a previously declared layout. */
+  define(name4, declarations) {
+    if (!/^[A-Z_a-z]\w*$/.test(name4) || this.types.has(name4) || !declarations.length) {
+      throw new Error(`Invalid or duplicate dataType '${name4}'.`);
+    }
+    const fields2 = [];
+    let depth = 1;
+    for (const line of declarations) {
+      const match = /^\.([A-Z_a-z]\w*):\s*(\w+)(?:\[(\d+|\.[A-Z_a-z]\w*)\])?(?:\s+max\s+(\d+))?(?:\s+if\s+\.([A-Z_a-z]\w*))?(?:\s*=\s*(.+))?$/i.exec(
+        line
+      );
+      if (!match) throw new Error(`Invalid dataType field in '${name4}': ${line}`);
+      const [, fieldName, elementName, length, maximum, presentIf, defaultText] = match;
+      const element2 = Object.hasOwn(SCALARS, elementName.toLowerCase()) ? SCALARS[elementName.toLowerCase()] : this.types.get(elementName);
+      if (!element2 || fields2.some((field2) => field2.name === fieldName)) {
+        throw new Error(`Unknown type or duplicate field in '${name4}.${fieldName}'.`);
+      }
+      if ("depth" in element2) depth = Math.max(depth, element2.depth + 1);
+      const field = { name: fieldName, element: element2 };
+      if (presentIf !== void 0) {
+        const marker = fields2.find((previous) => previous.name === presentIf);
+        if (!marker || marker.array !== void 0 || marker.presentIf !== void 0 || !("width" in marker.element) || marker.element.signed || length !== void 0 || defaultText !== void 0) {
+          throw new Error(
+            `Expected an earlier unsigned scalar for the optional field '${name4}.${fieldName}'.`
+          );
+        }
+        field.presentIf = presentIf;
+      }
+      if (length?.startsWith(".")) {
+        const countField = length.slice(1);
+        const count2 = fields2.find((previous) => previous.name === countField);
+        const max = Number(maximum);
+        if (!count2 || count2.array !== void 0 || !("width" in count2.element) || count2.element.signed || !Number.isSafeInteger(max) || max < 0 || max > Math.min(MAX_BYTES, byteRange(count2.element).maximum)) {
+          throw new Error(`Invalid counted array '${name4}.${fieldName}'.`);
+        }
+        field.array = { countField, max };
+      } else {
+        if (maximum !== void 0) throw new Error("max requires a counted dataType array.");
+        if (length !== void 0) {
+          field.array = Number(length);
+          if (field.array < 1 || field.array > MAX_BYTES)
+            throw new Error("Invalid fixed array size.");
+        }
+      }
+      if (defaultText !== void 0) {
+        if (field.array !== void 0 || !("width" in element2)) {
+          throw new Error("Only scalar dataType fields can have derived or fixed values.");
+        }
+        const derived = /^countof\(\.([A-Z_a-z]\w*)\)$/i.exec(defaultText);
+        if (derived) field.countOf = derived[1];
+        else field.defaultValue = scalarValue(defaultText);
+      }
+      fields2.push(field);
+    }
+    for (const field of fields2) {
+      if (!field.countOf) continue;
+      const array2 = fields2.find((candidate) => candidate.name === field.countOf)?.array;
+      if (typeof array2 !== "object" || array2.countField !== field.name) {
+        throw new Error(`countof in '${name4}.${field.name}' must name its counted array.`);
+      }
+    }
+    if (depth > 32) throw new Error("dataType nesting exceeds 32 levels.");
+    this.types.set(name4, { fields: fields2, depth });
+  }
+  /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */
+  emit(name4, typeName, initializer) {
+    const layout2 = this.types.get(typeName);
+    if (!layout2) throw new Error(`Unknown dataType '${typeName}'.`);
+    const parsed = this.initializers.get(initializer) ?? parseValue(initializer);
+    this.initializers.set(initializer, parsed);
+    const leaves = [];
+    let size = 0;
+    const push2 = (name5, scalar3, value, expectedCount, expectedPresence) => {
+      if (value instanceof Map || Array.isArray(value) || "encodedText" in value) {
+        throw new Error(`Field '${name5}' requires a scalar.`);
+      }
+      if (size + scalar3.width > MAX_BYTES) throw new Error("dataStruct exceeds 65536 bytes.");
+      leaves.push({ name: name5, offset: size, scalar: scalar3, value, expectedCount, expectedPresence });
+      size += scalar3.width;
+    };
+    const visit2 = (layout3, record7, prefix) => {
+      if (!(record7 instanceof Map)) throw new Error(`Field '${prefix}' requires an object.`);
+      const knownFields = new Set(layout3.fields.map((field) => field.name));
+      for (const key3 of record7.keys()) {
+        if (!knownFields.has(key3)) throw new Error(`Unknown initializer field '${prefix}.${key3}'.`);
+      }
+      const counts = /* @__PURE__ */ new Map();
+      const presence = /* @__PURE__ */ new Map();
+      for (const { name: name5, presentIf } of layout3.fields) {
+        if (presentIf === void 0) continue;
+        const present = record7.has(name5);
+        if (presence.has(presentIf) && presence.get(presentIf) !== present) {
+          throw new Error(
+            `Fields conditioned on '${prefix}.${presentIf}' must be supplied together.`
+          );
+        }
+        presence.set(presentIf, present);
+      }
+      let values = record7;
+      for (const { name: name5, array: array2, element: element2 } of layout3.fields) {
+        const input2 = record7.get(name5);
+        if (!input2 || input2 instanceof Map || Array.isArray(input2) || !("encodedText" in input2))
+          continue;
+        if (array2 === void 0 || !("width" in element2) || element2.width !== 1 || element2.signed) {
+          throw new Error(`encode() requires a byte-array field in '${prefix}.${name5}'.`);
+        }
+        const bytes4 = this.host.textEncoding?.encode(input2.encodedText);
+        if (!bytes4) throw new Error("Text encoding is unavailable in this dataType host.");
+        if (values === record7) values = new Map(record7);
+        values.set(
+          name5,
+          bytes4.map((byte) => ({
+            text: String(byte),
+            expression: { type: "literal", value: String(byte), numericValue: byte }
+          }))
+        );
+      }
+      for (const { name: name5, array: array2 } of layout3.fields) {
+        if (typeof array2 !== "object") continue;
+        const items = values.get(name5);
+        if (!Array.isArray(items) || items.length > array2.max) {
+          throw new Error(
+            `Field '${prefix}.${name5}' requires at most ${array2.max} array elements.`
+          );
+        }
+        const previous = counts.get(array2.countField);
+        if (previous !== void 0 && previous !== items.length) {
+          throw new Error(
+            `Arrays sharing '${prefix}.${array2.countField}' must have equal lengths.`
+          );
+        }
+        counts.set(array2.countField, items.length);
+      }
+      for (const field of layout3.fields) {
+        const path71 = `${prefix}.${field.name}`;
+        let value = values.get(field.name);
+        if (field.countOf || field.defaultValue) {
+          if (value !== void 0) throw new Error(`Field '${path71}' has a derived or fixed value.`);
+          value = field.defaultValue ?? scalarValue(String(counts.get(field.name)));
+        }
+        if (value === void 0 && field.presentIf !== void 0) continue;
+        if (value === void 0) throw new Error(`Missing initializer field '${path71}'.`);
+        if (field.array !== void 0) {
+          if (!Array.isArray(value) || typeof field.array === "number" && value.length !== field.array) {
+            throw new Error(`Invalid array initializer for '${path71}'.`);
+          }
+          for (const [index, item] of value.entries()) {
+            const itemPath = `${path71}[${index}]`;
+            if ("width" in field.element) push2(itemPath, field.element, item);
+            else visit2(field.element, item, itemPath);
+          }
+        } else if ("width" in field.element) {
+          push2(path71, field.element, value, counts.get(field.name), presence.get(field.name));
+        } else {
+          visit2(field.element, value, path71);
+        }
+      }
+    };
+    visit2(layout2, parsed, name4 ?? typeName);
+    if (name4 !== void 0) {
+      if (this.emitted.has(name4)) throw new Error(`Duplicate dataStruct instance '${name4}'.`);
+      this.emitted.add(name4);
+      this.host.recordDataInstance?.(name4, 0, size);
+      for (const leaf of leaves) {
+        this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);
+      }
+    }
+    if (!this.host.canEmitBytes) {
+      this.host.outputWriter.step(size);
+      return;
+    }
+    const bytes3 = new Array(size).fill(0);
+    const fixups = [];
+    for (const { name: name5, offset, scalar: scalar3, value, expectedCount, expectedPresence } of leaves) {
+      const range2 = byteRange(scalar3);
+      const symbolic = this.host.moduleIdentity !== void 0 && this.host.compileLinkExpression?.(value.expression);
+      if (symbolic && symbolic.kind !== "constant") {
+        if (expectedCount !== void 0)
+          throw new Error(`Count '${name5}' must be known at assembly time.`);
+        if (expectedPresence !== void 0)
+          throw new Error(`Presence marker '${name5}' must be known at assembly time.`);
+        fixups.push({ expression: symbolic, encoding: { ...range2, ...scalar3 } });
+        continue;
+      }
+      const number3 = symbolic ? symbolic.value : this.host.operandResolver.getnum(value.expression);
+      if (!Number.isSafeInteger(number3) || number3 < range2.minimum || number3 > range2.maximum) {
+        throw new Error(`Value '${value.text}' does not fit field '${name5}'.`);
+      }
+      if (expectedCount !== void 0 && number3 !== expectedCount) {
+        throw new Error(`Count '${name5}' must equal ${expectedCount}.`);
+      }
+      if (expectedPresence !== void 0 && number3 !== 0 !== expectedPresence) {
+        throw new Error(
+          `Optional fields controlled by '${name5}' must be supplied exactly when it is nonzero.`
+        );
+      }
+      for (let byte = 0; byte < scalar3.width; byte++) {
+        bytes3[offset + byte] = Math.floor(number3 / 2 ** (8 * byte)) & 255;
+      }
+      if (symbolic) fixups.push({ expression: symbolic, encoding: { ...range2, ...scalar3 } });
+    }
+    if (name4 !== void 0) {
+      for (const leaf of leaves) {
+        this.host.recordStructField?.(leaf.name, leaf.value.text, leaf.offset, leaf.scalar.width);
+      }
+    }
+    if (this.host.moduleIdentity !== void 0 && this.host.writeRelocation) {
+      for (const fixup of fixups) this.host.writeRelocation(fixup.expression, fixup.encoding);
+    } else {
+      this.host.outputWriter.writeBytes(bytes3);
+    }
+  }
+};
 
 // packages/core/src/services/define-engine.ts
 var DefineEngine = class {
@@ -18350,10 +19125,13 @@ var StructEngine = class {
   constructor(host2) {
     this.host = host2;
     this.data = new DataStructEngine(host2, this);
+    this.typed = new DataTypeEngine(host2);
   }
   host;
   /** Engine emitting indexed data struct tables for defined layouts. */
   data;
+  /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
+  typed;
   /**
    * Handles a struct mode command.
    * @param command The command to handle.
@@ -18366,6 +19144,11 @@ var StructEngine = class {
     }
     const declaration = checkedDeclaration(command.parsed.declaration);
     if (declaration?.kind === "structField") {
+      if (currentStruct.layout !== void 0) {
+        throw new Error(
+          `Struct '${currentStruct.name}' uses a complete shared layout and cannot declare members.`
+        );
+      }
       const labelName = declaration.name;
       const typed = declaration.storage;
       if (typed) {
@@ -18390,6 +19173,7 @@ var StructEngine = class {
         );
       }
       currentStruct.labels.set(labelName, currentStruct.offset);
+      currentStruct.memberLocations?.set(labelName, this.host.getCurrentSourceLocation());
       this.host.recordSymbolDefinition("structMember", labelName, {
         value: currentStruct.offset,
         containerName: currentStruct.name
@@ -18449,18 +19233,34 @@ var StructEngine = class {
         throw new Error(`Invalid logical address for struct: ${node.baseText}`);
       }
     }
+    const layout2 = node.layout === void 0 ? void 0 : this.host.structs.get(node.layout);
+    if (node.layout !== void 0 && (!layout2 || layout2.parent || layout2.extensionSize !== 0)) {
+      throw new Error(`Expected a previously declared fixed struct layout: '${node.layout}'.`);
+    }
     this.host.enterStructDefinition(base);
     this.host.currentStruct = {
       name: structName,
       base,
-      offset: 0,
+      offset: layout2?.size ?? 0,
       size: 0,
-      labels: /* @__PURE__ */ new Map(),
-      fields: /* @__PURE__ */ new Map(),
+      labels: new Map(layout2?.labels),
+      memberLocations: layout2?.memberLocations ?? /* @__PURE__ */ new Map(),
+      fields: new Map(layout2?.fields),
       parent,
+      layout: node.layout,
       extensionSize: 0
     };
     this.host.recordSymbolDefinition("struct", structName, { value: base });
+    for (const [name4, offset] of layout2?.labels ?? []) {
+      const location2 = layout2?.memberLocations?.get(name4);
+      if (!location2) continue;
+      this.host.recordSymbolDefinition("structMember", name4, {
+        file: location2.file,
+        line: location2.line,
+        value: offset,
+        containerName: structName
+      });
+    }
   }
   /**
    * Handles an endstruct command.
@@ -18492,6 +19292,11 @@ var StructEngine = class {
         );
       }
       if (option === "align") {
+        if (currentStruct.layout !== void 0) {
+          throw new Error(
+            `Struct '${currentStruct.name}' uses the alignment of '${currentStruct.layout}'.`
+          );
+        }
         align = value;
       } else if (option === "count") {
         count2 = value;
@@ -19885,6 +20690,8 @@ var Assembler = class _Assembler {
   // Character mapping support
   /** Character-to-byte mappings for the active text table. */
   characterMappings = /* @__PURE__ */ new Map();
+  /** Explicit codecs are separate from the legacy session-wide character table. */
+  textEncoding = new TextEncodingEngine();
   /** Name of the character table currently selected. */
   currentTable = null;
   /** Saved character mapping tables for nested table directives. */
@@ -20586,8 +21393,31 @@ var Assembler = class _Assembler {
     }
     const fallbackSpan = command.source.normalizedSpan;
     const parsed = command.parsed;
+    if (parsed.declaration?.kind === "struct" && parsed.declaration.layout) {
+      this.recordSymbolReference("label", parsed.declaration.layout, {
+        span: command.source.tokenSpans[4] ?? fallbackSpan
+      });
+    }
     if (command.keyword.toLowerCase() === "datastruct") {
       const record7 = parsed.declaration;
+      if (record7?.kind === "typedDataStruct") {
+        this.recordSymbolReference("label", record7.typeName, { span: fallbackSpan });
+        const raw2 = command.source.raw;
+        const lineStarts2 = sourceLineStarts(raw2);
+        const literalStart2 = structInitializerStart(raw2);
+        visitDataTypeExpressions(raw2.slice(literalStart2), (value, start) => {
+          this.collectExpressionReferences(
+            parseExpressionAtSite(value, "assembler", {
+              text: raw2,
+              offset: literalStart2 + start,
+              line: command.source.line,
+              lineStarts: lineStarts2
+            }),
+            fallbackSpan
+          );
+        });
+        return;
+      }
       if (record7?.kind !== "dataStruct") {
         return;
       }
@@ -20818,6 +21648,9 @@ var Assembler = class _Assembler {
       session.coreDirectiveGroups,
       session.syntaxProfile.directivePrefixes
     );
+    if (session.coreDirectiveGroups.includes("data")) {
+      registerTextDirectives(registry5, session.textEncoding, session);
+    }
     registry5.registerImmutableTyped(
       "includeasset",
       ({ text: text4 }) => {
@@ -21580,6 +22413,18 @@ var Assembler = class _Assembler {
       this.moduleAssetRemaining--;
     }
     this.moduleAssembly?.recordRange(this.moduleSource(), kind, 1, this.currentTargetAddress);
+  }
+  /** Supply ordinary label bindings so relocations and forward references can address members. */
+  recordDataInstance(name4, offset, size) {
+    this.symbolScope.setLabel(
+      name4,
+      this.currentTargetBaseAddress + offset,
+      false,
+      false,
+      false,
+      false,
+      size
+    );
   }
   /** Addressed record layouts acquire a section base only when they are actually initialized there. */
   recordModuleStructBase(name4, base) {
@@ -22832,10 +23677,10 @@ var Assembler = class _Assembler {
     if (!definition?.encoder.typed?.prepare) {
       return;
     }
-    let operands;
+    let operands2;
     let bindingFailure;
     try {
-      operands = bindInstructionOperands(
+      operands2 = bindInstructionOperands(
         node.instruction.operands,
         (fragment) => this.resolveDefineFragment(fragment),
         (text4) => definition.operandGrammar.parse(node.instruction.mnemonic, text4)
@@ -22844,10 +23689,10 @@ var Assembler = class _Assembler {
       if (!definition.encoder.typed.deferOperandBindingErrors) {
         return;
       }
-      operands = node.instruction.operands;
+      operands2 = node.instruction.operands;
       bindingFailure = this.operandBindingFailure(cause);
     }
-    node.instruction = { ...node.instruction, operands };
+    node.instruction = { ...node.instruction, operands: operands2 };
     const frame = this.createInstructionFrame(node.instruction, void 0, bindingFailure);
     try {
       withTypedExecution(() => definition.encoder.typed.prepare(frame));
@@ -22937,10 +23782,10 @@ var Assembler = class _Assembler {
     if (this.moduleAssembly && !encoder.supportsRelocatable) {
       throw new Error(`Architecture '${this.arch}' does not support relocatable operands.`);
     }
-    let operands;
+    let operands2;
     let bindingFailure;
     try {
-      operands = bindInstructionOperands(
+      operands2 = bindInstructionOperands(
         node.instruction.operands,
         (fragment) => this.resolveDefineFragment(fragment),
         (text4) => grammar2.parse(node.instruction.mnemonic, text4)
@@ -22949,7 +23794,7 @@ var Assembler = class _Assembler {
       if (!encoder.deferOperandBindingErrors) {
         throw cause;
       }
-      operands = node.instruction.operands;
+      operands2 = node.instruction.operands;
       bindingFailure = this.operandBindingFailure(cause);
     }
     const capabilities3 = this.getActiveStageCapabilities();
@@ -22958,7 +23803,7 @@ var Assembler = class _Assembler {
     const capture = this.collectSourceMetadata && this.canEmitBytes;
     const outputOffset = capture ? this.outputWriter.toOutputOffset(this.currentTargetBaseAddress) : -1;
     const frame = this.createInstructionFrame(
-      { ...node.instruction, operands },
+      { ...node.instruction, operands: operands2 },
       node.prepared,
       bindingFailure
     );
@@ -23532,6 +24377,8 @@ var Assembler = class _Assembler {
       this.setWritePosition(0);
     }
     this.structEngine.data.reset();
+    this.structEngine.typed.reset();
+    this.textEncoding.reset();
     if (stage === "resolveLayout") {
       this.forwardLabels = {};
       this.backwardLabels = {};
@@ -24119,6 +24966,28 @@ var Assembler = class _Assembler {
       this.currentLine = sourceCommand.source.line;
     }
     if (node.kind === "capture") {
+      if (node.captureKind === "dataType") {
+        const [, name4] = node.header.words;
+        if (node.header.words.length !== 2 || !node.footer || node.footer.words.length !== 1) {
+          throw new Error("Expected dataType Name followed by fields and endDataType.");
+        }
+        const declarations = node.commands.map((command) => {
+          if (!("source" in command)) throw new Error("Expected a dataType field.");
+          return command.command;
+        });
+        this.structEngine.typed.define(name4, declarations);
+        this.recordSymbolDefinition("struct", name4);
+        for (const command of node.commands) {
+          if (!("source" in command)) continue;
+          const field = /^\.(\w+):/.exec(command.command)?.[1];
+          if (field) {
+            this.currentFile = command.source.file;
+            this.currentLine = command.source.line;
+            this.recordSymbolDefinition("structMember", field, { containerName: name4 });
+          }
+        }
+        return;
+      }
       if (node.captureKind === "macro") {
         if (!node.footer) {
           return;
@@ -24264,6 +25133,7 @@ var Assembler = class _Assembler {
           this.executeAttributedCommand(command, () => this.dispatchLoweredNode(lowered));
           return;
         }
+        case "typedDataStruct":
         case "struct":
         case "endStruct":
         case "dataStruct":
@@ -31341,7 +32211,7 @@ function historyPayload(value) {
 }
 var MAGIC2 = Buffer.from([85, 72, 66, 1]);
 var MAX_ROWS = 1024;
-var MAX_BYTES = 32 * 1024 * 1024;
+var MAX_BYTES2 = 32 * 1024 * 1024;
 var TARGET_BYTES = 256 * 1024;
 var CACHE_BYTES = 4 * 1024 * 1024;
 var utf82 = new TextDecoder3("utf-8", { fatal: true });
@@ -31365,7 +32235,7 @@ var encodeRuntimeHistory = (values) => {
   });
   const directoryBytes = (values.length + 1) * 4;
   const size = directoryBytes + records.reduce((n, record7) => n + record7.length, 0);
-  if (size > MAX_BYTES) {
+  if (size > MAX_BYTES2) {
     throw new Error("Runtime history block exceeds its decoded byte limit.");
   }
   const body = Buffer.allocUnsafe(size);
@@ -31390,7 +32260,7 @@ var decodeHistoryBlock = (encoded) => {
   }
   const count2 = bytes3.readUInt32LE(4);
   const size = bytes3.readUInt32LE(8);
-  if (!count2 || count2 > MAX_ROWS || size < (count2 + 1) * 4 + count2 || size > MAX_BYTES) {
+  if (!count2 || count2 > MAX_ROWS || size < (count2 + 1) * 4 + count2 || size > MAX_BYTES2) {
     throw new Error("Invalid runtime history block bounds.");
   }
   const body = inflateSync2(bytes3.subarray(16), {
@@ -42053,10 +42923,10 @@ var AudioWAV = class extends data_buffer_default {
    */
   static decodeLIST(chunk2, options = {}) {
     debug2("decodeLIST");
-    const list2 = _a.#chunkBuffer(chunk2, 4);
-    const chunkID = list2.readString(4);
-    const size = list2.readUInt32(true);
-    const type = list2.readString(4);
+    const list3 = _a.#chunkBuffer(chunk2, 4);
+    const chunkID = list3.readString(4);
+    const size = list3.readUInt32(true);
+    const type = list3.readString(4);
     const value = {
       chunkID,
       size,
@@ -42064,11 +42934,11 @@ var AudioWAV = class extends data_buffer_default {
     };
     switch (type) {
       case "INFO": {
-        value.data = _a.decodeLISTINFO(list2, options);
+        value.data = _a.decodeLISTINFO(list3, options);
         break;
       }
       case "adtl": {
-        value.data = _a.decodeLISTadtl(list2, options);
+        value.data = _a.decodeLISTadtl(list3, options);
         break;
       }
       default: {
@@ -42202,7 +43072,7 @@ var AudioWAV = class extends data_buffer_default {
     const _chunkID = tlst.readString(4);
     const size = tlst.readUInt32(true);
     debug2("decodeTLST size", size);
-    const list2 = tlst.readUInt32(true);
+    const list3 = tlst.readUInt32(true);
     const name4 = tlst.readString(4);
     const type = tlst.readUInt32(true);
     const triggerOn1 = tlst.readUInt8();
@@ -42222,7 +43092,7 @@ var AudioWAV = class extends data_buffer_default {
       extraData = tlst.readUInt32(true);
     }
     const value = {
-      list: list2.toString(),
+      list: list3.toString(),
       name: name4,
       type,
       triggerOn1,
@@ -43022,7 +43892,7 @@ _a = AudioWAV;
 var audio_wav_default = AudioWAV;
 
 // packages/assets/src/native/wasm-binary.ts
-var NATIVE_WASM_BASE64 = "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ApSOwIAAQQBBgI7AgAA2AoiOwIAAQQBBkI7AgAA2ApyOwIAAQQBBiI7AgAA2ApCOwIAAQQBBmI7AgAA2AqSOwIAAQQBBkI7AgAA2ApiOwIAAQQBBoI7AgAA2AqyOwIAAQQBBmI7AgAA2AqCOwIAAQQBBqI7AgAA2ArSOwIAAQQBBoI7AgAA2AqiOwIAAQQBBsI7AgAA2AryOwIAAQQBBqI7AgAA2ArCOwIAAQQBBuI7AgAA2AsSOwIAAQQBBsI7AgAA2AriOwIAAQQBBACgCuJDAgAAiAEF/IAAbNgKwkMCAAEEAQQA2AvyNwIAAQQBBwI7AgAA2AsyOwIAAQQBBuI7AgAA2AsCOwIAAQQBBwI7AgAA2AsiOwIAAQQBByI7AgAA2AtSOwIAAQQBByI7AgAA2AtCOwIAAQQBB0I7AgAA2AtyOwIAAQQBB0I7AgAA2AtiOwIAAQQBB2I7AgAA2AuSOwIAAQQBB2I7AgAA2AuCOwIAAQQBB4I7AgAA2AuyOwIAAQQBB4I7AgAA2AuiOwIAAQQBB6I7AgAA2AvSOwIAAQQBB6I7AgAA2AvCOwIAAQQBB8I7AgAA2AvyOwIAAQQBB+I7AgAA2AoSPwIAAQQBB8I7AgAA2AviOwIAAQQBB+I7AgAA2AoCPwIAAQQBBgI/AgAA2AoyPwIAAQQBBiI/AgAA2ApSPwIAAQQBBgI/AgAA2AoiPwIAAQQBBiI/AgAA2ApCPwIAAQQBBkI/AgAA2ApyPwIAAQQBBkI/AgAA2ApiPwIAAQQBBmI/AgAA2AqSPwIAAQQBBmI/AgAA2AqCPwIAAQQBBoI/AgAA2AqyPwIAAQQBBoI/AgAA2AqiPwIAAQQBBqI/AgAA2ArSPwIAAQQBBqI/AgAA2ArCPwIAAQQBBsI/AgAA2AryPwIAAQQBBsI/AgAA2AriPwIAAQQBBuI/AgAA2AsSPwIAAQQBBuI/AgAA2AsCPwIAAQQBBwI/AgAA2AsyPwIAAQQBBwI/AgAA2AsiPwIAAQQBByI/AgAA2AtSPwIAAQQBB0I/AgAA2AtyPwIAAQQBByI/AgAA2AtCPwIAAQQBB2I/AgAA2AuSPwIAAQQBB0I/AgAA2AtiPwIAAQQBB4I/AgAA2AuyPwIAAQQBB2I/AgAA2AuCPwIAAQQBB6I/AgAA2AvSPwIAAQQBB4I/AgAA2AuiPwIAAQQBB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CyADEIGAgIAAIgZFDQACQEF8QXggBCgCACIBQQNxGyABQXhxaiIBIAMgASADSRsiA0UNACAGIAAgA/wKAAALIAAQhoCAgAAgBiEBCyABC5IDAQR/IAAoAgwhAgJAAkACQAJAIAFBgAJJDQAgACgCGCEDAkACQAJAIAIgAEcNACAAQRRBECAAKAIUIgIbaigCACIBDQFBACECDAILIAAoAggiASACNgIMIAIgATYCCAwBCyAAQRRqIABBEGogAhshBANAIAQhBSABIgJBFGogAkEQaiACKAIUIgEbIQQgAkEUQRAgARtqKAIAIgENAAsgBUEANgIACyADRQ0CAkACQCAAIAAoAhxBAnRB8IzAgABqIgEoAgBGDQAgAygCECAARg0BIAMgAjYCFCACDQMMBAsgASACNgIAIAJFDQQMAgsgAyACNgIQIAINAQwCCwJAIAIgACgCCCIERg0AIAQgAjYCDCACIAQ2AggPC0EAQQAoAoiQwIAAQX4gAUEDdndxNgKIkMCAAA8LIAIgAzYCGAJAIAAoAhAiAUUNACACIAE2AhAgASACNgIYCyAAKAIUIgFFDQAgAiABNgIUIAEgAjYCGA8LDwtBAEEAKAKMkMCAAEF+IAAoAhx3cTYCjJDAgAAL7gYBBH8gACABaiECAkACQAJAAkACQCAAKAIEIgNBAXENACADQQJxRQ0BIAAoAgAiAyABaiEBAkAgACADayIAQQAoApiQwIAARw0AIAIoAgRBA3FBA0cNAUEAIAE2ApCQwIAAIAIgAigCBEF+cTYCBCAAIAFBAXI2AgQgAiABNgIADwsgACADEJSAgIAACwJAAkACQCACKAIEIgNBAnENACACQQAoApyQwIAARg0CIAJBACgCmJDAgABGDQQgAiADQXhxIgMQlICAgAAgACADIAFqIgFBAXI2AgQgACABaiABNgIAIABBACgCmJDAgABHDQFBACABNgKQkMCAAA8LIAIgA0F+cTYCBCAAIAFBAXI2AgQgACABaiABNgIACwJAIAFBgAJJDQBBHyECIAFBgICACEkNBAwFCwJAAkBBACgCiJDAgAAiAkEBIAFBA3Z0IgNxDQBBACACIANyNgKIkMCAACABQfgBcUGAjsCAAGoiASECDAELIAFB+AFxIgFBgI7AgABqIQIgAUGIjsCAAGooAgAhAQsgAiAANgIIIAEgADYCDCAAIAI2AgwgACABNgIIDwtBACAANgKckMCAAEEAQQAoApSQwIAAIAFqIgE2ApSQwIAAIAAgAUEBcjYCBCAAQQAoApiQwIAARw0AQQBBADYCkJDAgABBAEEANgKYkMCAAAsPC0EAIAA2ApiQwIAAQQBBACgCkJDAgAAgAWoiATYCkJDAgAAgACABQQFyNgIEIAAgAWogATYCAA8LIAFBJiABQQh2ZyICa3ZBAXEgAkEBdHJBPnMhAgsgAEIANwIQIAAgAjYCHCACQQJ0QfCMwIAAaiEDAkBBACgCjJDAgABBASACdCIEcQ0AIAMgADYCACAAIAM2AhggACAANgIMIAAgADYCCEEAQQAoAoyQwIAAIARyNgKMkMCAAA8LAkACQAJAIAMoAgAiBCgCBEF4cSABRw0AIAQhAgwBCyABQQBBGSACQQF2ayACQR9GG3QhAwNAIAQgA0EddkEEcWoiBSgCECICRQ0CIANBAXQhAyACIQQgAigCBEF4cSABRw0ACwsgAigCCCIBIAA2AgwgAiAANgIIIABBADYCGCAAIAI2AgwgACABNgIIDwsgBUEQaiAANgIAIAAgBDYCGCAAIAA2AgwgACAANgIICw0AIAEgABCXgICAAAALDQAgASAAELyAgIAAAAtHAQF/I4CAgIAAQSBrIgMkgICAgAAgAyABNgIQIAMgADYCDCADQQE7ARwgAyACNgIYIAMgA0EMajYCFCADQRRqEJ2AgIAAAAuBAQEBf0EAIQQCQAJAIANBAE4NAEEBIQFBBCECDAELAkACQCABRQ0AIAIgAUEBIAMQk4CAgAAhBAwBCyADEIGAgIAAIQQLAkACQCAEDQBBASEBIABBATYCBAwBCyAAIAQ2AgRBACEBC0EIIQIgAyEECyAAIAJqIAQ2AgAgACABNgIAC3sBA38jgICAgABBEGsiASSAgICAACABQQRqIAAoAgAiAiAAKAIEIAJBAXQiAkEIIAJBCEsbIgIQmYCAgAACQCABKAIEQQFHDQAgASgCCCABKAIMEIOAgIAAAAsgASgCCCEDIAAgAjYCACAAIAM2AgQgAUEQaiSAgICAAAsUACABIAAoAgAgACgCBBCcgICAAAuyCgELfwJAAkAgACgCCCIDQYCAgMABcUUNAAJAAkACQAJAAkAgA0GAgICAAXFFDQAgAC8BDiIEDQFBACECDAILAkAgAkEQSQ0AIAIgASABQQNqQXxxIgVrIgZqIgdBA3EhCEEAIQlBACEKAkAgASAFRg0AQQAhBEEAIQoCQCAGQXxLDQBBACEEQQAhCgNAIAogASAEaiILLAAAQb9/SmogC0EBaiwAAEG/f0pqIAtBAmosAABBv39KaiALQQNqLAAAQb9/SmohCiAEQQRqIgQNAAsLIAEgBGohCwNAIAogCywAAEG/f0pqIQogC0EBaiELIAZBAWoiBg0ACwsCQCAIRQ0AIAUgB0H8////B3FqIgssAABBv39KIQkgCEEBRg0AIAkgCywAAUG/f0pqIQkgCEECRg0AIAkgCywAAkG/f0pqIQkLIAdBAnYhCCAJIApqIQQDQCAFIQkgCEUNBSAIQcABIAhBwAFJGyIHQQNxIQwCQAJAIAdBAnQiDUHwB3EiCg0AQQAhCwwBCyAJIApqIQZBACELIAkhCgNAIApBDGooAgAiBUF/c0EHdiAFQQZ2ckGBgoQIcSAKQQhqKAIAIgVBf3NBB3YgBUEGdnJBgYKECHEgCkEEaigCACIFQX9zQQd2IAVBBnZyQYGChAhxIAooAgAiBUF/c0EHdiAFQQZ2ckGBgoQIcSALampqaiELIApBEGoiCiAGRw0ACwsgCCAHayEIIAkgDWohBSALQQh2Qf+B/AdxIAtB/4H8B3FqQYGABGxBEHYgBGohBCAMRQ0ACyAJIAdB/AFxQQJ0aiILKAIAIgpBf3NBB3YgCkEGdnJBgYKECHEhCgJAIAxBAUYNACALKAIEIgVBf3NBB3YgBUEGdnJBgYKECHEgCmohCiAMQQJGDQAgCygCCCILQX9zQQd2IAtBBnZyQYGChAhxIApqIQoLIApBCHZB/4EccSAKQf+B/AdxakGBgARsQRB2IARqIQQMBAsCQCACDQBBACEEDAQLIAJBA3EhC0EAIQVBACEEAkAgAkEESQ0AIAJBDHEhBkEAIQRBACEFA0AgBCABIAVqIgosAABBv39KaiAKQQFqLAAAQb9/SmogCkECaiwAAEG/f0pqIApBA2osAABBv39KaiEEIAYgBUEEaiIFRw0ACyALRQ0ECyABIAVqIQoDQCAEIAosAABBv39KaiEEIApBAWohCiALQX9qIgsNAAwECwsgASACaiEGQQAhAiABIQsgBCEFA0AgCyIKIAZGDQICQAJAIAosAAAiC0F/TA0AIApBAWohCwwBCwJAIAtBYE8NACAKQQJqIQsMAQsgCkEEQQMgC0FvSxtqIQsLIAsgCmsgAmohAiAFQX9qIgUNAAsLQQAhBQsgBCAFayEECyAEIAAvAQwiCk8NACAKIARrIQlBACEKQQAhCAJAAkACQCADQR12QQNxDgQCAAECAgsgCSEIDAELIAlB/v8DcUEBdiEICyADQf///wBxIQQgACgCBCEFIAAoAgAhBgJAA0AgCkH//wNxIAhB//8DcU8NAUEBIQsgCkEBaiEKIAYgBCAFKAIQEYCAgIAAgICAgAANAwwACwtBASELIAYgASACIAUoAgwRgYCAgACAgICAAA0BIAkgCGtB//8DcSEIQQAhCgNAAkAgCkH//wNxIAhJDQBBAA8LQQEhCyAKQQFqIQogBiAEIAUoAhARgICAgACAgICAAA0CDAALCyAAKAIAIAEgAiAAKAIEKAIMEYGAgIAAgICAgAAhCwsgCws4AgF/AX4jgICAgABBEGsiASSAgICAACAAKQIAIQIgASAANgIMIAEgAjcCBCABQQRqEKqAgIAAAAv0BAEIfyOAgICAAEEQayIEJICAgIAAAkACQAJAIANBAXENACACLQAAIgUNAUEAIQUMAgsgACACIANBAXYgASgCDBGBgICAAICAgIAAIQUMAQsgASgCDCEGQQAhBwNAIAJBAWohCAJAAkACQAJAAkAgBcBBf0oNACAFQf8BcSIJQYABRg0BIAlBwAFHDQMgBCABNgIEIAQgADYCACAEQqCAgIAGNwIIIAMgB0EDdGoiBSgCACAEIAUoAgQRgICAgACAgICAAEUNAkEBIQUMBgsCQCAAIAggBUH/AXEiBSAGEYGAgIAAgICAgAANACAIIAVqIQIMBAtBASEFDAULAkAgACACQQNqIgUgAi8AASICIAYRgYCAgACAgICAAA0AIAUgAmohAgwDC0EBIQUMBAsgB0EBaiEHIAghAgwBC0GggICABiEKAkAgBUEBcUUNACACQQVqIQggAigAASEKC0EAIQkCQAJAIAVBAnENAEEAIQsgCCECDAELIAhBAmohAiAILwAAIQsLAkACQCAFQQRxDQAgAiEIDAELIAJBAmohCCACLwAAIQkLAkACQCAFQQhxDQAgCCECDAELIAhBAmohAiAILwAAIQcLAkAgBUEQcUUNACADIAtB//8DcUEDdGovAQQhCwsCQCAFQSBxRQ0AIAMgCUH//wNxQQN0ai8BBCEJCyAEIAk7AQ4gBCALOwEMIAQgCjYCCCAEIAE2AgQgBCAANgIAAkAgAyAHQQN0aiIFKAIAIAQgBSgCBBGAgICAAICAgIAARQ0AQQEhBQwDCyAHQQFqIQcLIAItAAAiBQ0AC0EAIQULIARBEGokgICAgAAgBQvfBgILfwF+I4CAgIAAQRBrIgIkgICAgABBCiEDIAAoAgAiBCEFAkAgBEHoB0kNAEEKIQMgBCEFA0AgAkEGaiADaiIGQXxqIAUiACAAQZDOAG4iBUGQzgBsayIHQf//A3FB5ABuIghBAXQvAIiFwIAAOwAAIAZBfmogByAIQeQAbGtB//8DcUEBdC8AiIXAgAA7AAAgA0F8aiEDIABB/6ziBEsNAAsLAkACQCAFQQlLDQAgBSEADAELIAJBBmogA0F+aiIDaiAFIAVB//8DcUHkAG4iAEHkAGxrQf//A3FBAXQvAIiFwIAAOwAACwJAAkAgBEUNACAARQ0BCyACQQZqIANBf2oiA2ogAEEBdC0AiYXAgAA6AAALQStBfyABKAIIIgBBgICAAXEiBRshBCAAQYCAgARxQRd2IQkgAkEGaiADaiEKAkACQCAFQRV2QQogA2siC2oiByABLwEMIghPDQACQAJAAkAgAEGAgIAIcQ0AIAggB2shDEEAIQNBACEIAkACQAJAIABBHXZBA3EOBAIAAQACCyAMIQgMAQsgDEH+/wNxQQF2IQgLIABB////AHEhByABKAIEIQYgASgCACEFA0AgA0H//wNxIAhB//8DcU8NAkEBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMBQsLIAEgASkCCCINp0GAgID/eXFBsICAgAJyNgIIQQEhACABKAIAIgUgASgCBCIGIAQgCRCggICAAA0DQQAhAyAIIAdrQf//A3EhBwNAIANB//8DcSAHTw0CQQEhACADQQFqIQMgBUEwIAYoAhARgICAgACAgICAAEUNAAwECwtBASEAIAUgBiAEIAkQoICAgAANAiAFIAogCyAGKAIMEYGAgIAAgICAgAANAiAMIAhrQf//A3EhCEEAIQMDQAJAIANB//8DcSAISQ0AQQAhAAwEC0EBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMAwsLQQEhACAFIAogCyAGKAIMEYGAgIAAgICAgAANASABIA03AghBACEADAELQQEhACABKAIAIgMgASgCBCIFIAQgCRCggICAAA0AIAMgCiALIAUoAgwRgYCAgACAgICAACEACyACQRBqJICAgIAAIAALRgACQCACQX9GDQAgACACIAEoAhARgICAgACAgICAAEUNAEEBDwsCQCADDQBBAA8LIAAgA0EAIAEoAgwRgYCAgACAgICAAAsSACABQYmHwIAAQRgQnICAgAALEgAgAUHphsCAAEEgEJyAgIAAC1IBAX8jgICAgABBEGsiACSAgICAACAAQRw2AgQgAEHQicCAADYCACAAQYSAgIAArUIghiAArYQ3AwhBzYHAgAAgAEEIakHsicCAABCYgICAAAALEwBB0IbAgABBMyAAEJiAgIAAAAvJAQECfyOAgICAAEEQayIEJICAgIAAQQBBACgCzJDAgAAiBUEBajYCzJDAgAACQCAFQQBIDQACQAJAQQAtAMSQwIAADQBBAEEBOgDEkMCAAEEAQQAoAsCQwIAAQQFqNgLAkMCAAEEAKALIkMCAACIFQX9MDQIgBUEBaiIBIAVODQEQo4CAgAAACyAEQQhqIAAgASgCGBGCgICAAICAgIAADAELQQAgAUF/ajYCyJDAgABBAEEAOgDEkMCAACACRQ0AEKaAgIAAAAsACwMAAAsJACAAQQA2AgALHgAgAEEAKQKoiMCAADcCCCAAQQApAqCIwIAANwIACw4AQQBBAToA0JDAgAAACwsAIAAQq4CAgAAAC4wBAQN/I4CAgIAAQRBrIgEkgICAgAACQCAAKAIAIgIoAgQiA0EBcUUNACACKAIAIQIgASADQQF2NgIEIAEgAjYCACABQeiHwIAAIAAoAggiAC0ACCAALQAJEKWAgIAAAAsgAUF/NgIAIAEgADYCDCABQYSIwIAAIAAoAggiAC0ACCAALQAJEKWAgIAAAAuAAQEDfwJAAkACQCAAKAIAIgFBAUgNACAAKAIEIgJBfGooAgAiAEF4cSIDQQRBCCAAQQNxIgAbIAFqSQ0BAkAgAEUNACADIAFBJ2pLDQMLIAIQhoCAgAALDwtBwIjAgABB8IjAgAAQh4CAgAAAC0GAicCAAEGwicCAABCHgICAAAALVAACQCAAKAIAQX9GDQAgASgCACAAKAIEIAAoAgggASgCBCgCDBGBgICAAICAgIAADwsgASgCACABKAIEIAAoAgwoAgAiACgCACAAKAIEEJ6AgIAAC/0BAgJ/AX4jgICAgABBIGsiAiSAgICAAAJAIAEoAgBBf0cNACABKAIMIQMgAkEANgIYIAJCgICAgBA3AhAgAkEQakHQh8CAACADKAIAIgMoAgAgAygCBBCegICAABogAiACKAIYIgM2AgggAiACKQIQIgQ3AwAgASADNgIIIAEgBDcCAAsgASgCCCEDIAFBADYCCCABKQIAIQQgAUKAgICAEDcCACACIAM2AhggAiAENwMQAkBBDBCBgICAACIBDQBBBEEMEJaAgIAAAAsgASACKAIYNgIIIAEgAikDEDcCACAAQYyKwIAANgIEIAAgATYCACACQSBqJICAgIAAC6EBAgJ/AX4jgICAgABBIGsiAiSAgICAAAJAIAEoAgBBf0cNACABKAIMIQMgAkEANgIcIAJCgICAgBA3AhQgAkEUakHQh8CAACADKAIAIgMoAgAgAygCBBCegICAABogAiACKAIcIgM2AhAgAiACKQIUIgQ3AwggASADNgIIIAEgBDcCAAsgAEGMisCAADYCBCAAIAE2AgAgAkEgaiSAgICAAAufAQEBfyOAgICAAEEQayIDJICAgIAAAkAgAiABaiIBIAJPDQBBAEEAEIOAgIAAAAsgA0EEaiAAKAIAIgIgACgCBCACQQF0IgIgASACIAFLGyICQQggAkEISxsiAhCxgICAAAJAIAMoAgRBAUcNACADKAIIIAMoAgwQg4CAgAAACyADKAIIIQEgACACNgIAIAAgATYCBCADQRBqJICAgIAAC4EBAQF/QQAhBAJAAkAgA0EATg0AQQEhAUEEIQIMAQsCQAJAIAFFDQAgAiABQQEgAxCTgICAACEEDAELIAMQgYCAgAAhBAsCQAJAIAQNAEEBIQEgAEEBNgIEDAELIAAgBDYCBEEAIQELQQghAiADIQQLIAAgAmogBDYCACAAIAE2AgALfgEDfwJAAkACQCAAKAIAIgFFDQAgACgCBCICQXxqKAIAIgBBeHEiA0EEQQggAEEDcSIAGyABakkNAQJAIABFDQAgAyABQSdqSw0DCyACEIaAgIAACw8LQcCIwIAAQfCIwIAAEIeAgIAAAAtBgInAgABBsInAgAAQh4CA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ACAFQQFxIQogBUH+////A3EhCUEAIQIDQCAHIAJqIgUgBSkDACIIQn+FQgeIQoGChIiQoMCAAYMgCEL//v379+/fv/8AhHw3AwAgBUEIaiIFIAUpAwAiCEJ/hUIHiEKBgoSIkKDAgAGDIAhC//79+/fv37//AIR8NwMAIAJBEGohAiAJQX5qIgkNAAsgCkUNAQsgByACaiICIAIpAwAiCEJ/hUIHiEKBgoSIkKDAgAGDIAhC//79+/fv37//AIR8NwMACwJAAkAgBEEISQ0AIAcgBGogBykAADcAAAwBCyAERQ0AIAdBCGogByAE/AoAAAtBACEFA0AgBSICQQFqIQUCQCAHIAJqIgotAABBgAFHDQAgByAFQWxsaiEOIAdBACACa0EUbGpBbGohDAJAA0AgAyAMNQIAQpX4qfqXt96bnn9+pyILcSIJIQ0CQCAHIAlqKQAAQoCBgoSIkKDAgH+DIghCAFINAEEIIQQgCSENA0AgDSAEaiENIARBCGohBCAHIA0gA3EiDWopAABCgIGChIiQoMCAf4MiCFANAAsLAkAgByAIeqdBA3YgDWogA3EiDWosAABBAEgNACAHKQMAQoCBgoSIkKDAgH+DeqdBA3YhDQsCQCANIAlrIAIgCWtzIANxQQhJDQAgByANaiIJLQAAIQQgCSALQRl2Igs6AAAgByANQXhqIANxakEIaiALOgAAIAcgDUFsbGoiCUFsaiENIARB/wFGDQIgDigAACELIA4gDSgAADYAACANIAs2AAAgDigABCENIA4gCUFwaiILKAAANgAEIAsgDTYAACAOKAAIIQ0gDiAJQXRqIgsoAAA2AAggCyANNgAAIA4oAAwhDSAOIAlBeGoiCygAADYADCALIA02AAAgDigAECENIA4gCUF8aiIJKAAANgAQIAkgDTYAAAwBCwsgCiALQRl2Igk6AAAgByACQXhqIANxakEIaiAJOgAADAELIApB/wE6AAAgByACQXhqIANxakEIakH/AToAACANIA4oABA2ABAgDSAOKQAINwAIIA0gDikAADcAAAsgAiADRw0ACwsgACAGIAFrNgIIC0F/DwtBoYfAgABBOUHAh8CAABCYgICAAAALQaGHwIAAQTlBwIfAgAAQmICAgAAAC0HAiMCAAEHwiMCAABCHgICAAAALQYCJwIAAQbCJwIAAEIeAgIAAAAuoAQEFfyAAKAIAIQEgABC/gICAAAJAIAAoAggiAiABIAAoAgwiA2tNDQAgACgCACEEAkACQCABIAJrIgUgAyAFayIDTQ0AIAQgAWsgA08NAQsgBCAFayEBAkAgBUECdCIDRQ0AIAAoAgQiBSABQQJ0aiAFIAJBAnRqIAP8CgAACyAAIAE2AggPCyADQQJ0IgJFDQAgACgCBCIAIAFBAnRqIAAgAvwKAAALC38BA38jgICAgABBEGsiASSAgICAACABQQRqIAAoAgAiAiAAKAIEIAJBAXQiAkEEIAJBBEsbIgJBBEEEEMCAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBCDgICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALrgECAn8BfkEBIQZBBCEHAkACQCAFrSADrX4iCEIgiKdFDQBBACEDDAELAkAgCKciA0GAgICAeCAEa00NAEEAIQMMAQsCQAJAAkACQCABRQ0AIAIgBSABbCAEIAMQk4CAgAAhBwwBCwJAIAMNACAEIQcMAgsgAxCBgICAACEHCyAHDQAgACAENgIEDAELIAAgBzYCBEEAIQYLQQghBwsgACAHaiADNgIAIAAgBjYCAAt/AQN/I4CAgIAAQRBrIgEkgICAgAAgAUEEaiAAKAIAIgIgACgCBCACQQF0IgJBBCACQQRLGyICQQJBAhDAgICAAAJAIAEoAgRBAUcNACABKAIIIAEoAgwQg4CAgAAACyABKAIIIQMgACACNgIAIAAgAzYCBCABQRBqJICAgIAAC6MBAQF/I4CAgIAAQRBrIgMkgICAgAACQCACIAFqIgEgAk8NAEEAQQAQg4CAgAAACyADQQRqIAAoAgAiAiAAKAIEIAJBAXQiAiABIAIgAUsbIgJBCCACQQhLGyICQQFBARDAgICAAAJAIAMoAgRBAUcNACADKAIIIAMoAgwQg4CAgAAACyADKAIIIQEgACACNgIAIAAgATYCBCADQRBqJICAgIAACwvPEAIAQYCAwAAL4AwWc2xpY2UgaW5kZXggc3RhcnRzIGF0IMANIGJ1dCBlbmRzIGF0IMAAIGluZGV4IG91dCBvZiBib3VuZHM6IHRoZSBsZW4gaXMgwBIgYnV0IHRoZSBpbmRleCBpcyDAABJyYW5nZSBzdGFydCBpbmRleCDAIiBvdXQgb2YgcmFuZ2UgZm9yIHNsaWNlIG9mIGxlbmd0aCDAABByYW5nZSBlbmQgaW5kZXggwCIgb3V0IG9mIHJhbmdlIGZvciBzbGljZSBvZiBsZW5ndGggwABjb3JlL3NyYy9zb21fbHoucnMAL2NhcmdvL3JlZ2lzdHJ5LzI1Y2RkNTdmYWU5ZjA0NjIvaGFzaGJyb3duLTAuMTcuMS9zcmMvcmF3LnJzAC9ydXN0Yy8wZWYxYmMzODYwNTk1OTZkYWRhOGZiNjViNTA0MjVhYWIyZWE2MzdhL2xpYnJhcnkvc3RkL3NyYy9zeXMvc3luYy9yd2xvY2svbm9fdGhyZWFkcy5ycwBjb3JlL3NyYy9icnIucnMAY29yZS9zcmMvcGxhbmFyLnJzAC9ydXN0Yy8wZWYxYmMzODYwNTk1OTZkYWRhOGZiNjViNTA0MjVhYWIyZWE2MzdhL2xpYnJhcnkvYWxsb2Mvc3JjL3Jhd192ZWMvbW9kLnJzAC9jYXJnby9yZWdpc3RyeS8yNWNkZDU3ZmFlOWYwNDYyL2RsbWFsbG9jLTAuMi4xNC9zcmMvZGxtYWxsb2MucnMAd2FzbS9zcmMvbGliLnJzAAAAMgIQAA8AAAA2AAAAIQAAADICEAAPAAAAFAAAACoAAABjYXBhY2l0eSBvdmVyZmxvdwAAAKABEABQAAAAHQAAAAUAAAAwMDAxMDIwMzA0MDUwNjA3MDgwOTEwMTExMjEzMTQxNTE2MTcxODE5MjAyMTIyMjMyNDI1MjYyNzI4MjkzMDMxMzIzMzM0MzUzNjM3MzgzOTQwNDE0MjQzNDQ0NTQ2NDc0ODQ5NTA1MTUyNTM1NDU1NTY1NzU4NTk2MDYxNjI2MzY0NjU2NjY3Njg2OTcwNzE3MjczNzQ3NTc2Nzc3ODc5ODA4MTgyODM4NDg1ODY4Nzg4ODk5MDkxOTI5Mzk0OTU5Njk3OTg5OWF0dGVtcHQgdG8gZGl2aWRlIGJ5IHplcm9SZWZDZWxsIGFscmVhZHkgbXV0YWJseSBib3Jyb3dlZFJlZkNlbGwgYWxyZWFkeSBib3Jyb3dlZEhhc2ggdGFibGUgY2FwYWNpdHkgb3ZlcmZsb3cAAADiABAAPAAAACQAAAAoAAAABQAAAAwAAAAEAAAABgAAAAcAAAAIAAAAAAAAAAgAAAAEAAAACQAAAAoAAAALAAAADAAAAA0AAAAQAAAABAAAAA4AAAAPAAAAEAAAABEAAABc9ulf3AL2ufHBcGzyYcEkc81V+Y2OSWKwtOuFL7WeZGFzc2VydGlvbiBmYWlsZWQ6IHBzaXplID49IHNpemUgKyBtaW5fb3ZlcmhlYWQAAPEBEABAAAAA6QQAAAkAAABhc3NlcnRpb24gZmFpbGVkOiBwc2l6ZSA8PSBzaXplICsgbWF4X292ZXJoZWFkAADxARAAQAAAAO8EAAANAAAA8QEQAEAAAABNBQAAHgAAAHJ3bG9jayBvdmVyZmxvd2VkIHJlYWQgbG9ja3MfARAAXQAAABgAAAAsAAAAAAAAAAgAAAAEAAAAEgAAAAUAAAAMAAAABAAAABMAAAAAAAAA//////////8gBRAAAAAAAAAAAAAAAAAAfQEQAA8AAABIAAAAJAAAAH0BEAAPAAAALwAAABAAAAB9ARAADwAAAIkAAAAOAAAAfQEQAA8AAABsAAAALAAAAI0BEAASAAAAIAAAABwAAACNARAAEgAAAB0AAAAiAAAAjQEQABIAAAAcAAAAHAAAAI0BEAASAAAAPgAAABkAAACNARAAEgAAADUAAAAgAAAAjQEQABIAAAA0AAAAHgAAAB8AAAAPAAAABwAAAAMAAAABAAAAAAAAAM8AEAASAAAANwAAABAAAADPABAAEgAAADkAAAAWAAAAzwAQABIAAACTAAAALQAAAM8AEAASAAAAdQAAACkAAADPABAAEgAAAFEAAAAcAAAAzwAQABIAAABWAAAAGAAAAM8AEAASAAAARgAAACMAAAAAQeCMwAAL3AMAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEA/w8AAA==";
+var NATIVE_WASM_BASE64 = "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ApSOwIAAQQBBgI7AgAA2AoiOwIAAQQBBkI7AgAA2ApyOwIAAQQBBiI7AgAA2ApCOwIAAQQBBmI7AgAA2AqSOwIAAQQBBkI7AgAA2ApiOwIAAQQBBoI7AgAA2AqyOwIAAQQBBmI7AgAA2AqCOwIAAQQBBqI7AgAA2ArSOwIAAQQBBoI7AgAA2AqiOwIAAQQBBsI7AgAA2AryOwIAAQQBBqI7AgAA2ArCOwIAAQQBBuI7AgAA2AsSOwIAAQQBBsI7AgAA2AriOwIAAQQBBACgCuJDAgAAiAEF/IAAbNgKwkMCAAEEAQQA2AvyNwIAAQQBBwI7AgAA2AsyOwIAAQQBBuI7AgAA2AsCOwIAAQQBBwI7AgAA2AsiOwIAAQQBByI7AgAA2AtSOwIAAQQBByI7AgAA2AtCOwIAAQQBB0I7AgAA2AtyOwIAAQQBB0I7AgAA2AtiOwIAAQQBB2I7AgAA2AuSOwIAAQQBB2I7AgAA2AuCOwIAAQQBB4I7AgAA2AuyOwIAAQQBB4I7AgAA2AuiOwIAAQQBB6I7AgAA2AvSOwIAAQQBB6I7AgAA2AvCOwIAAQQBB8I7AgAA2AvyOwIAAQQBB+I7AgAA2AoSPwIAAQQBB8I7AgAA2AviOwIAAQQBB+I7AgAA2AoCPwIAAQQBBgI/AgAA2AoyPwIAAQQBBiI/AgAA2ApSPwIAAQQBBgI/AgAA2AoiPwIAAQQBBiI/AgAA2ApCPwIAAQQBBkI/AgAA2ApyPwIAAQQBBkI/AgAA2ApiPwIAAQQBBmI/AgAA2AqSPwIAAQQBBmI/AgAA2AqCPwIAAQQBBoI/AgAA2AqyPwIAAQQBBoI/AgAA2AqiPwIAAQQBBqI/AgAA2ArSPwIAAQQBBqI/AgAA2ArCPwIAAQQBBsI/AgAA2AryPwIAAQQBBsI/AgAA2AriPwIAAQQBBuI/AgAA2AsSPwIAAQQBBuI/AgAA2AsCPwIAAQQBBwI/AgAA2AsyPwIAAQQBBwI/AgAA2AsiPwIAAQQBByI/AgAA2AtSPwIAAQQBB0I/AgAA2AtyPwIAAQQBByI/AgAA2AtCPwIAAQQBB2I/AgAA2AuSPwIAAQQBB0I/AgAA2AtiPwIAAQQBB4I/AgAA2AuyPwIAAQQBB2I/AgAA2AuCPwIAAQQBB6I/AgAA2AvSPwIAAQQBB4I/AgAA2AuiPwIAAQQBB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BEsNAAsLAkACQCAFQQlLDQAgBSEADAELIAJBBmogA0F+aiIDaiAFIAVB//8DcUHkAG4iAEHkAGxrQf//A3FBAXQvAIiFwIAAOwAACwJAAkAgBEUNACAARQ0BCyACQQZqIANBf2oiA2ogAEEBdC0AiYXAgAA6AAALQStBfyABKAIIIgBBgICAAXEiBRshBCAAQYCAgARxQRd2IQkgAkEGaiADaiEKAkACQCAFQRV2QQogA2siC2oiByABLwEMIghPDQACQAJAAkAgAEGAgIAIcQ0AIAggB2shDEEAIQNBACEIAkACQAJAIABBHXZBA3EOBAIAAQACCyAMIQgMAQsgDEH+/wNxQQF2IQgLIABB////AHEhByABKAIEIQYgASgCACEFA0AgA0H//wNxIAhB//8DcU8NAkEBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMBQsLIAEgASkCCCINp0GAgID/eXFBsICAgAJyNgIIQQEhACABKAIAIgUgASgCBCIGIAQgCRCggICAAA0DQQAhAyAIIAdrQf//A3EhBwNAIANB//8DcSAHTw0CQQEhACADQQFqIQMgBUEwIAYoAhARgICAgACAgICAAEUNAAwECwtBASEAIAUgBiAEIAkQoICAgAANAiAFIAogCyAGKAIMEYGAgIAAgICAgAANAiAMIAhrQf//A3EhCEEAIQMDQAJAIANB//8DcSAISQ0AQQAhAAwEC0EBIQAgA0EBaiEDIAUgByAGKAIQEYCAgIAAgICAgABFDQAMAwsLQQEhACAFIAogCyAGKAIMEYGAgIAAgICAgAANASABIA03AghBACEADAELQQEhACABKAIAIgMgASgCBCIFIAQgCRCggICAAA0AIAMgCiALIAUoAgwRgYCAgACAgICAACEACyACQRBqJICAgIAAIAALRgACQCACQX9GDQAgACACIAEoAhARgICAgACAgICAAEUNAEEBDwsCQCADDQBBAA8LIAAgA0EAIAEoAgwRgYCAgACAgICAAAsSACABQYmHwIAAQRgQnICAgAALEgAgAUHphsCAAEEgEJyAgIAAC1IBAX8jgICAgABBEGsiACSAgICAACAAQRw2AgQgAEHQicCAADYCACAAQYSAgIAArUIghiAArYQ3AwhBzYHAgAAgAEEIakHsicCAABCYgICAAAALEwBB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t96bnn9+pyILcSIJIQ0CQCAHIAlqKQAAQoCBgoSIkKDAgH+DIghCAFINAEEIIQQgCSENA0AgDSAEaiENIARBCGohBCAHIA0gA3EiDWopAABCgIGChIiQoMCAf4MiCFANAAsLAkAgByAIeqdBA3YgDWogA3EiDWosAABBAEgNACAHKQMAQoCBgoSIkKDAgH+DeqdBA3YhDQsCQCANIAlrIAIgCWtzIANxQQhJDQAgByANaiIJLQAAIQQgCSALQRl2Igs6AAAgByANQXhqIANxakEIaiALOgAAIAcgDUFsbGoiCUFsaiENIARB/wFGDQIgDigAACELIA4gDSgAADYAACANIAs2AAAgDigABCENIA4gCUFwaiILKAAANgAEIAsgDTYAACAOKAAIIQ0gDiAJQXRqIgsoAAA2AAggCyANNgAAIA4oAAwhDSAOIAlBeGoiCygAADYADCALIA02AAAgDigAECENIA4gCUF8aiIJKAAANgAQIAkgDTYAAAwBCwsgCiALQRl2Igk6AAAgByACQXhqIANxakEIaiAJOgAADAELIApB/wE6AAAgByACQXhqIANxakEIakH/AToAACANIA4oABA2ABAgDSAOKQAINwAIIA0gDikAADcAAAsgAiADRw0ACwsgACAGIAFrNgIIC0F/DwtBoYfAgABBOUHAh8CAABCYgICAAAALQaGHwIAAQTlBwIfAgAAQmICAgAAAC0HAiMCAAEHwiMCAABCHgICAAAALQYCJwIAAQbCJwIAAEIeAgIAAAAuoAQEFfyAAKAIAIQEgABC/gICAAAJAIAAoAggiAiABIAAoAgwiA2tNDQAgACgCACEEAkACQCABIAJrIgUgAyAFayIDTQ0AIAQgAWsgA08NAQsgBCAFayEBAkAgBUECdCIDRQ0AIAAoAgQiBSABQQJ0aiAFIAJBAnRqIAP8CgAACyAAIAE2AggPCyADQQJ0IgJFDQAgACgCBCIAIAFBAnRqIAAgAvwKAAALC38BA38jgICAgABBEGsiASSAgICAACABQQRqIAAoAgAiAiAAKAIEIAJBAXQiAkEEIAJBBEsbIgJBBEEEEMCAgIAAAkAgASgCBEEBRw0AIAEoAgggASgCDBCDgICAAAALIAEoAgghAyAAIAI2AgAgACADNgIEIAFBEGokgICAgAALrgECAn8BfkEBIQZBBCEHAkAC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fQEQAA8AAABIAAAAJAAAAH0BEAAPAAAALwAAABAAAAB9ARAADwAAAIkAAAAOAAAAfQEQAA8AAABsAAAALAAAAI0BEAASAAAAJAAAABwAAACNARAAEgAAACEAAAAiAAAAjQEQABIAAAAgAAAAHAAAAI0BEAASAAAAQgAAABkAAACNARAAEgAAADkAAAAgAAAAjQEQABIAAAA4AAAAHgAAAB8AAAAPAAAABwAAAAMAAAABAAAAAAAAAM8AEAASAAAANwAAABAAAADPABAAEgAAADkAAAAWAAAAzwAQABIAAACTAAAALQAAAM8AEAASAAAAdQAAACkAAADPABAAEgAAAFEAAAAcAAAAzwAQABIAAABWAAAAGAAAAM8AEAASAAAARgAAACMAAAAAQeCMwAAL3AMAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEA/w8AAA==";
 
 // packages/assets/src/native/index.ts
 var WASM_FUNCTIONS = [
@@ -43112,6 +43982,9 @@ function nativeCodecs() {
 // packages/assets/src/snes.ts
 var NATIVE_PLANAR_MIN_BYTES = 16384;
 var planeOffset = (depth, plane, row) => {
+  if (depth === 1) {
+    return row;
+  }
   if (depth === 3 && plane === 2) {
     return 16 + row;
   }
@@ -43436,7 +44309,7 @@ var nativeEncoder = (id2, kind, output, modelField, encode2, decode) => Object.f
 });
 var snesNativeEncoders = Object.freeze(
   [
-    ...[2, 3, 4, 8].map(
+    ...[1, 2, 3, 4, 8].map(
       (depth) => nativeEncoder(
         `snes.tile.${depth}bpp`,
         "snes-planar-tiles",
@@ -46481,7 +47354,7 @@ function byteAnchorRegions(anchors, length) {
 
 // packages/assets/src/image-conversion.ts
 var isRecord19 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-var isPlanarDepth = (value) => value === 2 || value === 3 || value === 4 || value === 8;
+var isPlanarDepth = (value) => value === 1 || value === 2 || value === 3 || value === 4 || value === 8;
 var isSourceBitDepth = (value) => value === 1 || value === 2 || value === 4 || value === 8;
 var isRgbaTuple = (value) => Array.isArray(value) && value.length === 4 && value.every(
   (channel) => typeof channel === "number" && Number.isInteger(channel) && channel >= 0 && channel <= 255
@@ -47016,7 +47889,7 @@ function withImageEncoders(native) {
       ...encoder,
       inputKinds: [...encoder.inputKinds, "indexed-image", "rgba-image"],
       encode: (document2, options, resources2) => {
-        const { anchors, ...tileOptions } = options;
+        const { anchors, startByte, byteLength, ...tileOptions } = options;
         const image = document2.kind === "indexed-image" || document2.kind === "rgba-image";
         const result = image ? {
           ...encodeImage(document2, tileOptions, resources2, encoder.id),
@@ -47025,15 +47898,29 @@ function withImageEncoders(native) {
             verification: "PNG indexes, palette, and RGBA reconstruction"
           }
         } : encoder.encode(document2, tileOptions, resources2);
-        if (anchors === void 0) {
+        if (anchors === void 0 && startByte === void 0 && byteLength === void 0) {
           return result;
         }
         const primary = result.outputs[encoder.primaryOutput];
-        const regions = byteAnchorRegions(anchors, primary.bytes.length);
+        let bytes3 = primary.bytes;
+        if (startByte !== void 0 || byteLength !== void 0) {
+          if (typeof startByte !== "number" || typeof byteLength !== "number") {
+            throw new Error("A tile byte slice requires numeric startByte and byteLength.");
+          }
+          integer2(startByte, "startByte", 0, bytes3.length);
+          integer2(byteLength, "byteLength", 1, bytes3.length - startByte);
+          bytes3 = bytes3.subarray(startByte, startByte + byteLength);
+        }
+        const sliceOptions = startByte === void 0 ? {} : { startByte, byteLength };
+        const regions = byteAnchorRegions(anchors, bytes3.length);
         return {
           ...result,
-          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
-          normalizedOptions: { ...result.normalizedOptions, anchors }
+          outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, bytes: bytes3, regions } },
+          normalizedOptions: {
+            ...result.normalizedOptions,
+            ...sliceOptions,
+            ...anchors === void 0 ? {} : { anchors }
+          }
         };
       }
     });
@@ -56181,8 +57068,8 @@ var operandsFor = (specification2, bytes3, logicalAddress) => {
       return [];
   }
 };
-var targetFor = (specification2, operands, state, logicalAddress) => {
-  const operand = operands.length > 0 ? operands[0] : void 0;
+var targetFor = (specification2, operands2, state, logicalAddress) => {
+  const operand = operands2.length > 0 ? operands2[0] : void 0;
   if (!operand) {
     return void 0;
   }
@@ -56201,13 +57088,13 @@ var targetFor = (specification2, operands, state, logicalAddress) => {
   }
   return void 0;
 };
-var referencesFor = (specification2, operands, state, logicalAddress) => {
+var referencesFor = (specification2, operands2, state, logicalAddress) => {
   const { mnemonic, mode: mode3 } = specification2;
   const isBranch = conditionalBranches.has(mnemonic) || mnemonic === "BRA" || mnemonic === "BRL";
   const isCall = mnemonic === "JSR" || mnemonic === "JSL";
   const isJump = mnemonic === "JMP" || mnemonic === "JML";
   if (isBranch || isCall || isJump) {
-    const target = targetFor(specification2, operands, state, logicalAddress);
+    const target = targetFor(specification2, operands2, state, logicalAddress);
     let kind = "jump";
     if (isBranch) {
       kind = "branch";
@@ -56224,7 +57111,7 @@ var referencesFor = (specification2, operands, state, logicalAddress) => {
     ];
   }
   if (mode3.includes("Indirect")) {
-    const value = operands[0]?.value;
+    const value = operands2[0]?.value;
     return [
       {
         kind: "pointer",
@@ -56235,7 +57122,7 @@ var referencesFor = (specification2, operands, state, logicalAddress) => {
     ];
   }
   const memoryMode = mode3.startsWith("direct") || mode3.startsWith("absolute") || mode3.startsWith("stackRelative");
-  if (!memoryMode || operands[0]?.value === void 0) {
+  if (!memoryMode || operands2[0]?.value === void 0) {
     return [];
   }
   if (mode3.startsWith("direct")) {
@@ -56243,7 +57130,7 @@ var referencesFor = (specification2, operands, state, logicalAddress) => {
       {
         kind: "data",
         operandIndex: 0,
-        ...state.directPage === void 0 ? {} : { address: state.directPage + operands[0].value & 65535 }
+        ...state.directPage === void 0 ? {} : { address: state.directPage + operands2[0].value & 65535 }
       }
     ];
   }
@@ -56252,21 +57139,21 @@ var referencesFor = (specification2, operands, state, logicalAddress) => {
       {
         kind: "data",
         operandIndex: 0,
-        ...state.dataBank === void 0 ? {} : { address: (state.dataBank & 255) << 16 | operands[0].value }
+        ...state.dataBank === void 0 ? {} : { address: (state.dataBank & 255) << 16 | operands2[0].value }
       }
     ];
   }
-  return [{ kind: "data", operandIndex: 0, address: operands[0].value }];
+  return [{ kind: "data", operandIndex: 0, address: operands2[0].value }];
 };
-var effectsFor = (specification2, operands) => {
-  const mask = operands[0]?.value;
+var effectsFor = (specification2, operands2) => {
+  const mask = operands2[0]?.value;
   if (specification2.operandStatusEffect && mask !== void 0) {
     return [{ kind: specification2.operandStatusEffect, target: "p", mask }];
   }
   return specification2.effects;
 };
 var buildInstruction = (specification2, bytes3, context, state) => {
-  const operands = operandsFor(specification2, bytes3, context.logicalAddress);
+  const operands2 = operandsFor(specification2, bytes3, context.logicalAddress);
   return {
     architecture: "snes.65816",
     specificationId: specification2.id,
@@ -56277,10 +57164,10 @@ var buildInstruction = (specification2, bytes3, context, state) => {
     logicalAddress: context.logicalAddress & 16777215,
     bytes: bytes3,
     size: bytes3.length,
-    operands,
-    references: referencesFor(specification2, operands, state, context.logicalAddress),
+    operands: operands2,
+    references: referencesFor(specification2, operands2, state, context.logicalAddress),
     flow: specification2.flow,
-    effects: effectsFor(specification2, operands)
+    effects: effectsFor(specification2, operands2)
   };
 };
 var Cpu65816Decoder = class {
@@ -57137,40 +58024,40 @@ var operandsFor2 = (specification2, bytes3, logicalAddress) => {
       throw new Error(`Unhandled SPC700 decode mode '${specification2.mode}'.`);
   }
 };
-var referencesFor2 = (specification2, operands, state) => {
+var referencesFor2 = (specification2, operands2, state) => {
   const references = [];
-  const branchIndex = operands.findIndex((operand) => operand.targetAddress !== void 0);
+  const branchIndex = operands2.findIndex((operand) => operand.targetAddress !== void 0);
   if (branchIndex >= 0) {
     references.push({
       kind: "branch",
       operandIndex: branchIndex,
-      address: operands[branchIndex].targetAddress
+      address: operands2[branchIndex].targetAddress
     });
   } else if (specification2.mnemonic === "TCALL") {
     const vector = 65502 - (specification2.opcode[0] >>> 4) * 2;
     references.push({ kind: "call", operandIndex: 0, indirect: true });
     references.push({ kind: "pointer", operandIndex: 0, address: vector, indirect: true });
   } else if (specification2.mnemonic === "PCALL") {
-    references.push({ kind: "call", operandIndex: 0, address: operands[0]?.value });
+    references.push({ kind: "call", operandIndex: 0, address: operands2[0]?.value });
   } else if (specification2.mnemonic === "CALL" || specification2.mnemonic === "JMP") {
     if (specification2.flow.indirect) {
       references.push({ kind: "jump", operandIndex: 0, indirect: true });
       references.push({
         kind: "pointer",
         operandIndex: 0,
-        address: operands[0]?.value,
+        address: operands2[0]?.value,
         indirect: true
       });
     } else {
       references.push({
         kind: specification2.mnemonic === "CALL" ? "call" : "jump",
         operandIndex: 0,
-        address: operands[0]?.value
+        address: operands2[0]?.value
       });
     }
   }
-  for (let index = 0; index < operands.length; index++) {
-    const operand = operands[index];
+  for (let index = 0; index < operands2.length; index++) {
+    const operand = operands2[index];
     if (operand.kind !== "address" || operand.value === void 0) {
       continue;
     }
@@ -57192,7 +58079,7 @@ var referencesFor2 = (specification2, operands, state) => {
   return references;
 };
 var buildInstruction2 = (specification2, bytes3, context) => {
-  const operands = operandsFor2(specification2, bytes3, context.logicalAddress);
+  const operands2 = operandsFor2(specification2, bytes3, context.logicalAddress);
   return {
     architecture: "snes.spc700",
     specificationId: specification2.id,
@@ -57203,8 +58090,8 @@ var buildInstruction2 = (specification2, bytes3, context) => {
     logicalAddress: context.logicalAddress & 65535,
     bytes: bytes3,
     size: bytes3.length,
-    operands,
-    references: referencesFor2(specification2, operands, context.state ?? {}),
+    operands: operands2,
+    references: referencesFor2(specification2, operands2, context.state ?? {}),
     flow: specification2.flow,
     effects: specification2.effects
   };
@@ -57982,13 +58869,13 @@ var operandsFor3 = (specification2, bytes3, prefixLength, logicalAddress) => {
   }
   throw new Error("Unsupported SuperFX operand encoding.");
 };
-var r15Target = (specification2, operands, state, logicalAddress) => {
+var r15Target = (specification2, operands2, state, logicalAddress) => {
   if (specification2.register === 15) {
     if (specification2.mnemonic === "IWT") {
-      return (((state.programBank === "unknown" ? logicalAddress >>> 16 : state.programBank) ?? logicalAddress >>> 16) & 255) << 16 | (operands[1]?.value ?? 0);
+      return (((state.programBank === "unknown" ? logicalAddress >>> 16 : state.programBank) ?? logicalAddress >>> 16) & 255) << 16 | (operands2[1]?.value ?? 0);
     }
     if (specification2.mnemonic === "IBT") {
-      const raw = operands[1]?.value ?? 0;
+      const raw = operands2[1]?.value ?? 0;
       const target = raw & 128 ? 65280 | raw : raw;
       const bank = state.programBank === "unknown" || state.programBank === void 0 ? logicalAddress >>> 16 : state.programBank;
       return (bank & 255) << 16 | target;
@@ -58002,8 +58889,8 @@ var r15Target = (specification2, operands, state, logicalAddress) => {
   }
   return void 0;
 };
-var controlsFor = (specification2, operands, state, logicalAddress) => {
-  const r15 = r15Target(specification2, operands, state, logicalAddress);
+var controlsFor = (specification2, operands2, state, logicalAddress) => {
+  const r15 = r15Target(specification2, operands2, state, logicalAddress);
   if (typeof r15 === "number") {
     return {
       flow: { kind: "jump", fallthrough: false },
@@ -58019,7 +58906,7 @@ var controlsFor = (specification2, operands, state, logicalAddress) => {
   if (specification2.mnemonic === "BRA" || specification2.mnemonic.startsWith("B") && specification2.operandEncoding === "relative") {
     return {
       flow: specification2.flow,
-      references: [{ kind: "branch", operandIndex: 0, address: operands[0]?.targetAddress }]
+      references: [{ kind: "branch", operandIndex: 0, address: operands2[0]?.targetAddress }]
     };
   }
   if (specification2.mnemonic === "LOOP") {
@@ -58044,7 +58931,7 @@ var controlsFor = (specification2, operands, state, logicalAddress) => {
     return {
       flow: specification2.flow,
       references: [
-        { kind: "data", operandIndex: memoryIndex, address: operands[memoryIndex]?.value }
+        { kind: "data", operandIndex: memoryIndex, address: operands2[memoryIndex]?.value }
       ]
     };
   }
@@ -58057,8 +58944,8 @@ var controlsFor = (specification2, operands, state, logicalAddress) => {
   return { flow: specification2.flow, references: [] };
 };
 var buildInstruction3 = (specification2, bytes3, context, state, prefixLength) => {
-  const operands = operandsFor3(specification2, bytes3, prefixLength, context.logicalAddress);
-  const controls = controlsFor(specification2, operands, state, context.logicalAddress);
+  const operands2 = operandsFor3(specification2, bytes3, prefixLength, context.logicalAddress);
+  const controls = controlsFor(specification2, operands2, state, context.logicalAddress);
   return {
     architecture: "snes.superfx",
     specificationId: specification2.id,
@@ -58069,26 +58956,26 @@ var buildInstruction3 = (specification2, bytes3, context, state, prefixLength) =
     logicalAddress: context.logicalAddress & 16777215,
     bytes: bytes3,
     size: bytes3.length,
-    operands,
+    operands: operands2,
     references: controls.references,
     flow: controls.flow,
     effects: specification2.effects
   };
 };
 var buildFusedInstruction = (specification2, bytes3, context) => {
-  let operands;
+  let operands2;
   if (specification2.mode === "registerRegister") {
-    operands = [
+    operands2 = [
       register3(specification2.destinationRegister),
       register3(specification2.sourceRegister ?? 0)
     ];
   } else if (specification2.mode === "registerRegisterIndirect") {
-    operands = [
+    operands2 = [
       register3(specification2.destinationRegister),
       register3(specification2.pointerRegister ?? 0)
     ];
   } else {
-    operands = [
+    operands2 = [
       register3(specification2.sourceRegister ?? 0),
       register3(specification2.pointerRegister ?? 0)
     ];
@@ -58103,7 +58990,7 @@ var buildFusedInstruction = (specification2, bytes3, context) => {
     logicalAddress: context.logicalAddress & 16777215,
     bytes: bytes3,
     size: bytes3.length,
-    operands,
+    operands: operands2,
     references: specification2.flow.kind === "jump" ? [{ kind: "jump", indirect: true }] : [],
     flow: specification2.flow,
     effects: specification2.effects
@@ -58236,45 +59123,45 @@ function formatSuperFxInstruction(instruction) {
   }
   const values = instruction.operands.map((operand) => operand.value ?? 0);
   const registers = instruction.operands.map((operand) => operand.register ?? "R0");
-  let operands = "";
+  let operands2 = "";
   switch (instruction.mode) {
     case "relative":
-      operands = hex4(instruction.operands[0]?.targetAddress ?? 0, 3);
+      operands2 = hex4(instruction.operands[0]?.targetAddress ?? 0, 3);
       break;
     case "register":
-      operands = registers[0];
+      operands2 = registers[0];
       break;
     case "registerIndirect":
-      operands = `(${registers[0]})`;
+      operands2 = `(${registers[0]})`;
       break;
     case "immediateNibble":
-      operands = `#${values[0]}`;
+      operands2 = `#${values[0]}`;
       break;
     case "registerImmediate8":
-      operands = `${registers[0]},#${hex4(values[1], 1)}`;
+      operands2 = `${registers[0]},#${hex4(values[1], 1)}`;
       break;
     case "registerImmediate16":
-      operands = `${registers[0]},#${hex4(values[1], 2)}`;
+      operands2 = `${registers[0]},#${hex4(values[1], 2)}`;
       break;
     case "registerRegister":
-      operands = `${registers[0]},${registers[1]}`;
+      operands2 = `${registers[0]},${registers[1]}`;
       break;
     case "registerRegisterIndirect":
-      operands = `${registers[0]},(${registers[1]})`;
+      operands2 = `${registers[0]},(${registers[1]})`;
       break;
     case "registerIndirectRegister":
-      operands = `(${registers[0]}),${registers[1]}`;
+      operands2 = `(${registers[0]}),${registers[1]}`;
       break;
     case "registerRamShort":
     case "registerRamAbsolute":
-      operands = `${registers[0]},(${hex4(values[1], 2)})`;
+      operands2 = `${registers[0]},(${hex4(values[1], 2)})`;
       break;
     case "ramShortRegister":
     case "ramAbsoluteRegister":
-      operands = `(${hex4(values[0], 2)}),${registers[1]}`;
+      operands2 = `(${hex4(values[0], 2)}),${registers[1]}`;
       break;
   }
-  return operands ? `${instruction.mnemonic} ${operands}` : instruction.mnemonic;
+  return operands2 ? `${instruction.mnemonic} ${operands2}` : instruction.mnemonic;
 }
 
 // packages/plugin-snes/src/architectures/superfx-syntax.ts
@@ -59417,11 +60304,11 @@ for (const spec of spc700Specifications) {
   encodings2.set(spec.mnemonic, forms);
 }
 var familySets = /* @__PURE__ */ new Map();
-var families2 = (value, list2) => {
-  let set = familySets.get(list2);
+var families2 = (value, list3) => {
+  let set = familySets.get(list3);
   if (!set) {
-    set = new Set(list2.split(" "));
-    familySets.set(list2, set);
+    set = new Set(list3.split(" "));
+    familySets.set(list3, set);
   }
   return set.has(value);
 };
@@ -61166,6 +62053,7 @@ for (const encoder of encoders) {
   registry3.registerEncoder(encoder);
 }
 var aliases = {
+  "snes.tile.1bpp": ["1bpp"],
   "snes.tile.2bpp": ["2bpp"],
   "snes.tile.3bpp": ["3bpp"],
   "snes.tile.4bpp": ["4bpp"],
@@ -61183,6 +62071,11 @@ var anchorsOption = {
 };
 var imageOptions2 = {
   anchors: anchorsOption,
+  startByte: { summary: "First encoded tile byte of a bounded slice", valueSyntax: "$00" },
+  byteLength: {
+    summary: "Number of encoded tile bytes to emit with startByte",
+    valueSyntax: "$08"
+  },
   palette: { summary: "Embedded, exact external, or auto palette", valueSyntax: '"embedded"' },
   paletteExpansion: { summary: "RGB8/BGR555 expansion profile", valueSyntax: '"bit-replicate"' },
   layout: { summary: "Tile traversal and block order", valueSyntax: '{ tileOrder: "row-major" }' },
@@ -62199,11 +63092,11 @@ function createSnesLinkTarget() {
 }
 
 // packages/plugin-snes/src/tooling/directive-catalog.ts
-var op2 = (keyword, summary, syntax2, operands) => ({
+var op2 = (keyword, summary, syntax2, operands2) => ({
   keyword,
   summary,
   syntax: syntax2,
-  ...operands ? { operands } : {}
+  ...operands2 ? { operands: operands2 } : {}
 });
 var directiveCatalog2 = [
   {
@@ -62247,6 +63140,12 @@ var directiveCatalog2 = [
     summary: "Emit long values (asar-compatible data constant).",
     syntax: "dc.l value[, value...]",
     group: "data"
+  },
+  {
+    keyword: "fillWith",
+    summary: "Repeat a scalar or ordered byte list to an exact byte length, preserving the current fill pattern.",
+    syntax: "fillWith(pattern, length)",
+    group: "memory"
   },
   {
     keyword: "fillbyte",
@@ -62617,9 +63516,14 @@ var directiveCatalog2 = [
   {
     keyword: "struct",
     summary: "Begin a structure definition.",
-    syntax: "struct name [extends parent]",
+    syntax: "struct name [base [using layout] | extends parent]",
     group: "struct",
     operands: [
+      op2(
+        "using",
+        "Bind an existing fixed layout at a new address.",
+        "struct name base using layout"
+      ),
       op2("extends", "Inherit members from an existing struct.", "struct name extends parent")
     ]
   },
@@ -65572,7 +66476,10 @@ function verifySnesAssetRequirements(requirements, entries3, catalog, typedSpans
   if (!catalog) {
     throw new Error("Asset requirements need a struct-map.json input.");
   }
-  const calls = entries3.map((entry) => ({ ...entry, call: parseAssetCall(entry.directive) }));
+  const calls = entries3.map((entry) => ({
+    ...entry,
+    call: entry.directive.startsWith("includeAsset(") ? parseAssetCall(entry.directive) : void 0
+  }));
   const rules = new Map(requirements.map((rule) => [rule.structure, rule]));
   const bindingsByName = new Map(catalog.bindings.map((binding) => [binding.name, binding]));
   const typedNames = /* @__PURE__ */ new Set();
@@ -65982,7 +66889,20 @@ var renderSnesRamMapSchema = () => canonicalJson({
 });
 
 // packages/plugin-snes/src/disassembler/source-layout.ts
-var formatStructDeclaration = (prefix, fields2, width) => {
+function resolveStructInlineWidth(configuration, override) {
+  const plugin3 = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
+  const width = override === void 0 ? plugin3?.options?.structInlineWidth : override;
+  if (width === void 0) return 100;
+  if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
+    throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
+  }
+  return width;
+}
+var formatStructDeclaration = (prefix, fields2, width, inlineWidth) => {
+  if (fields2.every((field) => !field.description && field.assignment.length < inlineWidth)) {
+    const inline = `${prefix}{ ${fields2.map((field) => field.assignment).join(", ")} }`;
+    if (inline.length <= inlineWidth && !inline.includes("\n")) return [inline];
+  }
   const indent = prefix.match(/^\s*/)?.[0] ?? "";
   const fieldIndent = `${indent}  `;
   const lines = [`${prefix}{`];
@@ -66689,6 +67609,7 @@ var validateSnesStructMap = (value) => {
     names.add(name4.toLowerCase());
     return name4;
   };
+  const byName = /* @__PURE__ */ new Map();
   const structures = file.structures.map((input2) => {
     const entry = object3(input2);
     const id2 = uniqueName(entry.id);
@@ -66738,9 +67659,26 @@ var validateSnesStructMap = (value) => {
       }
       end = field.offset + field.size;
     }
-    return { id: id2, size, fields: fields2, notes: notes(entry.notes) };
+    const sharedLayout = entry.sharedLayout === void 0 ? void 0 : identifier2(entry.sharedLayout);
+    if (sharedLayout !== void 0) {
+      const template = byName.get(sharedLayout);
+      if (!template || template.sharedLayout !== void 0 || template.size !== size || template.fields.length !== fields2.length || fields2.some((field, index) => {
+        const other = template.fields[index];
+        return field.name !== other.name || field.offset !== other.offset || field.size !== other.size || fieldType(field) !== fieldType(other) || field.description !== other.description;
+      })) {
+        throw new Error(`Struct '${id2}' must match an earlier shared layout '${sharedLayout}'.`);
+      }
+    }
+    const layout2 = {
+      id: id2,
+      size,
+      fields: fields2,
+      notes: notes(entry.notes),
+      ...sharedLayout ? { sharedLayout } : {}
+    };
+    byName.set(id2, layout2);
+    return layout2;
   });
-  const byName = new Map(structures.map((structure) => [structure.id, structure]));
   const bindings = file.bindings.map((input2) => {
     const entry = object3(input2);
     const name4 = uniqueName(entry.name);
@@ -66865,24 +67803,30 @@ var renderSnesStructDefines = (map) => {
   for (const constant of map.constants ?? []) {
     lines.push(`; ${constant.description}`, `${constant.name} = ${hex9(constant.value)}`, "");
   }
-  const render = (name4, base, structure, detail, binding) => {
+  const render = (name4, base, structure, detail, reuse) => {
     lines.push(`; ${name4}: ${hex9(structure.size)} bytes per record.`);
     for (const note of detail) {
       lines.push(`; ${note}`);
     }
-    lines.push(`struct ${name4} ${hex9(base)}`);
-    for (const field of completeFields(structure)) {
-      lines.push(
-        `  .${field.name}: ${fieldType(field)} ; +${hex9(field.offset)}${field.description ? ` ${field.description}` : ""}`
-      );
+    if (reuse) {
+      lines.push(`struct ${name4} ${hex9(base)} using ${reuse.layout}`);
+    } else {
+      lines.push(`struct ${name4} ${hex9(base)}`);
+      for (const field of completeFields(structure)) {
+        lines.push(
+          `  .${field.name}: ${fieldType(field)} ; +${hex9(field.offset)}${field.description ? ` ${field.description}` : ""}`
+        );
+      }
     }
+    const binding = reuse?.binding;
     lines.push(
       binding ? `endstruct count ${binding.count} firstindex ${binding.firstIndex}` : "endstruct",
       ""
     );
   };
   for (const structure of map.structures) {
-    render(structure.id, 0, structure, structure.notes);
+    const layout2 = structure.sharedLayout;
+    render(structure.id, 0, structure, structure.notes, layout2 ? { layout: layout2 } : void 0);
   }
   for (const binding of map.bindings) {
     render(
@@ -66893,7 +67837,7 @@ var renderSnesStructDefines = (map) => {
         `${binding.structure.id}; ${binding.count} mapped record(s), indexes ${binding.firstIndex} through ${binding.firstIndex + binding.count - 1}.`,
         ...binding.notes
       ],
-      binding
+      { layout: binding.structure.id, binding }
     );
   }
   return `${lines.join("\n")}
@@ -67222,6 +68166,27 @@ function isAssetIncludeFile(value) {
   }
   return "entries" in value && Array.isArray(value.entries);
 }
+var isNativeSourcePath = (value) => typeof value === "string" && /^assets\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.asm$/.test(value);
+function nativeAssemblyInclude(value) {
+  if (typeof value !== "object" || value === null || !("assembly" in value)) return;
+  if (!("start" in value) || !("end" in value) || !("symbols" in value) || typeof value.start !== "number" || typeof value.end !== "number" || !Number.isSafeInteger(value.start) || !Number.isSafeInteger(value.end) || value.start < 0 || value.end <= value.start || !isNativeSourcePath(value.assembly) || typeof value.symbols !== "object" || value.symbols === null || Array.isArray(value.symbols) || "directive" in value) {
+    throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
+  }
+  const size = value.end - value.start;
+  const symbols = /* @__PURE__ */ Object.create(null);
+  for (const [name4, offset] of Object.entries(value.symbols)) {
+    if (!/^[A-Za-z_]\w*$/.test(name4) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= size) {
+      throw new Error(`Invalid native source symbol '${name4}'.`);
+    }
+    symbols[name4] = offset;
+  }
+  return {
+    start: value.start,
+    end: value.end,
+    directive: `incsrc "../${value.assembly}"`,
+    assemblySymbols: symbols
+  };
+}
 function isAssetIncludeEntry(value) {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -67252,10 +68217,19 @@ var loadAssetIncludeMap = (directory) => {
   }
   const entries3 = [];
   for (const entry of data.entries) {
+    const assembly = nativeAssemblyInclude(entry);
+    if (assembly) {
+      entries3.push(assembly);
+      continue;
+    }
     if (!isAssetIncludeEntry(entry)) {
       throw new Error("asset-includes.json has an invalid ROM span or includeAsset directive.");
     }
     entries3.push(entry);
+  }
+  const sourceDefinitions = data.sourceDefinitions === void 0 ? [] : data.sourceDefinitions;
+  if (!Array.isArray(sourceDefinitions) || !sourceDefinitions.every(isNativeSourcePath) || new Set(sourceDefinitions).size !== sourceDefinitions.length) {
+    throw new Error("Native source definitions require unique assembly asset paths.");
   }
   const ordered = [...entries3];
   ordered.sort((left, right) => left.start - right.start);
@@ -67267,6 +68241,7 @@ var loadAssetIncludeMap = (directory) => {
   return {
     sourceBytes,
     entries: ordered,
+    sourceDefinitions,
     requirements: parseSnesAssetRequirements(data.requirements)
   };
 };
@@ -67305,10 +68280,10 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     let end = entry.start;
     const entryComments2 = entry.comment ? [entry.comment] : [];
     const interiorComments = [];
-    const assetSymbols = /* @__PURE__ */ new Map();
+    const assetSymbols = new Map(Object.entries(entry.assemblySymbols ?? {}));
     let assetStartMetadata;
-    const symbolOption = parseAssetCall(entry.directive)?.options.symbols;
-    const declaredNames = symbolOption?.kind === "object" ? symbolOption.entries : {};
+    const symbolOption = entry.assemblySymbols ? void 0 : parseAssetCall(entry.directive)?.options.symbols;
+    const declaredNames = entry.assemblySymbols ?? (symbolOption?.kind === "object" ? symbolOption.entries : {});
     while (index < spans.length && end < entry.end) {
       splitRawAt(entry.end);
       const span = spans[index];
@@ -67318,6 +68293,9 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       for (const line of spanMetadata) {
         const { name: name4, ...annotation } = line;
         if (name4 && Object.hasOwn(declaredNames, name4)) {
+          if (entry.assemblySymbols && entry.assemblySymbols[name4] !== span.start - entry.start) {
+            throw new Error(`Native source symbol '${name4}' has a different ROM offset.`);
+          }
           assetSymbols.set(name4, span.start - entry.start);
           if (annotation.comment || annotation.inlineComment || annotation.instructionComment) {
             remainingMetadata.push(annotation);
@@ -67352,6 +68330,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       end: entry.end,
       role: "raw",
       assetInclude: entry.directive,
+      ...entry.assemblySymbols ? { nativeAssembly: true } : {},
       ...assetSymbols.size ? { assetSymbols } : {},
       ...assetStartMetadata ? { assetStartMetadata } : {},
       ...entryComments2.length ? { assetEntryComments: entryComments2 } : {},
@@ -67959,9 +68938,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
     const use = sa1 ? void 0 : instructionUses?.get(offset);
     if (use) {
       const captured = group.filter((node) => isCapturedRomInstruction(node, runtimeEvidence));
-      if (captured.length > 0 && captured.every(
-        (node) => records.includes(node) && node.size === use.expectedBytes.length
-      )) {
+      if (captured.length > 0 && captured.every((node) => records.includes(node) && node.size === use.expectedBytes.length)) {
         records = records.filter(
           (node) => !node.id.startsWith("static:cfg:") || node.size === use.expectedBytes.length
         );
@@ -68470,6 +69447,10 @@ var planSnes65816Source = (project, rom, directory, options) => {
   });
   const configurationPath = path20.join(directory, "uttori-asm.config.json");
   const configuration = fs16.existsSync(configurationPath) ? fs16.readFileSync(configurationPath) : Buffer.from(defaultConfiguration);
+  const structInlineWidth = resolveStructInlineWidth(
+    JSON.parse(configuration.toString("utf8")),
+    options.structInlineWidth
+  );
   return {
     mapper,
     context,
@@ -68486,6 +69467,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
     typedFunctionTargets,
     formatComments,
     structLineWidth,
+    structInlineWidth,
     configuration
   };
 };
@@ -68506,6 +69488,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     typedFunctionTargets,
     formatComments,
     structLineWidth,
+    structInlineWidth,
     configuration
   } = plan2;
   const emitFile = (_root, relative5, bytes3, kind, files2) => {
@@ -68553,7 +69536,14 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
       if (span.structured) {
         return [];
       }
-      return (metadata.get(span.start) ?? []).filter((line) => line.name && line.identity).map((line) => ({
+      const lines = [...metadata.get(span.start) ?? []];
+      for (const [name4, offset] of span.assetSymbols ?? []) {
+        if (offset > 0) {
+          const interior = metadata.get(span.start + offset) ?? [];
+          lines.push(...interior.filter((line) => line.name === name4));
+        }
+      }
+      return lines.filter((line) => line.name && line.identity).map((line) => ({
         id: line.inferredFunction ? `symbol:${line.identity.addressSpace}:${line.identity.address.toString(16)}` : line.identity.id,
         name: line.name,
         addressSpace: line.identity.addressSpace,
@@ -68711,7 +69701,19 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
           lines.push(`  ; At asset offset ${hex10(annotation.offset - span.start)}:`);
           lines.push(...renderedMetadata(annotation.lines));
         }
-        lines.push(`  ${span.assetInclude}`);
+        if (span.nativeAssembly) {
+          const anchor = `NativeSourceStart${span.start.toString(16).toUpperCase().padStart(6, "0")}`;
+          lines.push(
+            `${anchor}:`,
+            `  ${span.assetInclude}`,
+            `  assert pc() - ${anchor} == ${hex10(span.end - span.start)}`
+          );
+          for (const [name4, offset] of span.assetSymbols ?? []) {
+            lines.push(`  assert ${name4} - ${anchor} == ${hex10(offset)}`);
+          }
+        } else {
+          lines.push(`  ${span.assetInclude}`);
+        }
         spans.push({
           id: `asset:${span.start.toString(16).padStart(6, "0")}`,
           source: "asset-includes.json",
@@ -68759,14 +69761,24 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
         if (table) {
           lines.push(
             ...entryComment ? [`  ; ${entryComment}`] : [],
-            ...formatStructDeclaration(`  [${record7.index}] = `, fields2, structLineWidth)
+            ...formatStructDeclaration(
+              `  [${record7.index}] = `,
+              fields2,
+              structLineWidth,
+              structInlineWidth
+            )
           );
           table.nextIndex = record7.index + 1;
         } else {
           const reference2 = record7.binding.count === 1 && record7.index === 0 ? record7.binding.name : `${record7.binding.name}[${record7.index}]`;
           lines.push(
             ...entryComment ? [`; ${entryComment}`] : [],
-            ...formatStructDeclaration(`dataStruct ${reference2}, `, fields2, structLineWidth)
+            ...formatStructDeclaration(
+              `dataStruct ${reference2}, `,
+              fields2,
+              structLineWidth,
+              structInlineWidth
+            )
           );
         }
         spans.push({
@@ -68877,6 +69889,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     `incsrc "${SNES_HARDWARE_DEFINES_SOURCE}"`,
     `incsrc "${SNES_RAM_DEFINES_SOURCE}"`,
     ...structMap ? [`incsrc "${SNES_STRUCT_DEFINES_SOURCE}"`] : [],
+    ...assetIncludes?.sourceDefinitions.map((file) => `incsrc "${file}"`) ?? [],
     "",
     ...bankSources.map((source2) => `incsrc "${source2}"`),
     ""
@@ -68931,7 +69944,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     emitFile(directory, "link-recipe.json", canonicalJson(linkRecipe), "configuration", files);
   }
   const assetSymbolPlacements = planned.flatMap(
-    ({ start, end, assetSymbols }) => assetSymbols ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : []
+    ({ start, end, assetSymbols, nativeAssembly }) => assetSymbols && !nativeAssembly ? [{ start, end, symbols: Object.fromEntries(assetSymbols) }] : []
   );
   const manifest = {
     ...assetSymbolPlacements.length ? { assetSymbolPlacements } : {},
@@ -69012,7 +70025,7 @@ function stateHash(bytes3) {
   return bytes3 === null ? null : sourceContentHash(bytes3);
 }
 var JOURNAL = "file-publication.json";
-var MAX_BYTES2 = 512 * 1024 * 1024;
+var MAX_BYTES3 = 512 * 1024 * 1024;
 function sourceFile(repository, name4) {
   assertSourcePath(name4);
   let file = repository.root;
@@ -69132,7 +70145,7 @@ function stagedBytes(repository, journal, index, direction) {
     return null;
   }
   const file = path21.join(stageDirectory(repository, journal.id), `${index}-${direction}`), stat3 = fs17.lstatSync(file);
-  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > MAX_BYTES2) {
+  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > MAX_BYTES3) {
     throw new Error("Invalid source publication staging file.");
   }
   const bytes3 = fs17.readFileSync(file);
@@ -69219,7 +70232,7 @@ function applySourceFileTransaction(repository, replacements2, options = {}) {
     let bytes3 = 0;
     for (const item of replacements2) {
       bytes3 += (item.before?.length ?? 0) + (item.after?.length ?? 0);
-      if (bytes3 > MAX_BYTES2 || seen.has(item.path)) {
+      if (bytes3 > MAX_BYTES3 || seen.has(item.path)) {
         throw new Error("Source transaction payload or identity limit.");
       }
       seen.add(item.path);
@@ -71768,13 +72781,13 @@ function restoreValue(value, depth = 0, budget = { nodes: 0 }) {
   }
   if (isRecord37(value)) {
     if (Object.hasOwn(value, "$uttoriMap")) {
-      const entries3 = list(value.$uttoriMap, "Map entries");
+      const entries3 = list2(value.$uttoriMap, "Map entries");
       if (Object.keys(value).length !== 1) {
         throw new Error("Malformed artifact Map tag.");
       }
       return new Map(
         entries3.map((entry) => {
-          const pair = list(entry, "Map entry");
+          const pair = list2(entry, "Map entry");
           if (pair.length !== 2) {
             throw new Error("Malformed artifact Map entry.");
           }
@@ -71806,7 +72819,7 @@ function record5(value, purpose) {
   }
   return value;
 }
-function list(value, purpose) {
+function list2(value, purpose) {
   if (!Array.isArray(value) || value.length > 1e6) {
     throw new Error(`${purpose} must be a bounded array.`);
   }
@@ -71966,7 +72979,7 @@ function assertAssemblyModule(input2) {
   textValue(module.target, "Target");
   record5(module.targetOptions, "Target options");
   const sections = /* @__PURE__ */ new Map();
-  for (const item of list(module.sections, "Sections")) {
+  for (const item of list2(module.sections, "Sections")) {
     const section = record5(item, "Section");
     const name4 = textValue(section.name, "Section name");
     if (sections.has(name4)) {
@@ -72012,7 +73025,7 @@ function assertAssemblyModule(input2) {
     return name4;
   };
   const names = /* @__PURE__ */ new Set();
-  for (const item of list(module.symbols, "Symbols")) {
+  for (const item of list2(module.symbols, "Symbols")) {
     const symbol = record5(item, "Symbol");
     const name4 = textValue(symbol.name, "Symbol name");
     if (names.has(name4)) {
@@ -72032,7 +73045,7 @@ function assertAssemblyModule(input2) {
     }
   }
   const writes = /* @__PURE__ */ new Map();
-  for (const item of list(module.fixups, "Fixups")) {
+  for (const item of list2(module.fixups, "Fixups")) {
     const fixup = record5(item, "Fixup");
     const encoding = record5(fixup.encoding, "Relocation encoding");
     const width = integer7(encoding.width, "Field width", 1, 4);
@@ -72080,7 +73093,7 @@ function assertAssemblyModule(input2) {
     if (encoding.state !== void 0) {
       syntaxValue(encoding.state);
     }
-    for (const rule of list(encoding.checks ?? [], "Relocation checks")) {
+    for (const rule of list2(encoding.checks ?? [], "Relocation checks")) {
       const check = record5(rule, "Relocation check");
       expression2(check.expression);
       for (const key3 of ["minimum", "maximum"]) {
@@ -72106,7 +73119,7 @@ function assertAssemblyModule(input2) {
     }
   }
   for (const key3 of ["ranges", "fields", "assets", "instructions"]) {
-    for (const item of list(module[key3], key3)) {
+    for (const item of list2(module[key3], key3)) {
       const node = record5(item, key3);
       source(node.source);
       position(node, integer7(node.size, `${key3} size`));
@@ -72141,7 +73154,7 @@ function assertAssemblyModule(input2) {
     }
   }
   const dependencies = /* @__PURE__ */ new Set();
-  for (const item of list(module.dependencies, "Dependencies")) {
+  for (const item of list2(module.dependencies, "Dependencies")) {
     const dependency = record5(item, "Dependency");
     const path71 = textValue(dependency.path, "Dependency path");
     if (dependencies.has(path71)) {
@@ -72183,7 +73196,7 @@ function decodeObject(bytes3) {
   const { metadata, payload } = decodeEnvelope(bytes3, MAGIC3);
   const module = record5(restoreValue(metadata), "Object metadata");
   let consumed = 0;
-  module.sections = list(module.sections, "Sections").map((item) => {
+  module.sections = list2(module.sections, "Sections").map((item) => {
     const section = record5(item, "Section");
     const { payloadOffset, payloadSize, ...fields2 } = section;
     const start = integer7(payloadOffset, "Payload offset", 0, payload.length);
@@ -72236,7 +73249,7 @@ function decodeLibrary(bytes3) {
   const header = record5(metadata, "Library metadata");
   const names = /* @__PURE__ */ new Set();
   let consumed = 0;
-  const members = list(header.members, "Library members").map((item) => {
+  const members = list2(header.members, "Library members").map((item) => {
     const member = record5(item, "Library member");
     const name4 = textValue(member.name, "Library member name");
     if (names.has(name4)) {
@@ -72481,7 +73494,7 @@ function assertLinkRecipe(input2) {
   if (recipe.checksumPolicy !== void 0 && recipe.checksumPolicy !== "preserve" && recipe.checksumPolicy !== "recompute") {
     throw new Error("Unknown checksum policy.");
   }
-  for (const value of list(recipe.regions, "Memory regions")) {
+  for (const value of list2(recipe.regions, "Memory regions")) {
     const region = record5(value, "Memory region");
     textValue(region.name, "Region name");
     integer7(region.start, "Region start");
@@ -72496,12 +73509,12 @@ function assertLinkRecipe(input2) {
       textValue(region.addressSpace, "Region address space");
     }
     if (region.initialBytes !== void 0) {
-      list(region.initialBytes, "Container bytes").forEach(
+      list2(region.initialBytes, "Container bytes").forEach(
         (byte) => integer7(byte, "Container byte", 0, 255)
       );
     }
   }
-  for (const value of list(recipe.placements, "Section placements")) {
+  for (const value of list2(recipe.placements, "Section placements")) {
     const placement = record5(value, "Section placement");
     for (const key3 of ["section", "load", "run"]) {
       textValue(placement[key3], `Placement ${key3}`);
@@ -72515,7 +73528,7 @@ function assertLinkRecipe(input2) {
       }
     }
   }
-  for (const value of list(recipe.symbols ?? [], "Recipe symbols")) {
+  for (const value of list2(recipe.symbols ?? [], "Recipe symbols")) {
     const symbol = record5(value, "Recipe symbol");
     textValue(symbol.name, "Recipe symbol name");
     if (symbol.expression !== void 0) {
@@ -72527,7 +73540,7 @@ function assertLinkRecipe(input2) {
       }
     }
   }
-  for (const value of list(recipe.assumptions ?? [], "Link assumptions")) {
+  for (const value of list2(recipe.assumptions ?? [], "Link assumptions")) {
     const assumption = record5(value, "Link assumption");
     textValue(assumption.section, "Assumption section");
     if (assumption.module !== void 0) {
@@ -72547,7 +73560,7 @@ function assertLinkRecipe(input2) {
       }
     }
   }
-  for (const value of list(recipe.assertions ?? [], "Link assertions")) {
+  for (const value of list2(recipe.assertions ?? [], "Link assertions")) {
     const assertion = record5(value, "Link assertion");
     textValue(assertion.message, "Assertion message");
     assertLinkExpression(assertion.expression);
@@ -74613,7 +75626,7 @@ function visit(text4, visitor, options = ParseOptionsConfigs.DEFAULT) {
     if (_scanner.getToken() === 6) {
       onSeparator(":");
       scanNext();
-      if (!parseValue()) {
+      if (!parseValue2()) {
         handleError(4, [], [
           2,
           5
@@ -74691,7 +75704,7 @@ function visit(text4, visitor, options = ParseOptionsConfigs.DEFAULT) {
       } else {
         _jsonPath[_jsonPath.length - 1]++;
       }
-      if (!parseValue()) {
+      if (!parseValue2()) {
         handleError(4, [], [
           4,
           5
@@ -74714,7 +75727,7 @@ function visit(text4, visitor, options = ParseOptionsConfigs.DEFAULT) {
     }
     return true;
   }
-  function parseValue() {
+  function parseValue2() {
     switch (_scanner.getToken()) {
       case 3:
         return parseArray();
@@ -74734,7 +75747,7 @@ function visit(text4, visitor, options = ParseOptionsConfigs.DEFAULT) {
     handleError(4, [], []);
     return false;
   }
-  if (!parseValue()) {
+  if (!parseValue2()) {
     handleError(4, [], []);
     return false;
   }
@@ -76452,6 +77465,62 @@ function buildSnesSource(options) {
 // packages/plugin-snes/src/disassembler/source-generation.ts
 import fs30 from "node:fs";
 import path38 from "node:path";
+
+// packages/plugin-snes/src/disassembler/source-rom.ts
+function readLocalSnesRom(file, headerSize) {
+  try {
+    return RomImage.load(file, { headerSize });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && ["ENOENT", "EACCES", "EPERM"].includes(String(error.code))) {
+      return void 0;
+    }
+    throw error;
+  }
+}
+async function readSnesGenerationRom(repository, generation, sourceRoot, signal) {
+  const assets = `${sourceRoot}/assets/`;
+  const raw = `${assets}raw/`;
+  const blocks = generation.files.filter(
+    (file) => file.path.startsWith(raw) && /^[\da-f]{6}\.bin$/.test(file.path.slice(raw.length))
+  );
+  const copier = generation.files.find((file) => file.path === `${assets}copier-header.bin`);
+  if (blocks.length === 0) {
+    throw new Error("The accepted generation has no immutable SNES source blocks.");
+  }
+  const files = [...blocks].sort((left, right) => left.path.localeCompare(right.path));
+  const blockSize = 4096;
+  for (const [index, file] of files.entries()) {
+    const expectedName = `${raw}${(index * blockSize).toString(16).padStart(6, "0")}.bin`;
+    if (file.path !== expectedName) {
+      throw new Error(
+        `Accepted generation cannot recover the SNES image: missing ${expectedName}.`
+      );
+    }
+  }
+  if (copier) files.unshift(copier);
+  const blobs = await readSourceBlobs(
+    repository,
+    files.map((file) => file.blob),
+    signal
+  );
+  const bytes3 = files.map((file, index) => {
+    const content = blobs.get(file.blob);
+    const maximum = file === copier ? 512 : blockSize;
+    if (content.length !== maximum && (index + 1 !== files.length || content.length === 0 || content.length > maximum)) {
+      throw new Error(
+        `Accepted generation cannot recover the SNES image: invalid extent at ${file.path}.`
+      );
+    }
+    return content;
+  });
+  const rom = new RomImage(Buffer.concat(bytes3), { headerSize: copier ? 512 : 0 });
+  if (rom.identity.contentSha256 !== generation.descriptor.inputs.romSha256) {
+    throw new Error("Accepted generation's SNES source blocks do not match its ROM identity.");
+  }
+  return rom;
+}
+
+// packages/plugin-snes/src/disassembler/source-generation.ts
 function snesGenerationOptionsHash(options) {
   return sourceContentHash(
     canonicalJson({
@@ -76540,6 +77609,17 @@ async function prepareSnesGeneration(options) {
     if (!recipeNames.has("ram-map.json") || !recipeNames.has("uttori-asm.config.json")) {
       throw new Error("Generation requires explicit RAM map and build configuration.");
     }
+    let loadedRom = readLocalSnesRom(options.romFile, store.manifest().rom.headerSize);
+    if (!loadedRom) {
+      options.onProgress?.("Recovering the ROM byte view from verified generation inputs.");
+      loadedRom = await readSnesGenerationRom(
+        options.repository,
+        prior,
+        options.sourceRoot,
+        options.signal
+      );
+    }
+    const romInput = loadedRom;
     options.onProgress?.("Preparing indexed evidence and exporting source.");
     const { manifest, rom } = store.sourceExportSnapshot((instructionGroups) => {
       const project = store.sourceExportView();
@@ -76548,14 +77628,11 @@ async function prepareSnesGeneration(options) {
           "Evidence or indexed research changed before pure rendering. Prepare a fresh input snapshot."
         );
       }
-      const loadedRom = RomImage.load(options.romFile, {
-        headerSize: project.manifest.rom.headerSize
-      });
-      validateProjectRom(project.manifest, loadedRom);
-      if (loadedRom.identity.contentSha256 !== options.inputs.romSha256) {
+      validateProjectRom(project.manifest, romInput);
+      if (romInput.identity.contentSha256 !== options.inputs.romSha256) {
         throw new Error("Generation ROM content identity changed.");
       }
-      const exportedManifest = exportSnes65816Source(project, loadedRom, source2, {
+      const exportedManifest = exportSnes65816Source(project, romInput, source2, {
         sourceProjectSha256: sourceContentHash(canonicalJson(project.manifest)),
         instructionGroups,
         ...options.assembly === "linked" ? { module: { id: options.inputs.project } } : {},
@@ -76568,7 +77645,7 @@ async function prepareSnesGeneration(options) {
           write({ path: `${options.sourceRoot}/${outputPath}`, bytes: file.bytes });
         }
       });
-      return { manifest: exportedManifest, rom: loadedRom };
+      return { manifest: exportedManifest, rom: romInput };
     }, options.signal);
     const priorFiles = new Map(prior.files.map((file) => [file.path, file]));
     const priorCode = priorFiles.get(`${options.sourceRoot}/source-code.json`);
@@ -76792,7 +77869,7 @@ function rawLines(options, file, start, end) {
       if (!options.expansion || end > options.expectedSize) {
         throw new Error("Raw storage beyond the original ROM requires declared expansion.");
       }
-      lines.push(`  fillbyte ${hex11(options.expansion.fillByte)}`, `  fill ${hex11(end - offset)}`);
+      lines.push(`  fillWith(${hex11(options.expansion.fillByte)}, ${hex11(end - offset)})`);
       break;
     }
     const block = Math.floor(offset / blockSize) * blockSize;
@@ -76986,7 +78063,8 @@ function prepareSnesSourceRelocation(options) {
       throw new Error("Typed relocation requires one plain addressed array with firstindex 0.");
     }
     const lines = [...definition.lines];
-    lines[declaration] = `struct ${object8.startSymbol} ${hex11(options.logicalAddress(destination))}`;
+    const sharedLayout = /\s+using\s+\w+\s*$/i.exec(lines[declaration])?.[0] ?? "";
+    lines[declaration] = `struct ${object8.startSymbol} ${hex11(options.logicalAddress(destination))}${sharedLayout}`;
     lines[finish] = `endstruct count ${count2} firstindex 0`;
     save2(object8.structure.file, lines);
   };
@@ -77069,14 +78147,15 @@ function prepareSnesSourceRelocation(options) {
     const file = read(pool.file);
     const first = boundary(file.lines, pool.startSymbol);
     const last = boundary(file.lines, pool.endSymbol);
-    if (first >= last || file.lines.slice(first + 1, last).some((line) => {
+    const poolLines = file.lines.slice(first + 1, last);
+    if (first >= last || poolLines.some((line) => {
       const text4 = line.trim();
-      return text4 && !text4.startsWith(";") && !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text4) && !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text4) && !/^org\s+\$[\dA-Fa-f]+$/.test(text4);
+      return text4 && !text4.startsWith(";") && !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text4) && !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text4) && !/^fillWith\(\$[\dA-Fa-f]{1,2},\s*\$[\dA-Fa-f]+\)$/i.test(text4) && !/^org\s+\$[\dA-Fa-f]+$/.test(text4);
     })) {
       throw new Error(`Free pool ${pool.id} contains source beyond raw storage declarations.`);
     }
     const allocated = placements.filter((item) => item.start >= pool.start && item.start < pool.end).toSorted((a, b) => a.start - b.start);
-    const lines = file.lines.slice(first + 1, last).filter((line) => line.trim().startsWith(";"));
+    const lines = poolLines.filter((line) => line.trim().startsWith(";"));
     let cursor = pool.start;
     for (const item of allocated) {
       if (item.start < cursor || item.start + item.length > pool.end) {
@@ -77087,6 +78166,10 @@ function prepareSnesSourceRelocation(options) {
       lines.push(`org ${hex11(options.logicalAddress(cursor))}`);
     }
     lines.push(...rawLines(options.build, pool.file, cursor, pool.end));
+    const legacyPattern = poolLines.findLast((line) => /^fillbyte\s/.test(line.trim()));
+    if (legacyPattern) {
+      lines.push(legacyPattern);
+    }
     save2(pool.file, [...file.lines.slice(0, first + 1), ...lines, ...file.lines.slice(last)]);
   }
   const statementRepairs = /* @__PURE__ */ new Map();
@@ -77410,9 +78493,9 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
   }
   const outgoing = /* @__PURE__ */ new Map();
   for (const edge of edges) {
-    const list2 = outgoing.get(edge.from) ?? [];
-    list2.push(edge);
-    outgoing.set(edge.from, list2);
+    const list3 = outgoing.get(edge.from) ?? [];
+    list3.push(edge);
+    outgoing.set(edge.from, list3);
   }
   const ownership = /* @__PURE__ */ new Map();
   const predecessors = /* @__PURE__ */ new Map();
@@ -78166,8 +79249,7 @@ function prepareSnesSourceExpansion(options) {
     entry.lines.push(
       `org ${hex12(options.logicalAddress(start))}`,
       `${startSymbol}:`,
-      `  fillbyte ${hex12(expansion.fillByte)}`,
-      `  fill ${hex12(end - start)}`,
+      `  fillWith(${hex12(expansion.fillByte)}, ${hex12(end - start)})`,
       `${endSymbol}:`,
       `  db ${hex12(expansion.fillByte)}`
     );
@@ -78665,7 +79747,14 @@ async function withSourceBuild(project, host2, signal, run) {
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
-  const original = RomImage.load(originalFile);
+  let original = readLocalSnesRom(originalFile);
+  if (!original) {
+    const { head } = await sourceMergeStatus(project.repository);
+    const accepted = await acceptedSourceGeneration(project.repository, head);
+    const source2 = await verifySourceGeneration(project.repository, accepted);
+    const sourceRoot = path43.posix.dirname(project.configuration.buildConfig);
+    original = await readSnesGenerationRom(project.repository, source2, sourceRoot, signal);
+  }
   if (original.identity.contentSha256 !== project.configuration.romSha256) {
     throw new Error("The local original ROM does not match this source project.");
   }
@@ -81986,13 +83075,13 @@ var Cpu6502Decoder = class {
     if (size === 3) {
       value |= bytes3[2] << 8;
     }
-    const operands = [];
+    const operands2 = [];
     const references = [];
     let flow = { kind: "fallthrough", fallthrough: true };
     if (form.mode === "relative") {
       const displacement = value >= 128 ? value - 256 : value;
       const targetAddress = logicalAddress + size + displacement & 65535;
-      operands.push({
+      operands2.push({
         kind: "displacement",
         value: displacement,
         width: 1,
@@ -82003,7 +83092,7 @@ var Cpu6502Decoder = class {
       flow = { kind: "conditionalBranch", fallthrough: true };
     } else if (size > 1) {
       const immediate3 = form.mode === "immediate";
-      operands.push({ kind: immediate3 ? "immediate" : "address", value, width: size - 1 });
+      operands2.push({ kind: immediate3 ? "immediate" : "address", value, width: size - 1 });
       if (!immediate3) {
         const indirect = form.mode === "indirect" || form.mode === "indexedIndirectX" || form.mode === "indirectIndexedY";
         let kind = "data";
@@ -82016,7 +83105,7 @@ var Cpu6502Decoder = class {
         references.push({ kind, address: value, indirect, operandIndex: 0 });
       }
     } else if (form.mode === "accumulator") {
-      operands.push({ kind: "accumulator", register: "a" });
+      operands2.push({ kind: "accumulator", register: "a" });
     }
     if (form.mnemonic === "JSR") {
       flow = { kind: "call", fallthrough: true };
@@ -82045,7 +83134,7 @@ var Cpu6502Decoder = class {
         logicalAddress,
         bytes: bytes3,
         size,
-        operands,
+        operands: operands2,
         references,
         flow,
         effects: [{ kind: "custom", name: "nmos6502", details: { opcode } }]
@@ -86064,13 +87153,13 @@ function parse3(id2, { words }) {
   if (family2 === "byte" || family2 === "addr" || family2 === "dword" || family2 === "faraddr") {
     const widths2 = { byte: 1, addr: 2, dword: 4, faraddr: 3 };
     const width = widths2[family2];
-    const operands = parseDataList(words.slice(1).join(" "));
-    if (!operands.length) {
+    const operands2 = parseDataList(words.slice(1).join(" "));
+    if (!operands2.length) {
       throw new Error(
         `${["", "DB", "DW", "DL", "DD"][width]} directive requires at least one parameter.`
       );
     }
-    return { operation: "data", width, operands };
+    return { operation: "data", width, operands: operands2 };
   }
   const params = parameterList(words);
   if (family2 === "export" || family2 === "import") {
@@ -86711,8 +87800,8 @@ function expand2(plan2, frame) {
 function classify(syntax2, frame) {
   const policy = syntax2.policy65xx;
   const whole = expand2(policy.whole, frame);
-  const operands = syntax2.operands;
-  const first = operands.at(0);
+  const operands2 = syntax2.operands;
+  const first = operands2.at(0);
   let mode3 = "unknown";
   let length = whole.length;
   if (!policy.hasOperand) {
@@ -86723,9 +87812,9 @@ function classify(syntax2, frame) {
     mode3 = "quadAccumulator";
   } else if (policy.whole.immediate && whole.generated) {
     mode3 = "immediate";
-  } else if (first?.kind === "immediate" && operands.length >= 2) {
+  } else if (first?.kind === "immediate" && operands2.length >= 2) {
     const address3 = expand2(policy.parts[1], frame);
-    const second = operands[1];
+    const second = operands2[1];
     const indexed = second.kind === "memory" && second.index?.register === "x";
     mode3 = address3.length <= 1 ? "immediateZeroPage" : "immediateAbsolute";
     if (indexed) {
@@ -86733,17 +87822,17 @@ function classify(syntax2, frame) {
     }
   } else if (first?.kind === "immediate") {
     mode3 = "immediate";
-  } else if (operands.length >= 2 && policy.whole.index && policy.whole.scalar.expression.type === "error") {
+  } else if (operands2.length >= 2 && policy.whole.index && policy.whole.scalar.expression.type === "error") {
     mode3 = length <= 1 ? "zeroPage" : "absolute";
     mode3 += "Indexed" + policy.whole.index.toUpperCase();
   } else if (first?.kind === "invalid") {
     mode3 = length <= 1 ? "zeroPage" : "absolute";
-  } else if (operands.length >= 2) {
+  } else if (operands2.length >= 2) {
     if (policy.parts.length === 3) {
       mode3 = "blockTransfer";
     } else if (first?.kind === "register" && first.name === "a") {
       mode3 = "accumulatorRelative";
-    } else if (operands[1].kind === "immediate") {
+    } else if (operands2[1].kind === "immediate") {
       mode3 = "zeroPageImmediate";
     } else {
       mode3 = "zeroPageRelative";
@@ -91072,10 +92161,10 @@ function loadSomRoomNative(room, reader) {
   if (end <= start || (end - start) % 3 || end - start > 3072) {
     throw new Error("Graphics list requires bounded whole triplets.");
   }
-  const list2 = read(start, end - start), runs = [];
+  const list3 = read(start, end - start), runs = [];
   let destination = 0;
-  for (let offset = 0; offset < list2.length; offset += 3) {
-    const packed = list2[offset] | list2[offset + 1] << 8, count2 = list2[offset + 2] + 1, kind = packed >>> 13;
+  for (let offset = 0; offset < list3.length; offset += 3) {
+    const packed = list3[offset] | list3[offset + 1] << 8, count2 = list3[offset + 2] + 1, kind = packed >>> 13;
     if (kind === 7) {
       throw new Error("Paired-4bpp room graphics format 7 has no verified inverse.");
     }

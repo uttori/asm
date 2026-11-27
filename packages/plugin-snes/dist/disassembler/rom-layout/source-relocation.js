@@ -47,7 +47,7 @@ function rawLines(options, file, start, end) {
             if (!options.expansion || end > options.expectedSize) {
                 throw new Error("Raw storage beyond the original ROM requires declared expansion.");
             }
-            lines.push(`  fillbyte ${hex(options.expansion.fillByte)}`, `  fill ${hex(end - offset)}`);
+            lines.push(`  fillWith(${hex(options.expansion.fillByte)}, ${hex(end - offset)})`);
             break;
         }
         const block = Math.floor(offset / blockSize) * blockSize;
@@ -239,7 +239,10 @@ export function prepareSnesSourceRelocation(options) {
             throw new Error("Typed relocation requires one plain addressed array with firstindex 0.");
         }
         const lines = [...definition.lines];
-        lines[declaration] = `struct ${object.startSymbol} ${hex(options.logicalAddress(destination))}`;
+        // Moving storage changes the binding's address and count, leaving its shared layout intact.
+        const sharedLayout = /\s+using\s+\w+\s*$/i.exec(lines[declaration])?.[0] ?? "";
+        lines[declaration] =
+            `struct ${object.startSymbol} ${hex(options.logicalAddress(destination))}${sharedLayout}`;
         lines[finish] = `endstruct count ${count} firstindex 0`;
         save(object.structure.file, lines);
     };
@@ -328,13 +331,15 @@ export function prepareSnesSourceRelocation(options) {
         const file = read(pool.file);
         const first = boundary(file.lines, pool.startSymbol);
         const last = boundary(file.lines, pool.endSymbol);
+        const poolLines = file.lines.slice(first + 1, last);
         if (first >= last ||
-            file.lines.slice(first + 1, last).some((line) => {
+            poolLines.some((line) => {
                 const text = line.trim();
                 return (text &&
                     !text.startsWith(";") &&
                     !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text) &&
                     !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text) &&
+                    !/^fillWith\(\$[\dA-Fa-f]{1,2},\s*\$[\dA-Fa-f]+\)$/i.test(text) &&
                     !/^org\s+\$[\dA-Fa-f]+$/.test(text));
             })) {
             throw new Error(`Free pool ${pool.id} contains source beyond raw storage declarations.`);
@@ -342,7 +347,7 @@ export function prepareSnesSourceRelocation(options) {
         const allocated = placements
             .filter((item) => item.start >= pool.start && item.start < pool.end)
             .toSorted((a, b) => a.start - b.start);
-        const lines = file.lines.slice(first + 1, last).filter((line) => line.trim().startsWith(";"));
+        const lines = poolLines.filter((line) => line.trim().startsWith(";"));
         let cursor = pool.start;
         for (const item of allocated) {
             if (item.start < cursor || item.start + item.length > pool.end) {
@@ -353,6 +358,11 @@ export function prepareSnesSourceRelocation(options) {
             lines.push(`org ${hex(options.logicalAddress(cursor))}`);
         }
         lines.push(...rawLines(options.build, pool.file, cursor, pool.end));
+        // Older pools set the pattern inherited by any later standalone fill in the caller.
+        const legacyPattern = poolLines.findLast((line) => /^fillbyte\s/.test(line.trim()));
+        if (legacyPattern) {
+            lines.push(legacyPattern);
+        }
         save(pool.file, [...file.lines.slice(0, first + 1), ...lines, ...file.lines.slice(last)]);
     }
     const statementRepairs = new Map();

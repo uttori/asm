@@ -13,8 +13,10 @@ export interface SnesSourceExportOptions {
         readonly path: string;
         readonly bytes: Uint8Array;
     }) => void;
-    /** Preferred dataStruct/row width, including indentation. Integer >= 40; defaults to 100. */
+    /** Preferred width for expanded array fields, including indentation. Integer >= 40; defaults to 100. */
     readonly structLineWidth?: number;
+    /** Override the project's compact-record column limit. Zero keeps all records expanded. */
+    readonly structInlineWidth?: number;
     /** Wrap generated assembly comments at word boundaries; defaults to true. */
     readonly wrapComments?: boolean;
     /** Preferred comment columns including indentation and semicolon, integer >= 20; default 100. */

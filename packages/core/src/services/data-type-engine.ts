@@ -1,0 +1,367 @@
+import { parseDirectiveExpression } from "../ir/directive-arguments.js";
+import type { LinkExpression } from "../ir/link-expression.js";
+import type { RelocationEncoding } from "../relocatable.js";
+import type { DataStructHost } from "./data-struct-engine.js";
+import { splitInitializerList, type StructInitializerValue } from "./struct-initializer.js";
+import { parseEncodedTextExpression, type EncodedText } from "./text-encoding-engine.js";
+
+type Width = 1 | 2 | 3 | 4;
+type Scalar = { width: Width; signed: boolean };
+type Value = StructInitializerValue | { encodedText: EncodedText } | Map<string, Value> | Value[];
+type Field = {
+  name: string;
+  element: Scalar | Layout;
+  array?: number | { countField: string; max: number };
+  /** Optional record member whose presence must match an earlier unsigned field's nonzero value. */
+  presentIf?: string;
+  defaultValue?: StructInitializerValue;
+  countOf?: string;
+};
+type Layout = { fields: Field[]; depth: number };
+type Leaf = {
+  name: string;
+  offset: number;
+  scalar: Scalar;
+  value: StructInitializerValue;
+  expectedCount?: number;
+  expectedPresence?: boolean;
+};
+
+const MAX_BYTES = 65536;
+const SCALARS: Readonly<Record<string, Scalar>> = {
+  db: { width: 1, signed: false },
+  dw: { width: 2, signed: false },
+  dl: { width: 3, signed: false },
+  dd: { width: 4, signed: false },
+  s8: { width: 1, signed: true },
+  s16: { width: 2, signed: true },
+  s24: { width: 3, signed: true },
+  s32: { width: 4, signed: true },
+};
+
+const scalarValue = (text: string): StructInitializerValue => ({
+  text,
+  expression: parseDirectiveExpression(text),
+});
+
+/** Visit scalar expressions with offsets into the literal for editor reference attribution. */
+export function visitDataTypeExpressions(
+  initializer: string,
+  visitor: (text: string, offset: number) => void,
+): void {
+  parseValue(
+    initializer.trimStart(),
+    0,
+    initializer.length - initializer.trimStart().length,
+    visitor,
+  );
+}
+
+/** Retain nested objects and arrays while using the regular assembler expression parser for leaves. */
+function parseValue(
+  text: string,
+  depth = 0,
+  start = 0,
+  visitor?: (text: string, offset: number) => void,
+): Value {
+  if (depth > 64) throw new Error("Initializer nesting exceeds 64 levels.");
+  const items = (): { text: string; offset: number }[] => {
+    let next = 1;
+    return splitInitializerList(text.slice(1, -1)).map((item) => {
+      if (!visitor) return { text: item, offset: 0 };
+      const index = text.indexOf(item, next);
+      next = index + item.length;
+      return { text: item, offset: start + index };
+    });
+  };
+  if (text.startsWith("[")) {
+    if (!text.endsWith("]")) throw new Error("Unclosed array initializer.");
+    return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
+  }
+  if (!text.startsWith("{")) {
+    const encodedText = parseEncodedTextExpression(text);
+    if (encodedText) return { encodedText };
+    visitor?.(text, start);
+    return scalarValue(text);
+  }
+  if (!text.endsWith("}")) throw new Error("Unclosed record initializer.");
+  const record = new Map<string, Value>();
+  for (const item of items()) {
+    const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
+    if (!match) throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
+    const [, name, value] = match;
+    if (record.has(name)) throw new Error(`Duplicate initializer field '${name}'.`);
+    const valueOffset = item.offset + item.text.length - value.length;
+    record.set(name, parseValue(value, depth + 1, valueOffset, visitor));
+  }
+  return record;
+}
+
+function byteRange({ width, signed }: Scalar) {
+  const upper = 2 ** (width * 8 - Number(signed));
+  return { minimum: signed ? -upper : 0, maximum: upper - 1 };
+}
+
+/** Address-free layouts are reused across distinct instances and reinstalled in source order each pass. */
+export class DataTypeEngine {
+  private readonly types = new Map<string, Layout>();
+  private readonly emitted = new Set<string>();
+  private readonly initializers = new Map<string, Value>();
+
+  constructor(private readonly host: DataStructHost) {}
+
+  /** Reset declaration and instance ownership at a pass boundary. Parsed values may be reused. */
+  reset(): void {
+    this.types.clear();
+    this.emitted.clear();
+  }
+
+  /** Install a closed layout. A field can use a scalar or a previously declared layout. */
+  define(name: string, declarations: readonly string[]): void {
+    if (!/^[A-Z_a-z]\w*$/.test(name) || this.types.has(name) || !declarations.length) {
+      throw new Error(`Invalid or duplicate dataType '${name}'.`);
+    }
+    const fields: Field[] = [];
+    let depth = 1;
+    for (const line of declarations) {
+      const match =
+        /^\.([A-Z_a-z]\w*):\s*(\w+)(?:\[(\d+|\.[A-Z_a-z]\w*)\])?(?:\s+max\s+(\d+))?(?:\s+if\s+\.([A-Z_a-z]\w*))?(?:\s*=\s*(.+))?$/i.exec(
+          line,
+        );
+      if (!match) throw new Error(`Invalid dataType field in '${name}': ${line}`);
+      const [, fieldName, elementName, length, maximum, presentIf, defaultText] = match;
+      const element = Object.hasOwn(SCALARS, elementName.toLowerCase())
+        ? SCALARS[elementName.toLowerCase()]
+        : this.types.get(elementName);
+      if (!element || fields.some((field) => field.name === fieldName)) {
+        throw new Error(`Unknown type or duplicate field in '${name}.${fieldName}'.`);
+      }
+      if ("depth" in element) depth = Math.max(depth, element.depth + 1);
+      const field: Field = { name: fieldName, element };
+      if (presentIf !== undefined) {
+        const marker = fields.find((previous) => previous.name === presentIf);
+        if (
+          !marker ||
+          marker.array !== undefined ||
+          marker.presentIf !== undefined ||
+          !("width" in marker.element) ||
+          marker.element.signed ||
+          length !== undefined ||
+          defaultText !== undefined
+        ) {
+          throw new Error(
+            `Expected an earlier unsigned scalar for the optional field '${name}.${fieldName}'.`,
+          );
+        }
+        field.presentIf = presentIf;
+      }
+      if (length?.startsWith(".")) {
+        const countField = length.slice(1);
+        const count = fields.find((previous) => previous.name === countField);
+        const max = Number(maximum);
+        // A stored count precedes the array and has the same domain as its bound.
+        if (
+          !count ||
+          count.array !== undefined ||
+          !("width" in count.element) ||
+          count.element.signed ||
+          !Number.isSafeInteger(max) ||
+          max < 0 ||
+          max > Math.min(MAX_BYTES, byteRange(count.element).maximum)
+        ) {
+          throw new Error(`Invalid counted array '${name}.${fieldName}'.`);
+        }
+        field.array = { countField, max };
+      } else {
+        if (maximum !== undefined) throw new Error("max requires a counted dataType array.");
+        if (length !== undefined) {
+          field.array = Number(length);
+          if (field.array < 1 || field.array > MAX_BYTES)
+            throw new Error("Invalid fixed array size.");
+        }
+      }
+      if (defaultText !== undefined) {
+        if (field.array !== undefined || !("width" in element)) {
+          throw new Error("Only scalar dataType fields can have derived or fixed values.");
+        }
+        const derived = /^countof\(\.([A-Z_a-z]\w*)\)$/i.exec(defaultText);
+        if (derived) field.countOf = derived[1];
+        else field.defaultValue = scalarValue(defaultText);
+      }
+      fields.push(field);
+    }
+    for (const field of fields) {
+      if (!field.countOf) continue;
+      const array = fields.find((candidate) => candidate.name === field.countOf)?.array;
+      if (typeof array !== "object" || array.countField !== field.name) {
+        throw new Error(`countof in '${name}.${field.name}' must name its counted array.`);
+      }
+    }
+    if (depth > 32) throw new Error("dataType nesting exceeds 32 levels.");
+    this.types.set(name, { fields, depth });
+  }
+
+  /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */
+  emit(name: string | undefined, typeName: string, initializer: string): void {
+    const layout = this.types.get(typeName);
+    if (!layout) throw new Error(`Unknown dataType '${typeName}'.`);
+    const parsed = this.initializers.get(initializer) ?? parseValue(initializer);
+    this.initializers.set(initializer, parsed);
+    const leaves: Leaf[] = [];
+    let size = 0;
+    const push = (
+      name: string,
+      scalar: Scalar,
+      value: Value,
+      expectedCount?: number,
+      expectedPresence?: boolean,
+    ): void => {
+      if (value instanceof Map || Array.isArray(value) || "encodedText" in value) {
+        throw new Error(`Field '${name}' requires a scalar.`);
+      }
+      if (size + scalar.width > MAX_BYTES) throw new Error("dataStruct exceeds 65536 bytes.");
+      leaves.push({ name, offset: size, scalar, value, expectedCount, expectedPresence });
+      size += scalar.width;
+    };
+    const visit = (layout: Layout, record: Value, prefix: string): void => {
+      if (!(record instanceof Map)) throw new Error(`Field '${prefix}' requires an object.`);
+      const knownFields = new Set(layout.fields.map((field) => field.name));
+      for (const key of record.keys()) {
+        if (!knownFields.has(key)) throw new Error(`Unknown initializer field '${prefix}.${key}'.`);
+      }
+      const counts = new Map<string, number>();
+      const presence = new Map<string, boolean>();
+      // Size from the initializer before symbols are resolved. Enforce the marker during emission.
+      for (const { name, presentIf } of layout.fields) {
+        if (presentIf === undefined) continue;
+        const present = record.has(name);
+        if (presence.has(presentIf) && presence.get(presentIf) !== present) {
+          throw new Error(
+            `Fields conditioned on '${prefix}.${presentIf}' must be supplied together.`,
+          );
+        }
+        presence.set(presentIf, present);
+      }
+      let values = record;
+      for (const { name, array, element } of layout.fields) {
+        const input = record.get(name);
+        if (!input || input instanceof Map || Array.isArray(input) || !("encodedText" in input))
+          continue;
+        if (array === undefined || !("width" in element) || element.width !== 1 || element.signed) {
+          throw new Error(`encode() requires a byte-array field in '${prefix}.${name}'.`);
+        }
+        const bytes = this.host.textEncoding?.encode(input.encodedText);
+        if (!bytes) throw new Error("Text encoding is unavailable in this dataType host.");
+        // Keep the cached initializer immutable and derive counts from the encoded bytes.
+        if (values === record) values = new Map(record);
+        values.set(
+          name,
+          bytes.map((byte) => ({
+            text: String(byte),
+            expression: { type: "literal", value: String(byte), numericValue: byte },
+          })),
+        );
+      }
+      for (const { name, array } of layout.fields) {
+        if (typeof array !== "object") continue;
+        const items = values.get(name);
+        if (!Array.isArray(items) || items.length > array.max) {
+          throw new Error(
+            `Field '${prefix}.${name}' requires at most ${array.max} array elements.`,
+          );
+        }
+        const previous = counts.get(array.countField);
+        if (previous !== undefined && previous !== items.length) {
+          throw new Error(
+            `Arrays sharing '${prefix}.${array.countField}' must have equal lengths.`,
+          );
+        }
+        counts.set(array.countField, items.length);
+      }
+      for (const field of layout.fields) {
+        const path = `${prefix}.${field.name}`;
+        let value = values.get(field.name);
+        if (field.countOf || field.defaultValue) {
+          if (value !== undefined) throw new Error(`Field '${path}' has a derived or fixed value.`);
+          value = field.defaultValue ?? scalarValue(String(counts.get(field.name)));
+        }
+        if (value === undefined && field.presentIf !== undefined) continue;
+        if (value === undefined) throw new Error(`Missing initializer field '${path}'.`);
+        if (field.array !== undefined) {
+          if (
+            !Array.isArray(value) ||
+            (typeof field.array === "number" && value.length !== field.array)
+          ) {
+            throw new Error(`Invalid array initializer for '${path}'.`);
+          }
+          for (const [index, item] of value.entries()) {
+            const itemPath = `${path}[${index}]`;
+            if ("width" in field.element) push(itemPath, field.element, item);
+            else visit(field.element, item, itemPath);
+          }
+        } else if ("width" in field.element) {
+          push(path, field.element, value, counts.get(field.name), presence.get(field.name));
+        } else {
+          visit(field.element, value, path);
+        }
+      }
+    };
+    visit(layout, parsed, name ?? typeName);
+    if (name !== undefined) {
+      if (this.emitted.has(name)) throw new Error(`Duplicate dataStruct instance '${name}'.`);
+      this.emitted.add(name);
+      this.host.recordDataInstance?.(name, 0, size);
+      for (const leaf of leaves) {
+        this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);
+      }
+    }
+    if (!this.host.canEmitBytes) {
+      this.host.outputWriter.step(size);
+      return;
+    }
+
+    // Resolve and range-check the entire instance before handing bytes or fixups to the writer.
+    const bytes: number[] = new Array(size).fill(0);
+    const fixups: { expression: LinkExpression; encoding: RelocationEncoding }[] = [];
+    for (const { name, offset, scalar, value, expectedCount, expectedPresence } of leaves) {
+      const range = byteRange(scalar);
+      const symbolic =
+        this.host.moduleIdentity !== undefined &&
+        this.host.compileLinkExpression?.(value.expression);
+      if (symbolic && symbolic.kind !== "constant") {
+        if (expectedCount !== undefined)
+          throw new Error(`Count '${name}' must be known at assembly time.`);
+        if (expectedPresence !== undefined)
+          throw new Error(`Presence marker '${name}' must be known at assembly time.`);
+        fixups.push({ expression: symbolic, encoding: { ...range, ...scalar } });
+        continue;
+      }
+      const number = symbolic ? symbolic.value : this.host.operandResolver.getnum(value.expression);
+      if (!Number.isSafeInteger(number) || number < range.minimum || number > range.maximum) {
+        throw new Error(`Value '${value.text}' does not fit field '${name}'.`);
+      }
+      if (expectedCount !== undefined && number !== expectedCount) {
+        throw new Error(`Count '${name}' must equal ${expectedCount}.`);
+      }
+      if (expectedPresence !== undefined && (number !== 0) !== expectedPresence) {
+        throw new Error(
+          `Optional fields controlled by '${name}' must be supplied exactly when it is nonzero.`,
+        );
+      }
+      for (let byte = 0; byte < scalar.width; byte++) {
+        bytes[offset + byte] = Math.floor(number / 2 ** (8 * byte)) & 0xff;
+      }
+      if (symbolic) fixups.push({ expression: symbolic, encoding: { ...range, ...scalar } });
+    }
+    if (name !== undefined) {
+      for (const leaf of leaves) {
+        this.host.recordStructField?.(leaf.name, leaf.value.text, leaf.offset, leaf.scalar.width);
+      }
+    }
+    if (this.host.moduleIdentity !== undefined && this.host.writeRelocation) {
+      for (const fixup of fixups) this.host.writeRelocation(fixup.expression, fixup.encoding);
+    } else {
+      this.host.outputWriter.writeBytes(bytes);
+    }
+  }
+}

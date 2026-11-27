@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { RomImage, openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
+import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
 import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, validateSourceCodeWithdrawals, } from "@uttori/asm-disassembler/source-project";
 import { lostCodeRanges } from "./code-preservation.js";
 import { verifySnesSourceBuild } from "./source-build.js";
 import { exportSnes65816Source } from "./source-export.js";
 import { readGenerationBlobs } from "./source-generation-blobs.js";
+import { readLocalSnesRom, readSnesGenerationRom } from "./source-rom.js";
 import { validateSnesStructMap } from "./struct-map.js";
 /** Exact render options include recipe contents and the pristine-asset selection, not host paths. */
 export function snesGenerationOptionsHash(options) {
@@ -124,6 +125,12 @@ export async function prepareSnesGeneration(options) {
         if (!recipeNames.has("ram-map.json") || !recipeNames.has("uttori-asm.config.json")) {
             throw new Error("Generation requires explicit RAM map and build configuration.");
         }
+        let loadedRom = readLocalSnesRom(options.romFile, store.manifest().rom.headerSize);
+        if (!loadedRom) {
+            options.onProgress?.("Recovering the ROM byte view from verified generation inputs.");
+            loadedRom = await readSnesGenerationRom(options.repository, prior, options.sourceRoot, options.signal);
+        }
+        const romInput = loadedRom;
         // SQL keeps the complete runtime history out of JS. The iterator is consumed while this
         // snapshot is open so another evidence import cannot mix instruction variants into the render.
         options.onProgress?.("Preparing indexed evidence and exporting source.");
@@ -133,14 +140,11 @@ export async function prepareSnesGeneration(options) {
                 store.researchInputsIdentity() !== options.inputs.researchSha256) {
                 throw new Error("Evidence or indexed research changed before pure rendering. Prepare a fresh input snapshot.");
             }
-            const loadedRom = RomImage.load(options.romFile, {
-                headerSize: project.manifest.rom.headerSize,
-            });
-            validateProjectRom(project.manifest, loadedRom);
-            if (loadedRom.identity.contentSha256 !== options.inputs.romSha256) {
+            validateProjectRom(project.manifest, romInput);
+            if (romInput.identity.contentSha256 !== options.inputs.romSha256) {
                 throw new Error("Generation ROM content identity changed.");
             }
-            const exportedManifest = exportSnes65816Source(project, loadedRom, source, {
+            const exportedManifest = exportSnes65816Source(project, romInput, source, {
                 sourceProjectSha256: sourceContentHash(canonicalJson(project.manifest)),
                 instructionGroups,
                 ...(options.assembly === "linked" ? { module: { id: options.inputs.project } } : {}),
@@ -154,7 +158,7 @@ export async function prepareSnesGeneration(options) {
                     write({ path: `${options.sourceRoot}/${outputPath}`, bytes: file.bytes });
                 },
             });
-            return { manifest: exportedManifest, rom: loadedRom };
+            return { manifest: exportedManifest, rom: romInput };
         }, options.signal);
         const priorFiles = new Map(prior.files.map((file) => [file.path, file]));
         const priorCode = priorFiles.get(`${options.sourceRoot}/source-code.json`);

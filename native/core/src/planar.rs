@@ -5,6 +5,10 @@ use crate::CodecError;
 
 /// Byte offset of `plane` for `row` within one tile of `depth` planes.
 const fn plane_offset(depth: usize, plane: usize, row: usize) -> usize {
+    // Single-plane glyphs store one byte per row.
+    if depth == 1 {
+        return row;
+    }
     // Ordinary 3bpp stores plane 2 after both interleaved lower planes.
     if depth == 3 && plane == 2 {
         return 16 + row;
@@ -13,7 +17,7 @@ const fn plane_offset(depth: usize, plane: usize, row: usize) -> usize {
 }
 
 const fn supported(depth: usize) -> bool {
-    matches!(depth, 2 | 3 | 4 | 8)
+    matches!(depth, 1 | 2 | 3 | 4 | 8)
 }
 
 /// Decodes complete planar tiles into one index byte per pixel.
@@ -74,7 +78,7 @@ mod tests {
 
     #[test]
     fn round_trips_each_depth() {
-        for depth in [2usize, 3, 4, 8] {
+        for depth in [1usize, 2, 3, 4, 8] {
             let bytes: Vec<u8> = (0..depth * 8 * 16).map(|i| (i * 37 + 11) as u8).collect();
             let indexes = decode(&bytes, depth).unwrap();
             assert_eq!(encode(&indexes, depth).unwrap(), bytes);

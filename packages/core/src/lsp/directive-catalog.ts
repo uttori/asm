@@ -52,6 +52,11 @@ export const directiveCatalog: DirectiveDescriptor[] = [
     ["filllong", "Set the long value used by fill.", "filllong value"],
     ["filldword", "Set the double word used by fill.", "filldword value"],
     ["fill", "Fill a number of bytes.", "fill count"],
+    [
+      "fillWith",
+      "Repeat a scalar or ordered byte list to an exact byte length, preserving the current fill pattern.",
+      "fillWith(pattern, length)",
+    ],
     ["padbyte", "Set the byte used by pad.", "padbyte value"],
     ["padword", "Set the word used by pad.", "padword value"],
     ["padlong", "Set the long value used by pad.", "padlong value"],
@@ -129,9 +134,14 @@ export const directiveCatalog: DirectiveDescriptor[] = [
   descriptor(
     "struct",
     "Define a non-emitting layout with .field: skip N or typed db/dw/dl/dd fields.",
-    "struct name [base | extends parent]",
+    "struct name [base [using layout] | extends parent]",
     "struct",
     [
+      {
+        keyword: "using",
+        summary: "Bind an existing fixed layout at a new address without emitting bytes.",
+        syntax: "struct name base using layout",
+      },
       {
         keyword: "extends",
         summary: "Inherit members from an existing struct.",
@@ -163,10 +173,53 @@ export const directiveCatalog: DirectiveDescriptor[] = [
     ],
   ),
   descriptor(
-    "datastruct",
-    "Emit one complete named record at its struct address. Checks fields, widths and pc().",
-    "dataStruct Record[index], { field = value, bytes = [value, ...] }",
+    "datatype",
+    "Define a reusable record layout with scalar fields, nested objects and counted arrays.",
+    "dataType Type\n  .field: dw\nendDataType",
     "struct",
+  ),
+  descriptor("enddatatype", "Close a reusable layout.", "endDataType", "struct"),
+  descriptor(
+    "datastruct",
+    "Emit an addressed record or place a named instance of a reusable data type.",
+    "dataStruct Record[index], { field = value }\ndataStruct Name: Type, { field = value }",
+    "struct",
+  ),
+  descriptor(
+    "emit",
+    "Emit an anonymous instance of a dataType.",
+    "emit Type[, { field = value }]",
+    "struct",
+  ),
+  descriptor(
+    "text",
+    "Write a literal using a named text encoding.",
+    'text Encoding, "text"[, packing: [Spelling]]',
+    "data",
+  ),
+  descriptor(
+    "textencoding",
+    "Declare a named encoding and optional framing bytes.",
+    "textEncoding Name[, [prefix], [suffix]]",
+    "data",
+  ),
+  descriptor(
+    "textmap",
+    "Assign consecutive glyph IDs to Unicode characters.",
+    'textMap Encoding, "characters", first',
+    "data",
+  ),
+  descriptor(
+    "textalias",
+    "Define a named alternative byte spelling for a visible phrase.",
+    'textAlias Encoding, Name, "phrase", [bytes]',
+    "data",
+  ),
+  descriptor(
+    "textpage",
+    "Map glyph IDs to bytes, optionally in prefix-coded runs.",
+    "textPage Encoding, first, last, base[, prefix, runLimit]",
+    "data",
   ),
   descriptor(
     "datastructs",

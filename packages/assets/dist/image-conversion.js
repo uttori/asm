@@ -5,7 +5,7 @@ import { integer } from "./validation.js";
 /** Narrow untrusted option objects before field reads. */
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 /** Accept only SNES planar bit depths supported by tile encoders. */
-const isPlanarDepth = (value) => value === 2 || value === 3 || value === 4 || value === 8;
+const isPlanarDepth = (value) => value === 1 || value === 2 || value === 3 || value === 4 || value === 8;
 /** Accept indexed PNG source bit depths that map to planar depths. */
 const isSourceBitDepth = (value) => value === 1 || value === 2 || value === 4 || value === 8;
 /** Recognize four-channel RGBA tuples with byte-wide channels. */
@@ -675,7 +675,7 @@ export function withImageEncoders(native) {
             ...encoder,
             inputKinds: [...encoder.inputKinds, "indexed-image", "rgba-image"],
             encode: (document, options, resources) => {
-                const { anchors, ...tileOptions } = options;
+                const { anchors, startByte, byteLength, ...tileOptions } = options;
                 const image = document.kind === "indexed-image" || document.kind === "rgba-image";
                 const result = image
                     ? {
@@ -686,16 +686,30 @@ export function withImageEncoders(native) {
                         },
                     }
                     : encoder.encode(document, tileOptions, resources);
-                if (anchors === undefined) {
+                if (anchors === undefined && startByte === undefined && byteLength === undefined) {
                     return result;
                 }
-                // Shared views refer to encoded tile bytes, independent of the palette and preview outputs.
                 const primary = result.outputs[encoder.primaryOutput];
-                const regions = byteAnchorRegions(anchors, primary.bytes.length);
+                let bytes = primary.bytes;
+                // A stored fragment can start within a tile. Its anchors are relative to the emitted fragment.
+                if (startByte !== undefined || byteLength !== undefined) {
+                    if (typeof startByte !== "number" || typeof byteLength !== "number") {
+                        throw new Error("A tile byte slice requires numeric startByte and byteLength.");
+                    }
+                    integer(startByte, "startByte", 0, bytes.length);
+                    integer(byteLength, "byteLength", 1, bytes.length - startByte);
+                    bytes = bytes.subarray(startByte, startByte + byteLength);
+                }
+                const sliceOptions = startByte === undefined ? {} : { startByte, byteLength };
+                const regions = byteAnchorRegions(anchors, bytes.length);
                 return {
                     ...result,
-                    outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, regions } },
-                    normalizedOptions: { ...result.normalizedOptions, anchors },
+                    outputs: { ...result.outputs, [encoder.primaryOutput]: { ...primary, bytes, regions } },
+                    normalizedOptions: {
+                        ...result.normalizedOptions,
+                        ...sliceOptions,
+                        ...(anchors === undefined ? {} : { anchors }),
+                    },
                 };
             },
         });

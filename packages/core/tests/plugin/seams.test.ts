@@ -35,13 +35,13 @@ test("registered architecture grammar and typed execution share the source occur
   );
   assembler.arch = "contract-alias";
   const lowered = assembler.commandLoweringService.lowerCommand(
-    assembler.createNormalizedCommandFromRaw("emit left,right")!,
+    assembler.createNormalizedCommandFromRaw("fixtureop left,right")!,
   );
   t.is(lowered.kind, "typedInstruction");
   assembler.activateStage("emitProgram");
   assembler.dispatchLoweredNode(lowered);
   t.deepEqual(parsed, ["left,right"]);
-  t.deepEqual(encoded, ["emit"]);
+  t.deepEqual(encoded, ["fixtureop"]);
 });
 
 test("registered directives execute their parsed payload with source ownership", (t) => {

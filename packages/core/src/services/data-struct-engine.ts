@@ -7,6 +7,7 @@ import {
 import type { ExpressionNode } from "../ir/expression-node.js";
 import type { OutputWriterService } from "./output-writer-service.js";
 import type { StructDefinition, StructEngine, StructField } from "./struct-engine.js";
+import type { TextEncodingEngine } from "./text-encoding-engine.js";
 
 /** Session hooks and services required to emit data struct tables and relocations. */
 export interface DataStructHost {
@@ -23,8 +24,12 @@ export interface DataStructHost {
   ): void;
   /** Publishes the runtime base address of a module-local struct symbol. */
   recordModuleStructBase?(name: string, base: number): void;
+  /** Register a named instance or scalar member at a byte offset from the current cursor. */
+  recordDataInstance?(name: string, offset: number, size: number): void;
   /** Parsed struct layouts available for indexed data struct rows. */
   structs: Map<string, StructDefinition>;
+  /** Resolves explicit encode() values during layout as well as emission. */
+  textEncoding?: TextEncodingEngine;
   /** Active org/base address used when resolving field offsets. */
   currentTargetBaseAddress: number;
   /** False during analysis passes that must not mutate output bytes. */

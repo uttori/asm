@@ -177,6 +177,18 @@ export type CommandLoweringHost = {
   prepareTypedInstruction?(node: LoweredTypedInstruction): void;
 };
 
+const sourceTemplatePattern = /<[^>]+>|\\[A-Z_a-z]/;
+
+/** Explicit text literals own their escaping. Expansions outside quoted literals still use the macro path. */
+function usesSourceTemplate(command: string): boolean {
+  if (!sourceTemplatePattern.test(command)) return false;
+  if (/^\s*(?:text(?:map|alias)?\b|(?:emit|datastruct)\b.*\bencode\s*\()/is.test(command)) {
+    const unquoted = command.replace(/"(?:[^"\\]|\\[\s\S])*"/g, '""');
+    return sourceTemplatePattern.test(unquoted);
+  }
+  return true;
+}
+
 /**
  * Lowers stable front-end commands into directive or instruction work units used
  * by later layout and emission stages.
@@ -204,7 +216,7 @@ export class CommandLoweringService {
   lowerStatement(command: NormalizedCommand): LoweredStatement | undefined {
     const keyword = this.host.canonicalizeDirectiveKeyword(command.keyword);
     const registry = this.host.directiveRegistry;
-    if (/<[^>]+>/.test(command.command) || /\\[A-Z_a-z]/.test(command.command)) {
+    if (usesSourceTemplate(command.command)) {
       return undefined;
     }
     const hasDirective = registry.has(keyword);
@@ -415,7 +427,7 @@ export class CommandLoweringService {
           source,
         };
       }
-      if (/<[^>]+>/.test(node.command) || /\\[A-Z_a-z]/.test(node.command)) {
+      if (usesSourceTemplate(node.command)) {
         const data = node.parsed.dataDirective && parseNumericDataStatement(node);
         // Placeholder-looking text inside quoted data is a string value, including outside macros.
         if (data && data.operands.every((operand) => operand.expression.type === "string")) {

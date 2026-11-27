@@ -119,6 +119,7 @@ test("planar anchors refer to bytes of the encoded tile output", (t) => {
 
 test("packed indexed depths and Adam7 retain source indexes and native bytes", (t) => {
   for (const [depth, format] of [
+    [1, "snes.tile.1bpp"],
     [1, "snes.tile.2bpp"],
     [2, "snes.tile.2bpp"],
     [4, "snes.tile.4bpp"],
@@ -136,6 +137,24 @@ test("packed indexed depths and Adam7 retain source indexes and native bytes", (
   for (const name of ["tiles", "palette", "tilemap", "preview"]) {
     t.deepEqual(adam7.outputs[name].bytes, plain.outputs[name].bytes);
   }
+});
+
+test("single-plane glyph slices retain row order, bit order and relative anchors", (t) => {
+  const source = "indexed-1bpp.png";
+  const format = "snes.tile.1bpp";
+  const full = image(source, format);
+  const twoPlane = image(source, "snes.tile.2bpp").outputs.tiles.bytes;
+  t.deepEqual(
+    full.outputs.tiles.bytes,
+    twoPlane.filter((_, index) => index % 2 === 0),
+  );
+  const slice = image(source, format, { startByte: 5, byteLength: 10, anchors: { glyph: 3 } });
+  t.deepEqual(slice.outputs.tiles.bytes, full.outputs.tiles.bytes.slice(5, 15));
+  t.deepEqual(slice.outputs.tiles.regions, [{ reference: "glyph", offset: 3, size: 1 }]);
+  t.deepEqual(slice.outputs.preview, full.outputs.preview);
+  t.throws(() => image(source, format, { startByte: 31, byteLength: 2 }));
+  t.throws(() => image(source, format, { byteLength: 1 }));
+  t.throws(() => image(source, format, { startByte: 5, byteLength: 2, anchors: { end: 2 } }));
 });
 
 test("tile traversal and map utilities preserve logical positions", (t) => {

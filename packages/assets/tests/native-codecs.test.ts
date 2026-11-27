@@ -54,7 +54,7 @@ if (codecs) {
   });
 
   test("planar tiles equal the TypeScript codec at every depth", (t) => {
-    for (const depth of [2, 3, 4, 8] as PlanarDepth[]) {
+    for (const depth of [1, 2, 3, 4, 8] as PlanarDepth[]) {
       const bytes = corpus(depth * 8 * 37, depth);
       const tiles = decodePlanarTiles(bytes, depth);
       t.deepEqual([...codecs.planarDecode(bytes, depth)], tiles.flat(2));

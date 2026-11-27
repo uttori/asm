@@ -126,8 +126,7 @@ export function prepareSnesSourceExpansion(options: {
     entry.lines.push(
       `org ${hex(options.logicalAddress(start))}`,
       `${startSymbol}:`,
-      `  fillbyte ${hex(expansion.fillByte)}`,
-      `  fill ${hex(end - start)}`,
+      `  fillWith(${hex(expansion.fillByte)}, ${hex(end - start)})`,
       `${endSymbol}:`,
       `  db ${hex(expansion.fillByte)}`,
     );

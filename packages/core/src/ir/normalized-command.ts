@@ -367,6 +367,8 @@ export function classifyCommand(command: string, words: readonly string[]): Comm
     keyword === "struct" ||
     keyword === "endstruct" ||
     keyword === "skip" ||
+    keyword === "datatype" ||
+    keyword === "enddatatype" ||
     keyword === "datastruct" ||
     keyword === "datastructs" ||
     keyword === "enddatastructs" ||

@@ -387,23 +387,35 @@ test("named data stays outside code and guide labels with configurable comment w
   t.false(bank.includes("Stored word value."));
   t.regex(
     bank,
-    /  RTS\n\ndataStructs Handlers\n  ; First handler\n  \[0] = {\n    value = \$EAEA\n  }\n  \[1] = {\n    value = \$EAEA\n  }\nendDataStructs\n\n/,
+    /  RTS\n\ndataStructs Handlers\n  ; First handler\n  \[0] = { value = \$EAEA }\n  \[1] = { value = \$EAEA }\nendDataStructs\n\n/,
   );
   t.regex(bank, /L_OldTableGuide:\n; Imported guide\.\ndataStructs GuidedTable\n  \[0] =/);
-  t.regex(
-    bank,
-    /L_OldScalarGuide:\n; Short description\ndataStruct Scalar, {\n  value = \$EAEA\n}\n/,
-  );
+  t.regex(bank, /L_OldScalarGuide:\n; Short description\ndataStruct Scalar, { value = \$EAEA }\n/);
   t.regex(
     bank,
     // oxlint-disable-next-line security/detect-unsafe-regex
-    /\n; A long description\.[^\n]+\n(?:; [^\n]+\n)+dataStruct LongNote, {\n  value = \$EAEA\n}\n/,
+    /\n; A long description\.[^\n]+\n(?:; [^\n]+\n)+dataStruct LongNote, { value = \$EAEA }\n/,
   );
   t.notRegex(bank, /^[\t ]+(?:dataStructs? |endDataStructs)/m);
   t.true(
     (await verifyRenderedFixture({ romFile, sourceDirectory: outputDirectory })).comparison.equal,
   );
   t.deepEqual(exportSource(), first, "Formatting remains deterministic across regeneration.");
+  const configurationPath = path.join(outputDirectory, "uttori-asm.config.json");
+  const configuration = JSON.parse(fs.readFileSync(configurationPath, "utf8"));
+  const snes = configuration.plugins.find(
+    (plugin: { module: string }) => plugin.module === "@uttori/asm-plugin-snes",
+  );
+  snes.options.structInlineWidth = 0;
+  fs.writeFileSync(configurationPath, JSON.stringify(configuration));
+  exportSource();
+  const expanded = fs.readFileSync(path.join(outputDirectory, "banks/bank-000.asm"), "utf8");
+  t.true(expanded.includes("  ; First handler\n  [0] = {\n    value = $EAEA\n  }"));
+  snes.options.structInlineWidth = -1;
+  fs.writeFileSync(configurationPath, JSON.stringify(configuration));
+  t.throws(exportSource, { message: /structInlineWidth/ });
+  delete snes.options.structInlineWidth;
+  fs.writeFileSync(configurationPath, JSON.stringify(configuration));
   for (const commentLineWidth of [60, 100]) {
     renderSourceFixture(project, RomImage.load(romFile), outputDirectory, {
       sourceProjectSha256: "0".repeat(64),
@@ -592,7 +604,8 @@ test("explicit field types distinguish arrays from scalars and validate their by
   const map = { ...validateSnesStructMap(typed), sourceBytes: new Uint8Array() };
   const defines = renderSnesStructDefines(map);
   t.false(defines.includes("struct-map.json"));
-  t.regex(defines, /\.word: db\[2]/);
+  t.is(defines.match(/\.word: db\[2]/g)?.length, 1);
+  t.regex(defines, /struct Table \$808100 using /);
   t.regex(defines, /endstruct count 2 firstindex 0/);
   const fields = planSnesStructRomFields(map, 0x8000, (offset) => 0x808000 + offset);
   const record = fields[0].record!;

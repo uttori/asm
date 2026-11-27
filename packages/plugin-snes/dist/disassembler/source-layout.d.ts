@@ -1,17 +1,27 @@
+/** Resolve the compact-record column budget from the SNES plugin's tracked render recipe. */
+export declare function resolveStructInlineWidth(configuration: {
+    readonly plugins?: readonly {
+        readonly module: string;
+        readonly options?: {
+            readonly structInlineWidth?: unknown;
+        };
+    }[];
+}, override?: number): number;
 /**
- * Emit one field per line, with its reviewed description immediately above it.
- * Width applies to numeric array continuations; indivisible identifiers stay intact.
+ * Keep a record on one line when it fits. Field descriptions stay above their assignments
+ * in expanded records, and long numeric arrays wrap without splitting values.
  * The prefix includes indentation and ends before the initializer's opening brace.
  * Callers validate width as an integer of at least 40 columns.
  * @param prefix Declaration text before the opening brace.
  * @param fields Ordered field initializers and optional prose.
- * @param width Preferred columns for numeric array continuations.
+ * @param width Preferred columns for expanded arrays.
+ * @param inlineWidth Maximum columns for a compact declaration, including indentation.
  * @returns Complete declaration lines, including braces.
  */
 export declare const formatStructDeclaration: (prefix: string, fields: readonly {
     assignment: string;
     description?: string;
-}[], width: number) => string[];
+}[], width: number, inlineWidth: number) => string[];
 /**
  * Remove local research citations from display prose while retaining the explanation.
  * Curated metadata keeps the complete evidence. Only the conventional research/ paths

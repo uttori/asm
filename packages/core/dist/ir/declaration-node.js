@@ -69,6 +69,21 @@ function parseDeclaration(text, words) {
             }
             return { kind: "struct", name: words[1], parent: words[3] };
         }
+        if (words[3]?.toLowerCase() === "using" ||
+            (words.length > 3 && words[2].toLowerCase() === "using")) {
+            if (words.length !== 5 ||
+                words[3].toLowerCase() !== "using" ||
+                !/^[A-Z_a-z]\w*$/.test(words[4])) {
+                throw new Error("Expected 'struct name base using layout'.");
+            }
+            return {
+                kind: "struct",
+                name: words[1],
+                base: expression(words[2]),
+                baseText: words[2],
+                layout: words[4],
+            };
+        }
         if (words.length > 2) {
             return { kind: "struct", name: words[1], base: expression(words[2]), baseText: words[2] };
         }
@@ -131,6 +146,10 @@ function parseDeclaration(text, words) {
             throw new Error("dataStruct syntax: dataStruct Record[index], { field = value }.");
         }
         // eslint-disable-next-line security/detect-unsafe-regex -- Repeated fields are separated by mandatory delimiters.
+        const typed = /^([A-Z_a-z]\w*)\s*:\s*([A-Z_a-z]\w*)$/.exec(args[0]);
+        if (typed) {
+            return { kind: "typedDataStruct", name: typed[1], typeName: typed[2], initializer: args[1] };
+        }
         const reference = /^([A-Z_a-z][\w.]*)(?:\[([^\]]+)])?$/.exec(args[0]);
         if (!reference) {
             throw new Error(`Unknown dataStruct record '${args[0]}'.`);
@@ -178,6 +197,7 @@ export const structDeclarationGuard = syntaxUnion(syntaxRecord({
     kind: syntaxLiteral("struct"),
     name: syntaxString,
     parent: syntaxOptional(syntaxString),
+    layout: syntaxOptional(syntaxString),
     base: syntaxOptional(syntaxExpression),
     baseText: syntaxOptional(syntaxString),
 }), syntaxRecord({
@@ -194,5 +214,10 @@ export const structDeclarationGuard = syntaxUnion(syntaxRecord({
         index: syntaxOptional(syntaxExpression),
     }),
     fields: syntaxArray(initializerField),
+}), syntaxRecord({
+    kind: syntaxLiteral("typedDataStruct"),
+    name: syntaxString,
+    typeName: syntaxString,
+    initializer: syntaxString,
 }), syntaxRecord({ kind: syntaxLiteral("dataStructs"), name: syntaxString }), syntaxRecord({ kind: syntaxLiteral("endDataStructs"), argumentCount: syntaxNumber }));
 //# sourceMappingURL=declaration-node.js.map

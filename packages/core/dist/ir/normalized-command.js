@@ -151,6 +151,8 @@ export function classifyCommand(command, words) {
     if (keyword === "struct" ||
         keyword === "endstruct" ||
         keyword === "skip" ||
+        keyword === "datatype" ||
+        keyword === "enddatatype" ||
         keyword === "datastruct" ||
         keyword === "datastructs" ||
         keyword === "enddatastructs" ||

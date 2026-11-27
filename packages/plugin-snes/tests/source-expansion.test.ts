@@ -131,6 +131,7 @@ ${mapper === "lorom" ? 'org $818000\nincbin "raw/000000.bin":$8000..$10000' : ""
       logicalAddress,
     });
     t.is(fs.readFileSync(path.join(root, "main.asm"), "utf8"), source);
+    t.true(result.edits.some((edit) => edit.after.includes("fillWith($FF,")));
     const expected = Buffer.alloc(0x20000, 0xff);
     expected.set(original);
     expected[header + 0x17] = 7;
@@ -172,10 +173,18 @@ ${mapper === "lorom" ? 'org $818000\nincbin "raw/000000.bin":$8000..$10000' : ""
     );
 
     for (const edit of result.edits) {
-      fs.writeFileSync(
-        path.join(root, edit.path),
-        edit.after.replace("db $11, $22", "db $11, $22, $33"),
-      );
+      let expanded = edit.after.replace("db $11, $22", "db $11, $22, $33");
+      // A legacy expansion can rely on its pool's pattern to emit the reserved final byte.
+      if (mapper === "hirom") {
+        expanded = expanded
+          .replace("fillWith($FF, $FFFF)", "fillbyte $FF\n  fill $FFFF")
+          .replace(
+            "UttoriExpansion_010000_End:\n  db $FF",
+            "UttoriExpansion_010000_End:\n  fill 1",
+          );
+        t.true(expanded.includes("UttoriExpansion_010000_End:\n  fill 1"));
+      }
+      fs.writeFileSync(path.join(root, edit.path), expanded);
     }
     const expandedBuild = {
       ...build,

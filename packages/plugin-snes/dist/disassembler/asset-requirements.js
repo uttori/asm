@@ -102,7 +102,10 @@ export function verifySnesAssetRequirements(requirements, entries, catalog, type
     if (!catalog) {
         throw new Error("Asset requirements need a struct-map.json input.");
     }
-    const calls = entries.map((entry) => ({ ...entry, call: parseAssetCall(entry.directive) }));
+    const calls = entries.map((entry) => ({
+        ...entry,
+        call: entry.directive.startsWith("includeAsset(") ? parseAssetCall(entry.directive) : undefined,
+    }));
     const rules = new Map(requirements.map((rule) => [rule.structure, rule]));
     const bindingsByName = new Map(catalog.bindings.map((binding) => [binding.name, binding]));
     const typedNames = new Set();

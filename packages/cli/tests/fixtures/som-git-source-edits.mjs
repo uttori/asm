@@ -211,8 +211,8 @@ try {
     );
     source = replaceOnce(
       source,
-      "dataStructs ChestTrapHandlers\n  [0] = {\n    offset = $E26B",
-      "dataStructs ChestTrapHandlers\n  [0] = {\n    offset = $E26C",
+      /(?<=dataStructs ChestTrapHandlers\n  \[0\] = \{\s+offset = )\$E26B\b/,
+      "$E26C",
     );
     const tableStart = source.indexOf("dataStructs ChestTrapHandlers");
     const tableEnd = source.indexOf("endDataStructs", tableStart) + "endDataStructs".length;

@@ -81,7 +81,7 @@ export function prepareSnesSourceExpansion(options) {
         if (options.logicalAddress(end) !== options.logicalAddress(start) + end - start) {
             throw new Error("Expansion storage has no contiguous mapper-proven bank address.");
         }
-        entry.lines.push(`org ${hex(options.logicalAddress(start))}`, `${startSymbol}:`, `  fillbyte ${hex(expansion.fillByte)}`, `  fill ${hex(end - start)}`, `${endSymbol}:`, `  db ${hex(expansion.fillByte)}`);
+        entry.lines.push(`org ${hex(options.logicalAddress(start))}`, `${startSymbol}:`, `  fillWith(${hex(expansion.fillByte)}, ${hex(end - start)})`, `${endSymbol}:`, `  db ${hex(expansion.fillByte)}`);
         freeSpace.push({
             id,
             start,

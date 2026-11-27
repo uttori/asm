@@ -16,9 +16,9 @@ export type PreprocessBlockCommandsResult = {
     /** Unfinished text retained for multiline structured commands. */
     commandBuffer: string;
 };
-/** Only structured records and explicit asset calls acquire implicit physical-line continuation. */
+/** Structured records and parenthesized directives can continue across physical lines. */
 export declare function isStructuredCommandStart(text: string): boolean;
-/** Keep a parenthesized include buffered until its outer call closes; quoted filenames never affect depth. */
+/** Buffer a parenthesized directive until the outer call closes, ignoring quoted delimiters. */
 export declare function isOpenStructuredCommand(text: string): boolean;
 /**
  * Removes inline comments from a command line while preserving semicolons

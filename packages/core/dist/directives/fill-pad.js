@@ -1,5 +1,6 @@
 import { parseDirectiveExpression } from "../ir/directive-arguments.js";
-import { syntaxExpression, syntaxLiteral, syntaxNumber, syntaxOptional, syntaxRecord, } from "../ir/syntax-codec.js";
+import { syntaxArray, syntaxExpression, syntaxLiteral, syntaxNumber, syntaxOptional, syntaxRecord, syntaxUnion, } from "../ir/syntax-codec.js";
+import { splitInitializerList } from "../services/struct-initializer.js";
 /** Repeating fill pattern length. LCM of byte/word/long/dword widths. */
 const FILL_PATTERN_SIZE = 12;
 const PATTERN_WIDTH = {
@@ -112,9 +113,98 @@ export const registerFillPadDirectives = (registry, context) => {
     };
     pattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
     pattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
+    registry.registerImmutableTyped("fillwith", parseFillWith, syntaxRecord({
+        pattern: syntaxUnion(syntaxExpression, syntaxRecord({ bytes: syntaxArray(syntaxExpression) })),
+        length: syntaxExpression,
+    }), ({ pattern, length }) => {
+        const count = context.operandResolver.getnum(length);
+        if (!Number.isSafeInteger(count) || count < 0 || count > 2 ** context.session.addressWidth) {
+            // Forward label differences can be negative until layout assigns both endpoints.
+            if (context.operandResolver.deps.shouldDeferExpressionEvaluation())
+                return;
+            throw new Error("fillWith length must be a nonnegative byte count within the target address space.");
+        }
+        // Only the count determines layout. Per-byte writes retain mapper transitions across banks.
+        const bytes = context.operandResolver.deps.shouldDeferExpressionEvaluation()
+            ? [0]
+            : resolveFillWithPattern(context, pattern);
+        if (!bytes.length) {
+            throw new Error("fillWith requires a nonempty pattern.");
+        }
+        for (let index = 0; index < count; index++) {
+            context.session.write1(bytes[index % bytes.length]);
+        }
+    });
     registry.registerImmutableTyped("fill", parseFill, syntaxRecord({ expression: syntaxExpression }), (payload) => executeFill(context, payload));
     registry.registerImmutableTyped("pad", parsePad, syntaxRecord({ operation: syntaxLiteral("pad"), address: syntaxOptional(syntaxExpression) }), (payload) => executePad(context, payload));
 };
+/** Keep byte-list boundaries and deferred expressions intact across assembly passes. */
+function parseFillWith({ words }) {
+    const call = words.slice(1).join(" ").trim();
+    if (!call.startsWith("(") || !call.endsWith(")")) {
+        throw new Error("Expected fillWith(pattern, length).");
+    }
+    const args = splitInitializerList(call.slice(1, -1));
+    if (args.length !== 2) {
+        throw new Error("fillWith requires exactly two arguments.");
+    }
+    const [source, length] = args;
+    return { pattern: parseFillWithPattern(source), length: parseDirectiveExpression(length) };
+}
+function parseFillWithPattern(source) {
+    return source.startsWith("[") && source.endsWith("]")
+        ? {
+            bytes: splitInitializerList(source.slice(1, -1)).map((item) => parseDirectiveExpression(item)),
+        }
+        : parseDirectiveExpression(source);
+}
+/** Validate every element before emission, including the unused suffix of a partial repetition. */
+function resolveFillWithPattern(context, input) {
+    let pattern = input;
+    // A lexical define can supply a whole list or a width-bearing literal such as $00FF.
+    if ("type" in pattern && pattern.type === "template" && pattern.form === "source") {
+        pattern = parseFillWithPattern(context.session.resolvedefines(pattern.text));
+    }
+    if (!("bytes" in pattern))
+        return scalarPatternBytes(context, pattern);
+    return pattern.bytes.map((item) => {
+        const value = context.operandResolver.getnum(item);
+        if (!Number.isInteger(value) || value < 0 || value > 255) {
+            throw new Error("fillWith byte-list elements must be integers in 0..255.");
+        }
+        return value;
+    });
+}
+/** Encode literal formatting exactly. Other scalar expressions use their shortest unsigned byte width. */
+function scalarPatternBytes(context, expression) {
+    const literal = expression.type === "literal" ? expression.value : "";
+    let hex;
+    // Reading the literal spelling preserves leading zeroes and values beyond Number precision.
+    if (/^(?:\$|0x)[\da-f]+$/i.test(literal)) {
+        hex = literal.replace(/^(?:\$|0x)/i, "");
+    }
+    else if (/^%[01]+$/.test(literal)) {
+        const bits = literal.slice(1);
+        hex = BigInt("0b" + bits)
+            .toString(16)
+            .padStart(Math.ceil(bits.length / 4), "0");
+    }
+    else if (/^\d+$/.test(literal)) {
+        hex = BigInt(literal).toString(16);
+    }
+    else {
+        const value = context.operandResolver.getnum(expression);
+        if (!Number.isSafeInteger(value) || value < 0) {
+            throw new Error("fillWith scalar expression must resolve to a nonnegative safe integer.");
+        }
+        hex = value.toString(16);
+    }
+    const bytes = [];
+    for (let end = hex.length; end > 0; end -= 2) {
+        bytes.push(Number.parseInt(hex.slice(Math.max(0, end - 2), end), 16));
+    }
+    return bytes;
+}
 /** Shared source/public-entry grammar for `fill`. */
 const parseFill = ({ words }) => {
     if (words.length !== 2) {

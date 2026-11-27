@@ -30,6 +30,7 @@ import { OutputWriterService } from "./services/output-writer-service.js";
 import { ProgramModelBuilder, type IncrementalProgramParseState, type ProgramModel } from "./services/program-model-builder.js";
 import { StructEngine, type StructDefinition } from "./services/struct-engine.js";
 import { SymbolScopeService, type LabelEntry } from "./services/symbol-scope-service.js";
+import { TextEncodingEngine } from "./services/text-encoding-engine.js";
 import { type SourceSpan } from "./source-location.js";
 import type { SourceOrigin } from "./source-provenance.js";
 import { type SyntaxProfile } from "./syntax-profile.js";
@@ -231,6 +232,8 @@ export declare class Assembler {
     private readonly activeLoopVariables;
     /** Character-to-byte mappings for the active text table. */
     characterMappings: Map<string, number>;
+    /** Explicit codecs are separate from the legacy session-wide character table. */
+    readonly textEncoding: TextEncodingEngine;
     /** Name of the character table currently selected. */
     currentTable: string | null;
     /** Saved character mapping tables for nested table directives. */
@@ -657,6 +660,8 @@ export declare class Assembler {
     writeExpression(expression: ExpressionNode, width: 1 | 2 | 3 | 4, endianness?: "little" | "big"): void;
     /** Records one emitted module byte against the current range kind, including asset tails. */
     recordModuleWrite(): void;
+    /** Supply ordinary label bindings so relocations and forward references can address members. */
+    recordDataInstance(name: string, offset: number, size: number): void;
     /** Addressed record layouts acquire a section base only when they are actually initialized there. */
     recordModuleStructBase(name: string, base: number): void;
     /** Module syntax is registered only for object sessions, preserving absolute grammar identities. */

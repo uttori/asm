@@ -377,3 +377,201 @@ db sizeof(Actor), sizeof(Extra)`);
     { message: /extended layouts/ },
   );
 });
+
+const sharedLayouts = `
+dataType Part
+  .x: s8
+  .y: s8
+  .tile: dw
+endDataType
+dataType Frame
+  .count: db = countof(.parts)
+  .form: db = $00
+  .parts: Part[.count] max 3
+endDataType
+`;
+
+for (const incremental of [false, true]) {
+  test(`reusable counted layouts bind variable-size instances and signed parts (${incremental})`, (t) => {
+    const assembler = assemble(
+      `hirom
+org $C00000
+${sharedLayouts}
+dw Second.parts[1].tile & $FFFF
+dataStruct First: Frame, { parts = [{ x = -8, y = 0, tile = $1F84 }] }
+dataStruct Second: Frame, {
+  parts = [
+    { x = -128, y = 127, tile = First & $FFFF },
+    { x = 0, y = -16, tile = $1FAE }
+  ]
+}
+dataStruct Empty: Frame, { parts = [] }
+`,
+      incremental,
+    );
+    t.deepEqual(
+      [...assembler.getBinaryOutput()],
+      [16, 0, 1, 0, 248, 0, 132, 31, 2, 0, 128, 127, 2, 0, 0, 240, 174, 31, 0, 0],
+    );
+  });
+}
+
+test("reusable layouts reject bad counts, unknown fields and signed overflow", (t) => {
+  const source = `hirom
+org $C00000
+${sharedLayouts}
+`;
+  t.throws(
+    () => assemble(source + "dataStruct Bad: Frame, { parts = [{ x = -129, y = 0, tile = 0 }] }"),
+    { message: /does not fit field 'Bad.parts\[0\].x'/ },
+  );
+  t.throws(() => assemble(source + "dataStruct Bad: Frame, { count = 1, parts = [] }"), {
+    message: /derived or fixed value/,
+  });
+  t.throws(() => assemble(source + "dataStruct Bad: Frame, { parts = [{}, {}, {}, {}] }"), {
+    message: /at most 3 array elements/,
+  });
+  t.throws(
+    () =>
+      assemble(
+        source +
+          `dataType Explicit
+  .count: db
+  .parts: Part[.count] max 3
+endDataType
+dataStruct Bad: Explicit, { count = 1, parts = [] }`,
+      ),
+    { message: /must equal 0/ },
+  );
+});
+
+test("fixed layout bindings preserve non-emitting RAM aliases and their own logical bounds", (t) => {
+  const source = `hirom
+org $C00000
+struct Layout $0
+  .flags: db
+  .target: dw
+endstruct align 4
+struct First $7E1000 using Layout
+endstruct count 2 firstindex 1
+struct Second $7F00F0 using Layout
+endstruct count 16 firstindex 0
+dl First[1].target, Second[15].target
+db sizeof(Layout), sizeof(First), countof(First), countof(Second)
+`;
+  t.deepEqual([...assemble(source).getBinaryOutput()], [5, 16, 126, 45, 1, 127, 4, 4, 2, 16]);
+  t.throws(() => assemble(source.replace("using Layout", "using Missing")), {
+    message: /previously declared fixed struct layout/,
+  });
+  t.throws(() => assemble(source.replace("endstruct count 2", ".extra: db\nendstruct count 2")), {
+    message: /cannot declare members/,
+  });
+});
+
+test("optional nested members use the stored marker and preserve following addresses", (t) => {
+  const source = `hirom
+org $C00000
+dataType Offset
+  .x: s8
+  .y: s8
+endDataType
+dataType Slot
+  .extent: dw
+  .center: Offset if .extent
+endDataType
+dataType Slots
+  .first: Slot
+  .second: Slot
+endDataType
+`;
+  const valid = `dataStruct Pair: Slots, { first = { extent = 0 }, second = { extent = $0100, center = { x = -1, y = 3 } } }
+dw Pair.second.center.y & $FFFF`;
+  t.deepEqual([...assemble(source + valid).getBinaryOutput()], [0, 0, 0, 1, 255, 3, 5, 0]);
+  for (const invalid of [
+    valid.replace("extent = $0100", "extent = 0"),
+    valid.replace(", center = { x = -1, y = 3 }", ""),
+  ]) {
+    t.throws(() => assemble(source + invalid), { message: /must be supplied exactly when/ });
+  }
+});
+
+test("native text and encode() size counted and fixed byte arrays without allocating symbols for emit", (t) => {
+  const assembler = assemble(String.raw`hirom
+org $C00000
+textEncoding Display, [$7D], [$7E]
+textMap Display, " ab", $20
+textMap Display, "\n", $7F
+textAlias Display, Pair, "ab", [$D3]
+dataType Caption
+  .length: db = countof(.body)
+  .body: db[.length] max 16
+  .tail: db[3]
+endDataType
+emit Caption, {
+  body = encode(Display, "ab\n", packing: [Pair]),
+  tail = encode(Display, "a")
+}
+dataStruct Named: Caption, {
+  body = encode(Display, "ab", packing: [Pair]),
+  tail = encode(Display, "b")
+}
+text Display, "\n"
+assert Named == $C00008
+assert Named.body[0] == $C00009
+assert pc() == $C00012
+`);
+  t.deepEqual(
+    [...assembler.getBinaryOutput()],
+    [
+      4, 0x7d, 0xd3, 0x7f, 0x7e, 0x7d, 0x21, 0x7e, 3, 0x7d, 0xd3, 0x7e, 0x7d, 0x22, 0x7e, 0x7d,
+      0x7f, 0x7e,
+    ],
+  );
+});
+
+test("native text maps Japanese shift runs and preserves the retained closing-scene spelling", (t) => {
+  const assembler = assemble(`hirom
+org $C00000
+textEncoding Japanese
+textMap Japanese, "‥", 5
+textMap Japanese, "『", 8
+textMap Japanese, "ち", $1A
+textMap Japanese, "ん", $36
+textMap Japanese, "ゃ", $39
+textMap Japanese, "チ", $9A
+textMap Japanese, "ビ", $D1
+textPage Japanese, $000, $07F, $80
+textPage Japanese, $080, $0FF, $80, $60, 8
+text Japanese, "『‥‥チビちゃん‥"
+`);
+  t.deepEqual(
+    [...assembler.getBinaryOutput()],
+    [0x88, 0x85, 0x85, 0x61, 0x9a, 0xd1, 0x9a, 0xb9, 0xb6, 0x85],
+  );
+});
+
+test("native encoding rejects unknown glyphs, bad or overlapping spellings and non-byte fields", (t) => {
+  const source = `hirom
+org $C00000
+textEncoding Display
+textMap Display, "abc", $41
+textAlias Display, Short, "ab", [$61]
+textAlias Display, Long, "ab", [$D3]
+dataType Words
+  .values: dw[2]
+endDataType
+`;
+  for (const [line, message] of [
+    ['text Display, "d"', /Unmapped glyph/],
+    ['text Display, "abab", packing: [Short]', /explicit glyph index/],
+    ['text Display, "ab", packing: [Short, Long]', /spellings overlap/],
+    ['text Display, "ac", packing: [Short(0)]', /does not match/],
+    ['emit Words, { values = encode(Display, "ab") }', /requires a byte-array field/],
+  ] as const) {
+    t.throws(() => assemble(source + line), { message });
+  }
+  t.deepEqual(
+    [...assemble(source + 'text Display, "abab", packing: [Short(0), Long(2)]').getBinaryOutput()],
+    [0x61, 0xd3],
+  );
+});

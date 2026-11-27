@@ -214,7 +214,9 @@ resolve overlaps from reader evidence before treating their bytes as understood 
 [Report an issue](https://github.com/uttori/asm/issues). Licensed under
 [MIT](https://github.com/uttori/asm/blob/master/LICENSE).
 
-Generated `dataStruct` declarations and `dataStructs` rows place each field value on its own line. Field descriptions stay on the authoritative declarations in `structs.asm`, where editor hover can surface them without repeating the prose for every ROM record. Binding-specific entry descriptions stay above their declaration or table row. Long numeric arrays wrap at 100 columns by default. Pure-renderer integrations may set `structLineWidth` on `exportSnes65816Source` to choose a different width (integer, at least 40).
+Generated `dataStruct` declarations and `dataStructs` rows occupy one line when the complete record fits within `structInlineWidth` columns, including indentation. Set this field in the `@uttori/asm-plugin-snes` plugin's `options` in `uttori-asm.config.json`. It defaults to 100 and accepts nonnegative integers. Zero keeps every record expanded. Entry captions stay above the record and field descriptions stay with their fields.
+
+Pure-renderer callers can override `structInlineWidth` on `exportSnes65816Source`. The separate `structLineWidth` option controls how expanded arrays wrap (default 100, minimum 40).
 
 Generated assembly comments wrap at whitespace by default, at **100 columns including indentation and `; `**. Set `commentLineWidth` (integer, at least 20) or CLI `--comment-line-width 80` to change the width; set `wrapComments: false` or CLI `--no-wrap-comments` to disable comment wrapping. Oversized inline comments move above their code. Existing paragraph boundaries, quoted semicolons, and complete words/URLs are preserved; indivisible tokens can exceed the preferred width. Formatting changes source layout and debug-map line numbers without changing emitted ROM bytes.
 

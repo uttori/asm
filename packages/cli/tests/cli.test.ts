@@ -706,7 +706,7 @@ test.serial(
           return true;
         },
       }),
-      instructions: [{ mnemonic: "EMIT", summary: "Emit 1.", modes: [{ mode: "implied", syntax: "", size: 1 }] }],
+      instructions: [{ mnemonic: "FIXTUREOP", summary: "Emit 1.", modes: [{ mode: "implied", syntax: "", size: 1 }] }],
     });
     context.registerAddressSpace({
       id: "cli.dispose-address-space",
@@ -753,7 +753,7 @@ export default plugin;
     );
     const source = path.join(temporary, "main.asm");
     const output = path.join(temporary, "out.bin");
-    await fs.writeFile(source, "org 0\nemit\n");
+    await fs.writeFile(source, "org 0\nfixtureop\n");
     t.is(await runCli([source, output, "--plugin", plugin, "--target", "cli.dispose-target"]), 1);
     t.deepEqual([...(await fs.readFile(output))], [1]);
     t.true(logs.stdout.join("\n").includes("Success: Output written"));

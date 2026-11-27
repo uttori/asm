@@ -4,6 +4,10 @@ import { integer, unitCount } from "./validation.js";
 const NATIVE_PLANAR_MIN_BYTES = 0x4000;
 /** Byte offset of one bit plane row within a native planar tile. */
 const planeOffset = (depth, plane, row) => {
+    // Single-plane glyphs store one byte per row with the leftmost pixel in bit seven.
+    if (depth === 1) {
+        return row;
+    }
     // Ordinary 3bpp stores plane 2 after both interleaved lower planes.
     if (depth === 3 && plane === 2) {
         return 16 + row;
@@ -426,7 +430,7 @@ const nativeEncoder = (id, kind, output, modelField, encode, decode) => Object.f
 });
 /** Native model encoders use the canonical short IDs and need no ROM or assembler. */
 export const snesNativeEncoders = Object.freeze([
-    ...[2, 3, 4, 8].map((depth) => nativeEncoder(`snes.tile.${depth}bpp`, "snes-planar-tiles", "tiles", "tiles", (value) => encodePlanarTiles(readTiles(value.tiles), depth), (bytes) => decodePlanarTiles(bytes, depth))),
+    ...[1, 2, 3, 4, 8].map((depth) => nativeEncoder(`snes.tile.${depth}bpp`, "snes-planar-tiles", "tiles", "tiles", (value) => encodePlanarTiles(readTiles(value.tiles), depth), (bytes) => decodePlanarTiles(bytes, depth))),
     nativeEncoder("snes.tile.mode7", "snes-mode7-tiles", "tiles", "tiles", (value) => encodeMode7Tiles(readTiles(value.tiles)), decodeMode7Tiles),
     nativeEncoder("snes.palette.bgr555", "snes-palette-bgr555", "palette", "colors", (value) => encodeBgr555(readColors(value.colors)), decodeBgr555),
     nativeEncoder("snes.tilemap.bg", "snes-bg-tilemap", "tilemap", "entries", (value) => encodeBgMap(readEntries(value.entries)), decodeBgMap),

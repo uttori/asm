@@ -7,8 +7,8 @@ const NATIVE_PLANAR_MIN_BYTES = 0x4000;
 
 /** One 8×8 tile of native palette indexes, with rows in display order. */
 export type Tile = readonly (readonly number[])[];
-/** Native planar depths; Mode 7 uses a separate byte-per-pixel layout. */
-export type PlanarDepth = 2 | 3 | 4 | 8;
+/** Stored planar depths, including single-plane glyph rows. Mode 7 uses byte-per-pixel storage. */
+export type PlanarDepth = 1 | 2 | 3 | 4 | 8;
 /** A CGRAM word retains bit 15 even though it has no displayed color channel. */
 export interface Bgr555Color {
   /** Five-bit red channel in CGRAM order. */
@@ -49,6 +49,10 @@ export interface BrrBlock {
 
 /** Byte offset of one bit plane row within a native planar tile. */
 const planeOffset = (depth: PlanarDepth, plane: number, row: number): number => {
+  // Single-plane glyphs store one byte per row with the leftmost pixel in bit seven.
+  if (depth === 1) {
+    return row;
+  }
   // Ordinary 3bpp stores plane 2 after both interleaved lower planes.
   if (depth === 3 && plane === 2) {
     return 16 + row;
@@ -520,7 +524,7 @@ const nativeEncoder = (
 /** Native model encoders use the canonical short IDs and need no ROM or assembler. */
 export const snesNativeEncoders: readonly AssetEncoder[] = Object.freeze(
   [
-    ...([2, 3, 4, 8] as const).map((depth) =>
+    ...([1, 2, 3, 4, 8] as const).map((depth) =>
       nativeEncoder(
         `snes.tile.${depth}bpp`,
         "snes-planar-tiles",

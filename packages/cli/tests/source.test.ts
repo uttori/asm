@@ -402,7 +402,7 @@ async function fixture(teardown: (cleanup: () => void) => void) {
   return { directory, rom };
 }
 
-test("headless source commands preserve an edited raw byte through verified regeneration", async (t) => {
+test("headless regeneration recovers the original byte view from Git and preserves working edits", async (t) => {
   const { directory, rom } = await fixture((cleanup) => t.teardown(cleanup));
   const repository = await sourceRepository(directory);
   const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
@@ -435,6 +435,7 @@ test("headless source commands preserve an edited raw byte through verified rege
   const bytes = fs.readFileSync(rawFile);
   bytes[7] = 0xeb;
   fs.writeFileSync(rawFile, bytes);
+  fs.unlinkSync(path.join(directory, ".uttori-local/original.sfc"));
   const generation = await expectOperation(
     {
       directory,

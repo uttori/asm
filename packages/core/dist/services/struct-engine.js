@@ -2,14 +2,18 @@ import { maximumAddressForWidth } from "../address-width.js";
 import { checkedDeclaration, parseDeclarationNode, } from "../ir/declaration-node.js";
 import { setCommandKind } from "../ir/normalized-command.js";
 import { DataStructEngine } from "./data-struct-engine.js";
+import { DataTypeEngine } from "./data-type-engine.js";
 /** Parses struct declarations and delegates indexed rows to the data struct engine. */
 export class StructEngine {
     host;
     /** Engine emitting indexed data struct tables for defined layouts. */
     data;
+    /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
+    typed;
     constructor(host) {
         this.host = host;
         this.data = new DataStructEngine(host, this);
+        this.typed = new DataTypeEngine(host);
     }
     /**
      * Handles a struct mode command.
@@ -23,6 +27,9 @@ export class StructEngine {
         }
         const declaration = checkedDeclaration(command.parsed.declaration);
         if (declaration?.kind === "structField") {
+            if (currentStruct.layout !== undefined) {
+                throw new Error(`Struct '${currentStruct.name}' uses a complete shared layout and cannot declare members.`);
+            }
             const labelName = declaration.name;
             const typed = declaration.storage;
             if (typed) {
@@ -46,6 +53,7 @@ export class StructEngine {
                 throw new Error(`Invalid typed field '${currentStruct.name}.${labelName}': ${declaration.error}`);
             }
             currentStruct.labels.set(labelName, currentStruct.offset);
+            currentStruct.memberLocations?.set(labelName, this.host.getCurrentSourceLocation());
             this.host.recordSymbolDefinition("structMember", labelName, {
                 value: currentStruct.offset,
                 containerName: currentStruct.name,
@@ -109,18 +117,37 @@ export class StructEngine {
                 throw new Error(`Invalid logical address for struct: ${node.baseText}`);
             }
         }
+        const layout = node.layout === undefined ? undefined : this.host.structs.get(node.layout);
+        if (node.layout !== undefined && (!layout || layout.parent || layout.extensionSize !== 0)) {
+            throw new Error(`Expected a previously declared fixed struct layout: '${node.layout}'.`);
+        }
+        // Copy the finalized offsets and stride. Each binding has its own base and index range.
         this.host.enterStructDefinition(base);
         this.host.currentStruct = {
             name: structName,
             base,
-            offset: 0,
+            offset: layout?.size ?? 0,
             size: 0,
-            labels: new Map(),
-            fields: new Map(),
+            labels: new Map(layout?.labels),
+            memberLocations: layout?.memberLocations ?? new Map(),
+            fields: new Map(layout?.fields),
             parent,
+            layout: node.layout,
             extensionSize: 0,
         };
         this.host.recordSymbolDefinition("struct", structName, { value: base });
+        for (const [name, offset] of layout?.labels ?? []) {
+            // A binding has no member text of its own. Navigate and rename at the layout declaration.
+            const location = layout?.memberLocations?.get(name);
+            if (!location)
+                continue;
+            this.host.recordSymbolDefinition("structMember", name, {
+                file: location.file,
+                line: location.line,
+                value: offset,
+                containerName: structName,
+            });
+        }
     }
     /**
      * Handles an endstruct command.
@@ -150,6 +177,9 @@ export class StructEngine {
                 throw new Error(option === "align" ? "Alignment must be at least 1." : `Invalid endstruct ${option}.`);
             }
             if (option === "align") {
+                if (currentStruct.layout !== undefined) {
+                    throw new Error(`Struct '${currentStruct.name}' uses the alignment of '${currentStruct.layout}'.`);
+                }
                 align = value;
             }
             else if (option === "count") {

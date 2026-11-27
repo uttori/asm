@@ -1,8 +1,10 @@
+import type { AssemblySourceLocation } from "../diagnostics.js";
 import { type DeclarationNode } from "../ir/declaration-node.js";
 import type { ExpressionNode } from "../ir/expression-node.js";
 import { type NormalizedCommand } from "../ir/normalized-command.js";
 import type { ReferencePath } from "../ir/reference-path.js";
 import { DataStructEngine, type DataStructHost } from "./data-struct-engine.js";
+import { DataTypeEngine } from "./data-type-engine.js";
 /** Encoding information is separate from Asar's address-only member labels. */
 export interface StructField {
     /** Member label without the leading dot. */
@@ -28,10 +30,14 @@ export interface StructDefinition {
     size: number;
     /** Mapping from member name (without the leading dot) to its offset. */
     labels: Map<string, number>;
+    /** Physical member declarations, shared by bindings for editor navigation. */
+    memberLocations?: Map<string, AssemblySourceLocation>;
     /** Optional alignment (if specified in endstruct). */
     align?: number;
     /** If this struct extends a parent. */
     parent?: string;
+    /** Shared fixed layout. Its members and stride are already final when opening the binding. */
+    layout?: string;
     /** Cached maximum child extension size, or zero when there are no extensions. */
     extensionSize: number;
     /** Absent on legacy API-created definitions. Never infer types from label distances. */
@@ -52,7 +58,10 @@ export type StructHost = DataStructHost & {
     };
     enterStructDefinition(base: number): void;
     restoreStructDefinition(): void;
+    getCurrentSourceLocation(): AssemblySourceLocation;
     recordSymbolDefinition(kind: "struct" | "structMember", name: string, options?: {
+        file?: string;
+        line?: number;
         value?: number | string;
         containerName?: string;
     }): void;
@@ -62,6 +71,8 @@ export declare class StructEngine {
     readonly host: StructHost;
     /** Engine emitting indexed data struct tables for defined layouts. */
     readonly data: DataStructEngine;
+    /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
+    readonly typed: DataTypeEngine;
     constructor(host: StructHost);
     /**
      * Handles a struct mode command.

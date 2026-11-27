@@ -55,8 +55,11 @@ identity is a separate ROM-edit policy.
 Register `pngImporter` and `withImageEncoders(snesNativeEncoders)` from the public
 `./image` and `./snes` subpaths. The [runnable PNG example](examples/png-to-snes.ts)
 converts a colored 16×16 indexed fixture to named `tiles`, `palette`, `tilemap`, and `preview`
-outputs using `snes.tile.4bpp`. The same path covers planar 2/3/4/8bpp and Mode 7
+outputs using `snes.tile.4bpp`. The same path covers planar 1/2/3/4/8bpp and Mode 7
 tiles. The preview is raw row-major RGBA8 with dimensions in output metadata.
+Single-plane tiles store one byte per row with bit 7 at the left. For a partial physical
+copy of a sheet, pass both `startByte` and `byteLength` to emit a bounded slice of the
+encoded tiles. Byte anchors in that include are relative to the slice.
 
 Indexed PNGs default to their embedded palette. Truecolor and grayscale PNGs require
 `palette: "auto"` or a named resource such as `palette: "art.palette.json"` with a

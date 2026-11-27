@@ -20,6 +20,8 @@ export interface SnesStructField {
 export interface SnesStructLayout {
     /** Stable layout id referenced by bindings and expressions. */
     readonly id: string;
+    /** Optional earlier layout with the same wire format and member names. The alias retains its ID and notes. */
+    readonly sharedLayout?: string;
     /** Record stride in bytes, from 1 through 65536. Opaque gaps count toward the stride. */
     readonly size: number;
     /** Ordered non-overlapping members covering the stride. */

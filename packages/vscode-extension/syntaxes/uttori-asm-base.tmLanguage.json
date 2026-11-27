@@ -119,6 +119,12 @@
           }
         },
         {
+          "match": "\\b(?i:struct)\\s+[A-Za-z_][A-Za-z0-9_]*\\s+\\S+\\s+(?i:(using))\\b",
+          "captures": {
+            "1": { "name": "keyword.directive.operand.uttori-asm" }
+          }
+        },
+        {
           "match": "\\b(?i:(endstruct))\\s+(?i:(align))\\b",
           "captures": {
             "1": { "name": "keyword.directive.struct.uttori-asm" },
@@ -127,7 +133,7 @@
         },
         {
           "name": "support.function.pseudo.uttori-asm",
-          "match": "\\b(?i:db|dw|dl|dd|dc\\.b|dc\\.w|dc\\.l|org|base|bank|skip|fillbyte|fillword|filllong|filldword|fill|padbyte|padword|padlong|paddword|pad|incbin|incsrc|include|includeonce|includeAsset|pushpc|pullpc|pushbase|pullbase|table|cleartable|pushtable|pulltable|arch|function|undef|global)\\b"
+          "match": "\\b(?i:db|dw|dl|dd|dc\\.b|dc\\.w|dc\\.l|org|base|bank|skip|fillbyte|fillword|filllong|filldword|fill|fillWith|padbyte|padword|padlong|paddword|pad|incbin|incsrc|include|includeonce|includeAsset|pushpc|pullpc|pushbase|pullbase|table|cleartable|pushtable|pulltable|arch|function|undef|global)\\b"
         },
         {
           "name": "keyword.control.conditional.uttori-asm",
@@ -157,7 +163,7 @@
         },
         {
           "name": "keyword.directive.struct.uttori-asm",
-          "match": "\\b(?i:struct|endstruct|dataStruct|dataStructs|endDataStructs|extends|align|firstindex)\\b"
+          "match": "\\b(?i:struct|endstruct|dataType|endDataType|dataStruct|dataStructs|endDataStructs|emit|text|textEncoding|textMap|textAlias|textPage|extends|align|firstindex)\\b"
         },
         {
           "name": "keyword.control.diagnostic.uttori-asm",

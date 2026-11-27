@@ -125,6 +125,7 @@ export const validateSnesStructMap = (value) => {
         names.add(name.toLowerCase());
         return name;
     };
+    const byName = new Map();
     const structures = file.structures.map((input) => {
         const entry = object(input);
         const id = uniqueName(entry.id);
@@ -177,9 +178,35 @@ export const validateSnesStructMap = (value) => {
             }
             end = field.offset + field.size;
         }
-        return { id, size, fields, notes: notes(entry.notes) };
+        const sharedLayout = entry.sharedLayout === undefined ? undefined : identifier(entry.sharedLayout);
+        if (sharedLayout !== undefined) {
+            const template = byName.get(sharedLayout);
+            // An explicit alias joins reader contracts. Validate the full encoding before dropping its field declarations.
+            if (!template ||
+                template.sharedLayout !== undefined ||
+                template.size !== size ||
+                template.fields.length !== fields.length ||
+                fields.some((field, index) => {
+                    const other = template.fields[index];
+                    return (field.name !== other.name ||
+                        field.offset !== other.offset ||
+                        field.size !== other.size ||
+                        fieldType(field) !== fieldType(other) ||
+                        field.description !== other.description);
+                })) {
+                throw new Error(`Struct '${id}' must match an earlier shared layout '${sharedLayout}'.`);
+            }
+        }
+        const layout = {
+            id,
+            size,
+            fields,
+            notes: notes(entry.notes),
+            ...(sharedLayout ? { sharedLayout } : {}),
+        };
+        byName.set(id, layout);
+        return layout;
     });
-    const byName = new Map(structures.map((structure) => [structure.id, structure]));
     const bindings = file.bindings
         .map((input) => {
         const entry = object(input);
@@ -318,26 +345,33 @@ export const renderSnesStructDefines = (map) => {
     for (const constant of map.constants ?? []) {
         lines.push(`; ${constant.description}`, `${constant.name} = ${hex(constant.value)}`, "");
     }
-    const render = (name, base, structure, detail, binding) => {
+    const render = (name, base, structure, detail, reuse) => {
         lines.push(`; ${name}: ${hex(structure.size)} bytes per record.`);
         // Notes come from the struct map. Retain their order without an input-sized argument list.
         for (const note of detail) {
             lines.push(`; ${note}`);
         }
-        lines.push(`struct ${name} ${hex(base)}`);
-        for (const field of completeFields(structure)) {
-            lines.push(`  .${field.name}: ${fieldType(field)} ; +${hex(field.offset)}${field.description ? ` ${field.description}` : ""}`);
+        if (reuse) {
+            lines.push(`struct ${name} ${hex(base)} using ${reuse.layout}`);
         }
+        else {
+            lines.push(`struct ${name} ${hex(base)}`);
+            for (const field of completeFields(structure)) {
+                lines.push(`  .${field.name}: ${fieldType(field)} ; +${hex(field.offset)}${field.description ? ` ${field.description}` : ""}`);
+            }
+        }
+        const binding = reuse?.binding;
         lines.push(binding ? `endstruct count ${binding.count} firstindex ${binding.firstIndex}` : "endstruct", "");
     };
     for (const structure of map.structures) {
-        render(structure.id, 0, structure, structure.notes);
+        const layout = structure.sharedLayout;
+        render(structure.id, 0, structure, structure.notes, layout ? { layout } : undefined);
     }
     for (const binding of map.bindings) {
         render(binding.name, binding.address - binding.firstIndex * binding.structure.size, binding.structure, [
             `${binding.structure.id}; ${binding.count} mapped record(s), indexes ${binding.firstIndex} through ${binding.firstIndex + binding.count - 1}.`,
             ...binding.notes,
-        ], binding);
+        ], { layout: binding.structure.id, binding });
     }
     return `${lines.join("\n")}\n`;
 };

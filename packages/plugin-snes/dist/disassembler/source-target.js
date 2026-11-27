@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { RomImage, openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { sourceFilePublicationEpoch, readSourceLinkBuild, sourceProjectLocalInputs, sourceContentHash, assertSourcePath, } from "@uttori/asm-disassembler/source-project";
+import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import { sourceFilePublicationEpoch, acceptedSourceGeneration, sourceMergeStatus, verifySourceGeneration, readSourceLinkBuild, sourceProjectLocalInputs, sourceContentHash, assertSourcePath, } from "@uttori/asm-disassembler/source-project";
 import { buildSnesSource, inspectSnesSource, inspectSnesSourceModule, prepareSnesGeneration, snesGenerationOptionsHash, analyzeSnesProject, SNES_MAPPERS, prepareSnesSourceExpansion, prepareSnesSourceRelocation, createSnesAddressContext, } from "@uttori/asm-plugin-snes/disassembler";
 import { snesRomAddressSpace } from "@uttori/asm-plugin-snes/target";
 import { initializeSnesSourceProject } from "./source-initialize.js";
+import { readLocalSnesRom, readSnesGenerationRom } from "./source-rom.js";
 /**
  * Validate the on-disk SNES layout contract against the configured ROM hash.
  * @param value Parsed JSON from the layout file.
@@ -101,7 +102,14 @@ async function withSourceBuild(project, host, signal, run) {
         throw new Error("Regenerate the project's stable raw-block contract before building.");
     }
     const originalFile = sourceProjectLocalInputs(project).rom;
-    const original = RomImage.load(originalFile);
+    let original = readLocalSnesRom(originalFile);
+    if (!original) {
+        const { head } = await sourceMergeStatus(project.repository);
+        const accepted = await acceptedSourceGeneration(project.repository, head);
+        const source = await verifySourceGeneration(project.repository, accepted);
+        const sourceRoot = path.posix.dirname(project.configuration.buildConfig);
+        original = await readSnesGenerationRom(project.repository, source, sourceRoot, signal);
+    }
     if (original.identity.contentSha256 !== project.configuration.romSha256) {
         throw new Error("The local original ROM does not match this source project.");
     }

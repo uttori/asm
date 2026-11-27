@@ -46,6 +46,22 @@ See the [package reference](../core/STRUCTS.md).
 
 ## SNES exporter and struct-map.json
 
+Each layout declares its fields once. Fixed ROM and RAM bindings reuse it with
+`struct Name base using Layout` and keep their own addresses, logical indexes,
+and comments. A reviewed layout can set `sharedLayout` to the ID of an earlier
+layout with identical fields, stride, and field descriptions. This preserves its
+existing ID and layout notes while sharing the native declaration.
+
+After a verified generation is accepted, Build and Prepare can recover their reference
+image from that generation's immutable source blocks if the original ROM file is unavailable.
+Prepare verifies both the recovered content and its cartridge file identity before rendering.
+
+For bounded native source, `asset-includes.json` can name an `assembly` asset under
+`assets/native/` with its headerless `start` and `end` offsets and a `symbols` map of
+names to offsets within the fragment. List shared definitions in `sourceDefinitions`.
+Pin the source files as pristine assets in the generation recipe. The exporter emits
+`incsrc` and verifies the native extent and named positions in the candidate build.
+
 See the [package reference](INSTRUCTION_USES.md).
 
 ## Defines, Expressions, & Functions

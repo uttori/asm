@@ -99,6 +99,21 @@ zero defaults and no partial-record initializer semantics.
 
 ## Tables, bounds and alignment
 
+Declare a fixed layout once and bind it separately for each address or index range:
+
+```asm
+struct ColorCell $0
+  .color: dw
+endstruct
+
+struct RoomPalette $D2F000 using ColorCell
+endstruct count 8 firstindex 0
+```
+
+The binding has its own base and index range and uses the layout's fields and finalized stride.
+It emits no bytes. Use the binding's name for indexed member references and `dataStructs` rows.
+`using` requires a previously declared fixed struct and does not modify the source layout.
+
 ```asm
 endstruct [align N] [count N] [firstindex N]
 ```
@@ -135,7 +150,90 @@ Asar extension/overlay layouts, nested record values, bitfields, strings, or sig
 Asar extensions remain usable for address calculations and ordinary raw data emission.
 Named initialization reports an explicit error for a layout with a parent or extensions.
 
+## Reuse a layout at multiple addresses
+
+`dataType` declares fields without an address. Place a named instance at the current
+logical address with `dataStruct Name: Type, { ... }`. Each instance and its scalar
+fields can be referenced as ordinary labels, including `FrameA.parts[0].tile_attributes`.
+
+```asm
+dataType OamPart
+  .x: s8
+  .y: s8
+  .tile_attributes: dw
+endDataType
+
+dataType NormalFrame
+  .part_count: db = countof(.parts)
+  .form: db = $00
+  .parts: OamPart[.part_count] max 127
+endDataType
+
+dataStruct FrameA: NormalFrame, {
+  parts = [{ x = -8, y = -8, tile_attributes = $1F84 }]
+}
+dataStruct FrameB: NormalFrame, {
+  parts = [
+    { x = -16, y = -16, tile_attributes = $1FAC },
+    { x = 0, y = -16, tile_attributes = $1FAE }
+  ]
+}
+```
+
+- Fields use little-endian `db`, `dw`, `dl`, `dd`, signed `s8`, `s16`, `s24`, `s32`,
+  or a previously declared `dataType`. Signed values are range-checked and written in two’s complement.
+- `[N]` requires exactly N elements. A counted array references an earlier unsigned scalar
+  field and requires a decimal `max`. Its initializer supplies the elements, including
+  an empty array for count zero.
+- `countof(.parts)` derives the stored count from its array. With an explicit count,
+  the value must match the initializer length. A scalar assigned in the layout is fixed
+  for every instance. Omit fixed and derived fields from instance initializers.
+- `.center: Point if .half_extents` stores the scalar or object only when the earlier
+  unsigned scalar is nonzero. Supply the optional member exactly when required. The
+  assembler sizes the record from the initializer and checks the marker at assembly time.
+- Placement advances by the realized byte length. `dataStructs` continues to address
+  indexed records of fixed stride. Legacy `struct` and `dataStruct Record[index]`
+  keep their existing address and reflection rules.
+
 ## SNES source export
 
 For typed `struct-map.json` fields and generated ROM bindings, see the
 [SNES exporter](https://github.com/uttori/asm/blob/master/packages/plugin-snes/MANUAL.md#snes-exporter-and-struct-mapjson).
+
+## Anonymous records and encoded text
+
+`emit Type, { ... }` places a `dataType` instance at the current address. Omit the
+initializer when every field has a fixed value. Use a named `dataStruct` for
+addressable member labels.
+
+`text Encoding, "literal"` emits from an explicit, source-declared codebook.
+The same encoder produces a byte-array value for a fixed or counted `db` field
+via `encode(Encoding, "literal")`. A derived count measures encoded bytes,
+including framing.
+
+```asm
+textEncoding MenuGlyphs
+textMap MenuGlyphs, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", $41
+textMap MenuGlyphs, " ", $20
+
+dataType MenuEntry
+  .length: db = countof(.caption)
+  .caption: db[.length] max 40
+endDataType
+
+emit MenuEntry, { caption = encode(MenuGlyphs, "NEW GAME") }
+text MenuGlyphs, "CONTINUE"
+```
+
+- `textEncoding Name[, [prefix], [suffix]]` declares a codebook. Framing bytes are
+  included in every result.
+- `textMap Name, "characters", first` assigns consecutive glyph IDs to Unicode
+  characters. Unmapped glyphs are errors.
+- `textPage Name, first, last, base[, prefix, runLimit]` converts glyph IDs to
+  byte operands. A shifted run begins with `prefix + runLength - 1`. Pages must
+  have disjoint glyph ranges. A codebook without pages writes glyph IDs directly.
+- `textAlias Name, Spelling, "phrase", [bytes]` declares an exact alternate
+  encoding. Add `packing: [Spelling]` to either `text` or `encode(...)` to
+  select it. Name the zero-based glyph offset as `Spelling(offset)` when the
+  phrase occurs more than once. The assembler checks the selected text and
+  rejects overlapping spellings.

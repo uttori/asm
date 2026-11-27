@@ -61,6 +61,12 @@ export const directiveCatalog = [
         group: "data",
     },
     {
+        keyword: "fillWith",
+        summary: "Repeat a scalar or ordered byte list to an exact byte length, preserving the current fill pattern.",
+        syntax: "fillWith(pattern, length)",
+        group: "memory",
+    },
+    {
         keyword: "fillbyte",
         summary: "Set the byte used by fill.",
         syntax: "fillbyte value",
@@ -392,9 +398,10 @@ export const directiveCatalog = [
     {
         keyword: "struct",
         summary: "Begin a structure definition.",
-        syntax: "struct name [extends parent]",
+        syntax: "struct name [base [using layout] | extends parent]",
         group: "struct",
         operands: [
+            op("using", "Bind an existing fixed layout at a new address.", "struct name base using layout"),
             op("extends", "Inherit members from an existing struct.", "struct name extends parent"),
         ],
     },

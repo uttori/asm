@@ -1,5 +1,6 @@
 import { test } from "../../../../tests/ava-helper.js";
 import { Assembler } from "../../../../tests/test-assembler.js";
+import { Assembler } from "../../../../tests/test-assembler.js";
 import {
   handleFill,
   handleFillPattern,
@@ -254,6 +255,7 @@ test("fill and pad directive registration exposes all aliases", (t) => {
   registerFillPadDirectives(registry, ctx);
 
   for (const directive of [
+    "fillwith",
     "fillbyte",
     "fillword",
     "filllong",
@@ -267,4 +269,87 @@ test("fill and pad directive registration exposes all aliases", (t) => {
   ]) {
     t.true(registry.has(directive));
   }
+});
+
+test("fillWith honors literal widths, partial repeats, forward values and legacy fill/pad state", (t) => {
+  const assembler = new Assembler();
+  t.teardown(() => assembler.dispose());
+  const program = assembler.buildProgramModel(
+    `lorom
+org $808000
+fillword $BBAA
+padbyte $CC
+fill 1
+Start: fillWith($001234, 5)
+fillWith(%000000001, 4)
+fillWith(0xDEADBEEF, 2)
+fillWith($123456789ABCDEF0010203, 13)
+fillWith(18446744073709551616, 10)
+fillWith([
+  First, $00, $02, $03, $04, $05, $06, $07, $08
+], 11)
+fillWith(First + $100, 3)
+fillWith($FF, 0)
+fill 3
+pad $808037
+End:
+dw End - Start
+First = $A1`,
+    "fill.asm",
+  );
+  // Source models cross the worker boundary as JSON before assembly.
+  assembler.assembleProgram(JSON.parse(JSON.stringify(program)));
+  t.deepEqual(
+    [...assembler.getBinaryOutput()],
+    [
+      0xaa, 0x34, 0x12, 0, 0x34, 0x12, 1, 0, 1, 0, 0xef, 0xbe, 3, 2, 1, 0xf0, 0xde, 0xbc, 0x9a,
+      0x78, 0x56, 0x34, 0x12, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0xa1, 0, 2, 3, 4, 5, 6, 7, 8,
+      0xa1, 0, 0xa1, 1, 0xa1, 0xaa, 0xbb, 0xaa, 0xcc, 0xcc, 0xcc, 0x36, 0,
+    ],
+  );
+});
+
+test("fillWith rejects invalid patterns and lengths before writing a partial directive", (t) => {
+  for (const [args, message] of [
+    ["([], 0)", /nonempty pattern/],
+    ["([$11, $100], 1)", /0\.\.255/],
+    ["([$11, -1], 0)", /0\.\.255/],
+    ["(-2, 1)", /nonnegative/],
+    ["(1, -1)", /byte count/],
+    ["(1, 1.5)", /byte count/],
+    ["(1, $1000001)", /byte count/],
+    ["(1)", /two arguments/],
+  ] as const) {
+    const assembler = new Assembler();
+    t.teardown(() => assembler.dispose());
+    t.throws(() => assembler.assembleSource(`org $808000\nfillWith${args}`, "invalid-fill.asm"), {
+      message,
+    });
+    t.is(assembler.getBinaryOutput().length, 0);
+  }
+});
+
+test("fillWith retains textual pattern widths and resolves forward label differences", (t) => {
+  const assembler = new Assembler();
+  t.teardown(() => assembler.dispose());
+  assembler.assembleSource(
+    `org $808000
+!wide = $000102030405060708090a0b0c0d
+!ordered = [$BB, $22]
+Start:
+fillWith(!wide, 16)
+fillWith(!ordered, 3)
+fillWith([$100 - (End - Start)], 1)
+End:
+fillWith($1234, Count)
+Count = 3`,
+    "forward-fill.asm",
+  );
+  t.deepEqual(
+    [...assembler.getBinaryOutput()],
+    [
+      13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 13, 12, 0xbb, 0x22, 0xbb, 0xec, 0x34, 0x12,
+      0x34,
+    ],
+  );
 });

@@ -250,7 +250,10 @@ export class ProgramModelBuilder {
                 state.captures.pop();
                 return;
             }
-            if (kind === "macro" || kind === "function" || kind === "dataStructs") {
+            if (kind === "macro" ||
+                kind === "function" ||
+                kind === "dataStructs" ||
+                kind === "dataType") {
                 // Macro/control-looking table rows remain syntax until the owning declaration selects them.
                 if (kind === "macro") {
                     setCommandKind(command, "macroDefinitionOrInvoke");
@@ -276,6 +279,9 @@ export class ProgramModelBuilder {
         }
         else if (keyword === "struct") {
             captureKind = "struct";
+        }
+        else if (keyword === "datatype") {
+            captureKind = "dataType";
         }
         else if (keyword === "datastructs") {
             captureKind = "dataStructs";

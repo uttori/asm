@@ -18,6 +18,7 @@ export type DeclarationNode = {
     kind: "struct";
     name: string;
     parent?: string;
+    layout?: string;
     base?: ExpressionNode;
     baseText?: string;
 } | {
@@ -35,6 +36,11 @@ export type DeclarationNode = {
     };
     skip?: ExpressionNode;
     error?: string;
+} | {
+    kind: "typedDataStruct";
+    name: string;
+    typeName: string;
+    initializer: string;
 } | {
     kind: "dataStruct";
     reference: RecordReference;
@@ -71,6 +77,7 @@ export declare const structDeclarationGuard: import("./syntax-codec.js").SyntaxG
     kind: "struct";
     name: string;
     parent: string | undefined;
+    layout: string | undefined;
     base: ExpressionNode | undefined;
     baseText: string | undefined;
 } | {
@@ -101,6 +108,11 @@ export declare const structDeclarationGuard: import("./syntax-codec.js").SyntaxG
             start: number;
         }[];
     }[];
+} | {
+    kind: "typedDataStruct";
+    name: string;
+    typeName: string;
+    initializer: string;
 } | {
     kind: "dataStructs";
     name: string;

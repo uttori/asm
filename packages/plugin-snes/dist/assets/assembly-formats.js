@@ -20,6 +20,7 @@ for (const encoder of encoders) {
     registry.registerEncoder(encoder);
 }
 const aliases = {
+    "snes.tile.1bpp": ["1bpp"],
     "snes.tile.2bpp": ["2bpp"],
     "snes.tile.3bpp": ["3bpp"],
     "snes.tile.4bpp": ["4bpp"],
@@ -39,6 +40,11 @@ const anchorsOption = {
 /** Editor metadata mirrors the converter's accepted top-level options. */
 const imageOptions = {
     anchors: anchorsOption,
+    startByte: { summary: "First encoded tile byte of a bounded slice", valueSyntax: "$00" },
+    byteLength: {
+        summary: "Number of encoded tile bytes to emit with startByte",
+        valueSyntax: "$08",
+    },
     palette: { summary: "Embedded, exact external, or auto palette", valueSyntax: '"embedded"' },
     paletteExpansion: { summary: "RGB8/BGR555 expansion profile", valueSyntax: '"bit-replicate"' },
     layout: { summary: "Tile traversal and block order", valueSyntax: '{ tileOrder: "row-major" }' },

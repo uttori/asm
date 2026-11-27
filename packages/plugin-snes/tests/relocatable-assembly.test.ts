@@ -25,6 +25,17 @@ function assemble(source: string, architecture = "snes.65816"): AssemblyModule {
   }
 }
 
+test("fillWith advances a relocatable section by its exact byte length", (t) => {
+  const module = assemble('section "Data", data\nfillWith([$FF, 0, 2], 5)\nAfter:\ndb $EE');
+  t.deepEqual([...module.sections[0].bytes], [255, 0, 2, 255, 0, 238]);
+  t.deepEqual(module.symbols.find((symbol) => symbol.name === "After")?.value, {
+    kind: "section",
+    module: "module",
+    section: "Data",
+    offset: 5,
+  });
+});
+
 test("module stages preserve section identity, imports, exports, forward branches and BSS", (t) => {
   const module = assemble(
     'import External\nexport Start\nsection "Code"\nStart:\nlda.l External+1\njsl External\nbra Done\ndb bank(External)\nDone:\nrts\nsection "Data", data, 16\nTable:\ndl Start\nsection "Scratch", bss\nreserve 8\n',
@@ -341,4 +352,20 @@ dl Scene_Alias
   });
   t.deepEqual(module.fixups[0].expression, module.fixups[1].expression);
   t.is(module.sections[0].bytes[3], 2);
+});
+
+test("shared layouts retain section addresses and signed operands", (t) => {
+  const module = assemble(`dataType Part
+  .x: s8
+  .pointer: dl
+endDataType
+section "Data", data
+dataStruct Cue: Part, { x = -16, pointer = End }
+End:
+dl Cue.pointer
+`);
+  const member = module.symbols.find((symbol) => symbol.name === "Cue.pointer");
+  t.deepEqual(member?.value, { kind: "section", module: "module", section: "Data", offset: 1 });
+  t.deepEqual([...module.sections[0].bytes], [240, 0, 0, 0, 0, 0, 0]);
+  t.is(module.fixups.length, 2);
 });

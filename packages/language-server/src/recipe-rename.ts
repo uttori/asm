@@ -7,6 +7,9 @@ import { validateSnesRamMap, validateSnesStructMap } from "@uttori/asm-plugin-sn
 import { pathToUri } from "./providers.js";
 import type { RenameBuffer } from "./research-rename.js";
 
+/** A recipe layout may reuse an earlier declaration while keeping its own ID and notes. */
+type RecipeStructure = { id: string; sharedLayout?: string; fields: { name: string }[] };
+
 /** True for a plain object that can hold JSON object fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -23,10 +26,11 @@ function isRamMap(value: unknown): value is { variables: { name: string }[] } {
 }
 
 /** True when the payload is a structure with an id and named fields. */
-function isStructure(value: unknown): value is { id: string; fields: { name: string }[] } {
+function isStructure(value: unknown): value is RecipeStructure {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
+    (value.sharedLayout === undefined || typeof value.sharedLayout === "string") &&
     Array.isArray(value.fields) &&
     value.fields.every(isNamed)
   );
@@ -65,7 +69,7 @@ function isInstructionUse(value: unknown): value is {
 
 /** True when the payload is a struct map with structures, bindings, and optional constants or uses. */
 function isStructMap(value: unknown): value is {
-  structures: { id: string; fields: { name: string }[] }[];
+  structures: RecipeStructure[];
   bindings: { name: string; structure: string }[];
   constants?: { name: string }[];
   instructionUses?: {
@@ -240,10 +244,19 @@ export function sourceRecipeRename(
     if (!layout || !field) {
       return undefined;
     }
-    field.name = newName;
+    const canonical = layout.sharedLayout ?? layout.id;
+    const layouts = map.structures.filter(
+      (item) => item.id === canonical || item.sharedLayout === canonical,
+    );
+    for (const item of layouts) {
+      // The validated map requires all aliases to declare the same members.
+      const sharedField = item.fields.find((member) => member.name === definition.name)!;
+      sharedField.name = newName;
+    }
+    const ids = new Set(layouts.map((item) => item.id));
     fieldContainers = [
-      layout.id,
-      ...map.bindings.filter((item) => item.structure === layout.id).map((item) => item.name),
+      ...ids,
+      ...map.bindings.filter((item) => ids.has(item.structure)).map((item) => item.name),
     ];
   } else if (definition.kind === "struct") {
     const binding = map.bindings.find((item) => item.name === definition.name);
@@ -252,6 +265,9 @@ export function sourceRecipeRename(
       binding.name = newName;
     } else if (layout) {
       layout.id = newName;
+      for (const item of map.structures) {
+        if (item.sharedLayout === definition.name) item.sharedLayout = newName;
+      }
       for (const item of map.bindings) {
         if (item.structure === definition.name) {
           item.structure = newName;
