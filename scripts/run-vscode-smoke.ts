@@ -104,8 +104,13 @@ const testInstalledArchive = async (
         [npmCli, "pack", "--ignore-scripts", "--json", "--pack-destination", isolation],
         { cwd: path.resolve(directory), encoding: "utf8", env: npmEnvironment },
       );
-      const packedArchives: unknown = JSON.parse(packed);
-      if (!Array.isArray(packedArchives) || packedArchives.length !== 1) {
+      const inventory: unknown = JSON.parse(packed);
+      // npm 12 keys the pack inventory by package name. Earlier versions return an array.
+      if (!Array.isArray(inventory)) {
+        assertRecord(inventory, "npm pack inventory");
+      }
+      const packedArchives = Object.values(inventory);
+      if (packedArchives.length !== 1) {
         throw new Error(`npm pack in ${directory} did not report one archive.`);
       }
       const packedArchive: unknown = packedArchives[0];

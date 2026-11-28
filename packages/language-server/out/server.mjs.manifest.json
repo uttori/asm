@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node26",
   "notices": "packages/language-server/out/server.mjs.licenses.txt",
-  "sha256": "403519f21ffd02c29409cb9476a5abcdacf3444d0fe343c240aeede21db16572",
+  "sha256": "7d7282dd97387764a140d277f341b1d9d6f8103e38b01741c40ffe1ff98a48f4",
   "noticesSha256": "af9ff7cbe6ec291cdf98002e6777912b704b1d72916c1c8abf1c2838b39bce8b",
   "inputs": [
     {
@@ -541,7 +541,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
+      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -589,7 +589,7 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "b4ecb5f5c5464e4920d367cd9b0aa24ba2fce9b3bce885345fb98a40afec2c32"
+      "sha256": "77f0c5e89c4304d99cd070c269978bb6b6663cb5d4c520f411a86576d5f5d2e6"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
@@ -645,7 +645,7 @@
     },
     {
       "file": "packages/assets/src/preview.ts",
-      "sha256": "0ffd0f744f8c80baa37229ca81e9e9efdf03e70132ff370f0d002df18a28a25e"
+      "sha256": "9d236d099047658547dc402cce87b7c56ddc9aa1d8885422f083060d6b762616"
     },
     {
       "file": "packages/assets/src/raster-interchange.ts",
@@ -1633,11 +1633,15 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "28a8f55cb0e089b5b3dd00fa333b169045a56df559eac656c1dca2f5d309aedf"
+      "sha256": "c530e9755e46cf4f67ccbce233bfd678522f448fce9b517bdaaadc71f400e83b"
     },
     {
       "file": "packages/game-secret-of-mana/src/preview.ts",
-      "sha256": "3ea37e85329850c43597e5f604953558c82c6005b7e135f1f2fa23c8c557b186"
+      "sha256": "6ff5c1cb5d58b72559ae58b0bddeea51b0b8e17dc4653c17f6e161dc2b7c1b00"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/wave.ts",
+      "sha256": "f01744bc20a8604cddcb4ec434641786a6919777152843b3575ba96cdbf6fe10"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
@@ -2177,7 +2181,7 @@
     },
     {
       "file": "scripts/bundle-notices.mjs",
-      "sha256": "9ca1813012e4fd363f71f6ea59679358a2df035e8147a545c1d04c7f7365b1f1"
+      "sha256": "b0ae2be43be6e123b9dc753cf73228cbd1e0286e3b809af016b9b7779f0fc2ee"
     },
     {
       "file": "scripts/runtime-bundles.mjs",

@@ -198,7 +198,10 @@ async function sourceWorkflow(
     const edited = path.join(sourceDirectory, "source/main.asm");
     const content = fs.readFileSync(edited, "utf8") + "\n; preserved user edit\n";
     fs.writeFileSync(edited, content);
-    await sourceGit(sourceDirectory, ["add", "source/main.asm"]);
+    // Prepare reuses the accepted generation for ASM edits alone. Change a recipe input to exercise a real merge.
+    const recipe = "source/uttori-asm.config.json";
+    fs.appendFileSync(path.join(sourceDirectory, recipe), "\n");
+    await sourceGit(sourceDirectory, ["add", "source/main.asm", recipe]);
     await sourceGit(sourceDirectory, ["commit", "-m", "Preserve release source edit"]);
     const prepared = await source.run(
       { action: "prepare", directory: sourceDirectory },
@@ -208,6 +211,8 @@ async function sourceWorkflow(
     await source.run({ ...operation, action: "preview" }, limits);
     await source.run({ ...operation, action: "apply" }, limits);
     await source.run({ directory: sourceDirectory, action: "finish" }, limits);
+    const parent = await sourceGit(sourceDirectory, ["rev-parse", "HEAD^2"]);
+    assert.equal(parent.stdout.toString().trim(), operation.candidate);
     const built = await source.run(
       { action: "build", directory: sourceDirectory },
       { ...limits, readResult: readBuildOutput },

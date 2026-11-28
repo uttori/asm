@@ -1,11 +1,12 @@
 import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "@uttori/asm-assets/audio";
 import { readAssetPng } from "@uttori/asm-assets/image";
-import { rgbaNativePng, rgbaPreviewPng, waveformPreviewPng } from "@uttori/asm-assets/preview";
+import { rgbaNativePng, rgbaPreviewPng, samplePlotPng, waveformPreviewPng, } from "@uttori/asm-assets/preview";
 import { encodeInspectedFrameSegment, encodeInspectedFrameSegments, frameAtlasSegmentOrder, inspectFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
 import { convertRoomAsset, parseRoomAsset, parseRoomPreview, renderRoomAsset, } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
 import { effectiveSomSourcePalette, normalizeSomSource, } from "@uttori/asm-assets/secret-of-mana/som-source";
 import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, spritePalettePreview, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
 import { convertBossImage, convertBrrWave, convertSomPacked3bpp, sliceBrrSegment, SOM_PACKED_3BPP_FORMAT, } from "./assembly.js";
+import { convertSomWave } from "./wave.js";
 import { composeWorldOverview, convertWorldOverviewColors, readWorldOverviewTileIds, WORLD_OVERVIEW_SIDE, worldOverviewRgba, } from "./world-overview.js";
 /** Preview a native-order boss sheet after validating its full compressed ROM output. */
 function convertBossSheetPreview(input) {
@@ -281,8 +282,28 @@ function convertSomPacked3bppPreview(input) {
         storagePngBase64: composed,
     };
 }
+/** Plot decoded samples in the units used by the selected game reader. */
+function convertSomWavePreview(input) {
+    const wave = convertSomWave(input.source, input.options);
+    if (input.output !== undefined && input.output !== wave.primaryOutput) {
+        throw new Error(`Unknown wave output '${input.output}'.`);
+    }
+    const png = samplePlotPng(wave.samples, wave.minimum, wave.maximum);
+    const base64 = Buffer.from(png).toString("base64");
+    return {
+        kind: "image",
+        format: input.format,
+        output: wave.primaryOutput,
+        sourceBytes: input.source.bytes.length,
+        encodedBytes: wave.outputs.table.bytes.length,
+        metadata: { plotCaption: wave.caption },
+        thumbnailPngBase64: base64,
+        composedPngBase64: base64,
+    };
+}
 /** Game previews validate through the same portable codecs as assembly without publishing files. */
 export const somPreviewAdapters = Object.freeze([
+    { formats: ["som.wave"], convert: convertSomWavePreview },
     { formats: ["som.room"], convert: convertSomRoomPreview },
     { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
     { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },

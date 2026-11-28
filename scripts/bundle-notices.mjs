@@ -12,8 +12,9 @@ export { pruneRuntimeOutputs } from "./runtime-bundles.mjs";
  */
 export const withBundleNotices = (build) => async (options) => {
   const bundle = runtimeBundleFor(options);
-  const result = await build({ ...options, metafile: true });
-  const base = options.absWorkingDir ?? process.cwd();
+  // VSIX packaging runs from the extension workspace. Keep embedded source paths and hashes identical to root builds.
+  const base = options.absWorkingDir ?? path.resolve(import.meta.dirname, "..");
+  const result = await build({ ...options, absWorkingDir: base, metafile: true });
   /** @type {Map<string, string>} License text grouped by package and installed version. */
   const packages = new Map();
   // Use output contributions rather than all parsed inputs to exclude tree-shaken dependencies.

@@ -10,6 +10,8 @@ export declare function rgbaNativePng(rgba: Uint8Array | Uint8ClampedArray, widt
  * @returns Complete PNG bytes.
  */
 export declare function rgbaPreviewPng(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number, maxEdge?: number): Uint8Array;
+/** Plot integer lookup values against their logical indexes on a fixed scale shared across edits. */
+export declare function samplePlotPng(samples: readonly number[], minimum: number, maximum: number): Uint8Array;
 /**
  * Draw bounded min/max PCM buckets without changing the audio used for playback.
  * @param samples Signed source or decoded PCM16 frames.

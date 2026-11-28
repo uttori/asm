@@ -1,7 +1,12 @@
 import type { AssetInput } from "@uttori/asm-assets";
 import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "@uttori/asm-assets/audio";
 import { readAssetPng } from "@uttori/asm-assets/image";
-import { rgbaNativePng, rgbaPreviewPng, waveformPreviewPng } from "@uttori/asm-assets/preview";
+import {
+  rgbaNativePng,
+  rgbaPreviewPng,
+  samplePlotPng,
+  waveformPreviewPng,
+} from "@uttori/asm-assets/preview";
 import type {
   AssetPreviewAdapter,
   AssetPreviewInput,
@@ -40,6 +45,7 @@ import {
   sliceBrrSegment,
   SOM_PACKED_3BPP_FORMAT,
 } from "./assembly.js";
+import { convertSomWave } from "./wave.js";
 import {
   composeWorldOverview,
   convertWorldOverviewColors,
@@ -341,8 +347,29 @@ function convertSomPacked3bppPreview(input: AssetPreviewInput): AssetPreviewResu
   };
 }
 
+/** Plot decoded samples in the units used by the selected game reader. */
+function convertSomWavePreview(input: AssetPreviewInput): AssetPreviewResult {
+  const wave = convertSomWave(input.source, input.options);
+  if (input.output !== undefined && input.output !== wave.primaryOutput) {
+    throw new Error(`Unknown wave output '${input.output}'.`);
+  }
+  const png = samplePlotPng(wave.samples, wave.minimum, wave.maximum);
+  const base64 = Buffer.from(png).toString("base64");
+  return {
+    kind: "image",
+    format: input.format,
+    output: wave.primaryOutput,
+    sourceBytes: input.source.bytes.length,
+    encodedBytes: wave.outputs.table.bytes.length,
+    metadata: { plotCaption: wave.caption },
+    thumbnailPngBase64: base64,
+    composedPngBase64: base64,
+  };
+}
+
 /** Game previews validate through the same portable codecs as assembly without publishing files. */
 export const somPreviewAdapters: readonly AssetPreviewAdapter[] = Object.freeze([
+  { formats: ["som.wave"], convert: convertSomWavePreview },
   { formats: ["som.room"], convert: convertSomRoomPreview },
   { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
   { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },

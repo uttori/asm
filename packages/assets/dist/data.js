@@ -1,4 +1,5 @@
 import { byteAnchorRegions } from "./data-anchors.js";
+export { byteAnchorRegions } from "./data-anchors.js";
 export { decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export { decodeStructRecords, encodeStructRecords, decodePointerTable, encodePointerTable, decodeIndexTable, encodeIndexTable, } from "./data-structured.js";
 export { decodeTaggedRecords, decodeTaggedRecordViews, encodeTaggedRecords, taggedRecordEncoder, } from "./data-tagged.js";

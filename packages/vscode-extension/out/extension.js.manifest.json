@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "e1d1827b52b9f1ae2b1bd5eef34cde4d3d52f984770448252e9ab96fcbf9997f",
+  "sha256": "d213a8a0eedba24b119e20b0220152954275c148bb1f51c0ead19cb034e90421",
   "noticesSha256": "848f8214526785b5e0c35d657166e43f2672f32d132d70e9c271675d02e85a67",
   "inputs": [
     {
@@ -669,7 +669,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
+      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
@@ -2165,7 +2165,7 @@
     },
     {
       "file": "packages/vscode-extension/src/asset-preview-controller.ts",
-      "sha256": "124743ac462e07c9ce63bb37c01bb067a4e0e160eaa493737b87a52da60245f1"
+      "sha256": "09c52468749cd9264c251c118852353a61ee7edd76942de5640f8f29dae81595"
     },
     {
       "file": "packages/vscode-extension/src/assets/binary-drafts.ts",
@@ -2397,7 +2397,7 @@
     },
     {
       "file": "scripts/bundle-notices.mjs",
-      "sha256": "9ca1813012e4fd363f71f6ea59679358a2df035e8147a545c1d04c7f7365b1f1"
+      "sha256": "b0ae2be43be6e123b9dc753cf73228cbd1e0286e3b809af016b9b7779f0fc2ee"
     },
     {
       "file": "scripts/runtime-bundles.mjs",

@@ -55690,6 +55690,535 @@ function encodeWorldRow(bytes3) {
   return output.slice(0, written);
 }
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes3 = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned3 = integer2(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned3 < 0) {
+      unsigned3 += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes3;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord23(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object2(value, label) {
+  invariant(isRecord23(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object2(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format2, label) {
+  const bits = format2.width * 8;
+  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer2(number(value, label), label, format2.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format2, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range2 = object2(value, label);
+    const first = validatedInteger(range2.first, format2, `${label} range start`);
+    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object2(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object2(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range2);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object2(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format2 = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object2(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format2);
+          }
+          break;
+        case "fixed":
+          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count2 && !count2.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format2, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const entry of array(records, "Tagged records")) {
+    const record7 = object2(entry, "Tagged record");
+    if (record7.id !== void 0) {
+      invariant(
+        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
+        "Duplicate or invalid tagged record ID."
+      );
+      ids.add(record7.id);
+    }
+    number(record7.tag, "Tag");
+    for (const [name4, field] of Object.entries(object2(record7.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name4)) {
+          number(value, name4);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
+  validateLayout(layout2);
+  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes3 = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes3.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const [index, record7] of records.entries()) {
+    const start = cursor;
+    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    const local = record7.id ?? `[${index}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (metadata) {
+      metadata.fields.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout2.tag.width,
+        expression: String(tag)
+      });
+    }
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
+      const value = record7.fields[field.name];
+      const offset = cursor;
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      if (metadata && cursor > offset) {
+        const sizesLayout = variant.fields.some(
+          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
+        );
+        metadata.fields.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
+        });
+      }
+      if (metadata && record7.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0
+        });
+      }
+      active.set(field.name, value);
+    }
+    for (const key3 of Object.keys(record7.fields)) {
+      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
+    }
+    if (metadata && record7.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes3.set(opaqueTail, end);
+  return bytes3;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document2, options, resources2) {
+    invariant(
+      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object2(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object2(document2.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const owner = data.id;
+    invariant(
+      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
+      "Invalid tagged record owner ID."
+    );
+    const metadata = {
+      fields: [],
+      regions: []
+    };
+    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
+    return {
+      outputs: {
+        data: {
+          bytes: bytes3,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
+        }
+      },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
+// packages/assets/src/data.ts
+var rawImporter = Object.freeze({
+  id: "uttori.import.raw",
+  version: "1.0.0",
+  mediaTypes: ["application/octet-stream"],
+  import: (input2) => ({
+    kind: "raw",
+    value: input2.bytes.slice()
+  })
+});
+var rawEncoder = Object.freeze({
+  id: "uttori.data.raw",
+  version: "1.0.0",
+  inputKinds: ["raw"],
+  primaryOutput: "data",
+  encode: (document2, options) => {
+    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
+    }
+    if (!(document2.value instanceof Uint8Array)) {
+      throw new Error("Raw document requires bytes.");
+    }
+    const regions = byteAnchorRegions(options.anchors, document2.value.length);
+    return {
+      outputs: {
+        data: {
+          bytes: document2.value.slice(),
+          mediaType: "application/octet-stream",
+          ...regions.length ? { regions } : {}
+        }
+      },
+      fidelity: { kind: "exact", verification: "byte equality" },
+      normalizedOptions: options
+    };
+  }
+});
+var jsonImporter = Object.freeze({
+  id: "uttori.import.json",
+  version: "1.0.0",
+  mediaTypes: ["application/json"],
+  import: (input2) => {
+    const value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
+    );
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
+      throw new Error("Asset JSON requires an object with a kind string.");
+    }
+    return { kind: value.kind, value };
+  }
+});
+
+// packages/game-secret-of-mana/src/wave.ts
+var layouts = {
+  motion: {
+    count: 257,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Motion quarter-wave \xB7 257 Q8 magnitudes, one quarter turn"
+  },
+  boss: {
+    count: 246,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Boss quarter-wave \xB7 246 byte magnitudes before the runtime peak"
+  },
+  reveal: {
+    count: 73,
+    width: 2,
+    minimum: -256,
+    maximum: 256,
+    caption: "Mode 7 reveal \xB7 signed Q8 sine every five degrees, 0\xB0\u2013360\xB0"
+  },
+  ring: {
+    count: 256,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Ring projection and boss quarter-wave \xB7 256 stored byte magnitudes"
+  },
+  sprite: {
+    count: 65,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Sprite effects \xB7 65 Q8 factors over one quarter turn"
+  },
+  "flight-offset": {
+    count: 16,
+    width: 1,
+    minimum: -128,
+    maximum: 127,
+    fitSamples: true,
+    caption: "World flight \xB7 signed displacement in pixels by phase"
+  },
+  "flight-frame": {
+    count: 16,
+    width: 1,
+    minimum: 0,
+    maximum: 2,
+    caption: "World flight \xB7 frame selector by phase"
+  },
+  "globe-angle": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 quarter-turn angle index by row"
+  },
+  "globe-distance": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 projected distance by column sample"
+  },
+  "lich-palette": {
+    count: 4,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Dark Lich \xB7 palette ID by cycle step"
+  },
+  "slime-palette": {
+    count: 6,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Slime ambient pulse \xB7 palette ID by cycle step"
+  }
+};
+function convertSomWave(source2, options) {
+  const table = options.table;
+  if (typeof table !== "string" || !Object.hasOwn(layouts, table)) {
+    throw new Error(`som.wave requires a table layout from ${Object.keys(layouts).join(", ")}.`);
+  }
+  if (source2.mediaType !== "application/json") {
+    throw new Error("som.wave requires a JSON sample array.");
+  }
+  const { count: count2, width, minimum, maximum, caption, fitSamples } = layouts[table];
+  const decoded2 = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(source2.bytes)
+  );
+  if (!Array.isArray(decoded2) || decoded2.length !== count2) {
+    throw new Error(`Wave table ${table} requires exactly ${count2} samples.`);
+  }
+  const samples = decoded2.map((value, i) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
+      throw new Error(`Wave sample ${i} must be an integer in ${minimum}..${maximum}.`);
+    }
+    return value;
+  });
+  const bytes3 = encodeScalarArray(samples, {
+    width,
+    endian: "little",
+    signed: minimum < 0
+  });
+  const plotMinimum = fitSamples ? Math.min(Math.min(...samples), maximum - 1) : minimum;
+  const plotMaximum = fitSamples ? Math.max(Math.max(...samples), plotMinimum + 1) : maximum;
+  const regions = byteAnchorRegions(options.anchors, bytes3.length);
+  return {
+    primaryOutput: "table",
+    outputs: { table: { bytes: bytes3, regions } },
+    samples,
+    minimum: plotMinimum,
+    maximum: plotMaximum,
+    caption
+  };
+}
+
 // packages/game-secret-of-mana/src/world-overview.ts
 var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
@@ -55921,7 +56450,7 @@ function convertSomPacked3bpp(source2, expectedTiles) {
   const columns2 = width / 8;
   const tiles = Array.from({ length: tileCount }, (_, tile) => {
     const first = Math.floor(tile / columns2) * 8 * width + tile % columns2 * 8;
-    return Array.from({ length: 8 }, (_2, row) => {
+    return Array.from({ length: 8 }, (_value, row) => {
       const start = first + row * width;
       return Array.from(indexes.subarray(start, start + 8));
     });
@@ -56002,6 +56531,18 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
     activate(context) {
       context.registerDataTypeValidator(bodyFrameValidator(false));
       context.registerDataTypeValidator(bodyFrameValidator(true));
+      context.registerAssetFormat({
+        id: "som.wave",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          table: {
+            summary: "Game lookup table layout, selecting sample count, units and encoding."
+          },
+          anchors: { summary: "Named byte offsets for labels inside the selected table." }
+        },
+        convert: convertSomWave
+      });
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -56240,7 +56781,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord23 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord24 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -56266,7 +56807,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord23(value)) {
+  if (!isRecord24(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown2 = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
@@ -56278,7 +56819,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord23(value.options)) {
+  if (value.options !== void 0 && !isRecord24(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -56287,7 +56828,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord23(value)) {
+  if (!isRecord24(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown2 = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
@@ -56363,12 +56904,12 @@ import { realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import path16 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord24 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord25 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var toOptionsRecord = (value, entry) => {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord24(value)) {
+  if (!isRecord25(value)) {
     throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
       code: "PLUGIN_CONFIGURATION_INVALID"
     });
@@ -56376,7 +56917,7 @@ var toOptionsRecord = (value, entry) => {
   return { ...value };
 };
 var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord24(namespace) || !isRecord24(namespace.default) || !isRecord24(namespace.default.manifest)) {
+  if (!isRecord25(namespace) || !isRecord25(namespace.default) || !isRecord25(namespace.default.manifest)) {
     return void 0;
   }
   return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
@@ -56385,7 +56926,7 @@ var stableValue = (value) => {
   if (Array.isArray(value)) {
     return value.map(stableValue);
   }
-  if (isRecord24(value)) {
+  if (isRecord25(value)) {
     return Object.fromEntries(
       Object.keys(value).toSorted().map((key3) => [key3, stableValue(value[key3])])
     );
@@ -56758,14 +57299,14 @@ import fs13 from "node:fs";
 import { createRequire as createRequire2 } from "node:module";
 import path17 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-function isRecord25(value) {
+function isRecord26(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function dependencyMap(value, root) {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord25(value)) {
+  if (!isRecord26(value)) {
     throw new Error(`Tool package dependency map is invalid: ${root}`);
   }
   return value;
@@ -56793,7 +57334,7 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
     seen.add(root);
     const packageFile = path17.join(root, "package.json");
     const parsed = JSON.parse(fs13.readFileSync(packageFile, "utf8"));
-    if (!isRecord25(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
+    if (!isRecord26(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
       throw new Error(`Tool package needs a name and version: ${root}`);
     }
     const dependencies = dependencyMap(parsed.dependencies, root);
@@ -61881,413 +62422,6 @@ var TypedSuperFx = class {
   }
 };
 
-// packages/assets/src/data-scalar.ts
-function encodeScalarArray(values, options) {
-  const bits = options.width * 8;
-  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
-  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
-  const bytes3 = new Uint8Array(values.length * options.width);
-  values.forEach((value, index) => {
-    let unsigned3 = integer2(value, `Scalar ${index}`, minimum, maximum);
-    if (unsigned3 < 0) {
-      unsigned3 += 2 ** bits;
-    }
-    for (let byte = 0; byte < options.width; byte++) {
-      const position = options.endian === "little" ? byte : options.width - 1 - byte;
-      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
-    }
-  });
-  return bytes3;
-}
-
-// packages/assets/src/data-tagged.ts
-function isRecord26(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function object2(value, label) {
-  invariant(isRecord26(value), `${label} must be an object.`);
-  return value;
-}
-function array(value, label) {
-  invariant(Array.isArray(value), `${label} must be an array.`);
-  return value;
-}
-function number(value, label) {
-  invariant(typeof value === "number", `${label} requires a number.`);
-  return value;
-}
-function scalarFormat(value, label) {
-  const options = object2(value, label);
-  const width = number(options.width, `${label} width`);
-  const { endian, signed: signed2 } = options;
-  invariant(
-    width === 1 || width === 2 || width === 3 || width === 4,
-    `${label} width must be 1..4 bytes.`
-  );
-  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
-  invariant(
-    signed2 === void 0 || typeof signed2 === "boolean",
-    `${label} has invalid signedness.`
-  );
-  return { width, endian, signed: signed2 };
-}
-function validatedInteger(value, format2, label) {
-  const bits = format2.width * 8;
-  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
-  return integer2(number(value, label), label, format2.signed ? -max : 0, max - 1);
-}
-function validateRanges(input2, format2, label) {
-  const ranges = Array.from(array(input2, label), (value) => {
-    const range2 = object2(value, label);
-    const first = validatedInteger(range2.first, format2, `${label} range start`);
-    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
-    return { first, last };
-  });
-  invariant(ranges.length > 0, `${label} requires at least one range.`);
-  assertDisjoint(ranges, label);
-  return ranges;
-}
-function assertDisjoint(ranges, label) {
-  let previousEnd = -Infinity;
-  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
-    invariant(
-      first <= last && first > previousEnd,
-      `${label} contains an inverted or overlapping range.`
-    );
-    previousEnd = last;
-  }
-}
-function validateLayout(value) {
-  const layout2 = object2(value, "Tagged record layout");
-  const tag = scalarFormat(layout2.tag, "Tag");
-  invariant(tag.signed === void 0, "Tags are unsigned.");
-  const variants = array(layout2.variants, "Variants");
-  invariant(variants.length > 0, "Tagged records require variants.");
-  const names = /* @__PURE__ */ new Set();
-  const tags = [];
-  for (const entry of variants) {
-    const variant = object2(entry, "Variant");
-    invariant(
-      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
-      "Duplicate or empty variant name."
-    );
-    names.add(variant.name);
-    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
-      tags.push(range2);
-    }
-    const members = /* @__PURE__ */ new Set();
-    const earlierScalars = /* @__PURE__ */ new Map();
-    for (const member of array(variant.fields, `${variant.name} fields`)) {
-      const field = object2(member, `${variant.name} field`);
-      invariant(
-        typeof field.name === "string" && field.name.length && !members.has(field.name),
-        `Duplicate or empty field in '${variant.name}'.`
-      );
-      const label = `${variant.name}.${field.name}`;
-      members.add(field.name);
-      const format2 = scalarFormat(field.scalar, label);
-      if (field.when !== void 0) {
-        const when = object2(field.when, `${label} condition`);
-        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
-        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
-        validateRanges(when.ranges, selector, label);
-      }
-      switch (field.kind) {
-        case "scalar":
-          if (field.when === void 0) {
-            earlierScalars.set(field.name, format2);
-          }
-          break;
-        case "fixed":
-          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
-          break;
-        case "counted": {
-          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
-          invariant(
-            count2 && !count2.signed,
-            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
-          );
-          integer2(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          break;
-        }
-        case "terminated":
-          integer2(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          validatedInteger(field.terminator, format2, `${label} terminator`);
-          break;
-        default:
-          throw new Error(`Unknown field shape '${label}'.`);
-      }
-    }
-  }
-  assertDisjoint(tags, "Discriminator");
-}
-function includesValue(ranges, value) {
-  return ranges.some(({ first, last = first }) => first <= value && value <= last);
-}
-function isActive(field, values) {
-  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
-}
-function selectVariant(layout2, tag) {
-  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
-}
-function validateRecords(records) {
-  const ids = /* @__PURE__ */ new Set();
-  for (const entry of array(records, "Tagged records")) {
-    const record7 = object2(entry, "Tagged record");
-    if (record7.id !== void 0) {
-      invariant(
-        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
-        "Duplicate or invalid tagged record ID."
-      );
-      ids.add(record7.id);
-    }
-    number(record7.tag, "Tag");
-    for (const [name4, field] of Object.entries(object2(record7.fields, "Tagged record fields"))) {
-      if (typeof field !== "number") {
-        for (const value of array(field, name4)) {
-          number(value, name4);
-        }
-      }
-    }
-  }
-}
-function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
-  validateLayout(layout2);
-  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-  validateRecords(records);
-  invariant(
-    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
-    "Opaque tail exceeds the owner extent."
-  );
-  const bytes3 = new Uint8Array(byteLength);
-  const end = byteLength - opaqueTail.length;
-  let cursor = 0;
-  const write = (values, scalar3) => {
-    invariant(
-      values.length * scalar3.width <= end - cursor,
-      "Tagged records exceed the owner extent."
-    );
-    for (const value of values) {
-      invariant(typeof value === "number", "Tagged fields require integer elements.");
-    }
-    const packed = encodeScalarArray(values, scalar3);
-    bytes3.set(packed, cursor);
-    cursor += packed.length;
-  };
-  for (const [index, record7] of records.entries()) {
-    const start = cursor;
-    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
-    const variant = selectVariant(layout2, tag);
-    invariant(variant, `Unknown tag ${tag}.`);
-    const active = /* @__PURE__ */ new Map();
-    const local = record7.id ?? `[${index}]`;
-    const recordName = owner ? `${owner}.${local}` : local;
-    if (metadata) {
-      metadata.fields.push({
-        reference: `${recordName}.tag`,
-        offset: cursor,
-        size: layout2.tag.width,
-        expression: String(tag)
-      });
-    }
-    write([tag], layout2.tag);
-    for (const field of variant.fields) {
-      if (!isActive(field, active)) {
-        continue;
-      }
-      const label = `${variant.name}.${field.name}`;
-      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
-      const value = record7.fields[field.name];
-      const offset = cursor;
-      if (field.kind === "scalar") {
-        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
-        write([value], field.scalar);
-      } else {
-        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
-        if (field.kind === "fixed") {
-          invariant(
-            value.length === field.count,
-            `Field '${label}' requires ${field.count} elements.`
-          );
-        } else {
-          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
-          if (field.kind === "counted") {
-            invariant(
-              value.length === active.get(field.countField),
-              `Field '${label}' does not match its count.`
-            );
-          } else {
-            invariant(
-              !value.includes(field.terminator),
-              `Field '${label}' contains its terminator.`
-            );
-          }
-        }
-        write(value, field.scalar);
-        if (field.kind === "terminated") {
-          write([field.terminator], field.scalar);
-        }
-      }
-      if (metadata && cursor > offset) {
-        const sizesLayout = variant.fields.some(
-          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
-        );
-        metadata.fields.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: cursor - offset,
-          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
-          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
-        });
-      }
-      if (metadata && record7.id && cursor === offset) {
-        metadata.regions.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: 0
-        });
-      }
-      active.set(field.name, value);
-    }
-    for (const key3 of Object.keys(record7.fields)) {
-      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
-    }
-    if (metadata && record7.id) {
-      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
-    }
-  }
-  invariant(
-    cursor === end,
-    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
-  );
-  bytes3.set(opaqueTail, end);
-  return bytes3;
-}
-var taggedRecordEncoder = {
-  id: "uttori.data.tagged-records",
-  version: "1.0.0",
-  inputKinds: ["tagged-records"],
-  primaryOutput: "data",
-  encode(document2, options, resources2) {
-    invariant(
-      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
-      "Unknown tagged record option."
-    );
-    const { layout: layoutPath, byteLength } = options;
-    invariant(
-      typeof layoutPath === "string" && layoutPath.length > 0,
-      "Tagged records require a layout path."
-    );
-    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
-    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
-    invariant(
-      resource && resource.mediaType === "application/json",
-      "Tagged layout must be a JSON resource."
-    );
-    const definition = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
-    );
-    const layout2 = object2(definition, "Tagged layout");
-    invariant(
-      layout2.kind === "tagged-record-layout" && layout2.version === 1,
-      "Expected a version 1 tagged record layout."
-    );
-    validateLayout(layout2);
-    const data = object2(document2.value, "Tagged record instance");
-    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
-    const tail = array(data.opaqueTail ?? [], "Opaque tail");
-    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
-    const opaque = Uint8Array.from(
-      tail,
-      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
-    );
-    validateRecords(data.records);
-    const owner = data.id;
-    invariant(
-      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
-      "Invalid tagged record owner ID."
-    );
-    const metadata = {
-      fields: [],
-      regions: []
-    };
-    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
-    return {
-      outputs: {
-        data: {
-          bytes: bytes3,
-          mediaType: "application/octet-stream",
-          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
-        }
-      },
-      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
-      normalizedOptions: { layout: layoutPath, byteLength }
-    };
-  }
-};
-
-// packages/assets/src/data.ts
-var rawImporter = Object.freeze({
-  id: "uttori.import.raw",
-  version: "1.0.0",
-  mediaTypes: ["application/octet-stream"],
-  import: (input2) => ({
-    kind: "raw",
-    value: input2.bytes.slice()
-  })
-});
-var rawEncoder = Object.freeze({
-  id: "uttori.data.raw",
-  version: "1.0.0",
-  inputKinds: ["raw"],
-  primaryOutput: "data",
-  encode: (document2, options) => {
-    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
-      throw new Error("Raw encoding accepts only the anchors option.");
-    }
-    if (!(document2.value instanceof Uint8Array)) {
-      throw new Error("Raw document requires bytes.");
-    }
-    const regions = byteAnchorRegions(options.anchors, document2.value.length);
-    return {
-      outputs: {
-        data: {
-          bytes: document2.value.slice(),
-          mediaType: "application/octet-stream",
-          ...regions.length ? { regions } : {}
-        }
-      },
-      fidelity: { kind: "exact", verification: "byte equality" },
-      normalizedOptions: options
-    };
-  }
-});
-var jsonImporter = Object.freeze({
-  id: "uttori.import.json",
-  version: "1.0.0",
-  mediaTypes: ["application/json"],
-  import: (input2) => {
-    const value = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
-    );
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
-      throw new Error("Asset JSON requires an object with a kind string.");
-    }
-    return { kind: value.kind, value };
-  }
-});
-
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry3 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
 var encoders = [
@@ -67277,12 +67411,12 @@ var SnesStructExpressionResolver = class {
   cache = /* @__PURE__ */ new Map();
   constants;
   /** Keep resolution local to one validated map; omitted constants preserve older map behavior. */
-  constructor(layouts, bindings, constants2 = []) {
+  constructor(layouts2, bindings, constants2 = []) {
     this.constants = new Map(constants2.map((constant) => [constant.name, constant.value]));
-    this.layouts = new Map(layouts.map((layout2) => [layout2.id, layout2]));
+    this.layouts = new Map(layouts2.map((layout2) => [layout2.id, layout2]));
     this.bindings = new Map(bindings.map((binding) => [binding.name, binding]));
     this.fields = new Map(
-      layouts.map((layout2) => [
+      layouts2.map((layout2) => [
         layout2.id,
         new Map(layout2.fields.map((field) => [field.name, field]))
       ])
@@ -92584,7 +92718,7 @@ function loadSomRoomNative(room, reader) {
     return 204;
   };
   integer2(room.pieces.length, "Room pieces", 0, 65536);
-  const layouts = {};
+  const layouts2 = {};
   let layoutPixels = 0;
   for (const layoutId of new Set(room.pieces.map((piece) => piece.layout))) {
     integer2(layoutId, "Native map piece", 1, 1022);
@@ -92600,7 +92734,7 @@ function loadSomRoomNative(room, reader) {
       "Room layout cells"
     );
     const decoded2 = decodeMapPiece(bytes3);
-    layouts[layoutId] = { width: decoded2.width, height: decoded2.height, tiles: decoded2.tiles };
+    layouts2[layoutId] = { width: decoded2.width, height: decoded2.height, tiles: decoded2.tiles };
   }
   return {
     inventory: inventory2,
@@ -92609,7 +92743,7 @@ function loadSomRoomNative(room, reader) {
     preview: {
       format: "som.room.preview",
       version: 1,
-      layouts,
+      layouts: layouts2,
       display: {
         selector,
         ...display[0] === 0 ? {} : { mosaic: display[0] },

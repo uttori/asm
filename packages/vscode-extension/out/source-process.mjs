@@ -3457,11 +3457,11 @@ var init_capture_file_reader = __esm({
 import { open, lstat } from "node:fs/promises";
 import { setImmediate as yieldToMessages } from "node:timers/promises";
 function validateCaptureMetadata(m) {
-  if (!isRecord32(m)) {
+  if (!isRecord33(m)) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
   const producer = m.producer;
-  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord32(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord33(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
 }
@@ -3469,7 +3469,7 @@ function headerAllocationAccepted(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 4718656 && value <= 64 * 1024 * 1024;
 }
 function assertCaptureFileHeader(value) {
-  if (!isRecord32(value)) {
+  if (!isRecord33(value)) {
     throw new Error("Missing capture session header.");
   }
   validateCaptureMetadata(value);
@@ -3479,20 +3479,20 @@ function assertCaptureFileHeader(value) {
     throw new Error("Capture scope and architecture disagree.");
   }
   const clock = value.clock;
-  if (!isRecord32(clock) || clock.id !== (value.architecture === "65xx.2a03" ? "nes.master" : "snes.master") || !captureU64(clock.numerator) || !captureU64(clock.denominator)) {
+  if (!isRecord33(clock) || clock.id !== (value.architecture === "65xx.2a03" ? "nes.master" : "snes.master") || !captureU64(clock.numerator) || !captureU64(clock.denominator)) {
     throw new Error("Invalid session clock domain.");
   }
   if (value.format !== "uttori-ares-capture" || value.version !== 2 || value.ownership !== "durable-prefix" || value.compression !== "none" && value.compression !== "zstd" || value.checksum !== "crc32c" || value.maxChunkBytes !== 262144 || !headerAllocationAccepted(value.allocatedBytes)) {
     throw new Error("Unsupported capture session contract.");
   }
 }
-var isRecord32, consumerRejected, CaptureTruncationError, checkCaptureSize, validateCaptureFileHeader, readCaptureBytes, readCaptureFileHeader, recoverCaptureFile, exportCaptureJson, NativeCaptureFileCursor, nativePosition;
+var isRecord33, consumerRejected, CaptureTruncationError, checkCaptureSize, validateCaptureFileHeader, readCaptureBytes, readCaptureFileHeader, recoverCaptureFile, exportCaptureJson, NativeCaptureFileCursor, nativePosition;
 var init_capture_file = __esm({
   "packages/capture/src/capture-file.ts"() {
     "use strict";
     init_capture_file_reader();
     init_capture_v2();
-    isRecord32 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+    isRecord33 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
     consumerRejected = (failed) => failed;
     CaptureTruncationError = class extends Error {
     };
@@ -3625,7 +3625,7 @@ var init_capture_file = __esm({
             }
           } else if (magic === "ACK2") {
             const checkpoint = await json4(prefix);
-            if (!isRecord32(checkpoint) || !pending || checkpoint.session !== header.session || checkpoint.chunkThrough !== pending.sequence || checkpoint.eventThrough !== pending.through) {
+            if (!isRecord33(checkpoint) || !pending || checkpoint.session !== header.session || checkpoint.chunkThrough !== pending.sequence || checkpoint.eventThrough !== pending.through) {
               throw new Error("Checkpoint does not match the pending chunk.");
             }
             if (accept) {
@@ -3920,7 +3920,7 @@ var init_capture_file = __esm({
               throw new Error("Native capture chunk has no checkpoint.");
             }
             const ack = await json4(ackPrefix);
-            if (!isRecord32(ack) || ack.session !== this.header.session || ack.chunkThrough !== chunk2.sequence || ack.eventThrough !== chunk2.through) {
+            if (!isRecord33(ack) || ack.session !== this.header.session || ack.chunkThrough !== chunk2.sequence || ack.eventThrough !== chunk2.through) {
               throw new Error("Native checkpoint disagrees with its chunk.");
             }
             accept(chunk2);
@@ -3945,7 +3945,7 @@ var init_capture_file = __esm({
     };
     nativePosition = (value, session, scope) => {
       const position = validateCapturePosition(value, session, scope);
-      if (!isRecord32(value)) {
+      if (!isRecord33(value)) {
         throw new Error("Invalid native file state.");
       }
       const fileState = value.fileState;
@@ -3961,7 +3961,7 @@ var init_capture_file = __esm({
       }
       let fileProfile;
       if (value.fileProfile) {
-        if (!isRecord32(value.fileProfile)) {
+        if (!isRecord33(value.fileProfile)) {
           throw new Error("Invalid native file profile.");
         }
         const sealNs = value.fileProfile.sealNs;
@@ -4010,8 +4010,8 @@ async function verifyCartridgeCompanion(chip, directory, identity3, boundaries, 
   if (header.scope !== `snes.${chip}.instructions` || header.session !== session || header.romContentSha256 !== identity3.romContentSha256 || header.producer.id !== identity3.producer.id || header.producer.revision !== identity3.producer.revision || identity3.clock !== void 0 && (identity3.clock.numerator !== header.clock.numerator || identity3.clock.denominator !== header.clock.denominator)) {
     throw new Error("Cartridge processor companion identity mismatch.");
   }
-  const start = isRecord33(boundaries.start) ? boundaries.start.masterClock : void 0;
-  const end = isRecord33(boundaries.end) ? boundaries.end.masterClock : void 0;
+  const start = isRecord34(boundaries.start) ? boundaries.start.masterClock : void 0;
+  const end = isRecord34(boundaries.end) ? boundaries.end.masterClock : void 0;
   const firstClock = captureU64(start), lastClock = captureU64(end);
   if (firstClock > lastClock) {
     throw new Error("Invalid cartridge processor capture clock window.");
@@ -4029,14 +4029,14 @@ async function verifyCartridgeCompanion(chip, directory, identity3, boundaries, 
     throw new Error("Cartridge processor companion terminal count mismatch.");
   }
 }
-var verifySuperFxCompanion, isRecord33, digestFile, verifyContext, verifyCaptureContext, verifyCaptureReplayContext;
+var verifySuperFxCompanion, isRecord34, digestFile, verifyContext, verifyCaptureContext, verifyCaptureReplayContext;
 var init_capture_context = __esm({
   "packages/capture/src/capture-context.ts"() {
     "use strict";
     init_capture_file();
     init_capture_v2();
     verifySuperFxCompanion = verifyCartridgeCompanion.bind(void 0, "superfx");
-    isRecord33 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+    isRecord34 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
     digestFile = async (file, signal) => {
       const hash3 = createHash18("sha256");
       for await (const bytes3 of createReadStream2(file, { signal })) {
@@ -4055,11 +4055,11 @@ var init_capture_context = __esm({
         throw new Error("Invalid capture context manifest.");
       }
       const manifest = JSON.parse(await readFile(metadataFile, "utf8"));
-      if (!isRecord33(manifest)) {
+      if (!isRecord34(manifest)) {
         throw new Error("Invalid capture context manifest.");
       }
-      const producer = isRecord33(manifest.producer) ? manifest.producer : void 0;
-      if (manifest.format !== "uttori-capture-context" || manifest.version !== 1 || manifest.romContentSha256 !== identity3.romContentSha256 || !isRecord33(producer) || producer.id !== identity3.producer.id || producer.revision !== identity3.producer.revision || !isRecord33(manifest.files)) {
+      const producer = isRecord34(manifest.producer) ? manifest.producer : void 0;
+      if (manifest.format !== "uttori-capture-context" || manifest.version !== 1 || manifest.romContentSha256 !== identity3.romContentSha256 || !isRecord34(producer) || producer.id !== identity3.producer.id || producer.revision !== identity3.producer.revision || !isRecord34(manifest.files)) {
         throw new Error("Capture context does not match the supplied recording identity.");
       }
       const nes = manifest.architecture === "65xx.2a03";
@@ -4106,7 +4106,7 @@ var init_capture_context = __esm({
         if (scope === "replay" && !required.includes(name4)) {
           continue;
         }
-        if (!isRecord33(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
+        if (!isRecord34(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
           throw new Error("Invalid capture context artifact descriptor.");
         }
         const file = path31.join(directory, name4), stat3 = await lstat2(file);
@@ -4121,10 +4121,10 @@ var init_capture_context = __esm({
         for (const chip of ["superfx", "sa1"]) {
           const present = Boolean(files[chip + ".act2"]);
           const boundaries = manifest.boundaries;
-          if (!present && (!isRecord33(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
+          if (!present && (!isRecord34(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
             continue;
           }
-          if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord33(boundaries)) {
+          if (nes || manifest.scope !== "snes.65816.instructions" || !isRecord34(boundaries)) {
             throw new Error("Unexpected cartridge processor companion.");
           }
           await verifyCartridgeCompanion(chip, directory, identity3, boundaries, present, signal);
@@ -43544,6 +43544,535 @@ function encodeWorldRow(bytes3) {
   return output.slice(0, written);
 }
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes3 = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned3 = integer(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned3 < 0) {
+      unsigned3 += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes3;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord10(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object2(value, label) {
+  invariant(isRecord10(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object2(value, label);
+  const width = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width === 1 || width === 2 || width === 3 || width === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width, endian, signed: signed2 };
+}
+function validatedInteger(value, format2, label) {
+  const bits = format2.width * 8;
+  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer(number(value, label), label, format2.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format2, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range2 = object2(value, label);
+    const first = validatedInteger(range2.first, format2, `${label} range start`);
+    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object2(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object2(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range2);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object2(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format2 = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object2(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format2);
+          }
+          break;
+        case "fixed":
+          integer(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count2 && !count2.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format2, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const entry of array(records, "Tagged records")) {
+    const record7 = object2(entry, "Tagged record");
+    if (record7.id !== void 0) {
+      invariant(
+        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
+        "Duplicate or invalid tagged record ID."
+      );
+      ids.add(record7.id);
+    }
+    number(record7.tag, "Tag");
+    for (const [name4, field] of Object.entries(object2(record7.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name4)) {
+          number(value, name4);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
+  validateLayout(layout2);
+  integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes3 = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes3.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const [index, record7] of records.entries()) {
+    const start = cursor;
+    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    const local = record7.id ?? `[${index}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (metadata) {
+      metadata.fields.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout2.tag.width,
+        expression: String(tag)
+      });
+    }
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
+      const value = record7.fields[field.name];
+      const offset = cursor;
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      if (metadata && cursor > offset) {
+        const sizesLayout = variant.fields.some(
+          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
+        );
+        metadata.fields.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
+        });
+      }
+      if (metadata && record7.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0
+        });
+      }
+      active.set(field.name, value);
+    }
+    for (const key3 of Object.keys(record7.fields)) {
+      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
+    }
+    if (metadata && record7.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes3.set(opaqueTail, end);
+  return bytes3;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document, options, resources2) {
+    invariant(
+      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object2(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object2(document.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const owner = data.id;
+    invariant(
+      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
+      "Invalid tagged record owner ID."
+    );
+    const metadata = {
+      fields: [],
+      regions: []
+    };
+    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
+    return {
+      outputs: {
+        data: {
+          bytes: bytes3,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
+        }
+      },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
+// packages/assets/src/data.ts
+var rawImporter = Object.freeze({
+  id: "uttori.import.raw",
+  version: "1.0.0",
+  mediaTypes: ["application/octet-stream"],
+  import: (input2) => ({
+    kind: "raw",
+    value: input2.bytes.slice()
+  })
+});
+var rawEncoder = Object.freeze({
+  id: "uttori.data.raw",
+  version: "1.0.0",
+  inputKinds: ["raw"],
+  primaryOutput: "data",
+  encode: (document, options) => {
+    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
+    }
+    if (!(document.value instanceof Uint8Array)) {
+      throw new Error("Raw document requires bytes.");
+    }
+    const regions = byteAnchorRegions(options.anchors, document.value.length);
+    return {
+      outputs: {
+        data: {
+          bytes: document.value.slice(),
+          mediaType: "application/octet-stream",
+          ...regions.length ? { regions } : {}
+        }
+      },
+      fidelity: { kind: "exact", verification: "byte equality" },
+      normalizedOptions: options
+    };
+  }
+});
+var jsonImporter = Object.freeze({
+  id: "uttori.import.json",
+  version: "1.0.0",
+  mediaTypes: ["application/json"],
+  import: (input2) => {
+    const value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
+    );
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
+      throw new Error("Asset JSON requires an object with a kind string.");
+    }
+    return { kind: value.kind, value };
+  }
+});
+
+// packages/game-secret-of-mana/src/wave.ts
+var layouts = {
+  motion: {
+    count: 257,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Motion quarter-wave \xB7 257 Q8 magnitudes, one quarter turn"
+  },
+  boss: {
+    count: 246,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Boss quarter-wave \xB7 246 byte magnitudes before the runtime peak"
+  },
+  reveal: {
+    count: 73,
+    width: 2,
+    minimum: -256,
+    maximum: 256,
+    caption: "Mode 7 reveal \xB7 signed Q8 sine every five degrees, 0\xB0\u2013360\xB0"
+  },
+  ring: {
+    count: 256,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Ring projection and boss quarter-wave \xB7 256 stored byte magnitudes"
+  },
+  sprite: {
+    count: 65,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Sprite effects \xB7 65 Q8 factors over one quarter turn"
+  },
+  "flight-offset": {
+    count: 16,
+    width: 1,
+    minimum: -128,
+    maximum: 127,
+    fitSamples: true,
+    caption: "World flight \xB7 signed displacement in pixels by phase"
+  },
+  "flight-frame": {
+    count: 16,
+    width: 1,
+    minimum: 0,
+    maximum: 2,
+    caption: "World flight \xB7 frame selector by phase"
+  },
+  "globe-angle": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 quarter-turn angle index by row"
+  },
+  "globe-distance": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 projected distance by column sample"
+  },
+  "lich-palette": {
+    count: 4,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Dark Lich \xB7 palette ID by cycle step"
+  },
+  "slime-palette": {
+    count: 6,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Slime ambient pulse \xB7 palette ID by cycle step"
+  }
+};
+function convertSomWave(source2, options) {
+  const table = options.table;
+  if (typeof table !== "string" || !Object.hasOwn(layouts, table)) {
+    throw new Error(`som.wave requires a table layout from ${Object.keys(layouts).join(", ")}.`);
+  }
+  if (source2.mediaType !== "application/json") {
+    throw new Error("som.wave requires a JSON sample array.");
+  }
+  const { count: count2, width, minimum, maximum, caption, fitSamples } = layouts[table];
+  const decoded2 = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(source2.bytes)
+  );
+  if (!Array.isArray(decoded2) || decoded2.length !== count2) {
+    throw new Error(`Wave table ${table} requires exactly ${count2} samples.`);
+  }
+  const samples = decoded2.map((value, i) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
+      throw new Error(`Wave sample ${i} must be an integer in ${minimum}..${maximum}.`);
+    }
+    return value;
+  });
+  const bytes3 = encodeScalarArray(samples, {
+    width,
+    endian: "little",
+    signed: minimum < 0
+  });
+  const plotMinimum = fitSamples ? Math.min(Math.min(...samples), maximum - 1) : minimum;
+  const plotMaximum = fitSamples ? Math.max(Math.max(...samples), plotMinimum + 1) : maximum;
+  const regions = byteAnchorRegions(options.anchors, bytes3.length);
+  return {
+    primaryOutput: "table",
+    outputs: { table: { bytes: bytes3, regions } },
+    samples,
+    minimum: plotMinimum,
+    maximum: plotMaximum,
+    caption
+  };
+}
+
 // packages/game-secret-of-mana/src/world-overview.ts
 var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
@@ -43775,7 +44304,7 @@ function convertSomPacked3bpp(source2, expectedTiles) {
   const columns2 = width / 8;
   const tiles = Array.from({ length: tileCount }, (_, tile) => {
     const first = Math.floor(tile / columns2) * 8 * width + tile % columns2 * 8;
-    return Array.from({ length: 8 }, (_2, row) => {
+    return Array.from({ length: 8 }, (_value, row) => {
       const start = first + row * width;
       return Array.from(indexes.subarray(start, start + 8));
     });
@@ -43856,6 +44385,18 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
     activate(context) {
       context.registerDataTypeValidator(bodyFrameValidator(false));
       context.registerDataTypeValidator(bodyFrameValidator(true));
+      context.registerAssetFormat({
+        id: "som.wave",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          table: {
+            summary: "Game lookup table layout, selecting sample count, units and encoding."
+          },
+          anchors: { summary: "Named byte offsets for labels inside the selected table." }
+        },
+        convert: convertSomWave
+      });
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -44099,7 +44640,7 @@ function errorCode(error) {
   }
   return void 0;
 }
-function isRecord10(value) {
+function isRecord11(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function matchesFileSha256(file, expected, sha2564, signal) {
@@ -44191,7 +44732,7 @@ function acquireFileLease(file) {
       const previous = fs.readFileSync(file, "utf8");
       const parsed = JSON.parse(previous);
       let dead = false;
-      if (isRecord10(parsed) && parsed.host === os.hostname() && typeof parsed.pid === "number" && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
+      if (isRecord11(parsed) && parsed.host === os.hostname() && typeof parsed.pid === "number" && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
         try {
           process.kill(parsed.pid, 0);
         } catch (cause) {
@@ -44835,7 +45376,7 @@ function readSourceInputSnapshot(bytes3) {
 import { createHash as createHash4 } from "node:crypto";
 import fs4 from "node:fs";
 import path7 from "node:path";
-function isRecord11(value) {
+function isRecord12(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var ownerId2 = (gitDirectory) => createHash4("sha256").update(gitDirectory).digest("hex").slice(0, 24);
@@ -44871,7 +45412,7 @@ function retiredOwnerFile(common, directory, id2) {
     throw new Error("Unknown owner");
   }
   const owner = JSON.parse(fs4.readFileSync(file, "utf8"));
-  if (!isRecord11(owner) || owner.format !== "uttori-source-pin-owner-v1" || typeof owner.gitDirectory !== "string" || ownerId2(owner.gitDirectory) !== id2 || path7.dirname(owner.gitDirectory) !== path7.join(common, "worktrees") || fs4.existsSync(owner.gitDirectory)) {
+  if (!isRecord12(owner) || owner.format !== "uttori-source-pin-owner-v1" || typeof owner.gitDirectory !== "string" || ownerId2(owner.gitDirectory) !== id2 || path7.dirname(owner.gitDirectory) !== path7.join(common, "worktrees") || fs4.existsSync(owner.gitDirectory)) {
     throw new Error("Owner still exists or cannot be proven removed");
   }
   return file;
@@ -44924,7 +45465,7 @@ async function pruneSourcePins(repository) {
 import { randomUUID as randomUUID3 } from "node:crypto";
 import fs5 from "node:fs";
 import path8 from "node:path";
-function isRecord12(value) {
+function isRecord13(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 var uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
@@ -44975,7 +45516,7 @@ function pruneScratch(directory) {
         throw new Error("Unrecognized scratch owner");
       }
       const owner = JSON.parse(fs5.readFileSync(marker, "utf8"));
-      if (!isRecord12(owner) || owner.format !== "uttori-source-scratch-v1" || owner.id !== entry.name || owner.purpose !== "generation" && owner.purpose !== "preview" && owner.purpose !== "prepare") {
+      if (!isRecord13(owner) || owner.format !== "uttori-source-scratch-v1" || owner.id !== entry.name || owner.purpose !== "generation" && owner.purpose !== "preview" && owner.purpose !== "prepare") {
         throw new Error("Unrecognized scratch owner");
       }
       const lease = acquireFileLease(path8.join(root, "active.lock"));
@@ -45196,25 +45737,25 @@ async function pinSourceCandidate(repository, commit, signal) {
     lease.release();
   }
 }
-function isRecord13(value) {
+function isRecord14(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isSha256(value) {
   return typeof value === "string" && /^[\da-f]{64}$/.test(value);
 }
 function isGenerationInputs(value) {
-  if (!isRecord13(value)) {
+  if (!isRecord14(value)) {
     return false;
   }
   return typeof value.project === "string" && /^[\w.-]+$/.test(value.project) && isSha256(value.romSha256) && isSha256(value.evidenceSha256) && isSha256(value.researchSha256) && isSha256(value.toolchainSha256) && isSha256(value.optionsSha256) && (value.assembly === void 0 || value.assembly === "linked") && (value.captureCatalogSha256 === void 0 || isSha256(value.captureCatalogSha256));
 }
 function parseSourceGeneration(value) {
-  if (!isRecord13(value)) {
+  if (!isRecord14(value)) {
     throw new Error("Invalid source generation descriptor.");
   }
   const inputs = value.inputs;
-  const project = isRecord13(inputs) ? inputs.project : void 0;
-  if (value.format !== "uttori-source-generation" || !isRecord13(inputs) || typeof project !== "string" || !/^[\w.-]+$/.test(project)) {
+  const project = isRecord14(inputs) ? inputs.project : void 0;
+  if (value.format !== "uttori-source-generation" || !isRecord14(inputs) || typeof project !== "string" || !/^[\w.-]+$/.test(project)) {
     throw new Error("Invalid source generation descriptor.");
   }
   const payloadSha256 = value.payloadSha256;
@@ -46477,11 +47018,11 @@ function validateAnalysisOwnership(records, scope = "complete") {
 }
 
 // packages/disassembler/src/model/research-mapping.ts
-function isRecord14(value) {
+function isRecord15(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isResearchMapping(value) {
-  if (!isRecord14(value)) {
+  if (!isRecord15(value)) {
     return false;
   }
   const record7 = value;
@@ -46671,7 +47212,7 @@ function isRuntimeGraphicsFact(value) {
 }
 
 // packages/disassembler/src/model/trace-detail.ts
-function isRecord15(value) {
+function isRecord16(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isUnknownArray4(value) {
@@ -46687,7 +47228,7 @@ function isStateValue(value) {
   return typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
 }
 function isMemoryAccess(entry) {
-  if (!isRecord15(entry)) {
+  if (!isRecord16(entry)) {
     return false;
   }
   const addressSpace = entry.addressSpace;
@@ -46706,7 +47247,7 @@ var validateRuntimeInstructionDetails = (value, count2) => {
   let previousKeys = [];
   let sortedKeys = [];
   return value.map((entry) => {
-    if (!isRecord15(entry)) {
+    if (!isRecord16(entry)) {
       throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
     }
     const rawBytes = entry.bytes;
@@ -46721,7 +47262,7 @@ var validateRuntimeInstructionDetails = (value, count2) => {
       bytes3.push(byte);
     }
     const rawState = entry.state;
-    if (!isRecord15(rawState)) {
+    if (!isRecord16(rawState)) {
       throw new Error("Trace instruction state contains an invalid register value.");
     }
     const state = {};
@@ -47258,7 +47799,7 @@ var validateLoadedShards = (shards, project, analysisScope = "complete") => {
 };
 
 // packages/disassembler/src/model/record-shape.ts
-function isRecord16(value) {
+function isRecord17(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray(value) {
@@ -47280,7 +47821,7 @@ function isJsonValue(value) {
   if (Array.isArray(value)) {
     return value.every(isJsonValue);
   }
-  return isRecord16(value) && Object.values(value).every(isJsonValue);
+  return isRecord17(value) && Object.values(value).every(isJsonValue);
 }
 function allowsString(value) {
   return value === void 0 || typeof value === "string";
@@ -47292,15 +47833,15 @@ function allowsBoolean(value) {
   return value === void 0 || typeof value === "boolean";
 }
 function isNumberRecord(value) {
-  return isRecord16(value) && Object.values(value).every(isFiniteNumber);
+  return isRecord17(value) && Object.values(value).every(isFiniteNumber);
 }
 function isAttributeRecord(value) {
-  return isRecord16(value) && Object.values(value).every(
+  return isRecord17(value) && Object.values(value).every(
     (entry) => typeof entry === "string" || typeof entry === "boolean" || isFiniteNumber(entry)
   );
 }
 function isRecordArray(value) {
-  return Array.isArray(value) && value.every(isRecord16);
+  return Array.isArray(value) && value.every(isRecord17);
 }
 var CLASSIFICATIONS = [
   "unreached",
@@ -47327,7 +47868,7 @@ function isAnnotationState(value) {
   if (value === void 0) {
     return true;
   }
-  if (!isRecord16(value)) {
+  if (!isRecord17(value)) {
     return false;
   }
   for (const key3 of Object.keys(value)) {
@@ -47357,78 +47898,78 @@ function isCodecFields(value) {
   }
   const provider = value.provider;
   if (provider !== void 0) {
-    if (!isRecord16(provider) || typeof provider.pluginId !== "string" || typeof provider.pluginVersion !== "string") {
+    if (!isRecord17(provider) || typeof provider.pluginId !== "string" || typeof provider.pluginVersion !== "string") {
       return false;
     }
   }
   return value.options === void 0 || isJsonValue(value.options);
 }
 function isAsset(value) {
-  if (!isRecord16(value) || !isCodecFields(value)) {
+  if (!isRecord17(value) || !isCodecFields(value)) {
     return false;
   }
   const compression = value.compression;
   if (compression === void 0) {
     return true;
   }
-  return isRecord16(compression) && isCodecFields(compression) && allowsFinite(compression.maximumSize) && allowsFinite(compression.bankStart) && allowsFinite(compression.bankEnd) && allowsFinite(compression.fillByte);
+  return isRecord17(compression) && isCodecFields(compression) && allowsFinite(compression.maximumSize) && allowsFinite(compression.bankStart) && allowsFinite(compression.bankEnd) && allowsFinite(compression.fillByte);
 }
 function hasIdentity(value) {
   return typeof value.id === "string" && isStringArray(value.evidence);
 }
 function isProjectLabel(value) {
-  return isRecord16(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.name === "string" && allowsString(value.comment) && allowsString(value.sourceName) && (value.aliases === void 0 || isStringArray(value.aliases)) && allowsString(value.inlineComment) && allowsBoolean(value.analysisEntryPoint) && allowsBoolean(value.suppressed) && allowsString(value.author) && allowsString(value.confidence);
+  return isRecord17(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.name === "string" && allowsString(value.comment) && allowsString(value.sourceName) && (value.aliases === void 0 || isStringArray(value.aliases)) && allowsString(value.inlineComment) && allowsBoolean(value.analysisEntryPoint) && allowsBoolean(value.suppressed) && allowsString(value.author) && allowsString(value.confidence);
 }
 function isProjectComment(value) {
-  return isRecord16(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.text === "string" && (value.placement === void 0 || value.placement === "before" || value.placement === "inline-instruction");
+  return isRecord17(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.text === "string" && (value.placement === void 0 || value.placement === "before" || value.placement === "inline-instruction");
 }
 function isProjectRegion(value) {
-  return isRecord16(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.start) && isFiniteNumber(value.end) && typeof value.name === "string" && allowsString(value.parentRegion) && allowsString(value.context) && allowsFinite(value.priority) && (value.attributes === void 0 || isAttributeRecord(value.attributes));
+  return isRecord17(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.start) && isFiniteNumber(value.end) && typeof value.name === "string" && allowsString(value.parentRegion) && allowsString(value.context) && allowsFinite(value.priority) && (value.attributes === void 0 || isAttributeRecord(value.attributes));
 }
 function isIntervalAnnotation(value) {
-  return isRecord16(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.start) && isFiniteNumber(value.end) && isClassification(value.classification) && typeof value.architecture === "string" && isAnnotationState(value.state) && isPoints(value.points) && (value.asset === void 0 || isAsset(value.asset));
+  return isRecord17(value) && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.start) && isFiniteNumber(value.end) && isClassification(value.classification) && typeof value.architecture === "string" && isAnnotationState(value.state) && isPoints(value.points) && (value.asset === void 0 || isAsset(value.asset));
 }
 function isArtifact(value) {
   if (value === void 0) {
     return true;
   }
-  return isRecord16(value) && typeof value.format === "string" && typeof value.sha256 === "string" && typeof value.romContentSha256 === "string" && allowsString(value.formatVersion) && allowsString(value.mapper);
+  return isRecord17(value) && typeof value.format === "string" && typeof value.sha256 === "string" && typeof value.romContentSha256 === "string" && allowsString(value.formatVersion) && allowsString(value.mapper);
 }
 function isEvidenceRecord(value) {
-  return isRecord16(value) && typeof value.id === "string" && (value.source === "manual" || value.source === "import" || value.source === "detector" || value.source === "static" || value.source === "runtime") && typeof value.sourceId === "string" && (value.confidence === "certain" || value.confidence === "high" || value.confidence === "medium" || value.confidence === "low" || value.confidence === "unknown") && allowsString(value.detail) && isArtifact(value.artifact);
+  return isRecord17(value) && typeof value.id === "string" && (value.source === "manual" || value.source === "import" || value.source === "detector" || value.source === "static" || value.source === "runtime") && typeof value.sourceId === "string" && (value.confidence === "certain" || value.confidence === "high" || value.confidence === "medium" || value.confidence === "low" || value.confidence === "unknown") && allowsString(value.detail) && isArtifact(value.artifact);
 }
 function isLossItem(value) {
-  return isRecord16(value) && typeof value.field === "string" && isFiniteNumber(value.count) && typeof value.reason === "string";
+  return isRecord17(value) && typeof value.field === "string" && isFiniteNumber(value.count) && typeof value.reason === "string";
 }
 function isImportReport(value) {
-  return isRecord16(value) && typeof value.id === "string" && typeof value.format === "string" && typeof value.sourceName === "string" && typeof value.sourceSha256 === "string" && allowsString(value.sourceVersion) && allowsString(value.indexProfile) && isNumberRecord(value.imported) && Array.isArray(value.unsupported) && value.unsupported.every(isLossItem) && isStringArray(value.warnings);
+  return isRecord17(value) && typeof value.id === "string" && typeof value.format === "string" && typeof value.sourceName === "string" && typeof value.sourceSha256 === "string" && allowsString(value.sourceVersion) && allowsString(value.indexProfile) && isNumberRecord(value.imported) && Array.isArray(value.unsupported) && value.unsupported.every(isLossItem) && isStringArray(value.warnings);
 }
 function isControlFlowNode(value) {
-  return isRecord16(value) && value.kind === "cfg-node" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && allowsFinite(value.fileOffset) && (value.bytes === void 0 || isFiniteNumberArray(value.bytes)) && isFiniteNumber(value.size) && isFiniteNumber(value.opcode) && typeof value.specificationId === "string" && typeof value.mnemonic === "string" && typeof value.mode === "string" && isFiniteNumberArray(value.context) && isRecord16(value.incomingState) && isRecord16(value.outgoingState) && isRecordArray(value.effectiveAddresses) && typeof value.entryPoint === "string" && allowsString(value.functionEntry) && allowsString(value.evidencePredecessor) && isStringArray(value.evidencePath);
+  return isRecord17(value) && value.kind === "cfg-node" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && allowsFinite(value.fileOffset) && (value.bytes === void 0 || isFiniteNumberArray(value.bytes)) && isFiniteNumber(value.size) && isFiniteNumber(value.opcode) && typeof value.specificationId === "string" && typeof value.mnemonic === "string" && typeof value.mode === "string" && isFiniteNumberArray(value.context) && isRecord17(value.incomingState) && isRecord17(value.outgoingState) && isRecordArray(value.effectiveAddresses) && typeof value.entryPoint === "string" && allowsString(value.functionEntry) && allowsString(value.evidencePredecessor) && isStringArray(value.evidencePath);
 }
 function isControlFlowEdge(value) {
-  return isRecord16(value) && value.kind === "cfg-edge" && hasIdentity(value) && typeof value.addressSpace === "string" && typeof value.from === "string" && isFiniteNumber(value.fromAddress) && allowsString(value.to) && allowsFinite(value.toAddress) && typeof value.edgeKind === "string" && typeof value.indirect === "boolean" && allowsString(value.override) && allowsString(value.explanation);
+  return isRecord17(value) && value.kind === "cfg-edge" && hasIdentity(value) && typeof value.addressSpace === "string" && typeof value.from === "string" && isFiniteNumber(value.fromAddress) && allowsString(value.to) && allowsFinite(value.toAddress) && typeof value.edgeKind === "string" && typeof value.indirect === "boolean" && allowsString(value.override) && allowsString(value.explanation);
 }
 function isFunctionRecord(value) {
-  return isRecord16(value) && value.kind === "function" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.source === "string" && isStringArray(value.evidencePath);
+  return isRecord17(value) && value.kind === "function" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.source === "string" && isStringArray(value.evidencePath);
 }
 function isConflictRecord(value) {
-  return isRecord16(value) && value.kind === "conflict" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && allowsFinite(value.end) && typeof value.conflictKind === "string" && typeof value.message === "string" && isStringArray(value.nodes);
+  return isRecord17(value) && value.kind === "conflict" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && allowsFinite(value.end) && typeof value.conflictKind === "string" && typeof value.message === "string" && isStringArray(value.nodes);
 }
 function isUnresolvedRecord(value) {
-  return isRecord16(value) && value.kind === "unresolved" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.flowKind === "string" && typeof value.indirect === "boolean" && typeof value.reason === "string";
+  return isRecord17(value) && value.kind === "unresolved" && hasIdentity(value) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.flowKind === "string" && typeof value.indirect === "boolean" && typeof value.reason === "string";
 }
 function isSummaryRecord(value) {
-  return isRecord16(value) && value.kind === "summary" && hasIdentity(value) && typeof value.architecture === "string" && (value.status === "complete" || value.status === "incomplete") && isNumberRecord(value.coverage) && isFiniteNumber(value.processedWorkItems) && isRecordArray(value.incompleteReasons);
+  return isRecord17(value) && value.kind === "summary" && hasIdentity(value) && typeof value.architecture === "string" && (value.status === "complete" || value.status === "incomplete") && isNumberRecord(value.coverage) && isFiniteNumber(value.processedWorkItems) && isRecordArray(value.incompleteReasons);
 }
 function isTargetOverride(value) {
-  return isRecord16(value) && value.kind === "target-override" && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && isFiniteNumberArray(value.targets);
+  return isRecord17(value) && value.kind === "target-override" && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && isFiniteNumberArray(value.targets);
 }
 function isTargetSet(value) {
-  return isRecord16(value) && value.kind === "target-set" && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && typeof value.name === "string" && isFiniteNumberArray(value.targets);
+  return isRecord17(value) && value.kind === "target-set" && hasIdentity(value) && (value.mapping === void 0 || isResearchMapping(value.mapping)) && typeof value.addressSpace === "string" && typeof value.name === "string" && isFiniteNumberArray(value.targets);
 }
 function isAnalysisRecord(value) {
-  if (!isRecord16(value)) {
+  if (!isRecord17(value)) {
     return false;
   }
   switch (value.kind) {
@@ -47940,7 +48481,7 @@ function requireBytes(value) {
   return bytes3;
 }
 function isRuntimeState(value) {
-  return isRecord16(value) && Object.values(value).every(
+  return isRecord17(value) && Object.values(value).every(
     (entry) => typeof entry === "string" || typeof entry === "boolean" || isFiniteNumber(entry)
   );
 }
@@ -47999,10 +48540,10 @@ function requireCoverage(value) {
   throw new Error("Invalid runtime coverage.");
 }
 function isPpuByte(value) {
-  return isRecord16(value) && isFiniteNumber(value.address) && isFiniteNumber(value.value);
+  return isRecord17(value) && isFiniteNumber(value.address) && isFiniteNumber(value.value);
 }
 function requirePpu(value) {
-  if (!isRecord16(value) || value.target !== "vram" && value.target !== "cgram" && value.target !== "oam" || value.outcome !== "written" && value.outcome !== "blocked" && value.outcome !== "latched" || typeof value.forcedBlank !== "boolean" || typeof value.renderingRestricted !== "boolean" || value.implementation !== "accurate" && value.implementation !== "performance" || value.vramBytes !== null && value.vramBytes !== 65536 && value.vramBytes !== 131072 || !Array.isArray(value.bytes)) {
+  if (!isRecord17(value) || value.target !== "vram" && value.target !== "cgram" && value.target !== "oam" || value.outcome !== "written" && value.outcome !== "blocked" && value.outcome !== "latched" || typeof value.forcedBlank !== "boolean" || typeof value.renderingRestricted !== "boolean" || value.implementation !== "accurate" && value.implementation !== "performance" || value.vramBytes !== null && value.vramBytes !== 65536 && value.vramBytes !== 131072 || !Array.isArray(value.bytes)) {
     throw new Error("Invalid runtime ppu effect.");
   }
   const bytes3 = [];
@@ -48027,7 +48568,7 @@ function readPayload(value) {
     return {};
   }
   const parsed = parseSqlitePayload(value);
-  return isRecord16(parsed) ? parsed : void 0;
+  return isRecord17(parsed) ? parsed : void 0;
 }
 var runtimeInstructionFields = (value) => {
   const body = requirePayload(value);
@@ -48192,7 +48733,7 @@ function allowsFinite2(value) {
   return value === void 0 || isFiniteNumber(value);
 }
 function isRuntimeEvidenceRecord(value) {
-  if (!isRecord16(value) || typeof value.id !== "string" || typeof value.architecture !== "string" || !isFiniteNumber(value.count) || !isStringArray(value.evidence)) {
+  if (!isRecord17(value) || typeof value.id !== "string" || typeof value.architecture !== "string" || !isFiniteNumber(value.count) || !isStringArray(value.evidence)) {
     return false;
   }
   switch (value.kind) {
@@ -48217,7 +48758,7 @@ function isRuntimeEvidenceRecord(value) {
   }
 }
 function isBusPpu(value) {
-  return isRecord16(value) && (value.target === "vram" || value.target === "cgram" || value.target === "oam") && (value.outcome === "written" || value.outcome === "blocked" || value.outcome === "latched") && typeof value.forcedBlank === "boolean" && typeof value.renderingRestricted === "boolean" && (value.implementation === "accurate" || value.implementation === "performance") && (value.vramBytes === null || value.vramBytes === 65536 || value.vramBytes === 131072) && Array.isArray(value.bytes) && value.bytes.every(isPpuByte);
+  return isRecord17(value) && (value.target === "vram" || value.target === "cgram" || value.target === "oam") && (value.outcome === "written" || value.outcome === "blocked" || value.outcome === "latched") && typeof value.forcedBlank === "boolean" && typeof value.renderingRestricted === "boolean" && (value.implementation === "accurate" || value.implementation === "performance") && (value.vramBytes === null || value.vramBytes === 65536 || value.vramBytes === 131072) && Array.isArray(value.bytes) && value.bytes.every(isPpuByte);
 }
 var analysisAddress = (record7) => {
   if ("addressSpace" in record7 && "address" in record7) {
@@ -48525,7 +49066,7 @@ function readAnalysisTargetState(architecture, value) {
 }
 
 // packages/disassembler/src/model/metadata-validation.ts
-function isRecord17(value) {
+function isRecord18(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringList(value) {
@@ -48576,7 +49117,7 @@ var CLASSIFICATIONS2 = [
   "text"
 ];
 var validateEditableMetadataRecord = (shard, record7) => {
-  if (!isRecord17(record7) || typeof record7.id !== "string" || !/^\w[\w./:-]*$/.test(record7.id) || !isStringList(record7.evidence)) {
+  if (!isRecord18(record7) || typeof record7.id !== "string" || !/^\w[\w./:-]*$/.test(record7.id) || !isStringList(record7.evidence)) {
     throw new Error("Metadata needs a stable record ID and evidence list.");
   }
   if (record7.mapping !== void 0 && !isResearchMapping(record7.mapping)) {
@@ -48669,7 +49210,7 @@ var validateEditableMetadataRecord = (shard, record7) => {
 
 // packages/disassembler/src/research-inputs/inputs.ts
 var isArray2 = (value) => Array.isArray(value);
-function isRecord18(value) {
+function isRecord19(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isUnknownArray5(value) {
@@ -48719,7 +49260,7 @@ function validateResearchSnapshot(snapshot) {
 }
 var compareDecisions = (a, b) => Buffer.compare(Buffer.from(`${a.collection}:${a.id}`), Buffer.from(`${b.collection}:${b.id}`));
 function validateResearchDecision(decision) {
-  if (!isRecord18(decision)) {
+  if (!isRecord19(decision)) {
     throw new Error("Research decisions require a known collection and stable ID.");
   }
   const collection = decision.collection;
@@ -48731,7 +49272,7 @@ function validateResearchDecision(decision) {
   if (record7 === null) {
     return;
   }
-  if (!isRecord18(record7) || record7.id !== id2) {
+  if (!isRecord19(record7) || record7.id !== id2) {
     throw new Error(`Research record identity mismatch: ${id2}`);
   }
   if (collection === "evidence") {
@@ -48778,7 +49319,7 @@ function validateResearchDecision(decision) {
   }
 }
 function parseResearchDocument(value) {
-  if (!isRecord18(value)) {
+  if (!isRecord19(value)) {
     throw new Error("Invalid research document header.");
   }
   const project = value.project;
@@ -49219,7 +49760,7 @@ var inspectRuntimeEvidence = (shards) => ({
 // packages/disassembler/src/storage/sqlite-annotation-query.ts
 var QUERY_LAYOUT = "5";
 function isPartialInstruction(value) {
-  if (!isRecord16(value)) {
+  if (!isRecord17(value)) {
     return false;
   }
   if (value.kind !== void 0 && value.kind !== "cfg-node") {
@@ -49239,7 +49780,7 @@ function isPartialInstruction(value) {
       return false;
     }
   }
-  if (value.incomingState !== void 0 && !isRecord16(value.incomingState)) {
+  if (value.incomingState !== void 0 && !isRecord17(value.incomingState)) {
     return false;
   }
   return value.evidence === void 0 || isStringArray(value.evidence);
@@ -49704,23 +50245,23 @@ function requireFunctionRecord(value) {
 }
 function isLabelRefList(value) {
   return Array.isArray(value) && value.every(
-    (entry) => isRecord16(entry) && typeof entry.id === "string" && typeof entry.name === "string"
+    (entry) => isRecord17(entry) && typeof entry.id === "string" && typeof entry.name === "string"
   );
 }
 function isNumberList(value) {
   return Array.isArray(value) && value.every(isFiniteNumber);
 }
 function isCallGraphFunction(value) {
-  return isRecord16(value) && typeof value.id === "string" && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.source === "string" && isLabelRefList(value.labels) && isStringArray(value.nodeIds) && isNumberList(value.outputOffsets) && isStringArray(value.incomingCallIds) && isStringArray(value.outgoingCallIds) && isStringArray(value.unresolvedIds) && isStringArray(value.evidence);
+  return isRecord17(value) && typeof value.id === "string" && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.source === "string" && isLabelRefList(value.labels) && isStringArray(value.nodeIds) && isNumberList(value.outputOffsets) && isStringArray(value.incomingCallIds) && isStringArray(value.outgoingCallIds) && isStringArray(value.unresolvedIds) && isStringArray(value.evidence);
 }
 function isCallGraphEdge(value) {
-  return isRecord16(value) && typeof value.id === "string" && (value.edgeKind === "call" || value.edgeKind === "interrupt") && typeof value.addressSpace === "string" && isFiniteNumber(value.fromAddress) && isFiniteNumber(value.toAddress) && typeof value.fromNodeId === "string" && (value.toNodeId === void 0 || typeof value.toNodeId === "string") && isStringArray(value.callerFunctionIds) && isStringArray(value.calleeFunctionIds) && isNumberList(value.fromOutputOffsets) && isNumberList(value.toOutputOffsets) && typeof value.indirect === "boolean" && (value.override === void 0 || typeof value.override === "string") && (value.explanation === void 0 || typeof value.explanation === "string") && isStringArray(value.evidence);
+  return isRecord17(value) && typeof value.id === "string" && (value.edgeKind === "call" || value.edgeKind === "interrupt") && typeof value.addressSpace === "string" && isFiniteNumber(value.fromAddress) && isFiniteNumber(value.toAddress) && typeof value.fromNodeId === "string" && (value.toNodeId === void 0 || typeof value.toNodeId === "string") && isStringArray(value.callerFunctionIds) && isStringArray(value.calleeFunctionIds) && isNumberList(value.fromOutputOffsets) && isNumberList(value.toOutputOffsets) && typeof value.indirect === "boolean" && (value.override === void 0 || typeof value.override === "string") && (value.explanation === void 0 || typeof value.explanation === "string") && isStringArray(value.evidence);
 }
 function isCallGraphUnresolved(value) {
-  return isRecord16(value) && typeof value.id === "string" && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.flowKind === "string" && typeof value.indirect === "boolean" && typeof value.reason === "string" && isStringArray(value.nodeIds) && isStringArray(value.ownerFunctionIds) && isNumberList(value.outputOffsets) && isStringArray(value.evidence);
+  return isRecord17(value) && typeof value.id === "string" && typeof value.addressSpace === "string" && isFiniteNumber(value.address) && typeof value.flowKind === "string" && typeof value.indirect === "boolean" && typeof value.reason === "string" && isStringArray(value.nodeIds) && isStringArray(value.ownerFunctionIds) && isNumberList(value.outputOffsets) && isStringArray(value.evidence);
 }
 function isCallGraph(value) {
-  return isRecord16(value) && Array.isArray(value.functions) && value.functions.every(isCallGraphFunction) && Array.isArray(value.calls) && value.calls.every(isCallGraphEdge) && Array.isArray(value.unresolved) && value.unresolved.every(isCallGraphUnresolved) && isStringArray(value.orphanCallIds) && isStringArray(value.orphanUnresolvedIds);
+  return isRecord17(value) && Array.isArray(value.functions) && value.functions.every(isCallGraphFunction) && Array.isArray(value.calls) && value.calls.every(isCallGraphEdge) && Array.isArray(value.unresolved) && value.unresolved.every(isCallGraphUnresolved) && isStringArray(value.orphanCallIds) && isStringArray(value.orphanUnresolvedIds);
 }
 function requireCallKind(value) {
   if (value === "call" || value === "interrupt") {
@@ -50058,7 +50599,7 @@ var SCHEMA = `CREATE TABLE IF NOT EXISTS research_projection (
   collection TEXT NOT NULL, id TEXT NOT NULL, baseline BLOB, projected BLOB,
   PRIMARY KEY(collection,id)
 ) WITHOUT ROWID;`;
-function isRecord19(value) {
+function isRecord20(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isResearchCollection2(value) {
@@ -50075,7 +50616,7 @@ function analysisInput(collection, value) {
   if (value === null || collection === "comments") {
     return null;
   }
-  if (!isRecord19(value)) {
+  if (!isRecord20(value)) {
     throw new Error("Invalid research record.");
   }
   const record7 = value;
@@ -50152,7 +50693,7 @@ function projectResearchInputs(database, snapshot, insert) {
     const before = database.prepare(`SELECT payload FROM ${collection} WHERE id=?`).get(decision.id);
     if (collection === "evidence" && before) {
       const observation = recordValue(before.payload);
-      if (!isRecord19(observation) || observation.source !== "manual") {
+      if (!isRecord20(observation) || observation.source !== "manual") {
         throw new Error("Git research cannot replace or suppress imported/runtime provenance.");
       }
     }
@@ -50577,7 +51118,7 @@ END;
 `;
 function pairedState(payload) {
   const parsed = parseSqlitePayload(payload);
-  if (!isRecord16(parsed)) {
+  if (!isRecord17(parsed)) {
     throw new Error("Invalid paired runtime payload.");
   }
   return parsed.state;
@@ -50934,7 +51475,7 @@ var runtimeSummaryInputSql = (incremental) => {
 var registerVariantKey = (db, fields2, masks) => {
   db.function("analysis_instruction_variant", { deterministic: true }, (payload) => {
     const record7 = parseSqlitePayload(payload);
-    if (!isRecord16(record7) || !isByteList(record7.bytes) || !isRecord16(record7.state)) {
+    if (!isRecord17(record7) || !isByteList(record7.bytes) || !isRecord17(record7.state)) {
       throw new Error("Invalid instruction variant payload.");
     }
     const state = {};
@@ -51061,7 +51602,7 @@ var runtimeInstructionSummary = (db, transaction, architecture, space, fields2, 
         const insert = db.prepare("INSERT INTO temp.runtime_summary_rows VALUES(?,?)");
         for (const row of db.prepare(RUNTIME_SUMMARY_ROWS_SQL).iterate()) {
           const parsed = parseSqlitePayload(row.payload);
-          const record7 = runtimeInstructionFields(isRecord16(parsed) ? parsed : void 0);
+          const record7 = runtimeInstructionFields(isRecord17(parsed) ? parsed : void 0);
           insert.run(
             row.fid,
             JSON.stringify({
@@ -51188,7 +51729,7 @@ function* sourceExportCacheRecords(database) {
   );
   for (const row of database.prepare("SELECT payload FROM query_source_export_rows ORDER BY file_offset,id").iterate()) {
     const value = parseSqlitePayload(row.payload);
-    if (!isUnknownArray6(value) || value.length !== 2 || !isRecord16(value[0]) || typeof value[1] !== "number" || !Number.isSafeInteger(value[1])) {
+    if (!isUnknownArray6(value) || value.length !== 2 || !isRecord17(value[0]) || typeof value[1] !== "number" || !Number.isSafeInteger(value[1])) {
       throw new Error("Invalid cached export instruction.");
     }
     const id2 = value[1];
@@ -51214,7 +51755,7 @@ function* sourceExportCacheRecords(database) {
 }
 
 // packages/disassembler/src/storage/sqlite-source-query.ts
-function isRecord20(value) {
+function isRecord21(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringArray2(value) {
@@ -51282,7 +51823,7 @@ var prepareSourceQueries = (db) => {
     for (let rows2 = pending.all(table); rows2.length; rows2 = pending.all(table)) {
       for (const row of rows2) {
         const parsed = JSON.parse(decodeSqlitePayload(row.payload));
-        if (!isRecord20(parsed) || !isStringArray2(parsed.evidence)) {
+        if (!isRecord21(parsed) || !isStringArray2(parsed.evidence)) {
           throw new Error("Invalid source metadata evidence membership.");
         }
         remove.run(table, row.id);
@@ -51367,7 +51908,7 @@ var readSourcePage = (db, source2, group, offset = 0) => {
   return db.prepare(`WITH matched AS (SELECT DISTINCT collection,id FROM query_source_links WHERE evidence_id IN (SELECT value FROM json_each(?)))
     ${select} ORDER BY collection,id LIMIT 200 OFFSET ?`).all(evidence, offset).map((row) => {
     const parsed = JSON.parse(decodeSqlitePayload(row.payload));
-    if (!isRecord20(parsed) || typeof parsed.id !== "string") {
+    if (!isRecord21(parsed) || typeof parsed.id !== "string") {
       throw new Error("Invalid source metadata record.");
     }
     const addressSpace = optionalString(parsed, "addressSpace");
@@ -51677,12 +52218,12 @@ function isByteList2(value) {
   return Array.isArray(value) && value.every(isFiniteNumber);
 }
 function isRuntimeState2(value) {
-  return isRecord16(value) && Object.values(value).every(
+  return isRecord17(value) && Object.values(value).every(
     (entry) => typeof entry === "string" || typeof entry === "boolean" || isFiniteNumber(entry)
   );
 }
 function requireTraceFact(value) {
-  if (!isRecord16(value)) {
+  if (!isRecord17(value)) {
     throw new Error("Invalid indexed trace fact.");
   }
   if (value.kind === "execution" && isFiniteNumber(value.address)) {
@@ -52594,7 +53135,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       throw new Error("Sqlite analysis project is missing its stored manifest.");
     }
     const parsed = parseRecord(row.v);
-    if (!isRecord16(parsed)) {
+    if (!isRecord17(parsed)) {
       throw new Error("Sqlite analysis project is missing its stored manifest.");
     }
     validateAnalysisProjectManifest(parsed);
@@ -53852,14 +54393,14 @@ var validateAnalysisProject = (directory, rom) => {
 function isUnknownArray7(value) {
   return Array.isArray(value);
 }
-function isRecord21(value) {
+function isRecord22(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isSafeInteger7(value) {
   return typeof value === "number" && Number.isSafeInteger(value);
 }
 function assertSourceProjectConfiguration(value) {
-  if (!isRecord21(value)) {
+  if (!isRecord22(value)) {
     throw new Error("Invalid Git source project configuration.");
   }
   const id2 = value.id;
@@ -53883,7 +54424,7 @@ function assertSourceProjectConfiguration(value) {
     assertSourcePath(name4);
   }
   if (value.limits !== void 0) {
-    if (!isRecord21(value.limits)) {
+    if (!isRecord22(value.limits)) {
       throw new Error("Source work limits must be an object.");
     }
     for (const [name4, limit] of Object.entries(value.limits)) {
@@ -53923,7 +54464,7 @@ function sourceProjectLocalInputs(project) {
   return readSourceProjectLocalInputs(project.repository.root);
 }
 function assertSourceProjectLocalInputs(value) {
-  if (!isRecord21(value) || value.format !== "uttori-source-local" || value.version !== 1 || typeof value.rom !== "string" || value.rom === "" || typeof value.evidence !== "string" || value.evidence === "" || [value.romFileSha256, value.originalDebugMapSha256].some(
+  if (!isRecord22(value) || value.format !== "uttori-source-local" || value.version !== 1 || typeof value.rom !== "string" || value.rom === "" || typeof value.evidence !== "string" || value.evidence === "" || [value.romFileSha256, value.originalDebugMapSha256].some(
     (hash3) => hash3 !== void 0 && (typeof hash3 !== "string" || !/^[\da-f]{64}$/.test(hash3))
   )) {
     throw new Error(
@@ -53970,7 +54511,7 @@ var hashPattern = /^[\da-f]{64}$/;
 function isUnknownArray8(value) {
   return Array.isArray(value);
 }
-function isRecord22(value) {
+function isRecord23(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function observedCount(counts, key3) {
@@ -53999,7 +54540,7 @@ function catalogPath(root, name4) {
   return current;
 }
 function assertSourceCaptureCatalog(value, romSha256) {
-  if (!isRecord22(value)) {
+  if (!isRecord23(value)) {
     throw new Error("Invalid source capture catalog or original-ROM identity.");
   }
   const catalogRom = value.romSha256;
@@ -54010,7 +54551,7 @@ function assertSourceCaptureCatalog(value, romSha256) {
   const identities = /* @__PURE__ */ new Set();
   const archiveOwners = /* @__PURE__ */ new Map();
   for (const entry of captureEntries) {
-    if (!isRecord22(entry)) {
+    if (!isRecord23(entry)) {
       throw new Error("Invalid or duplicate canonical capture identity.");
     }
     const sha2564 = entry.sha256;
@@ -54025,7 +54566,7 @@ function assertSourceCaptureCatalog(value, romSha256) {
     identities.add(sha2564);
     const archiveIds = /* @__PURE__ */ new Set();
     for (const archiveEntry of archiveEntries) {
-      if (!isRecord22(archiveEntry)) {
+      if (!isRecord23(archiveEntry)) {
         throw new Error("Invalid or duplicate capture archive binding.");
       }
       const name4 = archiveEntry.name;
@@ -54310,7 +54851,7 @@ import path20 from "node:path";
 // packages/disassembler/src/source-project/build-cache.ts
 import fs16 from "node:fs";
 import path19 from "node:path";
-function isRecord23(value) {
+function isRecord24(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function receiptString(record7, key3) {
@@ -54333,7 +54874,7 @@ function prunePriorSourceBuilds(directory, incoming, fileName) {
         return [];
       }
       const parsed = JSON.parse(fs16.readFileSync(pointer, "utf8"));
-      if (!isRecord23(parsed)) {
+      if (!isRecord24(parsed)) {
         return [];
       }
       const id2 = receiptString(parsed, "inputSha256");
@@ -54384,7 +54925,7 @@ function pruneSourceBuilds(directory, current, fileName) {
         throw new Error("oversized build receipt");
       }
       const parsed = JSON.parse(fs16.readFileSync(receipt, "utf8"));
-      if (!isRecord23(parsed)) {
+      if (!isRecord24(parsed)) {
         throw new Error("unrecognized build receipt");
       }
       if (owned && parsed.format !== "uttori-source-build-owner-v1") {
@@ -54550,7 +55091,7 @@ function restoreValue(value, depth = 0, budget = { nodes: 0 }) {
   if (Array.isArray(value)) {
     return value.map((item) => restoreValue(item, depth + 1, budget));
   }
-  if (isRecord24(value)) {
+  if (isRecord25(value)) {
     if (Object.hasOwn(value, "$uttoriMap")) {
       const entries3 = list2(value.$uttoriMap, "Map entries");
       if (Object.keys(value).length !== 1) {
@@ -54581,11 +55122,11 @@ function restoreValue(value, depth = 0, budget = { nodes: 0 }) {
 function artifactHash(value) {
   return createHash9("sha256").update(value).digest("hex");
 }
-function isRecord24(value) {
+function isRecord25(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function record3(value, purpose) {
-  if (!isRecord24(value)) {
+  if (!isRecord25(value)) {
     throw new Error(`${purpose} must be a record.`);
   }
   return value;
@@ -54732,7 +55273,7 @@ function syntaxValue(value, depth = 0) {
     value.forEach((item) => syntaxValue(item, depth + 1));
     return;
   }
-  if (isRecord24(value) && Object.getPrototypeOf(value) === Object.prototype) {
+  if (isRecord25(value) && Object.getPrototypeOf(value) === Object.prototype) {
     Object.values(value).forEach((item) => syntaxValue(item, depth + 1));
     return;
   }
@@ -55577,7 +56118,7 @@ function applyRelocations(output, modules, recipe, symbols) {
         continue;
       }
       for (const [key3, expected] of Object.entries(assumed.state)) {
-        if (!isRecord24(instruction.state) || instruction.state[key3] !== expected) {
+        if (!isRecord25(instruction.state) || instruction.state[key3] !== expected) {
           throw new LinkError(
             "processor-state",
             `Instruction '${instruction.form}' does not satisfy ${key3}=${String(expected)}.`,
@@ -55649,7 +56190,7 @@ function applyRelocations(output, modules, recipe, symbols) {
           break;
         case "dataBank": {
           let bank = assumed.dataBank;
-          if (isRecord24(encoding.state) && typeof encoding.state.dataBank === "number") {
+          if (isRecord25(encoding.state) && typeof encoding.state.dataBank === "number") {
             bank = encoding.state.dataBank;
           }
           if (bank === "program") {
@@ -55674,7 +56215,7 @@ function applyRelocations(output, modules, recipe, symbols) {
         }
         case "directPage": {
           let page = assumed.directPage;
-          if (isRecord24(encoding.state) && typeof encoding.state.directPage === "number") {
+          if (isRecord25(encoding.state) && typeof encoding.state.directPage === "number") {
             page = encoding.state.directPage;
           }
           if (page === void 0) {
@@ -56151,7 +56692,7 @@ function publishLinkedBuild(result, directory, outputName = "program.rom", signa
 
 // packages/disassembler/src/source-project/source-link.ts
 import path22 from "node:path";
-var isRecord25 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord26 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function readSourceLinkBuild(configuration, configFile, entrySource, read) {
   if (configuration.linkProject === void 0) {
     return void 0;
@@ -56173,7 +56714,7 @@ function readSourceLinkBuild(configuration, configFile, entrySource, read) {
   }
   const manifestFile = path22.resolve(path22.dirname(configFile), configuration.linkProject);
   const manifest = json4(manifestFile);
-  if (!isRecord25(manifest) || manifest.format !== "uttori-build" || manifest.version !== 1 || !Array.isArray(manifest.modules) || manifest.modules.length !== 1 || manifest.objects !== void 0 || manifest.libraries !== void 0) {
+  if (!isRecord26(manifest) || manifest.format !== "uttori-build" || manifest.version !== 1 || !Array.isArray(manifest.modules) || manifest.modules.length !== 1 || manifest.objects !== void 0 || manifest.libraries !== void 0) {
     throw new Error("Git source builds require a generated single-module linked manifest.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -56192,7 +56733,7 @@ function readSourceLinkBuild(configuration, configFile, entrySource, read) {
     );
   }
   const module = manifest.modules[0];
-  if (!isRecord25(module) || typeof module.id !== "string" || !module.id.trim() || typeof module.source !== "string" || path22.resolve(path22.dirname(manifestFile), module.source) !== path22.resolve(entrySource) || module.sourceAdapter !== void 0 && module.sourceAdapter !== "asar" && module.sourceAdapter !== "ca65") {
+  if (!isRecord26(module) || typeof module.id !== "string" || !module.id.trim() || typeof module.source !== "string" || path22.resolve(path22.dirname(manifestFile), module.source) !== path22.resolve(entrySource) || module.sourceAdapter !== void 0 && module.sourceAdapter !== "asar" && module.sourceAdapter !== "ca65") {
     throw new Error(
       "Source link manifest must select the configured entry point and a stable module ID."
     );
@@ -56216,7 +56757,7 @@ function readSourceLinkBuild(configuration, configFile, entrySource, read) {
   };
 }
 function sourceLinkEntry(configuration) {
-  if (!isRecord25(configuration) || !Array.isArray(configuration.entryPoints) || configuration.entryPoints.length !== 1 || typeof configuration.entryPoints[0] !== "string") {
+  if (!isRecord26(configuration) || !Array.isArray(configuration.entryPoints) || configuration.entryPoints.length !== 1 || typeof configuration.entryPoints[0] !== "string") {
     throw new Error("Linked source generation requires one portable entry point.");
   }
   assertSourcePath(configuration.entryPoints[0]);
@@ -56242,7 +56783,7 @@ ${indent}"linkProject": "build.json"
 }
 function sourceLinkFiles(configuration, moduleId, recipe, sourceRoot = "source") {
   const parsed = JSON.parse(Buffer.from(configuration).toString("utf8"));
-  if (!isRecord25(parsed)) {
+  if (!isRecord26(parsed)) {
     throw new Error("Source configuration must be an object.");
   }
   const entrySource = sourceLinkEntry(parsed);
@@ -57812,13 +58353,13 @@ function listFiles(root, prefix = "") {
     return entry.isDirectory() ? listFiles(root, name4) : [name4];
   });
 }
-function isRecord26(value) {
+function isRecord27(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function mergeEditorDefaults(name4, existing, defaults) {
   const errors = [];
   const current = parse2(existing, errors, { allowTrailingComma: true });
-  if (errors.length || !isRecord26(current)) {
+  if (errors.length || !isRecord27(current)) {
     throw new Error(`Fix malformed editor configuration before importing: ${name4}`);
   }
   const formattingOptions = { insertSpaces: true, tabSize: 2 };
@@ -57834,9 +58375,9 @@ function mergeEditorDefaults(name4, existing, defaults) {
     if (!Array.isArray(entries3)) {
       throw new Error(`Expected an array for ${key3} in ${name4}`);
     }
-    for (const entry of value.filter(isRecord26)) {
+    for (const entry of value.filter(isRecord27)) {
       const field = key3 === "tasks" ? "label" : "name";
-      if (!entries3.some((item) => isRecord26(item) && item[field] === entry[field])) {
+      if (!entries3.some((item) => isRecord27(item) && item[field] === entry[field])) {
         existing = applyEdits(existing, modify(existing, [key3, -1], entry, { formattingOptions }));
       }
     }
@@ -58666,7 +59207,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord27 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord28 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -58692,7 +59233,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord27(value)) {
+  if (!isRecord28(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown2 = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
@@ -58704,7 +59245,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord27(value.options)) {
+  if (value.options !== void 0 && !isRecord28(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -58713,7 +59254,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord27(value)) {
+  if (!isRecord28(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown2 = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
@@ -58789,12 +59330,12 @@ import { realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import path28 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord28 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord29 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var toOptionsRecord = (value, entry) => {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord28(value)) {
+  if (!isRecord29(value)) {
     throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
       code: "PLUGIN_CONFIGURATION_INVALID"
     });
@@ -58802,7 +59343,7 @@ var toOptionsRecord = (value, entry) => {
   return { ...value };
 };
 var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord28(namespace) || !isRecord28(namespace.default) || !isRecord28(namespace.default.manifest)) {
+  if (!isRecord29(namespace) || !isRecord29(namespace.default) || !isRecord29(namespace.default.manifest)) {
     return void 0;
   }
   return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
@@ -58811,7 +59352,7 @@ var stableValue = (value) => {
   if (Array.isArray(value)) {
     return value.map(stableValue);
   }
-  if (isRecord28(value)) {
+  if (isRecord29(value)) {
     return Object.fromEntries(
       Object.keys(value).toSorted().map((key3) => [key3, stableValue(value[key3])])
     );
@@ -59184,14 +59725,14 @@ import fs23 from "node:fs";
 import { createRequire as createRequire2 } from "node:module";
 import path29 from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
-function isRecord29(value) {
+function isRecord30(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function dependencyMap(value, root) {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord29(value)) {
+  if (!isRecord30(value)) {
     throw new Error(`Tool package dependency map is invalid: ${root}`);
   }
   return value;
@@ -59219,7 +59760,7 @@ function fingerprintNodeToolchain(moduleFiles, bundles = []) {
     seen.add(root);
     const packageFile = path29.join(root, "package.json");
     const parsed = JSON.parse(fs23.readFileSync(packageFile, "utf8"));
-    if (!isRecord29(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
+    if (!isRecord30(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
       throw new Error(`Tool package needs a name and version: ${root}`);
     }
     const dependencies = dependencyMap(parsed.dependencies, root);
@@ -59335,11 +59876,11 @@ var fields = {
   research: ["research"],
   import: ["capture", "captures", "recoverPartial"]
 };
-var isRecord30 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord31 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isAction = (value) => typeof value === "string" && Object.hasOwn(fields, value);
 var isText = (value) => typeof value === "string" && value.length > 0 && !value.includes("\0");
 function assertRequest(value) {
-  if (!isRecord30(value) || !isAction(value.action) || !isText(value.directory)) {
+  if (!isRecord31(value) || !isAction(value.action) || !isText(value.directory)) {
     throw new Error("Source operation requires a known action and project directory.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -59378,7 +59919,7 @@ function assertRequest(value) {
     throw new Error("Invalid source progress callback.");
   }
   if (value.overlays !== void 0 && (!Array.isArray(value.overlays) || value.overlays.length > 65536 || !value.overlays.every(
-    (item) => isRecord30(item) && isText(item.path) && item.bytes instanceof Uint8Array
+    (item) => isRecord31(item) && isText(item.path) && item.bytes instanceof Uint8Array
   ))) {
     throw new Error("Invalid source overlays.");
   }
@@ -59409,7 +59950,7 @@ function assertRequest(value) {
   }
   if (value.graphicsQuery !== void 0) {
     const query = value.graphicsQuery;
-    if (!isRecord30(query) || !isText(query.captureSha256)) {
+    if (!isRecord31(query) || !isText(query.captureSha256)) {
       throw new Error("Invalid source graphics selection.");
     }
     for (const key3 of ["pc", "physicalOffset", "limit"]) {
@@ -59420,12 +59961,12 @@ function assertRequest(value) {
   }
   if (value.research !== void 0) {
     const request = value.research;
-    if (!isRecord30(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText(request.symbolId)) {
+    if (!isRecord31(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText(request.symbolId)) {
       throw new Error("Invalid research request.");
     }
     const change = request.change;
     if (change !== void 0) {
-      if (!isRecord30(change)) {
+      if (!isRecord31(change)) {
         throw new Error("Invalid research change.");
       }
       if (request.kind === "analysis") {
@@ -59436,7 +59977,7 @@ function assertRequest(value) {
           if (!isText(change.id)) {
             throw new Error("Research removal requires a record ID.");
           }
-        } else if (change.kind !== "put" || !isText(change.path) || !isText(change.reason) || !isRecord30(change.value)) {
+        } else if (change.kind !== "put" || !isText(change.path) || !isText(change.reason) || !isRecord31(change.value)) {
           throw new Error("Invalid research analysis edit.");
         }
       } else if (change.kind === "aliases") {
@@ -61291,7 +61832,7 @@ var createRuntimePPUAccumulator = () => {
 };
 
 // packages/disassembler/src/runtime/runtime-transfer.ts
-function isRecord31(value) {
+function isRecord32(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isInteger5(value) {
@@ -61305,7 +61846,7 @@ var readRegister = (configuration, field, maximum, message) => {
   return count2;
 };
 var validateRuntimeTransferBoundary = (marker) => {
-  if (!isRecord31(marker) || !isRecord31(marker.configuration)) {
+  if (!isRecord32(marker) || !isRecord32(marker.configuration)) {
     throw new Error("Invalid transfer boundary attribution or count.");
   }
   const configuration = marker.configuration;
@@ -62052,7 +62593,7 @@ import { open as open2, lstat as lstat4 } from "node:fs/promises";
 init_src();
 import { lstat as lstat3, readFile as readFile2 } from "node:fs/promises";
 import path32 from "node:path";
-function isRecord34(value) {
+function isRecord35(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function verifyRuntimeCaptureCompanion(file, recovery, signal) {
@@ -62075,13 +62616,13 @@ async function verifyRuntimeCaptureCompanion(file, recovery, signal) {
   }
   const before = await readFile2(manifestFile, "utf8");
   const manifest = JSON.parse(before);
-  if (!isRecord34(manifest)) {
+  if (!isRecord35(manifest)) {
     throw new Error(
       "Capture companion does not match this archive's scope, session, or final event boundary."
     );
   }
-  const boundaries = isRecord34(manifest.boundaries) ? manifest.boundaries : void 0;
-  const end = boundaries && isRecord34(boundaries.end) ? boundaries.end : void 0;
+  const boundaries = isRecord35(manifest.boundaries) ? manifest.boundaries : void 0;
+  const end = boundaries && isRecord35(boundaries.end) ? boundaries.end : void 0;
   if (!recovery.complete || manifest.archive !== path32.basename(file) || manifest.scope !== recovery.header.scope || boundaries?.session !== recovery.header.session || // A retained index already bound the terminal count to this archive's exact content hash.
   // Reuse still checks every companion artifact, without decoding the primary a second time.
   recovery.eventThrough !== void 0 && end?.eventThrough !== recovery.eventThrough) {
@@ -62689,21 +63230,21 @@ function notesPath(directory, sha2564) {
   }
   return path35.join(directory, "capture-notes", `${sha2564}.json`);
 }
-function isRecord35(value) {
+function isRecord36(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStrings(value) {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 function isAddedCode(value) {
-  return isRecord35(value) && typeof value.start === "number" && Number.isSafeInteger(value.start) && value.start >= 0 && typeof value.end === "number" && Number.isSafeInteger(value.end) && value.end > value.start && typeof value.addressSpace === "string" && typeof value.address === "number" && Number.isSafeInteger(value.address) && value.address >= 0 && isStrings(value.recordIds);
+  return isRecord36(value) && typeof value.start === "number" && Number.isSafeInteger(value.start) && value.start >= 0 && typeof value.end === "number" && Number.isSafeInteger(value.end) && value.end > value.start && typeof value.addressSpace === "string" && typeof value.address === "number" && Number.isSafeInteger(value.address) && value.address >= 0 && isStrings(value.recordIds);
 }
 function isCaptureImportNotes(value) {
-  if (!isRecord35(value) || value.format !== "uttori-capture-notes" || value.version !== 1 || typeof value.sourceSha256 !== "string" || typeof value.sourceName !== "string" || typeof value.importedAt !== "number" || !Number.isFinite(value.importedAt) || !isStrings(value.notes)) {
+  if (!isRecord36(value) || value.format !== "uttori-capture-notes" || value.version !== 1 || typeof value.sourceSha256 !== "string" || typeof value.sourceName !== "string" || typeof value.importedAt !== "number" || !Number.isFinite(value.importedAt) || !isStrings(value.notes)) {
     return false;
   }
   const analysis = value.analysis;
-  return analysis === void 0 || isRecord35(analysis) && (analysis.status === "complete" || analysis.status === "incomplete") && isStrings(analysis.sources) && Array.isArray(analysis.addedCode) && analysis.addedCode.every(isAddedCode);
+  return analysis === void 0 || isRecord36(analysis) && (analysis.status === "complete" || analysis.status === "incomplete") && isStrings(analysis.sources) && Array.isArray(analysis.addedCode) && analysis.addedCode.every(isAddedCode);
 }
 function readCaptureImportNotes(directory, sha2564) {
   const file = notesPath(directory, sha2564);
@@ -65870,12 +66411,12 @@ function nesResearchInputs(rom, view) {
     annotations: view.annotations.filter((item) => !item.id.startsWith("nes:"))
   };
 }
-function isRecord36(value) {
+function isRecord37(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function nesStoredMapper(state) {
   const value = state.mapper;
-  if (!isRecord36(value) || !Array.isArray(value.banks) || value.banks.length !== 8) {
+  if (!isRecord37(value) || !Array.isArray(value.banks) || value.banks.length !== 8) {
     throw new Error("Invalid stored NES mapper state.");
   }
   const fields2 = {};
@@ -67560,14 +68101,14 @@ function nesGenerationOptionsHash(options) {
     })
   );
 }
-function isRecord37(value) {
+function isRecord38(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isCodeRange(value) {
-  return isRecord37(value) && typeof value.start === "number" && typeof value.end === "number";
+  return isRecord38(value) && typeof value.start === "number" && typeof value.end === "number";
 }
 function isSourceCodeContract(value) {
-  return isRecord37(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange);
+  return isRecord38(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange);
 }
 async function prepareNesGeneration(options) {
   assertSourcePath(options.sourceRoot);
@@ -67741,7 +68282,7 @@ async function prepareNesGeneration(options) {
     }
     const configFile = path37.join(source2, configuration.path);
     const linkConfiguration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-    if (!isRecord37(linkConfiguration)) {
+    if (!isRecord38(linkConfiguration)) {
       throw new Error("Source compiler configuration must be an object.");
     }
     const link2 = readSourceLinkBuild(
@@ -68425,7 +68966,7 @@ function assertSourceLayout(value, romSha256) {
     throw new Error("Invalid NES source layout contract.");
   }
 }
-var isRecord38 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord39 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isUnknownArray9 = (value) => Array.isArray(value);
 var isStringArray3 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 function readJson(file) {
@@ -68458,8 +68999,8 @@ async function withSourceBuild(project, host, signal, run) {
   const configFile = path41.join(root, project.configuration.buildConfig);
   const configurationBytes = readEnvironment(configFile);
   const configuration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-  const entryPoints = isRecord38(configuration) && isStringArray3(configuration.entryPoints) ? configuration.entryPoints : void 0;
-  if (!entryPoints || entryPoints.length !== 1 || !isRecord38(configuration) || configuration.baseImage) {
+  const entryPoints = isRecord39(configuration) && isStringArray3(configuration.entryPoints) ? configuration.entryPoints : void 0;
+  if (!entryPoints || entryPoints.length !== 1 || !isRecord39(configuration) || configuration.baseImage) {
     throw new Error(
       "Source projects require one complete ROM entry point and no base-image patch mode."
     );
@@ -68477,7 +69018,7 @@ async function withSourceBuild(project, host, signal, run) {
       "utf8"
     )
   );
-  if (!isRecord38(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
+  if (!isRecord39(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
@@ -72891,9 +73432,9 @@ var SNES_RAM_MAP_SCHEMA_VERSION = 1;
 var SNES_RAM_MAP_SOURCE = "ram-map.json";
 var SNES_RAM_MAP_SCHEMA_SOURCE = "ram-map.schema.json";
 var SNES_RAM_DEFINES_SOURCE = "ram-defines.asm";
-var isRecord39 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord40 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isRamMapVariableInput = (value) => {
-  if (!isRecord39(value)) {
+  if (!isRecord40(value)) {
     return false;
   }
   if (typeof value.name !== "string") {
@@ -72920,7 +73461,7 @@ var isRamMapVariableInput = (value) => {
   return value.sources === void 0 || Array.isArray(value.sources) && value.sources.every((source2) => typeof source2 === "string");
 };
 var isSnesRamMapFile = (value) => {
-  if (!isRecord39(value)) {
+  if (!isRecord40(value)) {
     return false;
   }
   if (value.format !== SNES_RAM_MAP_FORMAT || value.schemaVersion !== SNES_RAM_MAP_SCHEMA_VERSION) {
@@ -72982,7 +73523,7 @@ var parseAddress = (value, memory) => {
   return address3;
 };
 var validateSnesRamMap = (value) => {
-  if (!isRecord39(value)) {
+  if (!isRecord40(value)) {
     throw new Error("RAM map must be a JSON object.");
   }
   if (value.format !== SNES_RAM_MAP_FORMAT) {
@@ -73000,7 +73541,7 @@ var validateSnesRamMap = (value) => {
   const names = /* @__PURE__ */ new Set();
   const addresses = /* @__PURE__ */ new Set();
   const variables = value.variables.map((input2, index) => {
-    if (!isRecord39(input2)) {
+    if (!isRecord40(input2)) {
       throw new Error(`RAM-map variable ${index + 1} must be an object.`);
     }
     if (typeof input2.name !== "string") {
@@ -73372,12 +73913,12 @@ var SnesStructExpressionResolver = class {
   cache = /* @__PURE__ */ new Map();
   constants;
   /** Keep resolution local to one validated map; omitted constants preserve older map behavior. */
-  constructor(layouts, bindings, constants2 = []) {
+  constructor(layouts2, bindings, constants2 = []) {
     this.constants = new Map(constants2.map((constant) => [constant.name, constant.value]));
-    this.layouts = new Map(layouts.map((layout2) => [layout2.id, layout2]));
+    this.layouts = new Map(layouts2.map((layout2) => [layout2.id, layout2]));
     this.bindings = new Map(bindings.map((binding) => [binding.name, binding]));
     this.fields = new Map(
-      layouts.map((layout2) => [
+      layouts2.map((layout2) => [
         layout2.id,
         new Map(layout2.fields.map((field) => [field.name, field]))
       ])
@@ -73645,9 +74186,9 @@ function describeSnesStructAccess(binding, address3, width) {
 }
 
 // packages/plugin-snes/src/disassembler/struct-instruction-uses.ts
-var isRecord40 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord41 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record6 = (value) => {
-  if (!isRecord40(value)) {
+  if (!isRecord41(value)) {
     throw new Error("Struct instruction-use entries must be objects.");
   }
   return value;
@@ -73781,7 +74322,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
         observations
       };
     } catch (error) {
-      const address3 = isRecord40(input2) ? input2.address : void 0;
+      const address3 = isRecord41(input2) ? input2.address : void 0;
       const location2 = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex9(address3)}` : "";
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`instructionUses[${index}]${location2}: ${detail}`, { cause: error });
@@ -73892,10 +74433,10 @@ var widths = { db: 1, dw: 2, dl: 3, dd: 4 };
 var fieldType = (field) => field.type ?? (["", "db", "dw", "dl", "dd"][field.size] || `db[${field.size}]`);
 var hex10 = (value) => `$${value.toString(16).toUpperCase()}`;
 var comment = (value) => value.replaceAll(/\s+/g, " ").trim();
-var isRecord41 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord42 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isStringList2 = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-var object2 = (value) => {
-  if (!isRecord41(value)) {
+var object3 = (value) => {
+  if (!isRecord42(value)) {
     throw new Error("Struct-map records must be objects.");
   }
   return value;
@@ -73923,7 +74464,7 @@ var notes = (value) => {
 };
 var entryComments = (value, firstIndex, count2) => {
   const result = {};
-  for (const [key3, text4] of Object.entries(object2(value))) {
+  for (const [key3, text4] of Object.entries(object3(value))) {
     const index = Number(key3);
     if (!/^(0|[1-9]\d*)$/.test(key3) || !Number.isSafeInteger(index) || index < firstIndex || index >= firstIndex + count2) {
       throw new Error(
@@ -73938,7 +74479,7 @@ var entryComments = (value, firstIndex, count2) => {
   return result;
 };
 var validateSnesStructMap = (value) => {
-  const file = object2(value);
+  const file = object3(value);
   if (file.format !== "uttori-asm-snes-struct-map" || file.schemaVersion !== 1) {
     throw new Error("Unsupported SNES struct-map format or schema.");
   }
@@ -73956,7 +74497,7 @@ var validateSnesStructMap = (value) => {
   };
   const byName = /* @__PURE__ */ new Map();
   const structures = file.structures.map((input2) => {
-    const entry = object2(input2);
+    const entry = object3(input2);
     const id2 = uniqueName(entry.id);
     const size = integer7(entry.size, 1, 65536);
     if (entry.byteOrder !== void 0 && entry.byteOrder !== "little") {
@@ -73967,7 +74508,7 @@ var validateSnesStructMap = (value) => {
     }
     const fieldNames = /* @__PURE__ */ new Set();
     const fields2 = entry.fields.map((inputField) => {
-      const field = object2(inputField);
+      const field = object3(inputField);
       const name4 = identifier2(field.name);
       if (fieldNames.has(name4.toLowerCase())) {
         throw new Error(`Duplicate struct field '${id2}.${name4}'.`);
@@ -74025,7 +74566,7 @@ var validateSnesStructMap = (value) => {
     return layout2;
   });
   const bindings = file.bindings.map((input2) => {
-    const entry = object2(input2);
+    const entry = object3(input2);
     const name4 = uniqueName(entry.name);
     const structure = byName.get(String(entry.structure));
     if (!structure) {
@@ -74080,7 +74621,7 @@ var validateSnesStructMap = (value) => {
     throw new Error("Struct-map constants must be an array.");
   }
   const constants2 = (file.constants ?? []).map((input2) => {
-    const entry = object2(input2);
+    const entry = object3(input2);
     if (typeof entry.description !== "string" || !entry.description.trim()) {
       throw new Error("Struct-map constants require a description.");
     }
@@ -77702,14 +78243,14 @@ function snesGenerationOptionsHash(options) {
     })
   );
 }
-function isRecord42(value) {
+function isRecord43(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isCodeRange2(value) {
-  return isRecord42(value) && typeof value.start === "number" && typeof value.end === "number";
+  return isRecord43(value) && typeof value.start === "number" && typeof value.end === "number";
 }
 function isSourceCodeContract2(value) {
-  return isRecord42(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange2);
+  return isRecord43(value) && value.format === "uttori-source-code" && value.version === 1 && typeof value.romSha256 === "string" && Array.isArray(value.ranges) && value.ranges.every(isCodeRange2);
 }
 async function prepareSnesGeneration(options) {
   assertSourcePath(options.sourceRoot);
@@ -77929,7 +78470,7 @@ async function prepareSnesGeneration(options) {
     }
     const configFile = path46.join(source2, configuration.path);
     const linkConfiguration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-    if (!isRecord42(linkConfiguration)) {
+    if (!isRecord43(linkConfiguration)) {
       throw new Error("Source compiler configuration must be an object.");
     }
     const link2 = readSourceLinkBuild(
@@ -82319,7 +82860,7 @@ function isSnesMapper2(value) {
 function isExpandableMapper(value) {
   return value === "lorom" || value === "hirom";
 }
-var isRecord43 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord44 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isUnknownArray10 = (value) => Array.isArray(value);
 var isStringArray4 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 function readJson2(file) {
@@ -82352,8 +82893,8 @@ async function withSourceBuild2(project, host, signal, run) {
   const configFile = path51.join(root, project.configuration.buildConfig);
   const configurationBytes = readEnvironment(configFile);
   const configuration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
-  const entryPoints = isRecord43(configuration) && isStringArray4(configuration.entryPoints) ? configuration.entryPoints : void 0;
-  if (!entryPoints || entryPoints.length !== 1 || !isRecord43(configuration) || configuration.baseImage) {
+  const entryPoints = isRecord44(configuration) && isStringArray4(configuration.entryPoints) ? configuration.entryPoints : void 0;
+  if (!entryPoints || entryPoints.length !== 1 || !isRecord44(configuration) || configuration.baseImage) {
     throw new Error(
       "Source projects require one complete ROM entry point and no base-image patch mode."
     );
@@ -82371,7 +82912,7 @@ async function withSourceBuild2(project, host, signal, run) {
       "utf8"
     )
   );
-  if (!isRecord43(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
+  if (!isRecord44(raw) || raw.format !== "uttori-source-raw" || raw.version !== 1 || raw.blockSize !== 4096 || raw.romSha256 !== project.configuration.romSha256) {
     throw new Error("Regenerate the project's stable raw-block contract before building.");
   }
   const originalFile = sourceProjectLocalInputs(project).rom;
@@ -82548,8 +83089,8 @@ function expandSnesProject(project, host, operation2) {
       };
     });
     addJsonEdit(project.configuration.buildConfig, (configuration) => {
-      const plugins = isRecord43(configuration) && Array.isArray(configuration.plugins) ? configuration.plugins.filter(
-        (plugin3) => isRecord43(plugin3) && plugin3.module === "@uttori/asm-plugin-snes" && (plugin3.options === void 0 || isRecord43(plugin3.options))
+      const plugins = isRecord44(configuration) && Array.isArray(configuration.plugins) ? configuration.plugins.filter(
+        (plugin3) => isRecord44(plugin3) && plugin3.module === "@uttori/asm-plugin-snes" && (plugin3.options === void 0 || isRecord44(plugin3.options))
       ) : void 0;
       if (plugins?.length !== 1) {
         throw new Error(
@@ -83284,11 +83825,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord44(value) {
+function isRecord45(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord44(configured) ? configured : {};
+  const value = isRecord45(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -86681,413 +87222,6 @@ var TypedSuperFx = class {
     throw frame.error(`Unsupported relocatable ${String(op3)} operand tuple.`);
   }
 };
-
-// packages/assets/src/data-scalar.ts
-function encodeScalarArray(values, options) {
-  const bits = options.width * 8;
-  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
-  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
-  const bytes3 = new Uint8Array(values.length * options.width);
-  values.forEach((value, index) => {
-    let unsigned3 = integer(value, `Scalar ${index}`, minimum, maximum);
-    if (unsigned3 < 0) {
-      unsigned3 += 2 ** bits;
-    }
-    for (let byte = 0; byte < options.width; byte++) {
-      const position = options.endian === "little" ? byte : options.width - 1 - byte;
-      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
-    }
-  });
-  return bytes3;
-}
-
-// packages/assets/src/data-tagged.ts
-function isRecord45(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function object3(value, label) {
-  invariant(isRecord45(value), `${label} must be an object.`);
-  return value;
-}
-function array(value, label) {
-  invariant(Array.isArray(value), `${label} must be an array.`);
-  return value;
-}
-function number(value, label) {
-  invariant(typeof value === "number", `${label} requires a number.`);
-  return value;
-}
-function scalarFormat(value, label) {
-  const options = object3(value, label);
-  const width = number(options.width, `${label} width`);
-  const { endian, signed: signed2 } = options;
-  invariant(
-    width === 1 || width === 2 || width === 3 || width === 4,
-    `${label} width must be 1..4 bytes.`
-  );
-  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
-  invariant(
-    signed2 === void 0 || typeof signed2 === "boolean",
-    `${label} has invalid signedness.`
-  );
-  return { width, endian, signed: signed2 };
-}
-function validatedInteger(value, format2, label) {
-  const bits = format2.width * 8;
-  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
-  return integer(number(value, label), label, format2.signed ? -max : 0, max - 1);
-}
-function validateRanges(input2, format2, label) {
-  const ranges = Array.from(array(input2, label), (value) => {
-    const range2 = object3(value, label);
-    const first = validatedInteger(range2.first, format2, `${label} range start`);
-    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
-    return { first, last };
-  });
-  invariant(ranges.length > 0, `${label} requires at least one range.`);
-  assertDisjoint(ranges, label);
-  return ranges;
-}
-function assertDisjoint(ranges, label) {
-  let previousEnd = -Infinity;
-  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
-    invariant(
-      first <= last && first > previousEnd,
-      `${label} contains an inverted or overlapping range.`
-    );
-    previousEnd = last;
-  }
-}
-function validateLayout(value) {
-  const layout2 = object3(value, "Tagged record layout");
-  const tag = scalarFormat(layout2.tag, "Tag");
-  invariant(tag.signed === void 0, "Tags are unsigned.");
-  const variants = array(layout2.variants, "Variants");
-  invariant(variants.length > 0, "Tagged records require variants.");
-  const names = /* @__PURE__ */ new Set();
-  const tags = [];
-  for (const entry of variants) {
-    const variant = object3(entry, "Variant");
-    invariant(
-      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
-      "Duplicate or empty variant name."
-    );
-    names.add(variant.name);
-    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
-      tags.push(range2);
-    }
-    const members = /* @__PURE__ */ new Set();
-    const earlierScalars = /* @__PURE__ */ new Map();
-    for (const member of array(variant.fields, `${variant.name} fields`)) {
-      const field = object3(member, `${variant.name} field`);
-      invariant(
-        typeof field.name === "string" && field.name.length && !members.has(field.name),
-        `Duplicate or empty field in '${variant.name}'.`
-      );
-      const label = `${variant.name}.${field.name}`;
-      members.add(field.name);
-      const format2 = scalarFormat(field.scalar, label);
-      if (field.when !== void 0) {
-        const when = object3(field.when, `${label} condition`);
-        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
-        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
-        validateRanges(when.ranges, selector, label);
-      }
-      switch (field.kind) {
-        case "scalar":
-          if (field.when === void 0) {
-            earlierScalars.set(field.name, format2);
-          }
-          break;
-        case "fixed":
-          integer(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
-          break;
-        case "counted": {
-          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
-          invariant(
-            count2 && !count2.signed,
-            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
-          );
-          integer(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          break;
-        }
-        case "terminated":
-          integer(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          validatedInteger(field.terminator, format2, `${label} terminator`);
-          break;
-        default:
-          throw new Error(`Unknown field shape '${label}'.`);
-      }
-    }
-  }
-  assertDisjoint(tags, "Discriminator");
-}
-function includesValue(ranges, value) {
-  return ranges.some(({ first, last = first }) => first <= value && value <= last);
-}
-function isActive(field, values) {
-  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
-}
-function selectVariant(layout2, tag) {
-  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
-}
-function validateRecords(records) {
-  const ids = /* @__PURE__ */ new Set();
-  for (const entry of array(records, "Tagged records")) {
-    const record7 = object3(entry, "Tagged record");
-    if (record7.id !== void 0) {
-      invariant(
-        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
-        "Duplicate or invalid tagged record ID."
-      );
-      ids.add(record7.id);
-    }
-    number(record7.tag, "Tag");
-    for (const [name4, field] of Object.entries(object3(record7.fields, "Tagged record fields"))) {
-      if (typeof field !== "number") {
-        for (const value of array(field, name4)) {
-          number(value, name4);
-        }
-      }
-    }
-  }
-}
-function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
-  validateLayout(layout2);
-  integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-  validateRecords(records);
-  invariant(
-    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
-    "Opaque tail exceeds the owner extent."
-  );
-  const bytes3 = new Uint8Array(byteLength);
-  const end = byteLength - opaqueTail.length;
-  let cursor = 0;
-  const write = (values, scalar3) => {
-    invariant(
-      values.length * scalar3.width <= end - cursor,
-      "Tagged records exceed the owner extent."
-    );
-    for (const value of values) {
-      invariant(typeof value === "number", "Tagged fields require integer elements.");
-    }
-    const packed = encodeScalarArray(values, scalar3);
-    bytes3.set(packed, cursor);
-    cursor += packed.length;
-  };
-  for (const [index, record7] of records.entries()) {
-    const start = cursor;
-    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
-    const variant = selectVariant(layout2, tag);
-    invariant(variant, `Unknown tag ${tag}.`);
-    const active = /* @__PURE__ */ new Map();
-    const local = record7.id ?? `[${index}]`;
-    const recordName = owner ? `${owner}.${local}` : local;
-    if (metadata) {
-      metadata.fields.push({
-        reference: `${recordName}.tag`,
-        offset: cursor,
-        size: layout2.tag.width,
-        expression: String(tag)
-      });
-    }
-    write([tag], layout2.tag);
-    for (const field of variant.fields) {
-      if (!isActive(field, active)) {
-        continue;
-      }
-      const label = `${variant.name}.${field.name}`;
-      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
-      const value = record7.fields[field.name];
-      const offset = cursor;
-      if (field.kind === "scalar") {
-        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
-        write([value], field.scalar);
-      } else {
-        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
-        if (field.kind === "fixed") {
-          invariant(
-            value.length === field.count,
-            `Field '${label}' requires ${field.count} elements.`
-          );
-        } else {
-          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
-          if (field.kind === "counted") {
-            invariant(
-              value.length === active.get(field.countField),
-              `Field '${label}' does not match its count.`
-            );
-          } else {
-            invariant(
-              !value.includes(field.terminator),
-              `Field '${label}' contains its terminator.`
-            );
-          }
-        }
-        write(value, field.scalar);
-        if (field.kind === "terminated") {
-          write([field.terminator], field.scalar);
-        }
-      }
-      if (metadata && cursor > offset) {
-        const sizesLayout = variant.fields.some(
-          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
-        );
-        metadata.fields.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: cursor - offset,
-          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
-          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
-        });
-      }
-      if (metadata && record7.id && cursor === offset) {
-        metadata.regions.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: 0
-        });
-      }
-      active.set(field.name, value);
-    }
-    for (const key3 of Object.keys(record7.fields)) {
-      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
-    }
-    if (metadata && record7.id) {
-      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
-    }
-  }
-  invariant(
-    cursor === end,
-    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
-  );
-  bytes3.set(opaqueTail, end);
-  return bytes3;
-}
-var taggedRecordEncoder = {
-  id: "uttori.data.tagged-records",
-  version: "1.0.0",
-  inputKinds: ["tagged-records"],
-  primaryOutput: "data",
-  encode(document, options, resources2) {
-    invariant(
-      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
-      "Unknown tagged record option."
-    );
-    const { layout: layoutPath, byteLength } = options;
-    invariant(
-      typeof layoutPath === "string" && layoutPath.length > 0,
-      "Tagged records require a layout path."
-    );
-    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
-    integer(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
-    invariant(
-      resource && resource.mediaType === "application/json",
-      "Tagged layout must be a JSON resource."
-    );
-    const definition = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
-    );
-    const layout2 = object3(definition, "Tagged layout");
-    invariant(
-      layout2.kind === "tagged-record-layout" && layout2.version === 1,
-      "Expected a version 1 tagged record layout."
-    );
-    validateLayout(layout2);
-    const data = object3(document.value, "Tagged record instance");
-    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
-    const tail = array(data.opaqueTail ?? [], "Opaque tail");
-    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
-    const opaque = Uint8Array.from(
-      tail,
-      (byte) => integer(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
-    );
-    validateRecords(data.records);
-    const owner = data.id;
-    invariant(
-      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
-      "Invalid tagged record owner ID."
-    );
-    const metadata = {
-      fields: [],
-      regions: []
-    };
-    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
-    return {
-      outputs: {
-        data: {
-          bytes: bytes3,
-          mediaType: "application/octet-stream",
-          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
-        }
-      },
-      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
-      normalizedOptions: { layout: layoutPath, byteLength }
-    };
-  }
-};
-
-// packages/assets/src/data.ts
-var rawImporter = Object.freeze({
-  id: "uttori.import.raw",
-  version: "1.0.0",
-  mediaTypes: ["application/octet-stream"],
-  import: (input2) => ({
-    kind: "raw",
-    value: input2.bytes.slice()
-  })
-});
-var rawEncoder = Object.freeze({
-  id: "uttori.data.raw",
-  version: "1.0.0",
-  inputKinds: ["raw"],
-  primaryOutput: "data",
-  encode: (document, options) => {
-    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
-      throw new Error("Raw encoding accepts only the anchors option.");
-    }
-    if (!(document.value instanceof Uint8Array)) {
-      throw new Error("Raw document requires bytes.");
-    }
-    const regions = byteAnchorRegions(options.anchors, document.value.length);
-    return {
-      outputs: {
-        data: {
-          bytes: document.value.slice(),
-          mediaType: "application/octet-stream",
-          ...regions.length ? { regions } : {}
-        }
-      },
-      fidelity: { kind: "exact", verification: "byte equality" },
-      normalizedOptions: options
-    };
-  }
-});
-var jsonImporter = Object.freeze({
-  id: "uttori.import.json",
-  version: "1.0.0",
-  mediaTypes: ["application/json"],
-  import: (input2) => {
-    const value = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
-    );
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
-      throw new Error("Asset JSON requires an object with a kind string.");
-    }
-    return { kind: value.kind, value };
-  }
-});
 
 // packages/plugin-snes/src/assets/assembly-formats.ts
 var registry4 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
@@ -91801,7 +91935,7 @@ function loadSomRoomNative(room, reader) {
     return 204;
   };
   integer(room.pieces.length, "Room pieces", 0, 65536);
-  const layouts = {};
+  const layouts2 = {};
   let layoutPixels = 0;
   for (const layoutId of new Set(room.pieces.map((piece) => piece.layout))) {
     integer(layoutId, "Native map piece", 1, 1022);
@@ -91817,7 +91951,7 @@ function loadSomRoomNative(room, reader) {
       "Room layout cells"
     );
     const decoded2 = decodeMapPiece(bytes3);
-    layouts[layoutId] = { width: decoded2.width, height: decoded2.height, tiles: decoded2.tiles };
+    layouts2[layoutId] = { width: decoded2.width, height: decoded2.height, tiles: decoded2.tiles };
   }
   return {
     inventory: inventory2,
@@ -91826,7 +91960,7 @@ function loadSomRoomNative(room, reader) {
     preview: {
       format: "som.room.preview",
       version: 1,
-      layouts,
+      layouts: layouts2,
       display: {
         selector,
         ...display[0] === 0 ? {} : { mosaic: display[0] },

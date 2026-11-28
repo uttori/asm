@@ -4,7 +4,7 @@
   "source": "packages/cli/src/index.ts",
   "target": "node26",
   "notices": "packages/cli/out/cli.mjs.licenses.txt",
-  "sha256": "f3413dc02f22e852b37d22cd9b87a070eb4aee3e3b1e5c0b217a89215ab56ed7",
+  "sha256": "3028ecca29baec9ce2d0a45d6c1729001e6c33f4511080ef313f4c14e5d16f84",
   "noticesSha256": "ca4e0d436ac35c9ceee5fd7b24925145c4ffca488d016c100e75b6c46ff7e519",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
+      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -325,7 +325,7 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "b4ecb5f5c5464e4920d367cd9b0aa24ba2fce9b3bce885345fb98a40afec2c32"
+      "sha256": "77f0c5e89c4304d99cd070c269978bb6b6663cb5d4c520f411a86576d5f5d2e6"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
@@ -1369,7 +1369,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "28a8f55cb0e089b5b3dd00fa333b169045a56df559eac656c1dca2f5d309aedf"
+      "sha256": "c530e9755e46cf4f67ccbce233bfd678522f448fce9b517bdaaadc71f400e83b"
     },
     {
       "file": "packages/game-secret-of-mana/src/room-adapter.ts",
@@ -1386,6 +1386,10 @@
     {
       "file": "packages/game-secret-of-mana/src/sprite-adapter.ts",
       "sha256": "9dd616739fbcad31f8c3fb114766253b4049ae7cf37df76937538921cb42fdec"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/wave.ts",
+      "sha256": "f01744bc20a8604cddcb4ec434641786a6919777152843b3575ba96cdbf6fe10"
     },
     {
       "file": "packages/game-secret-of-mana/src/workflows.ts",
@@ -1985,7 +1989,7 @@
     },
     {
       "file": "scripts/bundle-notices.mjs",
-      "sha256": "9ca1813012e4fd363f71f6ea59679358a2df035e8147a545c1d04c7f7365b1f1"
+      "sha256": "b0ae2be43be6e123b9dc753cf73228cbd1e0286e3b809af016b9b7779f0fc2ee"
     },
     {
       "file": "scripts/runtime-bundles.mjs",

@@ -41,6 +41,7 @@ import {
 import { decodeWorldRow, encodeWorldRow } from "@uttori/asm-assets/secret-of-mana/som-world-rle";
 import { indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
 
+import { convertSomWave } from "./wave.js";
 import { convertWorldOverviewColors } from "./world-overview.js";
 
 const registry = new AssetRegistry().registerImporter(pngImporter);
@@ -315,7 +316,7 @@ export function convertSomPacked3bpp(source: AssetInput, expectedTiles: unknown)
   const columns = width / 8;
   const tiles = Array.from({ length: tileCount }, (_, tile) => {
     const first = Math.floor(tile / columns) * 8 * width + (tile % columns) * 8;
-    return Array.from({ length: 8 }, (_, row) => {
+    return Array.from({ length: 8 }, (_value, row) => {
       const start = first + row * width;
       return Array.from(indexes.subarray(start, start + 8));
     });
@@ -426,6 +427,18 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
     activate(context) {
       context.registerDataTypeValidator(bodyFrameValidator(false));
       context.registerDataTypeValidator(bodyFrameValidator(true));
+      context.registerAssetFormat({
+        id: "som.wave",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          table: {
+            summary: "Game lookup table layout, selecting sample count, units and encoding.",
+          },
+          anchors: { summary: "Named byte offsets for labels inside the selected table." },
+        },
+        convert: convertSomWave,
+      });
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",

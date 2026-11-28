@@ -1,4 +1,5 @@
 import type { AssetEncoder, AssetImporter } from "./registry.js";
+export { byteAnchorRegions } from "./data-anchors.js";
 export { type ScalarArrayOptions, decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export { type StructField, type StructLayout, type StructRecords, decodeStructRecords, encodeStructRecords, type PointerTableOptions, decodePointerTable, encodePointerTable, type IndexTableOptions, decodeIndexTable, encodeIndexTable, } from "./data-structured.js";
 export { type TaggedValueRange, type TaggedField, type TaggedRecordLayout, type TaggedRecord, type TaggedByteRange, type DecodedTaggedRecord, type TaggedRecordDecode, type TaggedRecordRoot, type TaggedPhysicalRecord, type TaggedRecordOverlap, type TaggedRecordViews, decodeTaggedRecords, decodeTaggedRecordViews, encodeTaggedRecords, taggedRecordEncoder, } from "./data-tagged.js";

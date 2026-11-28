@@ -308,6 +308,10 @@ export class AssetPreviewController implements Disposable {
         markdown.appendMarkdown(`${details}\n\n`);
       }
     }
+    if (typeof preview.metadata?.plotCaption === "string") {
+      markdown.appendText(preview.metadata.plotCaption);
+      markdown.appendMarkdown("\n\n");
+    }
     const thumbnail = preview.thumbnailPngBase64 ?? preview.waveformPngBase64;
     if (thumbnail && base64Bytes(thumbnail) <= HOVER_INLINE_BYTES) {
       markdown.appendMarkdown(`![Asset preview](data:image/png;base64,${thumbnail})\n\n`);
@@ -419,7 +423,10 @@ export class AssetPreviewController implements Disposable {
             paletteStyle = ` style="image-rendering:pixelated;width:${width * 8}px;height:auto"`;
           }
         }
-        body += `<h2>Composed image</h2><img alt="Composed asset"${paletteStyle} src="${await source(media.composedPngBase64, "image/png")}">`;
+        const caption = media.metadata?.plotCaption;
+        const heading = typeof caption === "string" ? escapeHtml(caption) : "Composed image";
+        const alt = typeof caption === "string" ? heading : "Composed asset";
+        body += `<h2>${heading}</h2><img alt="${alt}"${paletteStyle} src="${await source(media.composedPngBase64, "image/png")}">`;
       }
       if (media.storagePngBase64) {
         body += `<h2>Native storage order</h2><img alt="Native storage order" src="${await source(media.storagePngBase64, "image/png")}">`;

@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/index-worker.mjs.licenses.txt",
-  "sha256": "a4720e70ddb82ceb5e3c6dbe8ee078ff96ee93f919c12408e058d4aee7127f52",
+  "sha256": "7f1b24aa8de098062023e64c937911b52582d554e2f7c0d27600e5b72f2142e1",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "553f37bd8d58cc17d0784f9b7ee4156446fd8c9f5ca9d0f0a4520bba8744d519"
+      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -309,7 +309,7 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "b4ecb5f5c5464e4920d367cd9b0aa24ba2fce9b3bce885345fb98a40afec2c32"
+      "sha256": "77f0c5e89c4304d99cd070c269978bb6b6663cb5d4c520f411a86576d5f5d2e6"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
@@ -921,7 +921,11 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "28a8f55cb0e089b5b3dd00fa333b169045a56df559eac656c1dca2f5d309aedf"
+      "sha256": "c530e9755e46cf4f67ccbce233bfd678522f448fce9b517bdaaadc71f400e83b"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/wave.ts",
+      "sha256": "f01744bc20a8604cddcb4ec434641786a6919777152843b3575ba96cdbf6fe10"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
@@ -1193,7 +1197,7 @@
     },
     {
       "file": "scripts/bundle-notices.mjs",
-      "sha256": "9ca1813012e4fd363f71f6ea59679358a2df035e8147a545c1d04c7f7365b1f1"
+      "sha256": "b0ae2be43be6e123b9dc753cf73228cbd1e0286e3b809af016b9b7779f0fc2ee"
     },
     {
       "file": "scripts/runtime-bundles.mjs",

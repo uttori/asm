@@ -12,6 +12,7 @@ import { nesChrPng } from "@uttori/asm-plugin-65xx";
 
 import { test } from "../../../tests/ava-helper.js";
 import { spriteFixture } from "../../../tests/fixtures/sprite-source.js";
+import { convertSomWave } from "../../game-secret-of-mana/src/wave.js";
 import { assetCallContainingLine } from "../src/asset-language.js";
 import { convertAssetPreview as convertRegisteredPreview } from "../src/asset-preview-conversion.js";
 import { convertAssetPreview } from "../src/asset-preview-host.js";
@@ -37,6 +38,79 @@ const somFixture = (name: string): Buffer =>
 const json = (value: unknown) => ({
   bytes: new TextEncoder().encode(JSON.stringify(value)),
   mediaType: "application/json",
+});
+
+test("wave previews use the same fixed-size, signed samples as the live ROM tables", (t) => {
+  const format = "som.wave";
+  t.true(supportsPortableAssetPreview(format));
+  for (const [table, count, peak, width] of [
+    ["motion", 257, 256, 2],
+    ["boss", 246, 255, 1],
+    ["reveal", 73, 256, 2],
+  ] as const) {
+    const samples = Array<number>(count).fill(0);
+    const options = { table };
+    const preview = () =>
+      convertAssetPreview({ source: json(samples), options, resources: {}, format });
+    const flat = preview();
+    samples[count - 1] = table === "reveal" ? -peak : peak;
+    const result = preview();
+    const bytes = convertSomWave(json(samples), options).outputs.table.bytes;
+    t.is(bytes.length, count * width);
+    t.is(bytes.length, result.encodedBytes);
+    if (width === 1) {
+      t.is(bytes.at(-1), 255);
+    } else {
+      t.is(Buffer.from(bytes).readInt16LE(bytes.length - 2), samples[count - 1]);
+    }
+    t.is(result.kind, "image");
+    t.not(result.thumbnailPngBase64, flat.thumbnailPngBase64);
+    const plot = readAssetPng(Buffer.from(result.composedPngBase64!, "base64")).toRGBA();
+    // The last plotted value reaches the top for both quarter-waves and the bottom for signed -256.
+    const lastY = table === "reveal" ? 117 : 9;
+    const pixel = 4 * (lastY * plot.width + 348);
+    t.deepEqual([...plot.rgba.subarray(pixel, pixel + 4)], [97, 217, 207, 255]);
+    samples[0] = peak + 1;
+    t.throws(preview, { message: /Wave sample 0/ });
+    samples.pop();
+    t.throws(preview, { message: /exactly/ });
+  }
+});
+
+test("phase tables preserve native widths, selector limits and interior addresses", (t) => {
+  for (const [table, count, width, low, high] of [
+    ["ring", 256, 1, 0, 255],
+    ["sprite", 65, 2, 0, 256],
+    ["flight-offset", 16, 1, -128, 127],
+    ["flight-frame", 16, 1, 0, 2],
+    ["globe-angle", 64, 1, 0, 255],
+    ["globe-distance", 64, 1, 0, 255],
+    ["lich-palette", 4, 1, 0, 255],
+    ["slime-palette", 6, 1, 0, 255],
+  ] as const) {
+    const samples = Array<number>(count).fill(high);
+    const offset = (count - 1) * width;
+    const options = { table, anchors: { last: offset } };
+    const preview = () =>
+      convertAssetPreview({ format: "som.wave", source: json(samples), options, resources: {} });
+    const flat = preview();
+    samples[count - 1] = low;
+    const changed = preview();
+    const output = convertSomWave(json(samples), options).outputs.table;
+    t.is(changed.encodedBytes, count * width);
+    t.not(changed.thumbnailPngBase64, flat.thumbnailPngBase64);
+    t.deepEqual(output.regions, [{ reference: "last", offset, size: 1 }]);
+    t.is(output.bytes[offset], low & 255);
+    if (width === 2) {
+      t.deepEqual([...output.bytes.subarray(0, 2)], [0, 1]);
+    }
+    samples[0] = high + 1;
+    t.throws(preview, { message: /Wave sample 0/ });
+    samples.pop();
+    t.throws(preview, { message: /exactly/ });
+  }
+  const flatPalette = convertSomWave(json([63, 63, 63, 63]), { table: "lich-palette" });
+  t.deepEqual([flatPalette.minimum, flatPalette.maximum], [63, 64]);
 });
 
 test("NES CHR preview validates native bitplanes and displays authored palette indexes in storage order", (t) => {

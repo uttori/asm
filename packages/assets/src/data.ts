@@ -1,5 +1,6 @@
 import { byteAnchorRegions } from "./data-anchors.js";
 import type { AssetDocument, AssetEncoder, AssetImporter } from "./registry.js";
+export { byteAnchorRegions } from "./data-anchors.js";
 export { type ScalarArrayOptions, decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export {
   type StructField,

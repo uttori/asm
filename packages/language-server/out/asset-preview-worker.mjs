@@ -11659,6 +11659,37 @@ function rgbaPreviewPng(rgba, width, height, maxEdge = 256) {
     maxPixels: 1024 * 1024
   });
 }
+function samplePlotPng(samples, minimum, maximum) {
+  integer(samples.length, "Plot sample count", 2, 4096);
+  integer(minimum, "Plot minimum", -65535, 65534);
+  integer(maximum, "Plot maximum", minimum + 1, 65535);
+  const surface = new RgbaSurface(360, 144).fill([21, 29, 40, 255]);
+  const axis = [135, 155, 175, 255];
+  const ink = [97, 217, 207, 255];
+  const y = (value) => 117 - Math.round((value - minimum) * 108 / (maximum - minimum));
+  surface.line(40, 9, 40, 117, axis);
+  surface.line(40, 117, 348, 117, axis);
+  surface.drawText(String(maximum), 2, 7, axis);
+  surface.drawText(String(minimum), 2, 113, axis);
+  if (minimum < 0 && maximum > 0) {
+    surface.line(40, y(0), 348, y(0), axis);
+    surface.drawText("0", 2, y(0) - 3, axis);
+  }
+  surface.drawText("0", 40, 126, axis);
+  surface.drawText("SAMPLE INDEX", 149, 126, axis);
+  const last = String(samples.length - 1);
+  surface.drawText(last, 349 - surface.measureText(last).width, 126, axis);
+  let lastX = 40;
+  let lastY = y(integer(samples[0], "Sample value", minimum, maximum));
+  for (let i = 1; i < samples.length; i++) {
+    const x = 40 + Math.round(i * 308 / (samples.length - 1));
+    const nextY = y(integer(samples[i], "Sample value", minimum, maximum));
+    surface.line(lastX, lastY, x, nextY, ink);
+    lastX = x;
+    lastY = nextY;
+  }
+  return rgbaNativePng(surface.rgba, surface.width, surface.height);
+}
 function waveformPreviewPng(samples) {
   const width = 256;
   const height = 64;
@@ -21212,6 +21243,198 @@ function encodeWorldRow(bytes) {
   return output.slice(0, written);
 }
 
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned = integer(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned < 0) {
+      unsigned += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes[index * options.width + position] = Math.floor(unsigned / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes;
+}
+
+// packages/assets/src/data.ts
+var rawImporter = Object.freeze({
+  id: "uttori.import.raw",
+  version: "1.0.0",
+  mediaTypes: ["application/octet-stream"],
+  import: (input2) => ({
+    kind: "raw",
+    value: input2.bytes.slice()
+  })
+});
+var rawEncoder = Object.freeze({
+  id: "uttori.data.raw",
+  version: "1.0.0",
+  inputKinds: ["raw"],
+  primaryOutput: "data",
+  encode: (document2, options) => {
+    if (Object.keys(options).some((key) => key !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
+    }
+    if (!(document2.value instanceof Uint8Array)) {
+      throw new Error("Raw document requires bytes.");
+    }
+    const regions = byteAnchorRegions(options.anchors, document2.value.length);
+    return {
+      outputs: {
+        data: {
+          bytes: document2.value.slice(),
+          mediaType: "application/octet-stream",
+          ...regions.length ? { regions } : {}
+        }
+      },
+      fidelity: { kind: "exact", verification: "byte equality" },
+      normalizedOptions: options
+    };
+  }
+});
+var jsonImporter = Object.freeze({
+  id: "uttori.import.json",
+  version: "1.0.0",
+  mediaTypes: ["application/json"],
+  import: (input2) => {
+    const value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
+    );
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
+      throw new Error("Asset JSON requires an object with a kind string.");
+    }
+    return { kind: value.kind, value };
+  }
+});
+
+// packages/game-secret-of-mana/src/wave.ts
+var layouts = {
+  motion: {
+    count: 257,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Motion quarter-wave \xB7 257 Q8 magnitudes, one quarter turn"
+  },
+  boss: {
+    count: 246,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Boss quarter-wave \xB7 246 byte magnitudes before the runtime peak"
+  },
+  reveal: {
+    count: 73,
+    width: 2,
+    minimum: -256,
+    maximum: 256,
+    caption: "Mode 7 reveal \xB7 signed Q8 sine every five degrees, 0\xB0\u2013360\xB0"
+  },
+  ring: {
+    count: 256,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Ring projection and boss quarter-wave \xB7 256 stored byte magnitudes"
+  },
+  sprite: {
+    count: 65,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Sprite effects \xB7 65 Q8 factors over one quarter turn"
+  },
+  "flight-offset": {
+    count: 16,
+    width: 1,
+    minimum: -128,
+    maximum: 127,
+    fitSamples: true,
+    caption: "World flight \xB7 signed displacement in pixels by phase"
+  },
+  "flight-frame": {
+    count: 16,
+    width: 1,
+    minimum: 0,
+    maximum: 2,
+    caption: "World flight \xB7 frame selector by phase"
+  },
+  "globe-angle": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 quarter-turn angle index by row"
+  },
+  "globe-distance": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 projected distance by column sample"
+  },
+  "lich-palette": {
+    count: 4,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Dark Lich \xB7 palette ID by cycle step"
+  },
+  "slime-palette": {
+    count: 6,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Slime ambient pulse \xB7 palette ID by cycle step"
+  }
+};
+function convertSomWave(source, options) {
+  const table = options.table;
+  if (typeof table !== "string" || !Object.hasOwn(layouts, table)) {
+    throw new Error(`som.wave requires a table layout from ${Object.keys(layouts).join(", ")}.`);
+  }
+  if (source.mediaType !== "application/json") {
+    throw new Error("som.wave requires a JSON sample array.");
+  }
+  const { count, width, minimum, maximum, caption, fitSamples } = layouts[table];
+  const decoded2 = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(source.bytes)
+  );
+  if (!Array.isArray(decoded2) || decoded2.length !== count) {
+    throw new Error(`Wave table ${table} requires exactly ${count} samples.`);
+  }
+  const samples = decoded2.map((value, i) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
+      throw new Error(`Wave sample ${i} must be an integer in ${minimum}..${maximum}.`);
+    }
+    return value;
+  });
+  const bytes = encodeScalarArray(samples, {
+    width,
+    endian: "little",
+    signed: minimum < 0
+  });
+  const plotMinimum = fitSamples ? Math.min(Math.min(...samples), maximum - 1) : minimum;
+  const plotMaximum = fitSamples ? Math.max(Math.max(...samples), plotMinimum + 1) : maximum;
+  const regions = byteAnchorRegions(options.anchors, bytes.length);
+  return {
+    primaryOutput: "table",
+    outputs: { table: { bytes, regions } },
+    samples,
+    minimum: plotMinimum,
+    maximum: plotMaximum,
+    caption
+  };
+}
+
 // packages/game-secret-of-mana/src/world-overview.ts
 var WORLD_TILE_SIDE = 512;
 var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
@@ -21484,7 +21707,7 @@ function convertSomPacked3bpp(source, expectedTiles) {
   const columns = width / 8;
   const tiles = Array.from({ length: tileCount }, (_, tile) => {
     const first = Math.floor(tile / columns) * 8 * width + tile % columns * 8;
-    return Array.from({ length: 8 }, (_2, row) => {
+    return Array.from({ length: 8 }, (_value, row) => {
       const start = first + row * width;
       return Array.from(indexes.subarray(start, start + 8));
     });
@@ -21565,6 +21788,18 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
     activate(context) {
       context.registerDataTypeValidator(bodyFrameValidator(false));
       context.registerDataTypeValidator(bodyFrameValidator(true));
+      context.registerAssetFormat({
+        id: "som.wave",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          table: {
+            summary: "Game lookup table layout, selecting sample count, units and encoding."
+          },
+          anchors: { summary: "Named byte offsets for labels inside the selected table." }
+        },
+        convert: convertSomWave
+      });
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -22041,7 +22276,26 @@ function convertSomPacked3bppPreview(input2) {
     storagePngBase64: composed
   };
 }
+function convertSomWavePreview(input2) {
+  const wave = convertSomWave(input2.source, input2.options);
+  if (input2.output !== void 0 && input2.output !== wave.primaryOutput) {
+    throw new Error(`Unknown wave output '${input2.output}'.`);
+  }
+  const png = samplePlotPng(wave.samples, wave.minimum, wave.maximum);
+  const base64 = Buffer.from(png).toString("base64");
+  return {
+    kind: "image",
+    format: input2.format,
+    output: wave.primaryOutput,
+    sourceBytes: input2.source.bytes.length,
+    encodedBytes: wave.outputs.table.bytes.length,
+    metadata: { plotCaption: wave.caption },
+    thumbnailPngBase64: base64,
+    composedPngBase64: base64
+  };
+}
 var somPreviewAdapters = Object.freeze([
+  { formats: ["som.wave"], convert: convertSomWavePreview },
   { formats: ["som.room"], convert: convertSomRoomPreview },
   { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
   { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },
@@ -22049,57 +22303,6 @@ var somPreviewAdapters = Object.freeze([
   { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview },
   { formats: [SOM_PACKED_3BPP_FORMAT], convert: convertSomPacked3bppPreview }
 ]);
-
-// packages/assets/src/data.ts
-var rawImporter = Object.freeze({
-  id: "uttori.import.raw",
-  version: "1.0.0",
-  mediaTypes: ["application/octet-stream"],
-  import: (input2) => ({
-    kind: "raw",
-    value: input2.bytes.slice()
-  })
-});
-var rawEncoder = Object.freeze({
-  id: "uttori.data.raw",
-  version: "1.0.0",
-  inputKinds: ["raw"],
-  primaryOutput: "data",
-  encode: (document2, options) => {
-    if (Object.keys(options).some((key) => key !== "anchors")) {
-      throw new Error("Raw encoding accepts only the anchors option.");
-    }
-    if (!(document2.value instanceof Uint8Array)) {
-      throw new Error("Raw document requires bytes.");
-    }
-    const regions = byteAnchorRegions(options.anchors, document2.value.length);
-    return {
-      outputs: {
-        data: {
-          bytes: document2.value.slice(),
-          mediaType: "application/octet-stream",
-          ...regions.length ? { regions } : {}
-        }
-      },
-      fidelity: { kind: "exact", verification: "byte equality" },
-      normalizedOptions: options
-    };
-  }
-});
-var jsonImporter = Object.freeze({
-  id: "uttori.import.json",
-  version: "1.0.0",
-  mediaTypes: ["application/json"],
-  import: (input2) => {
-    const value = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
-    );
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
-      throw new Error("Asset JSON requires an object with a kind string.");
-    }
-    return { kind: value.kind, value };
-  }
-});
 
 // packages/plugin-65xx/src/ca65-profile.ts
 var CA65_65XX_SESSION_STATE_ID = "65xx.ca65-session-state";

@@ -67,6 +67,44 @@ export function rgbaPreviewPng(
   });
 }
 
+/** Plot integer lookup values against their logical indexes on a fixed scale shared across edits. */
+export function samplePlotPng(
+  samples: readonly number[],
+  minimum: number,
+  maximum: number,
+): Uint8Array {
+  integer(samples.length, "Plot sample count", 2, 4096);
+  integer(minimum, "Plot minimum", -65535, 65534);
+  integer(maximum, "Plot maximum", minimum + 1, 65535);
+  // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- RgbaSurface copies the color into each pixel.
+  const surface = new RgbaSurface(360, 144).fill([21, 29, 40, 255]);
+  const axis = [135, 155, 175, 255] as const;
+  const ink = [97, 217, 207, 255] as const;
+  const y = (value: number) => 117 - Math.round(((value - minimum) * 108) / (maximum - minimum));
+  surface.line(40, 9, 40, 117, axis);
+  surface.line(40, 117, 348, 117, axis);
+  surface.drawText(String(maximum), 2, 7, axis);
+  surface.drawText(String(minimum), 2, 113, axis);
+  if (minimum < 0 && maximum > 0) {
+    surface.line(40, y(0), 348, y(0), axis);
+    surface.drawText("0", 2, y(0) - 3, axis);
+  }
+  surface.drawText("0", 40, 126, axis);
+  surface.drawText("SAMPLE INDEX", 149, 126, axis);
+  const last = String(samples.length - 1);
+  surface.drawText(last, 349 - surface.measureText(last).width, 126, axis);
+  let lastX = 40;
+  let lastY = y(integer(samples[0], "Sample value", minimum, maximum));
+  for (let i = 1; i < samples.length; i++) {
+    const x = 40 + Math.round((i * 308) / (samples.length - 1));
+    const nextY = y(integer(samples[i], "Sample value", minimum, maximum));
+    surface.line(lastX, lastY, x, nextY, ink);
+    lastX = x;
+    lastY = nextY;
+  }
+  return rgbaNativePng(surface.rgba, surface.width, surface.height);
+}
+
 /**
  * Draw bounded min/max PCM buckets without changing the audio used for playback.
  * @param samples Signed source or decoded PCM16 frames.
