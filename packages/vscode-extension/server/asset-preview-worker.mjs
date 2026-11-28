@@ -21463,6 +21463,33 @@ function encodeActor3bppNative(tiles) {
   });
   return bytes;
 }
+var SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
+function convertSomPacked3bpp(source, expectedTiles) {
+  const png = readAssetPng(source.bytes);
+  if (png.colorType !== 3) {
+    throw new Error("Packed 3bpp tiles require an indexed PNG.");
+  }
+  const image = png.toIndexed({ copy: false });
+  const { width, height, indexes } = image;
+  if (width % 8 || height % 8) {
+    throw new Error("Packed 3bpp images require complete 8\xD78 tiles.");
+  }
+  const tileCount = width * height / 64;
+  if (tileCount !== expectedTiles) {
+    throw new Error(
+      `Packed 3bpp image has ${tileCount} tiles. Set tiles to the allocated count and keep the canvas within it.`
+    );
+  }
+  const columns = width / 8;
+  const tiles = Array.from({ length: tileCount }, (_, tile) => {
+    const first = Math.floor(tile / columns) * 8 * width + tile % columns * 8;
+    return Array.from({ length: 8 }, (_2, row) => {
+      const start = first + row * width;
+      return Array.from(indexes.subarray(start, start + 8));
+    });
+  });
+  return { image, bytes: encodeActor3bppNative(tiles) };
+}
 function decodeActor3bpp(bytes, group) {
   if (!Number.isInteger(group) || group < 0 || group > 2) {
     throw new Error("actor group must be 0..2.");
@@ -21493,6 +21520,38 @@ var imageOptions = (options) => {
   }
   return rest;
 };
+function bodyFrameValidator(borrowedCollision) {
+  return {
+    id: borrowedCollision ? "som.body-frame.borrowed-collision" : "som.body-frame",
+    validate(bytes, fields) {
+      const input2 = borrowedCollision ? new Uint8Array(bytes.length + 2) : bytes;
+      if (borrowedCollision) {
+        input2.set(bytes);
+      }
+      const frame = decodeBodyFrame(input2);
+      const tiles = fields.get("tile_words") ?? fields.get("tile_offsets");
+      const blocks = fields.get("block_offsets");
+      const collision = fields.get("collision_bytes");
+      const blockStart = frame.coordinateOffsets[0].y;
+      if (fields.get("header")?.offset !== 0 || fields.get("header")?.size !== 1 || tiles?.offset !== 1 || tiles.size !== blockStart - 1) {
+        throw new Error(
+          "Stored tile words must end exactly where the native reader finishes the last block's tiles."
+        );
+      }
+      if (blocks?.offset !== blockStart || blocks.size !== frame.groups * 2) {
+        throw new Error("Block coordinates must supply one Y/X pair per header group.");
+      }
+      const tail = frame.collisionBytes.length;
+      if (borrowedCollision) {
+        if (tail !== 2 || collision || blockStart + blocks.size !== bytes.length) {
+          throw new Error("Expected two collision bytes owned by the following frame.");
+        }
+      } else if (tail === 0 ? collision !== void 0 : collision?.size !== tail || collision.offset !== bytes.length - tail) {
+        throw new Error("Collision field must match the presence and width in the frame header.");
+      }
+    }
+  };
+}
 function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
   return definePlugin({
     manifest: {
@@ -21503,6 +21562,8 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
       requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }]
     },
     activate(context) {
+      context.registerDataTypeValidator(bodyFrameValidator(false));
+      context.registerDataTypeValidator(bodyFrameValidator(true));
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -21586,6 +21647,15 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             normalized.catalog
           );
           return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: SOM_PACKED_3BPP_FORMAT,
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source, options) {
+          const { bytes } = convertSomPacked3bpp(source, options.tiles);
+          return { primaryOutput: "tiles", outputs: { tiles: { bytes } } };
         }
       });
       context.registerAssetFormat({
@@ -21920,12 +21990,42 @@ function convertWorldOverviewPreview(input2) {
     composedPngBase64: Buffer.from(rgbaNativePng(rgba, size, size)).toString("base64")
   };
 }
+function convertSomPacked3bppPreview(input2) {
+  if (input2.output !== void 0 && input2.output !== "tiles") {
+    throw new Error(`Asset format '${input2.format}' has no output '${input2.output}'.`);
+  }
+  const { image, bytes } = convertSomPacked3bpp(input2.source, input2.options.tiles);
+  const { width, height, indexes, palette } = image;
+  const rgba = new Uint8Array(indexes.length * 4);
+  for (let pixel = 0; pixel < indexes.length; pixel++) {
+    rgba.set(palette[indexes[pixel]], pixel * 4);
+  }
+  const composed = Buffer.from(rgbaNativePng(rgba, width, height)).toString("base64");
+  return {
+    kind: "image",
+    sourceBytes: input2.source.bytes.length,
+    encodedBytes: bytes.length,
+    format: input2.format,
+    output: "tiles",
+    metadata: {
+      width,
+      height,
+      tiles: bytes.length / 24,
+      bytesPerTile: 24,
+      palette: "Native source indexes 0\u20137. Display colors come from the PNG."
+    },
+    thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+    composedPngBase64: composed,
+    storagePngBase64: composed
+  };
+}
 var somPreviewAdapters = Object.freeze([
   { formats: ["som.room"], convert: convertSomRoomPreview },
   { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
   { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },
   { formats: ["som.palette.bgr555"], convert: convertSomPalettePreview },
-  { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview }
+  { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview },
+  { formats: [SOM_PACKED_3BPP_FORMAT], convert: convertSomPacked3bppPreview }
 ]);
 
 // packages/assets/src/data.ts

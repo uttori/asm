@@ -6,6 +6,7 @@ import type {
   ArchitectureContribution,
   AssetFormatContribution,
   AssetTransformContribution,
+  DataTypeValidatorContribution,
   AssemblerPlugin,
   AssemblerPluginManifest,
   DirectiveSetContribution,
@@ -63,6 +64,7 @@ interface PluginTransaction {
   readonly outputFormats: OwnedContribution<OutputFormatContribution>[];
   readonly directiveSets: OwnedContribution<DirectiveSetContribution>[];
   readonly assetFormats: OwnedContribution<AssetFormatContribution>[];
+  readonly dataTypeValidators: OwnedContribution<DataTypeValidatorContribution>[];
   readonly assetTransforms: OwnedContribution<AssetTransformContribution>[];
   readonly expressionSets: OwnedContribution<ExpressionSetContribution>[];
   readonly lifecycles: OwnedContribution<LifecycleContribution>[];
@@ -324,6 +326,7 @@ export class PluginManager implements PluginDisposable {
   readonly #outputFormats: OwnedContribution<OutputFormatContribution>[] = [];
   readonly #directiveSets: OwnedContribution<DirectiveSetContribution>[] = [];
   readonly #assetFormats: OwnedContribution<AssetFormatContribution>[] = [];
+  readonly #dataTypeValidators: OwnedContribution<DataTypeValidatorContribution>[] = [];
   readonly #assetTransforms: OwnedContribution<AssetTransformContribution>[] = [];
   readonly #expressionSets: OwnedContribution<ExpressionSetContribution>[] = [];
   readonly #lifecycles: OwnedContribution<LifecycleContribution>[] = [];
@@ -523,6 +526,7 @@ export class PluginManager implements PluginDisposable {
       outputFormats: [],
       directiveSets: [],
       assetFormats: [],
+      dataTypeValidators: [],
       assetTransforms: [],
       expressionSets: [],
       lifecycles: [],
@@ -562,6 +566,8 @@ export class PluginManager implements PluginDisposable {
         add(transaction.directiveSets, contribution),
       registerAssetFormat: (contribution: AssetFormatContribution) =>
         add(transaction.assetFormats, contribution),
+      registerDataTypeValidator: (contribution: DataTypeValidatorContribution) =>
+        add(transaction.dataTypeValidators, contribution),
       registerAssetTransform: (contribution: AssetTransformContribution) =>
         add(transaction.assetTransforms, contribution),
       registerExpressionSet: (contribution: ExpressionSetContribution) =>
@@ -594,6 +600,7 @@ export class PluginManager implements PluginDisposable {
       ...transaction.outputFormats,
       ...transaction.directiveSets,
       ...transaction.assetFormats,
+      ...transaction.dataTypeValidators,
       ...transaction.assetTransforms,
       ...transaction.expressionSets,
       ...transaction.lifecycles,
@@ -718,6 +725,11 @@ export class PluginManager implements PluginDisposable {
         ) {
           this.#malformed(transaction, record);
         }
+      }
+    }
+    for (const record of transaction.dataTypeValidators) {
+      if (typeof record.value.validate !== "function") {
+        this.#malformed(transaction, record);
       }
     }
     for (const record of transaction.assetFormats) {
@@ -848,6 +860,7 @@ export class PluginManager implements PluginDisposable {
       transaction.outputFormats,
       transaction.directiveSets,
       transaction.assetFormats,
+      transaction.dataTypeValidators,
       transaction.assetTransforms,
       transaction.expressionSets,
       transaction.lifecycles,
@@ -885,6 +898,9 @@ export class PluginManager implements PluginDisposable {
     for (const record of transaction.assetFormats) {
       this.#assetFormats.push(record);
     }
+    for (const record of transaction.dataTypeValidators) {
+      this.#dataTypeValidators.push(record);
+    }
     for (const record of transaction.assetTransforms) {
       this.#assetTransforms.push(record);
     }
@@ -921,6 +937,7 @@ export class PluginManager implements PluginDisposable {
       outputFormats: Object.freeze([...this.#outputFormats]),
       directiveSets: Object.freeze([...this.#directiveSets]),
       assetFormats: Object.freeze([...this.#assetFormats]),
+      dataTypeValidators: Object.freeze([...this.#dataTypeValidators]),
       assetTransforms: Object.freeze([...this.#assetTransforms]),
       expressionSets: Object.freeze([...this.#expressionSets]),
       lifecycles: Object.freeze([...this.#lifecycles]),

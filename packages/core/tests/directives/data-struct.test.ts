@@ -423,7 +423,7 @@ ${sharedLayouts}
 `;
   t.throws(
     () => assemble(source + "dataStruct Bad: Frame, { parts = [{ x = -129, y = 0, tile = 0 }] }"),
-    { message: /does not fit field 'Bad.parts\[0\].x'/ },
+    { message: /does not fit field 'Bad.parts\[0].x'/ },
   );
   t.throws(() => assemble(source + "dataStruct Bad: Frame, { count = 1, parts = [] }"), {
     message: /derived or fixed value/,
@@ -574,4 +574,64 @@ endDataType
     [...assemble(source + 'text Display, "abab", packing: [Short(0), Long(2)]').getBinaryOutput()],
     [0x61, 0xd3],
   );
+});
+
+for (const incremental of [false, true]) {
+  test(`initializer-sized arrays and optional fields retain realized offsets (${incremental})`, (t) => {
+    const source = `hirom
+org $C00000
+dataType Part
+  .x: s8 optional
+  .y: db
+endDataType
+dataType Packet
+  .parts: Part[] max 2
+  .marker: db
+  .values: dw[] if .marker
+  .tag: db[2] optional
+  .tail: db
+endDataType
+dw Second.tail & $FFFF
+dataStruct First: Packet, { parts = [], marker = 0, tail = 9 }
+dataStruct Second: Packet, {
+  parts = [{ x = -1, y = 3 }, { y = 4 }], marker = 1,
+  values = [First.tail & $FFFF], tag = [5, 6], tail = 7
+}
+emit Packet, { parts = [], marker = 1, values = [], tail = 8 }
+assert Second.parts[1].y == $C00006
+`;
+    t.deepEqual(
+      [...assemble(source, incremental).getBinaryOutput()],
+      [12, 0, 0, 9, 255, 3, 4, 1, 3, 0, 5, 6, 7, 1, 8],
+    );
+    for (const [before, after, message] of [
+      ["parts = []", "parts = 0", /array elements/],
+      ["Part[] max 2", "Part[] max 1", /at most 1/],
+      ["Part[] max 2", "Part[] max 65537", /Invalid initializer array bound/],
+      ["marker = 1, values = []", "marker = 0, values = []", /exactly when/],
+      ["tag = [5, 6]", "tag = [5]", /Invalid array initializer/],
+      ["marker = 0, tail = 9", "marker = 0", /Missing initializer field/],
+      ["dataType Part", "dataType Part validate missing.validator", /Unknown dataType validator/],
+    ] as const) {
+      t.throws(() => assemble(source.replace(before, after), incremental), { message });
+    }
+  });
+}
+
+test("an omitted optional counted array contributes zero and dynamic text counts encoded bytes", (t) => {
+  const source = `hirom
+org $C00000
+textEncoding Display
+textMap Display, "ab", $41
+dataType Text
+  .count: db = countof(.tags)
+  .tags: db[.count] max 2 optional
+  .body: db[] max 2
+endDataType
+emit Text, { body = encode(Display, "ab") }
+emit Text, { tags = [3], body = [] }`;
+  t.deepEqual([...assemble(source).getBinaryOutput()], [0, 65, 66, 1, 3]);
+  t.throws(() => assemble(source.replace("db = countof(.tags)", "db optional")), {
+    message: /Missing stored count/,
+  });
 });

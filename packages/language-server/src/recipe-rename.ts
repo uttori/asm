@@ -266,7 +266,7 @@ export function sourceRecipeRename(
     } else if (layout) {
       layout.id = newName;
       for (const item of map.structures) {
-        if (item.sharedLayout === definition.name) item.sharedLayout = newName;
+        if (item.sharedLayout === definition.name) {item.sharedLayout = newName;}
       }
       for (const item of map.bindings) {
         if (item.structure === definition.name) {

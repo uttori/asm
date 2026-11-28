@@ -216,7 +216,7 @@ export class StructEngine {
     for (const [name, offset] of layout?.labels ?? []) {
       // A binding has no member text of its own. Navigate and rename at the layout declaration.
       const location = layout?.memberLocations?.get(name);
-      if (!location) continue;
+      if (!location) {continue;}
       this.host.recordSymbolDefinition("structMember", name, {
         file: location.file,
         line: location.line,
@@ -339,13 +339,15 @@ export class StructEngine {
   ): number | undefined {
     const names = [path.root];
     let indexNode: ExpressionNode | undefined;
+    let multipleIndexes = false;
     const members: string[] = [];
     for (const segment of path.segments) {
       if (segment.kind === "index") {
         if (indexNode) {
-          throw new Error("Multiple struct indexes are not supported.");
+          multipleIndexes = true;
+        } else {
+          indexNode = segment.expression;
         }
-        indexNode = segment.expression;
       } else if (indexNode) {
         members.push(segment.name);
       } else {
@@ -371,6 +373,10 @@ export class StructEngine {
       const def = this.host.structs.get(name);
       if (!def) {
         continue;
+      }
+      // Fixed layouts have one stride. Nested dataType arrays resolve through their full member labels.
+      if (multipleIndexes) {
+        throw new Error("Multiple struct indexes are not supported.");
       }
       const index = indexNode ? evaluate(indexNode) : 0;
       const tail = [...names.slice(length), ...members];

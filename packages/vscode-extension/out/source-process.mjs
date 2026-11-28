@@ -15103,6 +15103,56 @@ function withImageEncoders(native) {
   });
 }
 
+// packages/assets/src/secret-of-mana/som-body-frame.ts
+var signed7 = (byte) => (byte & 63) - (byte & 64);
+function decodeBodyFrame(input2) {
+  if (!Array.isArray(input2) && !(input2 instanceof Uint8Array) || input2.length < 2 || input2.length > 157 || [...input2].some((v) => !Number.isInteger(v) || v < 0 || v > 255)) {
+    throw new Error("Invalid bounded body frame bytes.");
+  }
+  const bytes3 = Uint8Array.from(input2);
+  const groups2 = bytes3[0] & 15 || 1;
+  const tileOffsets = [];
+  let offset = 1;
+  while (tileOffsets.length < groups2 * 4) {
+    if (offset + 2 > bytes3.length) {
+      throw new Error("Truncated sprite tile word.");
+    }
+    const word2 = bytes3[offset] | bytes3[offset + 1] << 8;
+    offset += 2;
+    const count2 = word2 & 32768 ? (word2 & 15) + 1 : 1;
+    for (let i = 0; i < count2 && tileOffsets.length < groups2 * 4; i++) {
+      const increment = (word2 & 49152) === 49152 ? i : 0;
+      tileOffsets.push((word2 & 16368) * 2 + increment * 32 & 65535);
+    }
+  }
+  if (offset + groups2 * 2 > bytes3.length) {
+    throw new Error("Missing sprite block offsets.");
+  }
+  const coordinateOffsets = Array.from({ length: groups2 }, (_, i) => ({
+    y: offset + i * 2,
+    x: offset + i * 2 + 1
+  }));
+  const blocks = coordinateOffsets.map(({ x, y }) => ({
+    x: signed7(bytes3[x]),
+    y: signed7(bytes3[y]),
+    flipX: !!(bytes3[x] & 128),
+    priority: !!(bytes3[y] & 128)
+  }));
+  offset += groups2 * 2;
+  const boxes = Number(!!(bytes3[0] & 32)) + Number(!!(bytes3[0] & 64));
+  if (bytes3.length - offset !== boxes * (bytes3[0] & 16 ? 3 : 2)) {
+    throw new Error("Frame tail disagrees with header and pointer bound.");
+  }
+  return {
+    header: bytes3[0],
+    groups: groups2,
+    tileOffsets,
+    blocks,
+    coordinateOffsets,
+    collisionBytes: bytes3.slice(offset)
+  };
+}
+
 // packages/assets/src/secret-of-mana/som-boss-graphics.ts
 function expandBossGraphics(source2, size) {
   validateSize(source2, size);
@@ -15170,56 +15220,6 @@ function encodeBossMask(data) {
     throw new Error("Boss graphics mask inverse failed.");
   }
   return encoded;
-}
-
-// packages/assets/src/secret-of-mana/som-body-frame.ts
-var signed7 = (byte) => (byte & 63) - (byte & 64);
-function decodeBodyFrame(input2) {
-  if (!Array.isArray(input2) && !(input2 instanceof Uint8Array) || input2.length < 2 || input2.length > 157 || [...input2].some((v) => !Number.isInteger(v) || v < 0 || v > 255)) {
-    throw new Error("Invalid bounded body frame bytes.");
-  }
-  const bytes3 = Uint8Array.from(input2);
-  const groups2 = bytes3[0] & 15 || 1;
-  const tileOffsets = [];
-  let offset = 1;
-  while (tileOffsets.length < groups2 * 4) {
-    if (offset + 2 > bytes3.length) {
-      throw new Error("Truncated sprite tile word.");
-    }
-    const word2 = bytes3[offset] | bytes3[offset + 1] << 8;
-    offset += 2;
-    const count2 = word2 & 32768 ? (word2 & 15) + 1 : 1;
-    for (let i = 0; i < count2 && tileOffsets.length < groups2 * 4; i++) {
-      const increment = (word2 & 49152) === 49152 ? i : 0;
-      tileOffsets.push((word2 & 16368) * 2 + increment * 32 & 65535);
-    }
-  }
-  if (offset + groups2 * 2 > bytes3.length) {
-    throw new Error("Missing sprite block offsets.");
-  }
-  const coordinateOffsets = Array.from({ length: groups2 }, (_, i) => ({
-    y: offset + i * 2,
-    x: offset + i * 2 + 1
-  }));
-  const blocks = coordinateOffsets.map(({ x, y }) => ({
-    x: signed7(bytes3[x]),
-    y: signed7(bytes3[y]),
-    flipX: !!(bytes3[x] & 128),
-    priority: !!(bytes3[y] & 128)
-  }));
-  offset += groups2 * 2;
-  const boxes = Number(!!(bytes3[0] & 32)) + Number(!!(bytes3[0] & 64));
-  if (bytes3.length - offset !== boxes * (bytes3[0] & 16 ? 3 : 2)) {
-    throw new Error("Frame tail disagrees with header and pointer bound.");
-  }
-  return {
-    header: bytes3[0],
-    groups: groups2,
-    tileOffsets,
-    blocks,
-    coordinateOffsets,
-    collisionBytes: bytes3.slice(offset)
-  };
 }
 
 // packages/assets/src/secret-of-mana/som-frame-composition.ts
@@ -20301,7 +20301,9 @@ var registerFillPadDirectives = (registry5, context) => {
     ({ pattern: pattern2, length }) => {
       const count2 = context.operandResolver.getnum(length);
       if (!Number.isSafeInteger(count2) || count2 < 0 || count2 > 2 ** context.session.addressWidth) {
-        if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) return;
+        if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) {
+          return;
+        }
         throw new Error(
           "fillWith length must be a nonnegative byte count within the target address space."
         );
@@ -20352,7 +20354,9 @@ function resolveFillWithPattern(context, input2) {
   if ("type" in pattern && pattern.type === "template" && pattern.form === "source") {
     pattern = parseFillWithPattern(context.session.resolvedefines(pattern.text));
   }
-  if (!("bytes" in pattern)) return scalarPatternBytes(context, pattern);
+  if (!("bytes" in pattern)) {
+    return scalarPatternBytes(context, pattern);
+  }
   return pattern.bytes.map((item) => {
     const value = context.operandResolver.getnum(item);
     if (!Number.isInteger(value) || value < 0 || value > 255) {
@@ -23904,7 +23908,7 @@ var directiveCatalog = [
   ),
   descriptor(
     "datatype",
-    "Define a reusable record layout with scalar fields, nested objects and counted arrays.",
+    "Define a reusable record layout with nested or optional fields and fixed, counted or initializer-sized arrays.",
     "dataType Type\n  .field: dw\nendDataType",
     "struct"
   ),
@@ -24100,6 +24104,7 @@ var AssemblerEnvironment = class {
   #addressSpaces;
   #outputFormats;
   #directiveSets;
+  #dataTypeValidators;
   #assetFormats;
   #assetTransforms;
   #assetFormatAliases;
@@ -24110,6 +24115,10 @@ var AssemblerEnvironment = class {
   #targetAliases;
   #architectureAliasesByTarget;
   #targetRecords;
+  /** Look up a registered validator when installing a source layout. */
+  getDataTypeValidator(id2) {
+    return this.#dataTypeValidators.get(canonical(id2))?.value;
+  }
   /**
    * Indexes contributions, checks target alias uniqueness, then validates every target.
    * Prefer PluginManager.freeze: this constructor retains input records and assumes they were
@@ -24124,6 +24133,7 @@ var AssemblerEnvironment = class {
     this.#addressSpaces = toMap(contributions.addressSpaces);
     this.#outputFormats = toMap(contributions.outputFormats);
     this.#directiveSets = toMap(contributions.directiveSets);
+    this.#dataTypeValidators = toMap(contributions.dataTypeValidators ?? []);
     this.#assetFormats = toMap(contributions.assetFormats ?? []);
     this.#assetTransforms = toMap(contributions.assetTransforms ?? []);
     this.#expressionSets = toMap(contributions.expressionSets);
@@ -24690,6 +24700,7 @@ var PluginManager = class {
   #outputFormats = [];
   #directiveSets = [];
   #assetFormats = [];
+  #dataTypeValidators = [];
   #assetTransforms = [];
   #expressionSets = [];
   #lifecycles = [];
@@ -24877,6 +24888,7 @@ var PluginManager = class {
       outputFormats: [],
       directiveSets: [],
       assetFormats: [],
+      dataTypeValidators: [],
       assetTransforms: [],
       expressionSets: [],
       lifecycles: [],
@@ -24907,6 +24919,7 @@ var PluginManager = class {
       registerOutputFormat: (contribution) => add(transaction.outputFormats, contribution),
       registerDirectiveSet: (contribution) => add(transaction.directiveSets, contribution),
       registerAssetFormat: (contribution) => add(transaction.assetFormats, contribution),
+      registerDataTypeValidator: (contribution) => add(transaction.dataTypeValidators, contribution),
       registerAssetTransform: (contribution) => add(transaction.assetTransforms, contribution),
       registerExpressionSet: (contribution) => add(transaction.expressionSets, contribution),
       registerLifecycle: (contribution) => add(transaction.lifecycles, contribution),
@@ -24931,6 +24944,7 @@ var PluginManager = class {
       ...transaction.outputFormats,
       ...transaction.directiveSets,
       ...transaction.assetFormats,
+      ...transaction.dataTypeValidators,
       ...transaction.assetTransforms,
       ...transaction.expressionSets,
       ...transaction.lifecycles,
@@ -25016,6 +25030,11 @@ var PluginManager = class {
         }
       }
     }
+    for (const record7 of transaction.dataTypeValidators) {
+      if (typeof record7.value.validate !== "function") {
+        this.#malformed(transaction, record7);
+      }
+    }
     for (const record7 of transaction.assetFormats) {
       validateAliases(record7.value.aliases, transaction.manifest.id, record7.contributionId);
       const optionSchema = record7.value.optionSchema;
@@ -25069,6 +25088,7 @@ var PluginManager = class {
       transaction.outputFormats,
       transaction.directiveSets,
       transaction.assetFormats,
+      transaction.dataTypeValidators,
       transaction.assetTransforms,
       transaction.expressionSets,
       transaction.lifecycles,
@@ -25103,6 +25123,9 @@ var PluginManager = class {
     }
     for (const record7 of transaction.assetFormats) {
       this.#assetFormats.push(record7);
+    }
+    for (const record7 of transaction.dataTypeValidators) {
+      this.#dataTypeValidators.push(record7);
     }
     for (const record7 of transaction.assetTransforms) {
       this.#assetTransforms.push(record7);
@@ -25139,6 +25162,7 @@ var PluginManager = class {
       outputFormats: Object.freeze([...this.#outputFormats]),
       directiveSets: Object.freeze([...this.#directiveSets]),
       assetFormats: Object.freeze([...this.#assetFormats]),
+      dataTypeValidators: Object.freeze([...this.#dataTypeValidators]),
       assetTransforms: Object.freeze([...this.#assetTransforms]),
       expressionSets: Object.freeze([...this.#expressionSets]),
       lifecycles: Object.freeze([...this.#lifecycles]),
@@ -27274,9 +27298,11 @@ function checkAssetBinding(reference2, value, minimum, maximum) {
 // packages/core/src/services/command-lowering-service.ts
 var sourceTemplatePattern = /<[^>]+>|\\[A-Z_a-z]/;
 function usesSourceTemplate(command) {
-  if (!sourceTemplatePattern.test(command)) return false;
+  if (!sourceTemplatePattern.test(command)) {
+    return false;
+  }
   if (/^\s*(?:text(?:map|alias)?\b|(?:emit|datastruct)\b.*\bencode\s*\()/is.test(command)) {
-    const unquoted = command.replace(/"(?:[^"\\]|\\[\s\S])*"/g, '""');
+    const unquoted = command.replace(/"(?:[^"\\]|\\[\S\s])*"/g, '""');
     return sourceTemplatePattern.test(unquoted);
   }
   return true;
@@ -27563,33 +27589,47 @@ function visitDataTypeExpressions(initializer, visitor) {
   );
 }
 function parseValue(text4, depth = 0, start = 0, visitor) {
-  if (depth > 64) throw new Error("Initializer nesting exceeds 64 levels.");
+  if (depth > 64) {
+    throw new Error("Initializer nesting exceeds 64 levels.");
+  }
   const items = () => {
     let next = 1;
     return splitInitializerList(text4.slice(1, -1)).map((item) => {
-      if (!visitor) return { text: item, offset: 0 };
+      if (!visitor) {
+        return { text: item, offset: 0 };
+      }
       const index = text4.indexOf(item, next);
       next = index + item.length;
       return { text: item, offset: start + index };
     });
   };
   if (text4.startsWith("[")) {
-    if (!text4.endsWith("]")) throw new Error("Unclosed array initializer.");
+    if (!text4.endsWith("]")) {
+      throw new Error("Unclosed array initializer.");
+    }
     return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
   }
   if (!text4.startsWith("{")) {
     const encodedText = parseEncodedTextExpression(text4);
-    if (encodedText) return { encodedText };
+    if (encodedText) {
+      return { encodedText };
+    }
     visitor?.(text4, start);
     return scalarValue(text4);
   }
-  if (!text4.endsWith("}")) throw new Error("Unclosed record initializer.");
+  if (!text4.endsWith("}")) {
+    throw new Error("Unclosed record initializer.");
+  }
   const record7 = /* @__PURE__ */ new Map();
   for (const item of items()) {
     const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
-    if (!match) throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
+    if (!match) {
+      throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
+    }
     const [, name4, value] = match;
-    if (record7.has(name4)) throw new Error(`Duplicate initializer field '${name4}'.`);
+    if (record7.has(name4)) {
+      throw new Error(`Duplicate initializer field '${name4}'.`);
+    }
     const valueOffset = item.offset + item.text.length - value.length;
     record7.set(name4, parseValue(value, depth + 1, valueOffset, visitor));
   }
@@ -27613,34 +27653,61 @@ var DataTypeEngine = class {
     this.emitted.clear();
   }
   /** Install a closed layout. A field can use a scalar or a previously declared layout. */
-  define(name4, declarations) {
+  define(name4, declarations, validatorId) {
     if (!/^[A-Z_a-z]\w*$/.test(name4) || this.types.has(name4) || !declarations.length) {
       throw new Error(`Invalid or duplicate dataType '${name4}'.`);
+    }
+    const validator = validatorId === void 0 ? void 0 : this.host.environment?.getDataTypeValidator(validatorId);
+    if (validatorId !== void 0 && !validator) {
+      throw new Error(`Unknown dataType validator '${validatorId}' for '${name4}'.`);
     }
     const fields2 = [];
     let depth = 1;
     for (const line of declarations) {
-      const match = /^\.([A-Z_a-z]\w*):\s*(\w+)(?:\[(\d+|\.[A-Z_a-z]\w*)\])?(?:\s+max\s+(\d+))?(?:\s+if\s+\.([A-Z_a-z]\w*))?(?:\s*=\s*(.+))?$/i.exec(
-        line
+      const match = line.match(
+        // oxlint-disable-next-line security/detect-unsafe-regex -- Each optional clause starts with a distinct delimiter or keyword on a single declaration line.
+        /^\.([_a-z]\w*):\s*(\w+)(?:\[(\d*|\.[_a-z]\w*)])?(?:\s+max\s+(\d+))?(?:\s+(?:(optional)|if\s+\.([_a-z]\w*)))?(?:\s*=\s*(.+))?$/i
       );
-      if (!match) throw new Error(`Invalid dataType field in '${name4}': ${line}`);
-      const [, fieldName, elementName, length, maximum, presentIf, defaultText] = match;
+      if (!match) {
+        throw new Error(`Invalid dataType field in '${name4}': ${line}`);
+      }
+      const [, fieldName, elementName] = match;
+      const length = match.at(3);
+      const maximum = match.at(4);
+      const optional = match.at(5);
+      const presentIf = match.at(6);
+      const defaultText = match.at(7);
       const element2 = Object.hasOwn(SCALARS, elementName.toLowerCase()) ? SCALARS[elementName.toLowerCase()] : this.types.get(elementName);
       if (!element2 || fields2.some((field2) => field2.name === fieldName)) {
         throw new Error(`Unknown type or duplicate field in '${name4}.${fieldName}'.`);
       }
-      if ("depth" in element2) depth = Math.max(depth, element2.depth + 1);
+      if ("depth" in element2) {
+        depth = Math.max(depth, element2.depth + 1);
+      }
       const field = { name: fieldName, element: element2 };
+      if (optional || presentIf) {
+        if (defaultText !== void 0) {
+          throw new Error(
+            `Optional field '${name4}.${fieldName}' cannot have a derived or fixed value.`
+          );
+        }
+        field.optional = presentIf ?? true;
+      }
       if (presentIf !== void 0) {
         const marker = fields2.find((previous) => previous.name === presentIf);
-        if (!marker || marker.array !== void 0 || marker.presentIf !== void 0 || !("width" in marker.element) || marker.element.signed || length !== void 0 || defaultText !== void 0) {
+        if (!marker || marker.array !== void 0 || marker.optional !== void 0 || !("width" in marker.element) || marker.element.signed) {
           throw new Error(
             `Expected an earlier unsigned scalar for the optional field '${name4}.${fieldName}'.`
           );
         }
-        field.presentIf = presentIf;
       }
-      if (length?.startsWith(".")) {
+      if (length === "") {
+        const max = maximum === void 0 ? MAX_BYTES : Number(maximum);
+        if (!Number.isSafeInteger(max) || max > MAX_BYTES) {
+          throw new Error(`Invalid initializer array bound for '${name4}.${fieldName}'.`);
+        }
+        field.array = { max };
+      } else if (length?.startsWith(".")) {
         const countField = length.slice(1);
         const count2 = fields2.find((previous) => previous.name === countField);
         const max = Number(maximum);
@@ -27649,60 +27716,90 @@ var DataTypeEngine = class {
         }
         field.array = { countField, max };
       } else {
-        if (maximum !== void 0) throw new Error("max requires a counted dataType array.");
+        if (maximum !== void 0) {
+          throw new Error("max requires a variable-length dataType array.");
+        }
         if (length !== void 0) {
           field.array = Number(length);
-          if (field.array < 1 || field.array > MAX_BYTES)
+          if (field.array < 1 || field.array > MAX_BYTES) {
             throw new Error("Invalid fixed array size.");
+          }
         }
       }
       if (defaultText !== void 0) {
         if (field.array !== void 0 || !("width" in element2)) {
           throw new Error("Only scalar dataType fields can have derived or fixed values.");
         }
-        const derived = /^countof\(\.([A-Z_a-z]\w*)\)$/i.exec(defaultText);
-        if (derived) field.countOf = derived[1];
-        else field.defaultValue = scalarValue(defaultText);
+        const derived = /^countof\(\.([_a-z]\w*)\)$/i.exec(defaultText);
+        if (derived) {
+          field.countOf = derived[1];
+        } else {
+          field.defaultValue = scalarValue(defaultText);
+        }
       }
       fields2.push(field);
     }
     for (const field of fields2) {
-      if (!field.countOf) continue;
+      if (!field.countOf) {
+        continue;
+      }
       const array2 = fields2.find((candidate) => candidate.name === field.countOf)?.array;
       if (typeof array2 !== "object" || array2.countField !== field.name) {
         throw new Error(`countof in '${name4}.${field.name}' must name its counted array.`);
       }
     }
-    if (depth > 32) throw new Error("dataType nesting exceeds 32 levels.");
-    this.types.set(name4, { fields: fields2, depth });
+    if (depth > 32) {
+      throw new Error("dataType nesting exceeds 32 levels.");
+    }
+    this.types.set(name4, { fields: fields2, depth, validator });
   }
   /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */
-  emit(name4, typeName, initializer) {
-    const layout2 = this.types.get(typeName);
-    if (!layout2) throw new Error(`Unknown dataType '${typeName}'.`);
+  emit(instanceName, typeName, initializer) {
+    const rootLayout = this.types.get(typeName);
+    if (!rootLayout) {
+      throw new Error(`Unknown dataType '${typeName}'.`);
+    }
     const parsed = this.initializers.get(initializer) ?? parseValue(initializer);
     this.initializers.set(initializer, parsed);
     const leaves = [];
+    const checks = [];
     let size = 0;
-    const push2 = (name5, scalar3, value, expectedCount, expectedPresence) => {
+    const push2 = (name4, scalar3, value, mustResolve, expectedCount, expectedPresence) => {
       if (value instanceof Map || Array.isArray(value) || "encodedText" in value) {
-        throw new Error(`Field '${name5}' requires a scalar.`);
+        throw new Error(`Field '${name4}' requires a scalar.`);
       }
-      if (size + scalar3.width > MAX_BYTES) throw new Error("dataStruct exceeds 65536 bytes.");
-      leaves.push({ name: name5, offset: size, scalar: scalar3, value, expectedCount, expectedPresence });
+      if (size + scalar3.width > MAX_BYTES) {
+        throw new Error("dataStruct exceeds 65536 bytes.");
+      }
+      leaves.push({
+        name: name4,
+        offset: size,
+        scalar: scalar3,
+        value,
+        mustResolve,
+        expectedCount,
+        expectedPresence
+      });
       size += scalar3.width;
     };
-    const visit2 = (layout3, record7, prefix) => {
-      if (!(record7 instanceof Map)) throw new Error(`Field '${prefix}' requires an object.`);
-      const knownFields = new Set(layout3.fields.map((field) => field.name));
+    const visit2 = (layout2, record7, prefix, validatedParent = false) => {
+      const mustResolve = validatedParent || layout2.validator !== void 0;
+      if (!(record7 instanceof Map)) {
+        throw new Error(`Field '${prefix}' requires an object.`);
+      }
+      const knownFields = new Set(layout2.fields.map((field) => field.name));
       for (const key3 of record7.keys()) {
-        if (!knownFields.has(key3)) throw new Error(`Unknown initializer field '${prefix}.${key3}'.`);
+        if (!knownFields.has(key3)) {
+          throw new Error(`Unknown initializer field '${prefix}.${key3}'.`);
+        }
       }
       const counts = /* @__PURE__ */ new Map();
       const presence = /* @__PURE__ */ new Map();
-      for (const { name: name5, presentIf } of layout3.fields) {
-        if (presentIf === void 0) continue;
-        const present = record7.has(name5);
+      for (const { name: name4, optional: presentIf } of layout2.fields) {
+        if (typeof presentIf !== "string") {
+          continue;
+        }
+        const present = record7.has(name4);
         if (presence.has(presentIf) && presence.get(presentIf) !== present) {
           throw new Error(
             `Fields conditioned on '${prefix}.${presentIf}' must be supplied together.`
@@ -27711,31 +27808,41 @@ var DataTypeEngine = class {
         presence.set(presentIf, present);
       }
       let values = record7;
-      for (const { name: name5, array: array2, element: element2 } of layout3.fields) {
-        const input2 = record7.get(name5);
-        if (!input2 || input2 instanceof Map || Array.isArray(input2) || !("encodedText" in input2))
+      for (const { name: name4, array: array2, element: element2 } of layout2.fields) {
+        const input2 = record7.get(name4);
+        if (!input2 || input2 instanceof Map || Array.isArray(input2) || !("encodedText" in input2)) {
           continue;
+        }
         if (array2 === void 0 || !("width" in element2) || element2.width !== 1 || element2.signed) {
-          throw new Error(`encode() requires a byte-array field in '${prefix}.${name5}'.`);
+          throw new Error(`encode() requires a byte-array field in '${prefix}.${name4}'.`);
         }
         const bytes4 = this.host.textEncoding?.encode(input2.encodedText);
-        if (!bytes4) throw new Error("Text encoding is unavailable in this dataType host.");
-        if (values === record7) values = new Map(record7);
+        if (!bytes4) {
+          throw new Error("Text encoding is unavailable in this dataType host.");
+        }
+        if (values === record7) {
+          values = new Map(record7);
+        }
         values.set(
-          name5,
+          name4,
           bytes4.map((byte) => ({
             text: String(byte),
             expression: { type: "literal", value: String(byte), numericValue: byte }
           }))
         );
       }
-      for (const { name: name5, array: array2 } of layout3.fields) {
-        if (typeof array2 !== "object") continue;
-        const items = values.get(name5);
+      for (const { name: name4, array: array2, optional } of layout2.fields) {
+        if (typeof array2 !== "object") {
+          continue;
+        }
+        const items = values.get(name4) ?? (optional ? [] : void 0);
         if (!Array.isArray(items) || items.length > array2.max) {
           throw new Error(
-            `Field '${prefix}.${name5}' requires at most ${array2.max} array elements.`
+            `Field '${prefix}.${name4}' requires at most ${array2.max} array elements.`
           );
+        }
+        if (array2.countField === void 0) {
+          continue;
         }
         const previous = counts.get(array2.countField);
         if (previous !== void 0 && previous !== items.length) {
@@ -27745,36 +27852,64 @@ var DataTypeEngine = class {
         }
         counts.set(array2.countField, items.length);
       }
-      for (const field of layout3.fields) {
+      const start = size;
+      const spans = layout2.validator && this.host.canEmitBytes ? /* @__PURE__ */ new Map() : void 0;
+      for (const field of layout2.fields) {
+        const fieldStart = size;
         const path67 = `${prefix}.${field.name}`;
         let value = values.get(field.name);
         if (field.countOf || field.defaultValue) {
-          if (value !== void 0) throw new Error(`Field '${path67}' has a derived or fixed value.`);
+          if (value !== void 0) {
+            throw new Error(`Field '${path67}' has a derived or fixed value.`);
+          }
           value = field.defaultValue ?? scalarValue(String(counts.get(field.name)));
         }
-        if (value === void 0 && field.presentIf !== void 0) continue;
-        if (value === void 0) throw new Error(`Missing initializer field '${path67}'.`);
+        if (value === void 0 && field.optional !== void 0) {
+          if (counts.get(field.name)) {
+            throw new Error(`Missing stored count '${path67}'.`);
+          }
+          continue;
+        }
+        if (value === void 0) {
+          throw new Error(`Missing initializer field '${path67}'.`);
+        }
         if (field.array !== void 0) {
           if (!Array.isArray(value) || typeof field.array === "number" && value.length !== field.array) {
             throw new Error(`Invalid array initializer for '${path67}'.`);
           }
           for (const [index, item] of value.entries()) {
             const itemPath = `${path67}[${index}]`;
-            if ("width" in field.element) push2(itemPath, field.element, item);
-            else visit2(field.element, item, itemPath);
+            if ("width" in field.element) {
+              push2(itemPath, field.element, item, mustResolve);
+            } else {
+              visit2(field.element, item, itemPath, mustResolve);
+            }
           }
         } else if ("width" in field.element) {
-          push2(path67, field.element, value, counts.get(field.name), presence.get(field.name));
+          push2(
+            path67,
+            field.element,
+            value,
+            mustResolve,
+            counts.get(field.name),
+            presence.get(field.name)
+          );
         } else {
-          visit2(field.element, value, path67);
+          visit2(field.element, value, path67, mustResolve);
         }
+        spans?.set(field.name, { offset: fieldStart - start, size: size - fieldStart });
+      }
+      if (layout2.validator && spans) {
+        checks.push({ path: prefix, start, end: size, fields: spans, validator: layout2.validator });
       }
     };
-    visit2(layout2, parsed, name4 ?? typeName);
-    if (name4 !== void 0) {
-      if (this.emitted.has(name4)) throw new Error(`Duplicate dataStruct instance '${name4}'.`);
-      this.emitted.add(name4);
-      this.host.recordDataInstance?.(name4, 0, size);
+    visit2(rootLayout, parsed, instanceName ?? typeName);
+    if (instanceName !== void 0) {
+      if (this.emitted.has(instanceName)) {
+        throw new Error(`Duplicate dataStruct instance '${instanceName}'.`);
+      }
+      this.emitted.add(instanceName);
+      this.host.recordDataInstance?.(instanceName, 0, size);
       for (const leaf of leaves) {
         this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);
       }
@@ -27783,43 +27918,70 @@ var DataTypeEngine = class {
       this.host.outputWriter.step(size);
       return;
     }
-    const bytes3 = new Array(size).fill(0);
+    const bytes3 = Array.from({ length: size }, () => 0);
     const fixups = [];
-    for (const { name: name5, offset, scalar: scalar3, value, expectedCount, expectedPresence } of leaves) {
+    for (const {
+      name: name4,
+      offset,
+      scalar: scalar3,
+      value,
+      mustResolve,
+      expectedCount,
+      expectedPresence
+    } of leaves) {
       const range2 = byteRange(scalar3);
       const symbolic = this.host.moduleIdentity !== void 0 && this.host.compileLinkExpression?.(value.expression);
       if (symbolic && symbolic.kind !== "constant") {
-        if (expectedCount !== void 0)
-          throw new Error(`Count '${name5}' must be known at assembly time.`);
-        if (expectedPresence !== void 0)
-          throw new Error(`Presence marker '${name5}' must be known at assembly time.`);
+        if (expectedCount !== void 0) {
+          throw new Error(`Count '${name4}' must be known at assembly time.`);
+        }
+        if (expectedPresence !== void 0) {
+          throw new Error(`Presence marker '${name4}' must be known at assembly time.`);
+        }
+        if (mustResolve) {
+          throw new Error(`Validated field '${name4}' must be known at assembly time.`);
+        }
         fixups.push({ expression: symbolic, encoding: { ...range2, ...scalar3 } });
         continue;
       }
       const number3 = symbolic ? symbolic.value : this.host.operandResolver.getnum(value.expression);
       if (!Number.isSafeInteger(number3) || number3 < range2.minimum || number3 > range2.maximum) {
-        throw new Error(`Value '${value.text}' does not fit field '${name5}'.`);
+        throw new Error(`Value '${value.text}' does not fit field '${name4}'.`);
       }
       if (expectedCount !== void 0 && number3 !== expectedCount) {
-        throw new Error(`Count '${name5}' must equal ${expectedCount}.`);
+        throw new Error(`Count '${name4}' must equal ${expectedCount}.`);
       }
       if (expectedPresence !== void 0 && number3 !== 0 !== expectedPresence) {
         throw new Error(
-          `Optional fields controlled by '${name5}' must be supplied exactly when it is nonzero.`
+          `Optional fields controlled by '${name4}' must be supplied exactly when it is nonzero.`
         );
       }
       for (let byte = 0; byte < scalar3.width; byte++) {
         bytes3[offset + byte] = Math.floor(number3 / 2 ** (8 * byte)) & 255;
       }
-      if (symbolic) fixups.push({ expression: symbolic, encoding: { ...range2, ...scalar3 } });
+      if (symbolic) {
+        fixups.push({ expression: symbolic, encoding: { ...range2, ...scalar3 } });
+      }
     }
-    if (name4 !== void 0) {
+    for (const { path: path67, start, end, fields: fields2, validator } of checks) {
+      try {
+        validator.validate(Uint8Array.from(bytes3.slice(start, end)), fields2);
+      } catch (cause) {
+        throw new Error(
+          `Invalid '${path67}' (${validator.id}): ${cause instanceof Error ? cause.message : String(cause)}`,
+          { cause }
+        );
+      }
+    }
+    if (instanceName !== void 0) {
       for (const leaf of leaves) {
         this.host.recordStructField?.(leaf.name, leaf.value.text, leaf.offset, leaf.scalar.width);
       }
     }
     if (this.host.moduleIdentity !== void 0 && this.host.writeRelocation) {
-      for (const fixup of fixups) this.host.writeRelocation(fixup.expression, fixup.encoding);
+      for (const fixup of fixups) {
+        this.host.writeRelocation(fixup.expression, fixup.encoding);
+      }
     } else {
       this.host.outputWriter.writeBytes(bytes3);
     }
@@ -30484,7 +30646,9 @@ var StructEngine = class {
     this.host.recordSymbolDefinition("struct", structName, { value: base });
     for (const [name4, offset] of layout2?.labels ?? []) {
       const location2 = layout2?.memberLocations?.get(name4);
-      if (!location2) continue;
+      if (!location2) {
+        continue;
+      }
       this.host.recordSymbolDefinition("structMember", name4, {
         file: location2.file,
         line: location2.line,
@@ -30593,13 +30757,15 @@ var StructEngine = class {
   resolveStructPath(path67, evaluate) {
     const names = [path67.root];
     let indexNode;
+    let multipleIndexes = false;
     const members = [];
     for (const segment of path67.segments) {
       if (segment.kind === "index") {
         if (indexNode) {
-          throw new Error("Multiple struct indexes are not supported.");
+          multipleIndexes = true;
+        } else {
+          indexNode = segment.expression;
         }
-        indexNode = segment.expression;
       } else if (indexNode) {
         members.push(segment.name);
       } else {
@@ -30624,6 +30790,9 @@ var StructEngine = class {
       const def = this.host.structs.get(name4);
       if (!def) {
         continue;
+      }
+      if (multipleIndexes) {
+        throw new Error("Multiple struct indexes are not supported.");
       }
       const index = indexNode ? evaluate(indexNode) : 0;
       const tail = [...names.slice(length), ...members];
@@ -36198,18 +36367,25 @@ var Assembler = class _Assembler {
     }
     if (node.kind === "capture") {
       if (node.captureKind === "dataType") {
-        const [, name4] = node.header.words;
-        if (node.header.words.length !== 2 || !node.footer || node.footer.words.length !== 1) {
-          throw new Error("Expected dataType Name followed by fields and endDataType.");
+        const [, name4, clause, validator] = node.header.words;
+        const validated = node.header.words.length === 4 && clause.toLowerCase() === "validate";
+        if (node.header.words.length !== 2 && !validated || !node.footer || node.footer.words.length !== 1) {
+          throw new Error(
+            "Expected dataType Name [validate plugin.id] followed by fields and endDataType."
+          );
         }
         const declarations = node.commands.map((command) => {
-          if (!("source" in command)) throw new Error("Expected a dataType field.");
+          if (!("source" in command)) {
+            throw new Error("Expected a dataType field.");
+          }
           return command.command;
         });
-        this.structEngine.typed.define(name4, declarations);
+        this.structEngine.typed.define(name4, declarations, validator);
         this.recordSymbolDefinition("struct", name4);
         for (const command of node.commands) {
-          if (!("source" in command)) continue;
+          if (!("source" in command)) {
+            continue;
+          }
           const field = /^\.(\w+):/.exec(command.command)?.[1];
           if (field) {
             this.currentFile = command.source.file;
@@ -43579,6 +43755,33 @@ function encodeActor3bppNative(tiles) {
   });
   return bytes3;
 }
+var SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
+function convertSomPacked3bpp(source2, expectedTiles) {
+  const png = readAssetPng(source2.bytes);
+  if (png.colorType !== 3) {
+    throw new Error("Packed 3bpp tiles require an indexed PNG.");
+  }
+  const image = png.toIndexed({ copy: false });
+  const { width, height, indexes } = image;
+  if (width % 8 || height % 8) {
+    throw new Error("Packed 3bpp images require complete 8\xD78 tiles.");
+  }
+  const tileCount = width * height / 64;
+  if (tileCount !== expectedTiles) {
+    throw new Error(
+      `Packed 3bpp image has ${tileCount} tiles. Set tiles to the allocated count and keep the canvas within it.`
+    );
+  }
+  const columns2 = width / 8;
+  const tiles = Array.from({ length: tileCount }, (_, tile) => {
+    const first = Math.floor(tile / columns2) * 8 * width + tile % columns2 * 8;
+    return Array.from({ length: 8 }, (_2, row) => {
+      const start = first + row * width;
+      return Array.from(indexes.subarray(start, start + 8));
+    });
+  });
+  return { image, bytes: encodeActor3bppNative(tiles) };
+}
 function decodeActor3bpp(bytes3, group) {
   if (!Number.isInteger(group) || group < 0 || group > 2) {
     throw new Error("actor group must be 0..2.");
@@ -43609,6 +43812,38 @@ var imageOptions = (options) => {
   }
   return rest;
 };
+function bodyFrameValidator(borrowedCollision) {
+  return {
+    id: borrowedCollision ? "som.body-frame.borrowed-collision" : "som.body-frame",
+    validate(bytes3, fields2) {
+      const input2 = borrowedCollision ? new Uint8Array(bytes3.length + 2) : bytes3;
+      if (borrowedCollision) {
+        input2.set(bytes3);
+      }
+      const frame = decodeBodyFrame(input2);
+      const tiles = fields2.get("tile_words") ?? fields2.get("tile_offsets");
+      const blocks = fields2.get("block_offsets");
+      const collision = fields2.get("collision_bytes");
+      const blockStart = frame.coordinateOffsets[0].y;
+      if (fields2.get("header")?.offset !== 0 || fields2.get("header")?.size !== 1 || tiles?.offset !== 1 || tiles.size !== blockStart - 1) {
+        throw new Error(
+          "Stored tile words must end exactly where the native reader finishes the last block's tiles."
+        );
+      }
+      if (blocks?.offset !== blockStart || blocks.size !== frame.groups * 2) {
+        throw new Error("Block coordinates must supply one Y/X pair per header group.");
+      }
+      const tail = frame.collisionBytes.length;
+      if (borrowedCollision) {
+        if (tail !== 2 || collision || blockStart + blocks.size !== bytes3.length) {
+          throw new Error("Expected two collision bytes owned by the following frame.");
+        }
+      } else if (tail === 0 ? collision !== void 0 : collision?.size !== tail || collision.offset !== bytes3.length - tail) {
+        throw new Error("Collision field must match the presence and width in the frame header.");
+      }
+    }
+  };
+}
 function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
   return definePlugin({
     manifest: {
@@ -43619,6 +43854,8 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
       requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }]
     },
     activate(context) {
+      context.registerDataTypeValidator(bodyFrameValidator(false));
+      context.registerDataTypeValidator(bodyFrameValidator(true));
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -43702,6 +43939,15 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             normalized.catalog
           );
           return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: SOM_PACKED_3BPP_FORMAT,
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source2, options) {
+          const { bytes: bytes3 } = convertSomPacked3bpp(source2, options.tiles);
+          return { primaryOutput: "tiles", outputs: { tiles: { bytes: bytes3 } } };
         }
       });
       context.registerAssetFormat({
@@ -72987,7 +73233,9 @@ var renderSnesRamMapSchema = () => canonicalJson({
 function resolveStructInlineWidth(configuration, override) {
   const plugin3 = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
   const width = override === void 0 ? plugin3?.options?.structInlineWidth : override;
-  if (width === void 0) return 100;
+  if (width === void 0) {
+    return 100;
+  }
   if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
     throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
   }
@@ -72996,7 +73244,9 @@ function resolveStructInlineWidth(configuration, override) {
 var formatStructDeclaration = (prefix, fields2, width, inlineWidth) => {
   if (fields2.every((field) => !field.description && field.assignment.length < inlineWidth)) {
     const inline = `${prefix}{ ${fields2.map((field) => field.assignment).join(", ")} }`;
-    if (inline.length <= inlineWidth && !inline.includes("\n")) return [inline];
+    if (inline.length <= inlineWidth && !inline.includes("\n")) {
+      return [inline];
+    }
   }
   const indent = prefix.match(/^\s*/)?.[0] ?? "";
   const fieldIndent = `${indent}  `;
@@ -74261,25 +74511,30 @@ function isAssetIncludeFile(value) {
   }
   return "entries" in value && Array.isArray(value.entries);
 }
-var isNativeSourcePath = (value) => typeof value === "string" && /^assets\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.asm$/.test(value);
-function nativeAssemblyInclude(value) {
-  if (typeof value !== "object" || value === null || !("assembly" in value)) return;
-  if (!("start" in value) || !("end" in value) || !("symbols" in value) || typeof value.start !== "number" || typeof value.end !== "number" || !Number.isSafeInteger(value.start) || !Number.isSafeInteger(value.end) || value.start < 0 || value.end <= value.start || !isNativeSourcePath(value.assembly) || typeof value.symbols !== "object" || value.symbols === null || Array.isArray(value.symbols) || "directive" in value) {
+var isNativeSourcePath = (value) => typeof value === "string" && /^assets\/native\/(?:[\w-]+\/)*[\w-]+\.asm$/.test(value);
+function nativeAssemblyInclude(value, inlineAssembly) {
+  if (typeof value !== "object" || value === null || !("assembly" in value)) {
+    return;
+  }
+  if (!("start" in value) || !("end" in value) || !("symbols" in value) || typeof value.start !== "number" || typeof value.end !== "number" || !Number.isSafeInteger(value.start) || !Number.isSafeInteger(value.end) || value.start < 0 || value.end <= value.start || !isNativeSourcePath(value.assembly) || typeof value.symbols !== "object" || value.symbols === null || Array.isArray(value.symbols) || "directive" in value || "replaceBindings" in value && value.replaceBindings !== true) {
     throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
   }
   const size = value.end - value.start;
   const symbols = /* @__PURE__ */ Object.create(null);
   for (const [name4, offset] of Object.entries(value.symbols)) {
-    if (!/^[A-Za-z_]\w*$/.test(name4) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= size) {
+    if (!/^[A-Z_a-z]\w*$/.test(name4) || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0 || offset >= size) {
       throw new Error(`Invalid native source symbol '${name4}'.`);
     }
     symbols[name4] = offset;
   }
+  const body = inlineAssembly?.get(value.assembly);
   return {
     start: value.start,
     end: value.end,
     directive: `incsrc "../${value.assembly}"`,
-    assemblySymbols: symbols
+    assemblySymbols: symbols,
+    ...body !== void 0 ? { inlineAssembly: body } : {},
+    ..."replaceBindings" in value ? { replaceBindings: true } : {}
   };
 }
 function isAssetIncludeEntry(value) {
@@ -74300,9 +74555,12 @@ function isAssetIncludeEntry(value) {
     return false;
   }
 }
-var loadAssetIncludeMap = (directory) => {
+var loadAssetIncludeMap = (directory, inlineAssembly) => {
   const file = path44.join(directory, "asset-includes.json");
   if (!fs35.existsSync(file)) {
+    if (inlineAssembly?.size) {
+      throw new Error("Inline assembly requires an asset-includes.json owner.");
+    }
     return void 0;
   }
   const sourceBytes = fs35.readFileSync(file);
@@ -74312,7 +74570,7 @@ var loadAssetIncludeMap = (directory) => {
   }
   const entries3 = [];
   for (const entry of data.entries) {
-    const assembly = nativeAssemblyInclude(entry);
+    const assembly = nativeAssemblyInclude(entry, inlineAssembly);
     if (assembly) {
       entries3.push(assembly);
       continue;
@@ -74333,6 +74591,11 @@ var loadAssetIncludeMap = (directory) => {
       throw new Error("asset-includes.json has overlapping ROM spans.");
     }
   }
+  for (const path67 of inlineAssembly?.keys() ?? []) {
+    if (sourceDefinitions.includes(path67) || !entries3.some((entry) => entry.directive === `incsrc "../${path67}"`)) {
+      throw new Error(`Inline assembly must own a native bank span: ${path67}`);
+    }
+  }
   return {
     sourceBytes,
     entries: ordered,
@@ -74340,6 +74603,54 @@ var loadAssetIncludeMap = (directory) => {
     requirements: parseSnesAssetRequirements(data.requirements)
   };
 };
+function activeStructMap(map, includes) {
+  const native = includes?.entries.filter((entry) => entry.replaceBindings);
+  if (!map || !native?.length) {
+    return map;
+  }
+  const retired = /* @__PURE__ */ new Set();
+  const replacedLayouts = /* @__PURE__ */ new Set();
+  const bindings = map.bindings.filter((binding) => {
+    const start = binding.fileOffset;
+    if (start === void 0) {
+      return true;
+    }
+    const end = start + binding.count * binding.structure.size;
+    const owner = native.find((entry) => entry.start <= start && end <= entry.end);
+    if (!owner) {
+      return true;
+    }
+    if (owner.assemblySymbols?.[binding.name] !== start - owner.start) {
+      throw new Error(
+        `Native source replacement must supply binding '${binding.name}' at its original offset.`
+      );
+    }
+    retired.add(binding.name);
+    replacedLayouts.add(binding.structure.id);
+    return false;
+  });
+  const needed = new Set(bindings.map((binding) => binding.structure.id));
+  for (const use of map.instructionUses ?? []) {
+    for (const operand of [use.operand, use.memoryOperand, use.stackOperand]) {
+      for (const name4 of operand?.expression.match(/[A-Z_a-z]\w*/g) ?? []) {
+        if (retired.has(name4)) {
+          throw new Error(`A struct instruction operand still uses replaced binding '${name4}'.`);
+        }
+        needed.add(name4);
+      }
+    }
+  }
+  const structures = [...map.structures].reverse().filter((layout2) => {
+    if (replacedLayouts.has(layout2.id) && !needed.has(layout2.id)) {
+      return false;
+    }
+    if (layout2.sharedLayout) {
+      needed.add(layout2.sharedLayout);
+    }
+    return true;
+  }).reverse();
+  return { ...map, structures, bindings };
+}
 var applyAssetIncludes = (planned, map, metadata, bankSize) => {
   if (!map) {
     return [...planned];
@@ -74426,6 +74737,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       role: "raw",
       assetInclude: entry.directive,
       ...entry.assemblySymbols ? { nativeAssembly: true } : {},
+      ...entry.inlineAssembly !== void 0 ? { inlineAssembly: entry.inlineAssembly } : {},
       ...assetSymbols.size ? { assetSymbols } : {},
       ...assetStartMetadata ? { assetStartMetadata } : {},
       ...entryComments2.length ? { assetEntryComments: entryComments2 } : {},
@@ -75385,16 +75697,19 @@ var planSnes65816Source = (project, rom, directory, options) => {
   if (!fs35.existsSync(path44.join(directory, SNES_RAM_MAP_SOURCE))) {
     throw new Error("Pure source rendering requires an explicit ram-map.json input.");
   }
-  const assetIncludes = loadAssetIncludeMap(directory);
+  const assetIncludes = loadAssetIncludeMap(directory, options.inlineAssembly);
   const ramMap = loadSnesRamMap(directory);
   const ramVariables = indexSnesRamMap(ramMap.variables);
-  const structMap = loadSnesStructMap(directory);
+  const structMap = activeStructMap(loadSnesStructMap(directory), assetIncludes);
   const structRomFields = planSnesStructRomFields(
     structMap,
     rom.length,
     (offset) => snesRomAddressSpace.fromOutputOffset(offset, context)
   );
   const structIndex = new HalfOpenIntervalIndex(structRomFields);
+  const nativeOwners = new HalfOpenIntervalIndex(
+    assetIncludes?.entries.filter((entry) => entry.replaceBindings) ?? []
+  );
   const structFields = indexSnesStructFields(structMap);
   const indexedStructFields = indexSnesStructFields(structMap, true);
   const instructionUses = indexSnesStructInstructionUses(
@@ -75425,6 +75740,9 @@ var planSnes65816Source = (project, rom, directory, options) => {
         const field = structIndex.at(offset).at(0);
         if (field) {
           typedFunctionTargets.set(offset, field);
+          return false;
+        }
+        if (nativeOwners.at(offset).length) {
           return false;
         }
       }
@@ -75793,14 +76111,16 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
           lines.push(`  ; ${comment2}`);
         }
         for (const annotation of span.assetInteriorComments ?? []) {
-          lines.push(`  ; At asset offset ${hex11(annotation.offset - span.start)}:`);
-          lines.push(...renderedMetadata(annotation.lines));
+          const rendered = formatComments(renderedMetadata(annotation.lines).join("\n"));
+          if (rendered.split("\n").some((line) => /;\s*\S/.test(line))) {
+            lines.push(`  ; At asset offset ${hex11(annotation.offset - span.start)}:`, rendered);
+          }
         }
         if (span.nativeAssembly) {
           const anchor = `NativeSourceStart${span.start.toString(16).toUpperCase().padStart(6, "0")}`;
           lines.push(
             `${anchor}:`,
-            `  ${span.assetInclude}`,
+            span.inlineAssembly?.trimEnd() ?? `  ${span.assetInclude}`,
             `  assert pc() - ${anchor} == ${hex11(span.end - span.start)}`
           );
           for (const [name4, offset] of span.assetSymbols ?? []) {
@@ -77343,7 +77663,9 @@ async function readSnesGenerationRom(repository, generation, sourceRoot, signal)
       );
     }
   }
-  if (copier) files.unshift(copier);
+  if (copier) {
+    files.unshift(copier);
+  }
   const blobs = await readSourceBlobs(
     repository,
     files.map((file) => file.blob),
@@ -77466,6 +77788,21 @@ async function prepareSnesGeneration(options) {
       );
     }
     const romInput = loadedRom;
+    const archivedInputs = new Map(options.inputFiles.map((file) => [file.path, file.bytes]));
+    const inlineAssembly = /* @__PURE__ */ new Map();
+    for (const asset of options.pristineAssets) {
+      if (!asset.inline) {
+        continue;
+      }
+      const bytes3 = archivedInputs.get(asset.path);
+      if (!bytes3 || sourceContentHash(bytes3) !== asset.sha256) {
+        throw new Error(`Missing verified inline assembly input: ${asset.path}`);
+      }
+      inlineAssembly.set(
+        asset.path.slice(options.sourceRoot.length + 1),
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes3)
+      );
+    }
     options.onProgress?.("Preparing indexed evidence and exporting source.");
     const { manifest, rom } = store.sourceExportSnapshot((instructionGroups) => {
       const project = store.sourceExportView();
@@ -77481,6 +77818,7 @@ async function prepareSnesGeneration(options) {
       const exportedManifest = exportSnes65816Source(project, romInput, source2, {
         sourceProjectSha256: sourceContentHash(canonicalJson(project.manifest)),
         instructionGroups,
+        inlineAssembly,
         ...options.assembly === "linked" ? { module: { id: options.inputs.project } } : {},
         emitFile: (file) => {
           options.signal?.throwIfAborted();
@@ -77521,7 +77859,7 @@ async function prepareSnesGeneration(options) {
       }
     }
     options.onProgress?.("Reading and checking pristine assets from immutable Git blobs.");
-    const assets = options.pristineAssets.map((asset) => {
+    const assets = options.pristineAssets.filter((asset) => !asset.inline).map((asset) => {
       const name4 = asset.path;
       assertSourcePath(name4);
       if (!name4.startsWith(`${options.sourceRoot}/assets/`)) {
@@ -77996,7 +78334,7 @@ function prepareSnesSourceRelocation(options) {
     const poolLines = file.lines.slice(first + 1, last);
     if (first >= last || poolLines.some((line) => {
       const text4 = line.trim();
-      return text4 && !text4.startsWith(";") && !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text4) && !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text4) && !/^fillWith\(\$[\dA-Fa-f]{1,2},\s*\$[\dA-Fa-f]+\)$/i.test(text4) && !/^org\s+\$[\dA-Fa-f]+$/.test(text4);
+      return text4 && !text4.startsWith(";") && !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text4) && !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text4) && !/^fillwith\(\$[\da-f]{1,2},\s*\$[\da-f]+\)$/i.test(text4) && !/^org\s+\$[\dA-Fa-f]+$/.test(text4);
     })) {
       throw new Error(`Free pool ${pool.id} contains source beyond raw storage declarations.`);
     }
@@ -88419,6 +88757,9 @@ function generationRecipe(project) {
     if (asset.originalBlob !== void 0 && (asset.romRange || typeof asset.originalBlob !== "string" || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob))) {
       throw new Error("Pristine assets require one immutable original blob or ROM extraction.");
     }
+    if (asset.inline !== void 0 && (asset.inline !== true || recipe.format !== "uttori-snes-generation-inputs" || !asset.originalBlob || !asset.path.startsWith(`${recipe.sourceRoot}/assets/native/`) || !asset.path.endsWith(".asm"))) {
+      throw new Error("Inline assembly requires an immutable SNES native source blob.");
+    }
   }
   if (new Set(recipe.pristineAssets.map((asset) => asset.path)).size !== recipe.pristineAssets.length) {
     throw new Error("Repeated pristine asset declaration.");
@@ -88476,6 +88817,20 @@ async function generationInputs(project, host, assembly) {
       bytes: Buffer.from(canonicalJson(captureSnapshot.catalog))
     }
   ];
+  const inlineAssets = recipe.pristineAssets.filter((asset) => asset.inline);
+  if (inlineAssets.length) {
+    const blobs = await readSourceBlobs(
+      project.repository,
+      inlineAssets.map((asset) => asset.originalBlob)
+    );
+    for (const asset of inlineAssets) {
+      const bytes3 = blobs.get(asset.originalBlob);
+      if (sourceContentHash(bytes3) !== asset.sha256) {
+        throw new Error(`Inline assembly does not match its declared identity: ${asset.path}`);
+      }
+      inputFiles.push({ path: asset.path, bytes: bytes3 });
+    }
+  }
   const configFile = path55.join(project.repository.root, project.configuration.buildConfig);
   const loaded = await host.loadEnvironment(configFile);
   let toolchain;

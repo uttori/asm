@@ -136,6 +136,7 @@ export class AssemblerEnvironment {
     #addressSpaces;
     #outputFormats;
     #directiveSets;
+    #dataTypeValidators;
     #assetFormats;
     #assetTransforms;
     #assetFormatAliases;
@@ -146,6 +147,10 @@ export class AssemblerEnvironment {
     #targetAliases;
     #architectureAliasesByTarget;
     #targetRecords;
+    /** Look up a registered validator when installing a source layout. */
+    getDataTypeValidator(id) {
+        return this.#dataTypeValidators.get(canonical(id))?.value;
+    }
     /**
      * Indexes contributions, checks target alias uniqueness, then validates every target.
      * Prefer PluginManager.freeze: this constructor retains input records and assumes they were
@@ -160,6 +165,7 @@ export class AssemblerEnvironment {
         this.#addressSpaces = toMap(contributions.addressSpaces);
         this.#outputFormats = toMap(contributions.outputFormats);
         this.#directiveSets = toMap(contributions.directiveSets);
+        this.#dataTypeValidators = toMap(contributions.dataTypeValidators ?? []);
         this.#assetFormats = toMap(contributions.assetFormats ?? []);
         this.#assetTransforms = toMap(contributions.assetTransforms ?? []);
         this.#expressionSets = toMap(contributions.expressionSets);

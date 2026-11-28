@@ -4,7 +4,7 @@ import { encodeInspectedFrameSegment, encodeInspectedFrameSegments, frameAtlasSe
 import { convertRoomAsset, parseRoomAsset, parseRoomPreview, renderRoomAsset, } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
 import { effectiveSomSourcePalette, normalizeSomSource, } from "@uttori/asm-assets/secret-of-mana/som-source";
 import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, spritePalettePreview, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { convertBossImage, convertBrrWave, sliceBrrSegment } from "./assembly.js";
+import { convertBossImage, convertBrrWave, convertSomPacked3bpp, sliceBrrSegment, SOM_PACKED_3BPP_FORMAT, } from "./assembly.js";
 import { composeWorldOverview, convertWorldOverviewColors, readWorldOverviewTileIds, WORLD_OVERVIEW_SIDE, worldOverviewRgba, } from "./world-overview.js";
 /**
  * Preview the authored frame arrangement while validating the same source tiles as assembly.
@@ -228,6 +228,36 @@ function convertWorldOverviewPreview(input) {
         composedPngBase64: Buffer.from(rgbaNativePng(rgba, size, size)).toString("base64"),
     };
 }
+/** Display the source palette so distinct transparent indexes remain editable. */
+function convertSomPacked3bppPreview(input) {
+    if (input.output !== undefined && input.output !== "tiles") {
+        throw new Error(`Asset format '${input.format}' has no output '${input.output}'.`);
+    }
+    const { image, bytes } = convertSomPacked3bpp(input.source, input.options.tiles);
+    const { width, height, indexes, palette } = image;
+    const rgba = new Uint8Array(indexes.length * 4);
+    for (let pixel = 0; pixel < indexes.length; pixel++) {
+        rgba.set(palette[indexes[pixel]], pixel * 4);
+    }
+    const composed = Buffer.from(rgbaNativePng(rgba, width, height)).toString("base64");
+    return {
+        kind: "image",
+        sourceBytes: input.source.bytes.length,
+        encodedBytes: bytes.length,
+        format: input.format,
+        output: "tiles",
+        metadata: {
+            width,
+            height,
+            tiles: bytes.length / 24,
+            bytesPerTile: 24,
+            palette: "Native source indexes 0–7. Display colors come from the PNG.",
+        },
+        thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+        composedPngBase64: composed,
+        storagePngBase64: composed,
+    };
+}
 /** Game previews validate through the same portable codecs as assembly without publishing files. */
 export const somPreviewAdapters = Object.freeze([
     { formats: ["som.room"], convert: convertSomRoomPreview },
@@ -235,5 +265,6 @@ export const somPreviewAdapters = Object.freeze([
     { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },
     { formats: ["som.palette.bgr555"], convert: convertSomPalettePreview },
     { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview },
+    { formats: [SOM_PACKED_3BPP_FORMAT], convert: convertSomPacked3bppPreview },
 ]);
 //# sourceMappingURL=preview.js.map

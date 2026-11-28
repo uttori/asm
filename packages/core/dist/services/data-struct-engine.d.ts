@@ -5,6 +5,8 @@ import type { StructDefinition, StructEngine } from "./struct-engine.js";
 import type { TextEncodingEngine } from "./text-encoding-engine.js";
 /** Session hooks and services required to emit data struct tables and relocations. */
 export interface DataStructHost {
+    /** Plugin validators available to address-free dataType declarations. */
+    readonly environment?: Pick<import("../plugin/environment.js").AssemblerEnvironment, "getDataTypeValidator">;
     /** Optional module id stamped into link expressions for struct bases. */
     readonly moduleIdentity?: string;
     /** Lowers field expressions to link-time trees when relocations are emitted. */

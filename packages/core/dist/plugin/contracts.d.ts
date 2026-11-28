@@ -371,6 +371,16 @@ export interface ExpressionFunctionSignature {
     /** Most accepted arguments. Defaults to the parameter count, or unbounded when only the minimum is set. */
     readonly maximumArguments?: number;
 }
+/** Assembly-time check for an explicitly validated dataType, after all of its bytes resolve. */
+export interface DataTypeValidatorContribution {
+    /** Namespaced identifier used by a dataType declaration's validate clause. */
+    id: string;
+    /** Direct members use byte offsets relative to the detached record bytes. Omitted fields have no entry. Throw to reject emission. */
+    validate(bytes: Uint8Array, fields: ReadonlyMap<string, {
+        offset: number;
+        size: number;
+    }>): void;
+}
 /** Target mapping and read access supplied to a contributed expression function. */
 export interface ExpressionFunctionContext {
     /** Live session state. */
@@ -559,6 +569,8 @@ export interface PluginActivationContext<Options = unknown> {
     registerDirectiveSet(contribution: DirectiveSetContribution): void;
     /** Register an asset conversion format. */
     registerAssetFormat(contribution: AssetFormatContribution): void;
+    /** Register an opt-in check of a realized record and its field boundaries. */
+    registerDataTypeValidator(contribution: DataTypeValidatorContribution): void;
     /** Register a reversible asset byte transform. */
     registerAssetTransform(contribution: AssetTransformContribution): void;
     /** Register a named group of expression functions. */

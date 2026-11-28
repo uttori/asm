@@ -125,7 +125,7 @@ export const directiveCatalog = [
             syntax: "endstruct count value firstindex value",
         },
     ]),
-    descriptor("datatype", "Define a reusable record layout with scalar fields, nested objects and counted arrays.", "dataType Type\n  .field: dw\nendDataType", "struct"),
+    descriptor("datatype", "Define a reusable record layout with nested or optional fields and fixed, counted or initializer-sized arrays.", "dataType Type\n  .field: dw\nendDataType", "struct"),
     descriptor("enddatatype", "Close a reusable layout.", "endDataType", "struct"),
     descriptor("datastruct", "Emit an addressed record or place a named instance of a reusable data type.", "dataStruct Record[index], { field = value }\ndataStruct Name: Type, { field = value }", "struct"),
     descriptor("emit", "Emit an anonymous instance of a dataType.", "emit Type[, { field = value }]", "struct"),

@@ -211,7 +211,7 @@ try {
     );
     source = replaceOnce(
       source,
-      /(?<=dataStructs ChestTrapHandlers\n  \[0\] = \{\s+offset = )\$E26B\b/,
+      /(?<=dataStructs ChestTrapHandlers\n  \[0] = {\s+offset = )\$E26B\b/,
       "$E26C",
     );
     const tableStart = source.indexOf("dataStructs ChestTrapHandlers");

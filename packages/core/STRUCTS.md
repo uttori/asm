@@ -185,12 +185,23 @@ dataStruct FrameB: NormalFrame, {
 - `[N]` requires exactly N elements. A counted array references an earlier unsigned scalar
   field and requires a decimal `max`. Its initializer supplies the elements, including
   an empty array for count zero.
+- `.tile_words: dw[]` takes its length from the initializer and adds no count bytes.
+  An optional decimal bound such as `dw[] max 60` limits the number of elements.
+  Empty arrays are valid. Each realized record still fits within 65,536 bytes.
 - `countof(.parts)` derives the stored count from its array. With an explicit count,
   the value must match the initializer length. A scalar assigned in the layout is fixed
   for every instance. Omit fixed and derived fields from instance initializers.
-- `.center: Point if .half_extents` stores the scalar or object only when the earlier
+- `.collision_bytes: db[] max 6 optional` emits the field only if the initializer
+  supplies it. Omitted fields occupy zero bytes and create no member labels.
+  Scalars, arrays and nested layouts can all be optional. An omitted counted array
+  contributes zero to its stored count.
+- `.center: Point if .half_extents` stores the field only when the earlier
   unsigned scalar is nonzero. Supply the optional member exactly when required. The
   assembler sizes the record from the initializer and checks the marker at assembly time.
+- `dataType Frame validate som.body-frame` selects a registered plugin validator.
+  During emission it receives the resolved record bytes and the offset and size
+  of each supplied direct field. Validation also runs for nested and anonymous
+  instances. A validated record requires assembly-time values for all its bytes.
 - Placement advances by the realized byte length. `dataStructs` continues to address
   indexed records of fixed stride. Legacy `struct` and `dataStruct Record[index]`
   keep their existing address and reflection rules.
@@ -207,7 +218,7 @@ initializer when every field has a fixed value. Use a named `dataStruct` for
 addressable member labels.
 
 `text Encoding, "literal"` emits from an explicit, source-declared codebook.
-The same encoder produces a byte-array value for a fixed or counted `db` field
+The same encoder produces a byte-array value for a `db` array field
 via `encode(Encoding, "literal")`. A derived count measures encoded bytes,
 including framing.
 

@@ -12,6 +12,7 @@ const SCALARS = {
     s24: { width: 3, signed: true },
     s32: { width: 4, signed: true },
 };
+/** Preserve the source spelling for attribution alongside its parsed expression. */
 const scalarValue = (text) => ({
     text,
     expression: parseDirectiveExpression(text),
@@ -22,45 +23,53 @@ export function visitDataTypeExpressions(initializer, visitor) {
 }
 /** Retain nested objects and arrays while using the regular assembler expression parser for leaves. */
 function parseValue(text, depth = 0, start = 0, visitor) {
-    if (depth > 64)
+    if (depth > 64) {
         throw new Error("Initializer nesting exceeds 64 levels.");
+    }
     const items = () => {
         let next = 1;
         return splitInitializerList(text.slice(1, -1)).map((item) => {
-            if (!visitor)
+            if (!visitor) {
                 return { text: item, offset: 0 };
+            }
             const index = text.indexOf(item, next);
             next = index + item.length;
             return { text: item, offset: start + index };
         });
     };
     if (text.startsWith("[")) {
-        if (!text.endsWith("]"))
+        if (!text.endsWith("]")) {
             throw new Error("Unclosed array initializer.");
+        }
         return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
     }
     if (!text.startsWith("{")) {
         const encodedText = parseEncodedTextExpression(text);
-        if (encodedText)
+        if (encodedText) {
             return { encodedText };
+        }
         visitor?.(text, start);
         return scalarValue(text);
     }
-    if (!text.endsWith("}"))
+    if (!text.endsWith("}")) {
         throw new Error("Unclosed record initializer.");
+    }
     const record = new Map();
     for (const item of items()) {
         const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
-        if (!match)
+        if (!match) {
             throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
+        }
         const [, name, value] = match;
-        if (record.has(name))
+        if (record.has(name)) {
             throw new Error(`Duplicate initializer field '${name}'.`);
+        }
         const valueOffset = item.offset + item.text.length - value.length;
         record.set(name, parseValue(value, depth + 1, valueOffset, visitor));
     }
     return record;
 }
+/** Inclusive range for a signed or unsigned scalar of the declared width. */
 function byteRange({ width, signed }) {
     const upper = 2 ** (width * 8 - Number(signed));
     return { minimum: signed ? -upper : 0, maximum: upper - 1 };
@@ -80,40 +89,66 @@ export class DataTypeEngine {
         this.emitted.clear();
     }
     /** Install a closed layout. A field can use a scalar or a previously declared layout. */
-    define(name, declarations) {
+    define(name, declarations, validatorId) {
         if (!/^[A-Z_a-z]\w*$/.test(name) || this.types.has(name) || !declarations.length) {
             throw new Error(`Invalid or duplicate dataType '${name}'.`);
+        }
+        const validator = validatorId === undefined
+            ? undefined
+            : this.host.environment?.getDataTypeValidator(validatorId);
+        if (validatorId !== undefined && !validator) {
+            throw new Error(`Unknown dataType validator '${validatorId}' for '${name}'.`);
         }
         const fields = [];
         let depth = 1;
         for (const line of declarations) {
-            const match = /^\.([A-Z_a-z]\w*):\s*(\w+)(?:\[(\d+|\.[A-Z_a-z]\w*)\])?(?:\s+max\s+(\d+))?(?:\s+if\s+\.([A-Z_a-z]\w*))?(?:\s*=\s*(.+))?$/i.exec(line);
-            if (!match)
+            const match = line.match(
+            // oxlint-disable-next-line security/detect-unsafe-regex -- Each optional clause starts with a distinct delimiter or keyword on a single declaration line.
+            /^\.([_a-z]\w*):\s*(\w+)(?:\[(\d*|\.[_a-z]\w*)])?(?:\s+max\s+(\d+))?(?:\s+(?:(optional)|if\s+\.([_a-z]\w*)))?(?:\s*=\s*(.+))?$/i);
+            if (!match) {
                 throw new Error(`Invalid dataType field in '${name}': ${line}`);
-            const [, fieldName, elementName, length, maximum, presentIf, defaultText] = match;
+            }
+            const [, fieldName, elementName] = match;
+            const length = match.at(3);
+            const maximum = match.at(4);
+            const optional = match.at(5);
+            const presentIf = match.at(6);
+            const defaultText = match.at(7);
             const element = Object.hasOwn(SCALARS, elementName.toLowerCase())
                 ? SCALARS[elementName.toLowerCase()]
                 : this.types.get(elementName);
             if (!element || fields.some((field) => field.name === fieldName)) {
                 throw new Error(`Unknown type or duplicate field in '${name}.${fieldName}'.`);
             }
-            if ("depth" in element)
+            if ("depth" in element) {
                 depth = Math.max(depth, element.depth + 1);
+            }
             const field = { name: fieldName, element };
+            if (optional || presentIf) {
+                if (defaultText !== undefined) {
+                    throw new Error(`Optional field '${name}.${fieldName}' cannot have a derived or fixed value.`);
+                }
+                field.optional = presentIf ?? true;
+            }
             if (presentIf !== undefined) {
                 const marker = fields.find((previous) => previous.name === presentIf);
                 if (!marker ||
                     marker.array !== undefined ||
-                    marker.presentIf !== undefined ||
+                    marker.optional !== undefined ||
                     !("width" in marker.element) ||
-                    marker.element.signed ||
-                    length !== undefined ||
-                    defaultText !== undefined) {
+                    marker.element.signed) {
                     throw new Error(`Expected an earlier unsigned scalar for the optional field '${name}.${fieldName}'.`);
                 }
-                field.presentIf = presentIf;
             }
-            if (length?.startsWith(".")) {
+            if (length === "") {
+                // A bound limits initializer elements without adding a serialized count.
+                const max = maximum === undefined ? MAX_BYTES : Number(maximum);
+                if (!Number.isSafeInteger(max) || max > MAX_BYTES) {
+                    throw new Error(`Invalid initializer array bound for '${name}.${fieldName}'.`);
+                }
+                field.array = { max };
+            }
+            else if (length?.startsWith(".")) {
                 const countField = length.slice(1);
                 const count = fields.find((previous) => previous.name === countField);
                 const max = Number(maximum);
@@ -130,70 +165,92 @@ export class DataTypeEngine {
                 field.array = { countField, max };
             }
             else {
-                if (maximum !== undefined)
-                    throw new Error("max requires a counted dataType array.");
+                if (maximum !== undefined) {
+                    throw new Error("max requires a variable-length dataType array.");
+                }
                 if (length !== undefined) {
                     field.array = Number(length);
-                    if (field.array < 1 || field.array > MAX_BYTES)
+                    if (field.array < 1 || field.array > MAX_BYTES) {
                         throw new Error("Invalid fixed array size.");
+                    }
                 }
             }
             if (defaultText !== undefined) {
                 if (field.array !== undefined || !("width" in element)) {
                     throw new Error("Only scalar dataType fields can have derived or fixed values.");
                 }
-                const derived = /^countof\(\.([A-Z_a-z]\w*)\)$/i.exec(defaultText);
-                if (derived)
+                const derived = /^countof\(\.([_a-z]\w*)\)$/i.exec(defaultText);
+                if (derived) {
                     field.countOf = derived[1];
-                else
+                }
+                else {
                     field.defaultValue = scalarValue(defaultText);
+                }
             }
             fields.push(field);
         }
         for (const field of fields) {
-            if (!field.countOf)
+            if (!field.countOf) {
                 continue;
+            }
             const array = fields.find((candidate) => candidate.name === field.countOf)?.array;
             if (typeof array !== "object" || array.countField !== field.name) {
                 throw new Error(`countof in '${name}.${field.name}' must name its counted array.`);
             }
         }
-        if (depth > 32)
+        if (depth > 32) {
             throw new Error("dataType nesting exceeds 32 levels.");
-        this.types.set(name, { fields, depth });
+        }
+        this.types.set(name, { fields, depth, validator });
     }
     /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */
-    emit(name, typeName, initializer) {
-        const layout = this.types.get(typeName);
-        if (!layout)
+    emit(instanceName, typeName, initializer) {
+        const rootLayout = this.types.get(typeName);
+        if (!rootLayout) {
             throw new Error(`Unknown dataType '${typeName}'.`);
+        }
         const parsed = this.initializers.get(initializer) ?? parseValue(initializer);
         this.initializers.set(initializer, parsed);
         const leaves = [];
+        // Defer record checks until forward references resolve, before committing any bytes or fixups.
+        const checks = [];
         let size = 0;
-        const push = (name, scalar, value, expectedCount, expectedPresence) => {
+        const push = (name, scalar, value, mustResolve, expectedCount, expectedPresence) => {
             if (value instanceof Map || Array.isArray(value) || "encodedText" in value) {
                 throw new Error(`Field '${name}' requires a scalar.`);
             }
-            if (size + scalar.width > MAX_BYTES)
+            if (size + scalar.width > MAX_BYTES) {
                 throw new Error("dataStruct exceeds 65536 bytes.");
-            leaves.push({ name, offset: size, scalar, value, expectedCount, expectedPresence });
+            }
+            leaves.push({
+                name,
+                offset: size,
+                scalar,
+                value,
+                mustResolve,
+                expectedCount,
+                expectedPresence,
+            });
             size += scalar.width;
         };
-        const visit = (layout, record, prefix) => {
-            if (!(record instanceof Map))
+        const visit = (layout, record, prefix, validatedParent = false) => {
+            const mustResolve = validatedParent || layout.validator !== undefined;
+            if (!(record instanceof Map)) {
                 throw new Error(`Field '${prefix}' requires an object.`);
+            }
             const knownFields = new Set(layout.fields.map((field) => field.name));
             for (const key of record.keys()) {
-                if (!knownFields.has(key))
+                if (!knownFields.has(key)) {
                     throw new Error(`Unknown initializer field '${prefix}.${key}'.`);
+                }
             }
             const counts = new Map();
             const presence = new Map();
             // Size from the initializer before symbols are resolved. Enforce the marker during emission.
-            for (const { name, presentIf } of layout.fields) {
-                if (presentIf === undefined)
+            for (const { name, optional: presentIf } of layout.fields) {
+                if (typeof presentIf !== "string") {
                     continue;
+                }
                 const present = record.has(name);
                 if (presence.has(presentIf) && presence.get(presentIf) !== present) {
                     throw new Error(`Fields conditioned on '${prefix}.${presentIf}' must be supplied together.`);
@@ -203,28 +260,35 @@ export class DataTypeEngine {
             let values = record;
             for (const { name, array, element } of layout.fields) {
                 const input = record.get(name);
-                if (!input || input instanceof Map || Array.isArray(input) || !("encodedText" in input))
+                if (!input || input instanceof Map || Array.isArray(input) || !("encodedText" in input)) {
                     continue;
+                }
                 if (array === undefined || !("width" in element) || element.width !== 1 || element.signed) {
                     throw new Error(`encode() requires a byte-array field in '${prefix}.${name}'.`);
                 }
                 const bytes = this.host.textEncoding?.encode(input.encodedText);
-                if (!bytes)
+                if (!bytes) {
                     throw new Error("Text encoding is unavailable in this dataType host.");
+                }
                 // Keep the cached initializer immutable and derive counts from the encoded bytes.
-                if (values === record)
+                if (values === record) {
                     values = new Map(record);
+                }
                 values.set(name, bytes.map((byte) => ({
                     text: String(byte),
                     expression: { type: "literal", value: String(byte), numericValue: byte },
                 })));
             }
-            for (const { name, array } of layout.fields) {
-                if (typeof array !== "object")
+            for (const { name, array, optional } of layout.fields) {
+                if (typeof array !== "object") {
                     continue;
-                const items = values.get(name);
+                }
+                const items = values.get(name) ?? (optional ? [] : undefined);
                 if (!Array.isArray(items) || items.length > array.max) {
                     throw new Error(`Field '${prefix}.${name}' requires at most ${array.max} array elements.`);
+                }
+                if (array.countField === undefined) {
+                    continue;
                 }
                 const previous = counts.get(array.countField);
                 if (previous !== undefined && previous !== items.length) {
@@ -232,18 +296,30 @@ export class DataTypeEngine {
                 }
                 counts.set(array.countField, items.length);
             }
+            const start = size;
+            const spans = layout.validator && this.host.canEmitBytes
+                ? new Map()
+                : undefined;
             for (const field of layout.fields) {
+                const fieldStart = size;
                 const path = `${prefix}.${field.name}`;
                 let value = values.get(field.name);
                 if (field.countOf || field.defaultValue) {
-                    if (value !== undefined)
+                    if (value !== undefined) {
                         throw new Error(`Field '${path}' has a derived or fixed value.`);
+                    }
                     value = field.defaultValue ?? scalarValue(String(counts.get(field.name)));
                 }
-                if (value === undefined && field.presentIf !== undefined)
+                if (value === undefined && field.optional !== undefined) {
+                    // A nonempty counted array needs its count in the byte stream even if that scalar is optional.
+                    if (counts.get(field.name)) {
+                        throw new Error(`Missing stored count '${path}'.`);
+                    }
                     continue;
-                if (value === undefined)
+                }
+                if (value === undefined) {
                     throw new Error(`Missing initializer field '${path}'.`);
+                }
                 if (field.array !== undefined) {
                     if (!Array.isArray(value) ||
                         (typeof field.array === "number" && value.length !== field.array)) {
@@ -251,26 +327,33 @@ export class DataTypeEngine {
                     }
                     for (const [index, item] of value.entries()) {
                         const itemPath = `${path}[${index}]`;
-                        if ("width" in field.element)
-                            push(itemPath, field.element, item);
-                        else
-                            visit(field.element, item, itemPath);
+                        if ("width" in field.element) {
+                            push(itemPath, field.element, item, mustResolve);
+                        }
+                        else {
+                            visit(field.element, item, itemPath, mustResolve);
+                        }
                     }
                 }
                 else if ("width" in field.element) {
-                    push(path, field.element, value, counts.get(field.name), presence.get(field.name));
+                    push(path, field.element, value, mustResolve, counts.get(field.name), presence.get(field.name));
                 }
                 else {
-                    visit(field.element, value, path);
+                    visit(field.element, value, path, mustResolve);
                 }
+                spans?.set(field.name, { offset: fieldStart - start, size: size - fieldStart });
+            }
+            if (layout.validator && spans) {
+                checks.push({ path: prefix, start, end: size, fields: spans, validator: layout.validator });
             }
         };
-        visit(layout, parsed, name ?? typeName);
-        if (name !== undefined) {
-            if (this.emitted.has(name))
-                throw new Error(`Duplicate dataStruct instance '${name}'.`);
-            this.emitted.add(name);
-            this.host.recordDataInstance?.(name, 0, size);
+        visit(rootLayout, parsed, instanceName ?? typeName);
+        if (instanceName !== undefined) {
+            if (this.emitted.has(instanceName)) {
+                throw new Error(`Duplicate dataStruct instance '${instanceName}'.`);
+            }
+            this.emitted.add(instanceName);
+            this.host.recordDataInstance?.(instanceName, 0, size);
             for (const leaf of leaves) {
                 this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);
             }
@@ -280,17 +363,23 @@ export class DataTypeEngine {
             return;
         }
         // Resolve and range-check the entire instance before handing bytes or fixups to the writer.
-        const bytes = new Array(size).fill(0);
+        const bytes = Array.from({ length: size }, () => 0);
         const fixups = [];
-        for (const { name, offset, scalar, value, expectedCount, expectedPresence } of leaves) {
+        for (const { name, offset, scalar, value, mustResolve, expectedCount, expectedPresence, } of leaves) {
             const range = byteRange(scalar);
             const symbolic = this.host.moduleIdentity !== undefined &&
                 this.host.compileLinkExpression?.(value.expression);
             if (symbolic && symbolic.kind !== "constant") {
-                if (expectedCount !== undefined)
+                if (expectedCount !== undefined) {
                     throw new Error(`Count '${name}' must be known at assembly time.`);
-                if (expectedPresence !== undefined)
+                }
+                if (expectedPresence !== undefined) {
                     throw new Error(`Presence marker '${name}' must be known at assembly time.`);
+                }
+                // A validator must never inspect a placeholder for a link-time relocation.
+                if (mustResolve) {
+                    throw new Error(`Validated field '${name}' must be known at assembly time.`);
+                }
                 fixups.push({ expression: symbolic, encoding: { ...range, ...scalar } });
                 continue;
             }
@@ -307,17 +396,27 @@ export class DataTypeEngine {
             for (let byte = 0; byte < scalar.width; byte++) {
                 bytes[offset + byte] = Math.floor(number / 2 ** (8 * byte)) & 0xff;
             }
-            if (symbolic)
+            if (symbolic) {
                 fixups.push({ expression: symbolic, encoding: { ...range, ...scalar } });
+            }
         }
-        if (name !== undefined) {
+        for (const { path, start, end, fields, validator } of checks) {
+            try {
+                validator.validate(Uint8Array.from(bytes.slice(start, end)), fields);
+            }
+            catch (cause) {
+                throw new Error(`Invalid '${path}' (${validator.id}): ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+            }
+        }
+        if (instanceName !== undefined) {
             for (const leaf of leaves) {
                 this.host.recordStructField?.(leaf.name, leaf.value.text, leaf.offset, leaf.scalar.width);
             }
         }
         if (this.host.moduleIdentity !== undefined && this.host.writeRelocation) {
-            for (const fixup of fixups)
+            for (const fixup of fixups) {
                 this.host.writeRelocation(fixup.expression, fixup.encoding);
+            }
         }
         else {
             this.host.outputWriter.writeBytes(bytes);

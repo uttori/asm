@@ -53,7 +53,7 @@ export async function readSnesGenerationRom(
       );
     }
   }
-  if (copier) files.unshift(copier);
+  if (copier) {files.unshift(copier);}
   const blobs = await readGenerationBlobs(
     repository,
     files.map((file) => file.blob),

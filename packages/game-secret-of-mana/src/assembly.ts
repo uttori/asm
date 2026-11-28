@@ -8,10 +8,12 @@ import {
   readPcmAudio,
   type PcmAudio,
 } from "@uttori/asm-assets/audio";
-import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
+import { pngImporter, readAssetPng, withImageEncoders } from "@uttori/asm-assets/image";
+import { decodeBodyFrame } from "@uttori/asm-assets/secret-of-mana/som-body-frame";
 import { convertBossImage as encodeNativeBossImage } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import { decodePlanarTiles, encodePlanarTiles, snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core";
+import type { DataTypeValidatorContribution } from "@uttori/asm-core/plugin";
 export { readBossNativeReference } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import type { AssetInput, AssetOutput } from "@uttori/asm-assets";
 import {
@@ -290,6 +292,37 @@ export function encodeActor3bppNative(tiles: readonly (readonly (readonly number
   return bytes;
 }
 
+/** Indexed PNGs in native tile order preserve all eight source indexes. */
+export const SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
+
+/** Read an 8×8 tile grid in row-major order within its allocated tile count. */
+export function convertSomPacked3bpp(source: AssetInput, expectedTiles: unknown) {
+  const png = readAssetPng(source.bytes);
+  if (png.colorType !== 3) {
+    throw new Error("Packed 3bpp tiles require an indexed PNG.");
+  }
+  const image = png.toIndexed({ copy: false });
+  const { width, height, indexes } = image;
+  if (width % 8 || height % 8) {
+    throw new Error("Packed 3bpp images require complete 8×8 tiles.");
+  }
+  const tileCount = (width * height) / 64;
+  if (tileCount !== expectedTiles) {
+    throw new Error(
+      `Packed 3bpp image has ${tileCount} tiles. Set tiles to the allocated count and keep the canvas within it.`,
+    );
+  }
+  const columns = width / 8;
+  const tiles = Array.from({ length: tileCount }, (_, tile) => {
+    const first = Math.floor(tile / columns) * 8 * width + (tile % columns) * 8;
+    return Array.from({ length: 8 }, (_, row) => {
+      const start = first + row * width;
+      return Array.from(indexes.subarray(start, start + 8));
+    });
+  });
+  return { image, bytes: encodeActor3bppNative(tiles) };
+}
+
 /**
  * Decode authored tiles to 4bpp group indexes, refusing lossy 6/7 aliases.
  * @param bytes Interleaved 3bpp tiles.
@@ -335,6 +368,51 @@ const imageOptions = (options: Readonly<Record<string, unknown>>) => {
   return rest;
 };
 
+/** Check authored field boundaries against the cursor used by the native sprite reader. */
+function bodyFrameValidator(borrowedCollision: boolean): DataTypeValidatorContribution {
+  return {
+    id: borrowedCollision ? "som.body-frame.borrowed-collision" : "som.body-frame",
+    validate(bytes, fields) {
+      // One stored frame borrows the two collision bytes at the next frame's start.
+      // The decoder needs their extent only. Their values and ownership belong to the neighbor.
+      const input = borrowedCollision ? new Uint8Array(bytes.length + 2) : bytes;
+      if (borrowedCollision) {
+        input.set(bytes);
+      }
+      const frame = decodeBodyFrame(input);
+      const tiles = fields.get("tile_words") ?? fields.get("tile_offsets");
+      const blocks = fields.get("block_offsets");
+      const collision = fields.get("collision_bytes");
+      const blockStart = frame.coordinateOffsets[0].y;
+      if (
+        fields.get("header")?.offset !== 0 ||
+        fields.get("header")?.size !== 1 ||
+        tiles?.offset !== 1 ||
+        tiles.size !== blockStart - 1
+      ) {
+        throw new Error(
+          "Stored tile words must end exactly where the native reader finishes the last block's tiles.",
+        );
+      }
+      if (blocks?.offset !== blockStart || blocks.size !== frame.groups * 2) {
+        throw new Error("Block coordinates must supply one Y/X pair per header group.");
+      }
+      const tail = frame.collisionBytes.length;
+      if (borrowedCollision) {
+        if (tail !== 2 || collision || blockStart + blocks.size !== bytes.length) {
+          throw new Error("Expected two collision bytes owned by the following frame.");
+        }
+      } else if (
+        tail === 0
+          ? collision !== undefined
+          : collision?.size !== tail || collision.offset !== bytes.length - tail
+      ) {
+        throw new Error("Collision field must match the presence and width in the frame header.");
+      }
+    },
+  };
+}
+
 /** Install native SoM policy with independently registered source representations, including future editor codecs. */
 export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
   return definePlugin({
@@ -346,6 +424,8 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
       requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }],
     },
     activate(context) {
+      context.registerDataTypeValidator(bodyFrameValidator(false));
+      context.registerDataTypeValidator(bodyFrameValidator(true));
       context.registerAssetFormat({
         id: "som.dialogue.script",
         version: "1.0.0",
@@ -443,6 +523,15 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             normalized.catalog,
           );
           return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+        },
+      });
+      context.registerAssetFormat({
+        id: SOM_PACKED_3BPP_FORMAT,
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source, options) {
+          const { bytes } = convertSomPacked3bpp(source, options.tiles);
+          return { primaryOutput: "tiles", outputs: { tiles: { bytes } } };
         },
       });
       context.registerAssetFormat({

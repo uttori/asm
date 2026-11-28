@@ -32,6 +32,7 @@ import {
 } from "@uttori/asm-disassembler";
 import {
   type SourceGenerationOptions,
+  type SourceGenerationFile,
   openSourceProject,
   sourceProjectLocalInputs,
   synchronizeSourceResearch,
@@ -41,6 +42,7 @@ import {
   acceptedSourceGeneration,
   hasSourceGenerationParent,
   readSourceGenerationInputs,
+  readSourceBlobs,
   verifySourceGeneration,
   sourceGit,
   sourceStatus,
@@ -255,6 +257,16 @@ function generationRecipe(project: SourceProject): GenerationRecipe {
     ) {
       throw new Error("Pristine assets require one immutable original blob or ROM extraction.");
     }
+    if (
+      asset.inline !== undefined &&
+      (asset.inline !== true ||
+        recipe.format !== "uttori-snes-generation-inputs" ||
+        !asset.originalBlob ||
+        !asset.path.startsWith(`${recipe.sourceRoot}/assets/native/`) ||
+        !asset.path.endsWith(".asm"))
+    ) {
+      throw new Error("Inline assembly requires an immutable SNES native source blob.");
+    }
   }
   if (
     new Set(recipe.pristineAssets.map((asset) => asset.path)).size !== recipe.pristineAssets.length
@@ -309,7 +321,7 @@ async function generationInputs(
   const linked =
     assembly === "linked" ||
     (isRecord(configuration) && typeof configuration.linkProject === "string");
-  const inputFiles = [
+  const inputFiles: SourceGenerationFile[] = [
     ...recipes.map((file) => ({ ...file, path: `${recipe.sourceRoot}/${file.path}` })),
     ...project.research.files.map((file) => {
       const bytes = fs.readFileSync(path.join(project.repository.root, file.path));
@@ -325,6 +337,21 @@ async function generationInputs(
       bytes: Buffer.from(canonicalJson(captureSnapshot.catalog)),
     },
   ];
+  const inlineAssets = recipe.pristineAssets.filter((asset) => asset.inline);
+  if (inlineAssets.length) {
+    // The input archive keeps inline bodies reachable in Git without publishing duplicate files.
+    const blobs = await readSourceBlobs(
+      project.repository,
+      inlineAssets.map((asset) => asset.originalBlob!),
+    );
+    for (const asset of inlineAssets) {
+      const bytes = blobs.get(asset.originalBlob!)!;
+      if (sourceContentHash(bytes) !== asset.sha256) {
+        throw new Error(`Inline assembly does not match its declared identity: ${asset.path}`);
+      }
+      inputFiles.push({ path: asset.path, bytes });
+    }
+  }
   const configFile = path.join(project.repository.root, project.configuration.buildConfig);
   const loaded = await host.loadEnvironment(configFile);
   let toolchain;

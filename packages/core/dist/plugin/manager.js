@@ -213,6 +213,7 @@ export class PluginManager {
     #outputFormats = [];
     #directiveSets = [];
     #assetFormats = [];
+    #dataTypeValidators = [];
     #assetTransforms = [];
     #expressionSets = [];
     #lifecycles = [];
@@ -395,6 +396,7 @@ export class PluginManager {
             outputFormats: [],
             directiveSets: [],
             assetFormats: [],
+            dataTypeValidators: [],
             assetTransforms: [],
             expressionSets: [],
             lifecycles: [],
@@ -425,6 +427,7 @@ export class PluginManager {
             registerOutputFormat: (contribution) => add(transaction.outputFormats, contribution),
             registerDirectiveSet: (contribution) => add(transaction.directiveSets, contribution),
             registerAssetFormat: (contribution) => add(transaction.assetFormats, contribution),
+            registerDataTypeValidator: (contribution) => add(transaction.dataTypeValidators, contribution),
             registerAssetTransform: (contribution) => add(transaction.assetTransforms, contribution),
             registerExpressionSet: (contribution) => add(transaction.expressionSets, contribution),
             registerLifecycle: (contribution) => add(transaction.lifecycles, contribution),
@@ -449,6 +452,7 @@ export class PluginManager {
             ...transaction.outputFormats,
             ...transaction.directiveSets,
             ...transaction.assetFormats,
+            ...transaction.dataTypeValidators,
             ...transaction.assetTransforms,
             ...transaction.expressionSets,
             ...transaction.lifecycles,
@@ -560,6 +564,11 @@ export class PluginManager {
                 }
             }
         }
+        for (const record of transaction.dataTypeValidators) {
+            if (typeof record.value.validate !== "function") {
+                this.#malformed(transaction, record);
+            }
+        }
         for (const record of transaction.assetFormats) {
             validateAliases(record.value.aliases, transaction.manifest.id, record.contributionId);
             const optionSchema = record.value.optionSchema;
@@ -664,6 +673,7 @@ export class PluginManager {
             transaction.outputFormats,
             transaction.directiveSets,
             transaction.assetFormats,
+            transaction.dataTypeValidators,
             transaction.assetTransforms,
             transaction.expressionSets,
             transaction.lifecycles,
@@ -701,6 +711,9 @@ export class PluginManager {
         for (const record of transaction.assetFormats) {
             this.#assetFormats.push(record);
         }
+        for (const record of transaction.dataTypeValidators) {
+            this.#dataTypeValidators.push(record);
+        }
         for (const record of transaction.assetTransforms) {
             this.#assetTransforms.push(record);
         }
@@ -736,6 +749,7 @@ export class PluginManager {
             outputFormats: Object.freeze([...this.#outputFormats]),
             directiveSets: Object.freeze([...this.#directiveSets]),
             assetFormats: Object.freeze([...this.#assetFormats]),
+            dataTypeValidators: Object.freeze([...this.#dataTypeValidators]),
             assetTransforms: Object.freeze([...this.#assetTransforms]),
             expressionSets: Object.freeze([...this.#expressionSets]),
             lifecycles: Object.freeze([...this.#lifecycles]),

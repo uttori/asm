@@ -5,6 +5,7 @@ import type {
   ArchitectureContribution,
   AssetFormatContribution,
   AssetTransformContribution,
+  DataTypeValidatorContribution,
   ArchitectureSummary,
   AssemblerPluginManifest,
   DirectiveSetContribution,
@@ -54,6 +55,8 @@ export interface EnvironmentContributions {
   readonly directiveSets: readonly OwnedContribution<DirectiveSetContribution>[];
   /** Optional asset format plugins registered before environment freeze. */
   readonly assetFormats?: readonly OwnedContribution<AssetFormatContribution>[];
+  /** Record validators explicitly selected by source declarations. */
+  readonly dataTypeValidators?: readonly OwnedContribution<DataTypeValidatorContribution>[];
   /** Optional asset transform plugins registered before environment freeze. */
   readonly assetTransforms?: readonly OwnedContribution<AssetTransformContribution>[];
   /** Expression function libraries exposed to the math evaluator. */
@@ -220,6 +223,10 @@ export class AssemblerEnvironment {
   readonly #addressSpaces: ReadonlyMap<string, OwnedContribution<AddressSpaceContribution>>;
   readonly #outputFormats: ReadonlyMap<string, OwnedContribution<OutputFormatContribution>>;
   readonly #directiveSets: ReadonlyMap<string, OwnedContribution<DirectiveSetContribution>>;
+  readonly #dataTypeValidators: ReadonlyMap<
+    string,
+    OwnedContribution<DataTypeValidatorContribution>
+  >;
   readonly #assetFormats: ReadonlyMap<string, OwnedContribution<AssetFormatContribution>>;
   readonly #assetTransforms: ReadonlyMap<string, OwnedContribution<AssetTransformContribution>>;
   readonly #assetFormatAliases: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -230,6 +237,11 @@ export class AssemblerEnvironment {
   readonly #targetAliases: ReadonlyMap<string, string>;
   readonly #architectureAliasesByTarget: ReadonlyMap<string, ReadonlyMap<string, string>>;
   readonly #targetRecords: readonly OwnedContribution<TargetContribution>[];
+
+  /** Look up a registered validator when installing a source layout. */
+  getDataTypeValidator(id: string): Readonly<DataTypeValidatorContribution> | undefined {
+    return this.#dataTypeValidators.get(canonical(id))?.value;
+  }
 
   /**
    * Indexes contributions, checks target alias uniqueness, then validates every target.
@@ -245,6 +257,7 @@ export class AssemblerEnvironment {
     this.#addressSpaces = toMap(contributions.addressSpaces);
     this.#outputFormats = toMap(contributions.outputFormats);
     this.#directiveSets = toMap(contributions.directiveSets);
+    this.#dataTypeValidators = toMap(contributions.dataTypeValidators ?? []);
     this.#assetFormats = toMap(contributions.assetFormats ?? []);
     this.#assetTransforms = toMap(contributions.assetTransforms ?? []);
     this.#expressionSets = toMap(contributions.expressionSets);

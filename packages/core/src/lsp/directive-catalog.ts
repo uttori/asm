@@ -174,7 +174,7 @@ export const directiveCatalog: DirectiveDescriptor[] = [
   ),
   descriptor(
     "datatype",
-    "Define a reusable record layout with scalar fields, nested objects and counted arrays.",
+    "Define a reusable record layout with nested or optional fields and fixed, counted or initializer-sized arrays.",
     "dataType Type\n  .field: dw\nendDataType",
     "struct",
   ),

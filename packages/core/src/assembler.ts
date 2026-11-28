@@ -5266,18 +5266,25 @@ export class Assembler {
 
     if (node.kind === "capture") {
       if (node.captureKind === "dataType") {
-        const [, name] = node.header.words;
-        if (node.header.words.length !== 2 || !node.footer || node.footer.words.length !== 1) {
-          throw new Error("Expected dataType Name followed by fields and endDataType.");
+        const [, name, clause, validator] = node.header.words;
+        const validated = node.header.words.length === 4 && clause.toLowerCase() === "validate";
+        if (
+          (node.header.words.length !== 2 && !validated) ||
+          !node.footer ||
+          node.footer.words.length !== 1
+        ) {
+          throw new Error(
+            "Expected dataType Name [validate plugin.id] followed by fields and endDataType.",
+          );
         }
         const declarations = node.commands.map((command) => {
-          if (!("source" in command)) throw new Error("Expected a dataType field.");
+          if (!("source" in command)) {throw new Error("Expected a dataType field.");}
           return command.command;
         });
-        this.structEngine.typed.define(name, declarations);
+        this.structEngine.typed.define(name, declarations, validator);
         this.recordSymbolDefinition("struct", name);
         for (const command of node.commands) {
-          if (!("source" in command)) continue;
+          if (!("source" in command)) {continue;}
           const field = /^\.(\w+):/.exec(command.command)?.[1];
           if (field) {
             this.currentFile = command.source.file;

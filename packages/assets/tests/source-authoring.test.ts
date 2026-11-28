@@ -289,3 +289,49 @@ test("standalone in-memory assembly accepts future codecs and shares a pure pale
   }
   t.deepEqual(outputs[0], outputs[1]);
 });
+
+test("actor frame validation follows the clipped last run and rejects misplaced fields", async (t) => {
+  const manager = new PluginManager();
+  t.teardown(() => manager.dispose());
+  await manager.activatePlugins([{ plugin: snesPlugin }, { plugin: createSomAssetPlugin() }]);
+  const environment = manager.freeze();
+  const assemble = (source: string) => {
+    const assembler = new Assembler({ environment, target: "snes.sfc" });
+    try {
+      assembler.assembleSource(source, "body.asm");
+      return [...assembler.getBinaryOutput()];
+    } finally {
+      assembler.dispose();
+    }
+  };
+  const source = `hirom
+org $C00000
+dataType Body validate som.body-frame
+  .header: db
+  .tile_words: dw[]
+  .block_offsets: db[]
+  .collision_bytes: db[] optional
+endDataType
+dataType Group
+  .frames: Body[]
+endDataType
+dataStruct Pair: Group, { frames = [
+  { header = 4, tile_words = [$800F], block_offsets = [0,0,0,0,0,0,0,0] },
+  { header = $24, tile_words = [1,$C00F], block_offsets = [1,2,3,4,5,6,7,8], collision_bytes = [9,10] }
+] }
+assert Pair.frames[1].block_offsets[0] == $C00010`;
+  t.deepEqual(
+    assemble(source),
+    [4, 15, 128, 0, 0, 0, 0, 0, 0, 0, 0, 36, 1, 0, 15, 192, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  );
+  for (const invalid of [
+    source.replace("[$800F]", "[$800E]"),
+    source.replace("[1,$C00F]", "[$800F,1]"),
+    // The resulting bytes still decode. Only the authored tile/coordinate boundary is wrong.
+    source.replace("[$800F], block_offsets = [0,0,", "[$800F,0], block_offsets = ["),
+    source.replace(", collision_bytes = [9,10]", ""),
+    source.replace("header = 4,", "header = 4, collision_bytes = [],"),
+  ]) {
+    t.throws(() => assemble(invalid), { message: /Invalid 'Pair\.frames\[\d]'.*som\.body-frame/ });
+  }
+});

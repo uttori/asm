@@ -86,6 +86,7 @@ import {
   renderSnesStructInitializerFields,
   SNES_STRUCT_DEFINES_SOURCE,
   SNES_STRUCT_MAP_SOURCE,
+  type LoadedSnesStructMap,
   type SnesStructRomField,
   type SnesStructRomRecord,
 } from "./struct-map.js";
@@ -115,6 +116,8 @@ export interface SnesSourceExportOptions {
   readonly sourceProjectSha256: string;
   /** Complete variants grouped in ascending explicit file-offset order. Consumed inside the caller's SQL read snapshot. */
   readonly instructionGroups?: Iterable<readonly InstructionExportRecord[]>;
+  /** Verified native assets whose source is emitted within the bank, keyed by source-relative path. */
+  readonly inlineAssembly?: ReadonlyMap<string, string>;
 }
 
 /** One accepted instruction variant scheduled for emission at a ROM offset. */
@@ -237,8 +240,10 @@ interface PlannedSpan {
   readonly structRecord?: SnesStructRomRecord;
   /** Project-owned include that replaces a bounded non-code ROM span. */
   readonly assetInclude?: string;
-  /** Native source supplies the span and its named fields through incsrc. */
+  /** Native source supplies the span and its named fields. */
   readonly nativeAssembly?: true;
+  /** Assembly copied from the verified generation input for this span. */
+  readonly inlineAssembly?: string;
   /** Entry identities displaced by an asset include, in original ROM record order. */
   readonly assetEntryComments?: readonly string[];
   /** Named boundaries carried by the asset assembler, in offsets relative to this span. */
@@ -264,6 +269,10 @@ interface AssetIncludeMap {
     readonly directive: string;
     /** Named positions emitted directly by the assembly file, measured from its start. */
     readonly assemblySymbols?: Readonly<Record<string, number>>;
+    /** Source text when the generation archives this assembly instead of publishing an include. */
+    readonly inlineAssembly?: string;
+    /** The native code supplies the symbols for legacy bindings fully inside this span. */
+    readonly replaceBindings?: true;
     /** Curated asset caption replacing displaced entry captions; native annotations remain intact. */
     readonly comment?: string;
   }[];
@@ -290,12 +299,16 @@ function isAssetIncludeFile(value: unknown): value is {
 
 /** Source fragments are immutable assets in the generation payload and normal includes in the build. */
 const isNativeSourcePath = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^assets\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.asm$/.test(value);
+  typeof value === "string" && /^assets\/native\/(?:[\w-]+\/)*[\w-]+\.asm$/.test(value);
 
 /** Validate a native source owner before interpolating its path or symbols into assembly. */
-function nativeAssemblyInclude(value: unknown): AssetIncludeMap["entries"][number] | undefined {
-  if (typeof value !== "object" || value === null || !("assembly" in value)) return;
+function nativeAssemblyInclude(
+  value: unknown,
+  inlineAssembly: SnesSourceExportOptions["inlineAssembly"],
+): AssetIncludeMap["entries"][number] | undefined {
+  if (typeof value !== "object" || value === null || !("assembly" in value)) {
+    return;
+  }
   if (
     !("start" in value) ||
     !("end" in value) ||
@@ -310,7 +323,8 @@ function nativeAssemblyInclude(value: unknown): AssetIncludeMap["entries"][numbe
     typeof value.symbols !== "object" ||
     value.symbols === null ||
     Array.isArray(value.symbols) ||
-    "directive" in value
+    "directive" in value ||
+    ("replaceBindings" in value && value.replaceBindings !== true)
   ) {
     throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
   }
@@ -318,7 +332,7 @@ function nativeAssemblyInclude(value: unknown): AssetIncludeMap["entries"][numbe
   const symbols: Record<string, number> = Object.create(null);
   for (const [name, offset] of Object.entries(value.symbols)) {
     if (
-      !/^[A-Za-z_]\w*$/.test(name) ||
+      !/^[A-Z_a-z]\w*$/.test(name) ||
       typeof offset !== "number" ||
       !Number.isSafeInteger(offset) ||
       offset < 0 ||
@@ -328,11 +342,14 @@ function nativeAssemblyInclude(value: unknown): AssetIncludeMap["entries"][numbe
     }
     symbols[name] = offset;
   }
+  const body = inlineAssembly?.get(value.assembly);
   return {
     start: value.start,
     end: value.end,
     directive: `incsrc "../${value.assembly}"`,
     assemblySymbols: symbols,
+    ...(body !== undefined ? { inlineAssembly: body } : {}),
+    ...("replaceBindings" in value ? { replaceBindings: true as const } : {}),
   };
 }
 
@@ -372,11 +389,18 @@ function isAssetIncludeEntry(value: unknown): value is AssetIncludeMap["entries"
 /**
  * Load exact ROM span replacements without making the exporter game-specific.
  * @param directory Export source directory containing the optional project-owned map.
+ * @param inlineAssembly Verified source texts staged by Prepare.
  * @returns Validated replacements or undefined when the project has none.
  */
-const loadAssetIncludeMap = (directory: string): AssetIncludeMap | undefined => {
+const loadAssetIncludeMap = (
+  directory: string,
+  inlineAssembly: SnesSourceExportOptions["inlineAssembly"],
+): AssetIncludeMap | undefined => {
   const file = path.join(directory, "asset-includes.json");
   if (!fs.existsSync(file)) {
+    if (inlineAssembly?.size) {
+      throw new Error("Inline assembly requires an asset-includes.json owner.");
+    }
     return undefined;
   }
   const sourceBytes = fs.readFileSync(file);
@@ -386,7 +410,7 @@ const loadAssetIncludeMap = (directory: string): AssetIncludeMap | undefined => 
   }
   const entries: AssetIncludeMap["entries"][number][] = [];
   for (const entry of data.entries) {
-    const assembly = nativeAssemblyInclude(entry);
+    const assembly = nativeAssemblyInclude(entry, inlineAssembly);
     if (assembly) {
       entries.push(assembly);
       continue;
@@ -411,6 +435,14 @@ const loadAssetIncludeMap = (directory: string): AssetIncludeMap | undefined => 
       throw new Error("asset-includes.json has overlapping ROM spans.");
     }
   }
+  for (const path of inlineAssembly?.keys() ?? []) {
+    if (
+      sourceDefinitions.includes(path) ||
+      !entries.some((entry) => entry.directive === `incsrc "../${path}"`)
+    ) {
+      throw new Error(`Inline assembly must own a native bank span: ${path}`);
+    }
+  }
   return {
     sourceBytes,
     entries: ordered,
@@ -418,6 +450,64 @@ const loadAssetIncludeMap = (directory: string): AssetIncludeMap | undefined => 
     requirements: parseSnesAssetRequirements(data.requirements),
   };
 };
+
+/** Project the legacy map onto declarations still needed by generated assembly. */
+function activeStructMap(
+  map: LoadedSnesStructMap | undefined,
+  includes: AssetIncludeMap | undefined,
+): LoadedSnesStructMap | undefined {
+  const native = includes?.entries.filter((entry) => entry.replaceBindings);
+  if (!map || !native?.length) {
+    return map;
+  }
+  const retired = new Set<string>();
+  const replacedLayouts = new Set<string>();
+  const bindings = map.bindings.filter((binding) => {
+    const start = binding.fileOffset;
+    if (start === undefined) {
+      return true;
+    }
+    const end = start + binding.count * binding.structure.size;
+    const owner = native.find((entry) => entry.start <= start && end <= entry.end);
+    if (!owner) {
+      return true;
+    }
+    if (owner.assemblySymbols?.[binding.name] !== start - owner.start) {
+      throw new Error(
+        `Native source replacement must supply binding '${binding.name}' at its original offset.`,
+      );
+    }
+    retired.add(binding.name);
+    replacedLayouts.add(binding.structure.id);
+    return false;
+  });
+  const needed = new Set(bindings.map((binding) => binding.structure.id));
+  for (const use of map.instructionUses ?? []) {
+    for (const operand of [use.operand, use.memoryOperand, use.stackOperand]) {
+      for (const name of operand?.expression.match(/[A-Z_a-z]\w*/g) ?? []) {
+        if (retired.has(name)) {
+          throw new Error(`A struct instruction operand still uses replaced binding '${name}'.`);
+        }
+        needed.add(name);
+      }
+    }
+  }
+  // Shared layouts are declared in dependency order. Keep ancestors of surviving bindings and
+  // explicitly declared standalone layouts that were never part of the replacement.
+  const structures = [...map.structures]
+    .reverse()
+    .filter((layout) => {
+      if (replacedLayouts.has(layout.id) && !needed.has(layout.id)) {
+        return false;
+      }
+      if (layout.sharedLayout) {
+        needed.add(layout.sharedLayout);
+      }
+      return true;
+    })
+    .reverse();
+  return { ...map, structures, bindings };
+}
 
 /**
  * Replace complete non-code spans and require explicit asset symbols for any interior labels.
@@ -536,6 +626,7 @@ const applyAssetIncludes = (
       role: "raw",
       assetInclude: entry.directive,
       ...(entry.assemblySymbols ? { nativeAssembly: true } : {}),
+      ...(entry.inlineAssembly !== undefined ? { inlineAssembly: entry.inlineAssembly } : {}),
       ...(assetSymbols.size ? { assetSymbols } : {}),
       ...(assetStartMetadata ? { assetStartMetadata } : {}),
       ...(entryComments.length ? { assetEntryComments: entryComments } : {}),
@@ -2049,14 +2140,17 @@ const planSnes65816Source = (
   if (!fs.existsSync(path.join(directory, SNES_RAM_MAP_SOURCE))) {
     throw new Error("Pure source rendering requires an explicit ram-map.json input.");
   }
-  const assetIncludes = loadAssetIncludeMap(directory);
+  const assetIncludes = loadAssetIncludeMap(directory, options.inlineAssembly);
   const ramMap = loadSnesRamMap(directory);
   const ramVariables = indexSnesRamMap(ramMap.variables);
-  const structMap = loadSnesStructMap(directory);
+  const structMap = activeStructMap(loadSnesStructMap(directory), assetIncludes);
   const structRomFields = planSnesStructRomFields(structMap, rom.length, (offset) =>
     snesRomAddressSpace.fromOutputOffset(offset, context),
   );
   const structIndex = new HalfOpenIntervalIndex(structRomFields);
+  const nativeOwners = new HalfOpenIntervalIndex(
+    assetIncludes?.entries.filter((entry) => entry.replaceBindings) ?? [],
+  );
   const structFields = indexSnesStructFields(structMap);
   const indexedStructFields = indexSnesStructFields(structMap, true);
   const instructionUses = indexSnesStructInstructionUses(
@@ -2089,6 +2183,10 @@ const planSnes65816Source = (
         const field = structIndex.at(offset).at(0);
         if (field) {
           typedFunctionTargets.set(offset, field);
+          return false;
+        }
+        // A native replacement still owns the old data extent even after its struct disappears.
+        if (nativeOwners.at(offset).length) {
           return false;
         }
       }
@@ -2533,15 +2631,18 @@ const emitSnes65816Source = (
           lines.push(`  ; ${comment}`);
         }
         for (const annotation of span.assetInteriorComments ?? []) {
-          lines.push(`  ; At asset offset ${hex(annotation.offset - span.start)}:`);
-          lines.push(...renderedMetadata(annotation.lines));
+          const rendered = formatComments(renderedMetadata(annotation.lines).join("\n"));
+          // Evidence-only comments can disappear during rendering. A location heading needs prose.
+          if (rendered.split("\n").some((line) => /;\s*\S/.test(line))) {
+            lines.push(`  ; At asset offset ${hex(annotation.offset - span.start)}:`, rendered);
+          }
         }
         if (span.nativeAssembly) {
           const anchor = `NativeSourceStart${span.start.toString(16).toUpperCase().padStart(6, "0")}`;
           // Relative assertions also work for relocatable output. They guard both extent and label order.
           lines.push(
             `${anchor}:`,
-            `  ${span.assetInclude}`,
+            span.inlineAssembly?.trimEnd() ?? `  ${span.assetInclude}`,
             `  assert pc() - ${anchor} == ${hex(span.end - span.start)}`,
           );
           for (const [name, offset] of span.assetSymbols ?? []) {

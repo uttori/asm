@@ -1,4 +1,4 @@
-import type { ArchitectureContribution, AssetFormatContribution, AssetTransformContribution, AssemblerPluginManifest, DirectiveSetContribution, ExpressionSetContribution, LifecycleContribution, OutputFormatContribution, SessionStateContribution, TargetContribution, TargetSummary, ToolingCatalog, AddressSpaceContribution } from "./contracts.js";
+import type { ArchitectureContribution, AssetFormatContribution, AssetTransformContribution, DataTypeValidatorContribution, AssemblerPluginManifest, DirectiveSetContribution, ExpressionSetContribution, LifecycleContribution, OutputFormatContribution, SessionStateContribution, TargetContribution, TargetSummary, ToolingCatalog, AddressSpaceContribution } from "./contracts.js";
 /**
  * A plugin contribution plus the owner metadata recorded at registration time.
  * `registrationOrder` is the global sequence used to sort lifecycles and similar lists.
@@ -32,6 +32,8 @@ export interface EnvironmentContributions {
     readonly directiveSets: readonly OwnedContribution<DirectiveSetContribution>[];
     /** Optional asset format plugins registered before environment freeze. */
     readonly assetFormats?: readonly OwnedContribution<AssetFormatContribution>[];
+    /** Record validators explicitly selected by source declarations. */
+    readonly dataTypeValidators?: readonly OwnedContribution<DataTypeValidatorContribution>[];
     /** Optional asset transform plugins registered before environment freeze. */
     readonly assetTransforms?: readonly OwnedContribution<AssetTransformContribution>[];
     /** Expression function libraries exposed to the math evaluator. */
@@ -54,6 +56,8 @@ export declare class AssemblerEnvironment {
     readonly manifests: readonly AssemblerPluginManifest[];
     /** Session-state contributions indexed during environment construction. */
     readonly sessionStates: readonly OwnedContribution<SessionStateContribution<unknown>>[];
+    /** Look up a registered validator when installing a source layout. */
+    getDataTypeValidator(id: string): Readonly<DataTypeValidatorContribution> | undefined;
     /**
      * Indexes contributions, checks target alias uniqueness, then validates every target.
      * Prefer PluginManager.freeze: this constructor retains input records and assumes they were

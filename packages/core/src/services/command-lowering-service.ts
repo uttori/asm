@@ -181,9 +181,9 @@ const sourceTemplatePattern = /<[^>]+>|\\[A-Z_a-z]/;
 
 /** Explicit text literals own their escaping. Expansions outside quoted literals still use the macro path. */
 function usesSourceTemplate(command: string): boolean {
-  if (!sourceTemplatePattern.test(command)) return false;
+  if (!sourceTemplatePattern.test(command)) {return false;}
   if (/^\s*(?:text(?:map|alias)?\b|(?:emit|datastruct)\b.*\bencode\s*\()/is.test(command)) {
-    const unquoted = command.replace(/"(?:[^"\\]|\\[\s\S])*"/g, '""');
+    const unquoted = command.replace(/"(?:[^"\\]|\\[\S\s])*"/g, '""');
     return sourceTemplatePattern.test(unquoted);
   }
   return true;

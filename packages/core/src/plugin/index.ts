@@ -33,6 +33,7 @@ export {
   type AssetFormatContribution,
   type AssetTransformOptionField,
   type AssetTransformContribution,
+  type DataTypeValidatorContribution,
   type ExpressionFunctionSignature,
   type ExpressionFunctionContext,
   type ExpressionFunctionContribution,

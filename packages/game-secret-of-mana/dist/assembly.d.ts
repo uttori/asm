@@ -55,6 +55,13 @@ export declare function decodeActor3bppNative(bytes: Uint8Array): number[][][];
  * @returns Interleaved 3bpp rows.
  */
 export declare function encodeActor3bppNative(tiles: readonly (readonly (readonly number[])[])[]): Uint8Array<ArrayBuffer>;
+/** Indexed PNGs in native tile order preserve all eight source indexes. */
+export declare const SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
+/** Read an 8×8 tile grid in row-major order within its allocated tile count. */
+export declare function convertSomPacked3bpp(source: AssetInput, expectedTiles: unknown): {
+    image: import("@uttori/data-tools/image/data-image-png").IndexedImage;
+    bytes: Uint8Array<ArrayBuffer>;
+};
 /**
  * Decode authored tiles to 4bpp group indexes, refusing lossy 6/7 aliases.
  * @param bytes Interleaved 3bpp tiles.

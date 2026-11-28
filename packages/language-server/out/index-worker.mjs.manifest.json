@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/index-worker.mjs.licenses.txt",
-  "sha256": "2fcdc54b879959e45c46acb831de816522fc0cfc5761392c5d3d9136922bbdcd",
+  "sha256": "a4720e70ddb82ceb5e3c6dbe8ee078ff96ee93f919c12408e058d4aee7127f52",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -481,7 +481,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "84d9567821ac0d177ae0090720c8151ebaa993706ed10681a69708a983105814"
+      "sha256": "4c3b8975e2737e78b75ab70ff44c565cffc1efd992ae5609742e6a029b4a457e"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -513,7 +513,7 @@
     },
     {
       "file": "packages/core/src/directives/fill-pad.ts",
-      "sha256": "139883fc5131358119f7f2dbe5cf56457255058efa4ed377c51905ebadc830d3"
+      "sha256": "c4c0d3d44a41b7a81aaaeffd8ff1df55c245a04c095336358ab3a345d730ecf7"
     },
     {
       "file": "packages/core/src/directives/flow-control.ts",
@@ -721,7 +721,7 @@
     },
     {
       "file": "packages/core/src/lsp/directive-catalog.ts",
-      "sha256": "57be091462da724b82814b7532c4cf30217ff5c90b179ceda5d5f9973f7a8886"
+      "sha256": "8615eba579a63d59c3a374baf60f823df1bee5563fc5f294f8fe0d829562dca2"
     },
     {
       "file": "packages/core/src/lsp/index.ts",
@@ -761,7 +761,7 @@
     },
     {
       "file": "packages/core/src/plugin/contracts.ts",
-      "sha256": "f773db5d10a9e4b4eaf8b612e8ff25aaf236aeb4e11e76db5cf318bed61bbecd"
+      "sha256": "9c3d78c38012aeb1418de3b69f42c6657ab79377ea1bcd70620dabf766ae437f"
     },
     {
       "file": "packages/core/src/plugin/diagnostics.ts",
@@ -769,15 +769,15 @@
     },
     {
       "file": "packages/core/src/plugin/environment.ts",
-      "sha256": "37bc7df46eea3debe431f64e9c6b70b310d8d4ddaa9a96d7cdeb79788656e875"
+      "sha256": "7587e5e2e6f2be6b2746c6ba3822a1868bb5843714deef0b21c12a2c8f030042"
     },
     {
       "file": "packages/core/src/plugin/index.ts",
-      "sha256": "ff299115117559f39ed6160c9bbfbfe6b130b04ba40374304db6974eb480944f"
+      "sha256": "e8753becf66c62ca4e3a89a3ae067ba7e512e073bab98cee11d3c3a701bc7d76"
     },
     {
       "file": "packages/core/src/plugin/manager.ts",
-      "sha256": "ab1e31ee4af47f617fafa4f0274dd1204b4e6b9c92f9e92422589346b53ab118"
+      "sha256": "d1cc231b040d1c830f2689c4442e7d63e6e9a70fba8e43b65bb01ed939454798"
     },
     {
       "file": "packages/core/src/plugin/session-state.ts",
@@ -813,7 +813,7 @@
     },
     {
       "file": "packages/core/src/services/command-lowering-service.ts",
-      "sha256": "25f05503340065af488ca62dbdfc2c036d701da7835ce08c47a86923a2dca2c0"
+      "sha256": "a258cf77f804c8405f9d4af839ea5269083b12ca4e14eb3c4e69d483459739f9"
     },
     {
       "file": "packages/core/src/services/command-text-service.ts",
@@ -821,11 +821,11 @@
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
-      "sha256": "b8893773805518605a863bf5b02b7db62cc283b0a2c6b93480d00a108cbeec57"
+      "sha256": "dc3c6f6790721087fbd5a442a97998f63dc83cdeb8b6ef616b38f4969e437603"
     },
     {
       "file": "packages/core/src/services/data-type-engine.ts",
-      "sha256": "a2ebba87e04a316f4bffda8284ca23c9bab31266b35ef63ae21bdb771b5a61dd"
+      "sha256": "fb4d1f4d964ff9b77a61bd7f1b9eee46890fbeb9eb20c9fb656bc9620c3a7a37"
     },
     {
       "file": "packages/core/src/services/define-engine.ts",
@@ -877,7 +877,7 @@
     },
     {
       "file": "packages/core/src/services/struct-engine.ts",
-      "sha256": "f0977e789d7d3f4f181589b5a0aaebb07c9ef4a98cb6401a3738fcdb44ede2a7"
+      "sha256": "b781a4513cea0554d988fcd65b47452df359eb03696cab62e8526c1370f0f766"
     },
     {
       "file": "packages/core/src/services/struct-initializer.ts",
@@ -921,7 +921,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "9a99e65589c6e871007d6efe132c14e6b0065ba74e8970db8b5079ae81bfb38f"
+      "sha256": "28a8f55cb0e089b5b3dd00fa333b169045a56df559eac656c1dca2f5d309aedf"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",

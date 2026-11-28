@@ -430,6 +430,56 @@ test("native source fragments keep counted members and validate their physical s
   });
 });
 
+test("pinned inline assembly replaces full legacy owners and drops empty offset headings", async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-inline-source-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const { rom, project } = fixture();
+  const assembly = "assets/native/bytes.asm";
+  const write = (file: string, value: unknown) =>
+    fs.writeFileSync(path.join(directory, file), JSON.stringify(value));
+  write("struct-map.json", {
+    format: "uttori-asm-snes-struct-map",
+    schemaVersion: 1,
+    structures: [{ id: "OldLayout", size: 1, fields: [{ name: "value", offset: 0, size: 1 }] }],
+    bindings: [
+      { name: "FirstByte", structure: "OldLayout", fileOffset: 0x20, address: 0x808020, count: 1 },
+    ],
+  });
+  const entry = { start: 0x20, end: 0x22, assembly, replaceBindings: true };
+  const withNotes = {
+    ...project,
+    shards: {
+      ...project.shards,
+      comments: [
+        {
+          id: "citation-only",
+          addressSpace: "rom.file",
+          address: 0x21,
+          text: "research/capture.json",
+          evidence: ["legacy"],
+        },
+      ],
+    },
+  };
+  const inlineAssembly = new Map([
+    [assembly, `FirstByte:\n  db ${[...rom.read(0x20, 2)!].join(", ")}\n`],
+  ]);
+  const render = () =>
+    renderSourceFixture(withNotes, rom, directory, { ...options, inlineAssembly });
+  write("asset-includes.json", { version: 1, entries: [{ ...entry, symbols: {} }] });
+  t.throws(render, { message: /must supply binding 'FirstByte'/ });
+  write("asset-includes.json", { version: 1, entries: [{ ...entry, symbols: { FirstByte: 0 } }] });
+  render();
+  const bank = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
+  t.true(bank.includes(inlineAssembly.get(assembly)!));
+  t.false(bank.includes(assembly));
+  t.false(bank.includes("At asset offset"));
+  t.false(fs.readFileSync(path.join(directory, "structs.asm"), "utf8").includes("OldLayout"));
+  const romFile = path.join(directory, "original.sfc");
+  fs.writeFileSync(romFile, rom.bytes());
+  t.true((await verifyRenderedFixture({ sourceDirectory: directory, romFile })).comparison.equal);
+});
+
 test("combined asset includes still reject interior labels and observed code", (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-asset-interior-conflicts-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));

@@ -11,8 +11,8 @@ export declare class DataTypeEngine {
     /** Reset declaration and instance ownership at a pass boundary. Parsed values may be reused. */
     reset(): void;
     /** Install a closed layout. A field can use a scalar or a previously declared layout. */
-    define(name: string, declarations: readonly string[]): void;
+    define(name: string, declarations: readonly string[], validatorId?: string): void;
     /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */
-    emit(name: string | undefined, typeName: string, initializer: string): void;
+    emit(instanceName: string | undefined, typeName: string, initializer: string): void;
 }
 //# sourceMappingURL=data-type-engine.d.ts.map

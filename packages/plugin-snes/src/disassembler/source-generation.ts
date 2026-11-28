@@ -188,6 +188,21 @@ export async function prepareSnesGeneration(
       );
     }
     const romInput = loadedRom;
+    const archivedInputs = new Map(options.inputFiles.map((file) => [file.path, file.bytes]));
+    const inlineAssembly = new Map<string, string>();
+    for (const asset of options.pristineAssets) {
+      if (!asset.inline) {
+        continue;
+      }
+      const bytes = archivedInputs.get(asset.path);
+      if (!bytes || sourceContentHash(bytes) !== asset.sha256) {
+        throw new Error(`Missing verified inline assembly input: ${asset.path}`);
+      }
+      inlineAssembly.set(
+        asset.path.slice(options.sourceRoot.length + 1),
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      );
+    }
     // SQL keeps the complete runtime history out of JS. The iterator is consumed while this
     // snapshot is open so another evidence import cannot mix instruction variants into the render.
     options.onProgress?.("Preparing indexed evidence and exporting source.");
@@ -208,6 +223,7 @@ export async function prepareSnesGeneration(
       const exportedManifest = exportSnes65816Source(project, romInput, source, {
         sourceProjectSha256: sourceContentHash(canonicalJson(project.manifest)),
         instructionGroups,
+        inlineAssembly,
         ...(options.assembly === "linked" ? { module: { id: options.inputs.project } } : {}),
         emitFile: (file) => {
           options.signal?.throwIfAborted();
@@ -251,41 +267,43 @@ export async function prepareSnesGeneration(
       }
     }
     options.onProgress?.("Reading and checking pristine assets from immutable Git blobs.");
-    const assets = options.pristineAssets.map((asset) => {
-      const name = asset.path;
-      assertSourcePath(name);
-      if (!name.startsWith(`${options.sourceRoot}/assets/`)) {
-        throw new Error(`Pristine asset is outside this source projection: ${name}`);
-      }
-      if (asset.originalBlob !== undefined) {
-        if (asset.romRange || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob)) {
-          throw new Error(`Invalid original asset blob declaration for ${name}.`);
+    const assets = options.pristineAssets
+      .filter((asset) => !asset.inline)
+      .map((asset) => {
+        const name = asset.path;
+        assertSourcePath(name);
+        if (!name.startsWith(`${options.sourceRoot}/assets/`)) {
+          throw new Error(`Pristine asset is outside this source projection: ${name}`);
         }
-        // Admission pins reviewed bytes, not a path that an editor can mutate during preparation.
-        // The full original-ROM build below must succeed before any candidate is retained.
-        return { asset, blob: asset.originalBlob };
-      } else if (asset.romRange) {
-        const { start, end } = asset.romRange;
-        if (
-          !Number.isSafeInteger(start) ||
-          !Number.isSafeInteger(end) ||
-          start < 0 ||
-          end <= start ||
-          end > rom.length
-        ) {
-          throw new Error(`Invalid original ROM extraction for ${name}.`);
+        if (asset.originalBlob !== undefined) {
+          if (asset.romRange || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob)) {
+            throw new Error(`Invalid original asset blob declaration for ${name}.`);
+          }
+          // Admission pins reviewed bytes, not a path that an editor can mutate during preparation.
+          // The full original-ROM build below must succeed before any candidate is retained.
+          return { asset, blob: asset.originalBlob };
+        } else if (asset.romRange) {
+          const { start, end } = asset.romRange;
+          if (
+            !Number.isSafeInteger(start) ||
+            !Number.isSafeInteger(end) ||
+            start < 0 ||
+            end <= start ||
+            end > rom.length
+          ) {
+            throw new Error(`Invalid original ROM extraction for ${name}.`);
+          }
+          return { asset, bytes: rom.read(start, end - start)! };
+        } else {
+          const priorFile = priorFiles.get(name);
+          if (!priorFile || priorFile.sha256 !== asset.sha256) {
+            throw new Error(
+              `Asset needs original-ROM extraction and verification before adoption: ${name}`,
+            );
+          }
+          return { asset, blob: priorFile.blob };
         }
-        return { asset, bytes: rom.read(start, end - start)! };
-      } else {
-        const priorFile = priorFiles.get(name);
-        if (!priorFile || priorFile.sha256 !== asset.sha256) {
-          throw new Error(
-            `Asset needs original-ROM extraction and verification before adoption: ${name}`,
-          );
-        }
-        return { asset, blob: priorFile.blob };
-      }
-    });
+      });
     const blobs = await readGenerationBlobs(
       options.repository,
       assets.flatMap((entry) => (entry.blob ? [entry.blob] : [])),
