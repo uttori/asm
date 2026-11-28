@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { waveImporter, writePcmWave, type PcmAudio } from "@uttori/asm-assets/audio";
 import { createIndexedPng, readAssetPng } from "@uttori/asm-assets/image";
-import { rgbaNativePng } from "@uttori/asm-assets/preview";
+import { rgbaNativePng, rgbaPreviewPng } from "@uttori/asm-assets/preview";
 import { normalizeSomSource } from "@uttori/asm-assets/secret-of-mana/som-source";
 import { createSomSpriteInterchange } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
 import { bindingResourceKey } from "@uttori/asm-assets/source-binding";
@@ -431,6 +431,30 @@ test("SoM boss frame preview reports its fixed compressed ROM span", (t) => {
   t.is(preview.kind, "image");
   t.is(preview.output, "graphics");
   t.is(preview.encodedBytes, 3299);
+});
+
+test("SoM native-order boss sheets preview without a frame sidecar", (t) => {
+  const source = createIndexedPng({
+    width: 8,
+    height: 8,
+    indexes: new Uint8Array(64),
+    palette: [[0, 0, 0, 0]],
+  });
+  const preview = convertAssetPreview({
+    source: { bytes: source, mediaType: "image/png" },
+    format: "som.boss.graphics",
+    options: { storage: "rle", byteLength: 32 },
+  });
+  t.is(preview.kind, "image");
+  t.is(preview.output, "graphics");
+  t.is(preview.encodedBytes, 32);
+  t.is(preview.storagePngBase64, Buffer.from(source).toString("base64"));
+});
+
+test("Tall atlases fit the thumbnail edge within the raster area budget", (t) => {
+  const image = readAssetPng(rgbaPreviewPng(new Uint8Array(288 * 5440 * 4), 288, 5440, 192));
+  const { width, height } = image.toRGBA();
+  t.deepEqual([width, height], [10, 192]);
 });
 
 test("SoM palette preview shows sixteen 8×8 squares from the ROM source object", (t) => {

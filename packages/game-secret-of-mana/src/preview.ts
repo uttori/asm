@@ -1,5 +1,6 @@
 import type { AssetInput } from "@uttori/asm-assets";
 import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "@uttori/asm-assets/audio";
+import { readAssetPng } from "@uttori/asm-assets/image";
 import { rgbaNativePng, rgbaPreviewPng, waveformPreviewPng } from "@uttori/asm-assets/preview";
 import type {
   AssetPreviewAdapter,
@@ -47,12 +48,35 @@ import {
   worldOverviewRgba,
 } from "./world-overview.js";
 
+/** Preview a native-order boss sheet after validating its full compressed ROM output. */
+function convertBossSheetPreview(input: AssetPreviewInput): AssetPreviewResult {
+  const { outputs, primaryOutput } = convertBossImage(input.source, input.options, input.resources);
+  if (input.output !== undefined && input.output !== primaryOutput) {
+    throw new Error(`Asset format '${input.format}' has no output '${input.output}'.`);
+  }
+  const { width, height, rgba } = readAssetPng(input.source.bytes).toRGBA();
+  const composedPngBase64 = Buffer.from(input.source.bytes).toString("base64");
+  return {
+    kind: "image",
+    sourceBytes: input.source.bytes.length,
+    encodedBytes: outputs.graphics.bytes.length,
+    format: input.format,
+    output: primaryOutput,
+    thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+    composedPngBase64,
+    storagePngBase64: composedPngBase64,
+  };
+}
+
 /**
  * Preview the authored frame arrangement while validating the same source tiles as assembly.
  * @param input Resolved source and sidecars from the editor.
  * @returns Display PNG and the validated native byte count.
  */
 function convertSomFramePreview(input: AssetPreviewInput): AssetPreviewResult {
+  if (input.format === "som.boss.graphics" && !input.options.layout) {
+    return convertBossSheetPreview(input);
+  }
   let layout = readFrameLayout(input.options, input.resources);
   let catalog = readSpritePaletteCatalog(input.options, input.resources);
   let source = input.source;

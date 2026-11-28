@@ -10799,66 +10799,6 @@ function rasterArea(width, height, label = "Raster", side = ASSET_LIMITS.rasterP
 }
 var PNG_EDITOR_BACKUP_BYTES = Math.ceil((ASSET_LIMITS.pngBytes + 2 * ASSET_LIMITS.rasterPixels) / 3) * 4 + 1024 * 1024;
 
-// packages/assets/src/preview.ts
-function rgbaNativePng(rgba, width, height) {
-  integer(width, "Image width", 1, ASSET_LIMITS.interchangeSide);
-  integer(height, "Image height", 1, ASSET_LIMITS.interchangeSide);
-  if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
-    throw new Error("Image pixels are missing or exceed the four-megapixel limit.");
-  }
-  const bytes = new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
-  const surface = new RgbaSurface(width, height, bytes, {
-    copy: false,
-    maxPixels: ASSET_LIMITS.rasterPixels
-  });
-  return data_image_png_default.encodeRGBA(surface, {
-    filter: "none",
-    level: 6,
-    maxPixels: ASSET_LIMITS.rasterPixels,
-    maxOutputBytes: ASSET_LIMITS.pngBytes
-  });
-}
-function rgbaPreviewPng(rgba, width, height, maxEdge = 256) {
-  integer(width, "Preview width", 1, ASSET_LIMITS.interchangeSide);
-  integer(height, "Preview height", 1, ASSET_LIMITS.interchangeSide);
-  integer(maxEdge, "Preview edge", 1, ASSET_LIMITS.thumbnailEdge);
-  if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
-    throw new Error("Preview pixels are missing or exceed the four-megapixel limit.");
-  }
-  const bytes = new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
-  const surface = new RgbaSurface(width, height, bytes, {
-    copy: false,
-    maxPixels: ASSET_LIMITS.rasterPixels
-  }).fitNearest(maxEdge);
-  return data_image_png_default.encodeRGBA(surface, {
-    filter: "none",
-    level: 6,
-    maxPixels: 1024 * 1024
-  });
-}
-function waveformPreviewPng(samples) {
-  const width = 256;
-  const height = 64;
-  const rgba = new Uint8Array(width * height * 4);
-  for (let x = 0; x < width; x++) {
-    const start = Math.floor(x * samples.length / width);
-    const end = Math.max(start + 1, Math.ceil((x + 1) * samples.length / width));
-    let low = 0;
-    let high = 0;
-    for (let index = start; index < Math.min(end, samples.length); index++) {
-      low = Math.min(low, samples[index]);
-      high = Math.max(high, samples[index]);
-    }
-    const top = Math.max(0, Math.floor(31 - high * 30 / 32768));
-    const bottom = Math.min(63, Math.ceil(32 - low * 30 / 32768));
-    for (let y = top; y <= bottom; y++) {
-      const pixel = (y * width + x) * 4;
-      rgba.set([68, 164, 255, 255], pixel);
-    }
-  }
-  return rgbaPreviewPng(rgba, width, height);
-}
-
 // packages/assets/src/png.ts
 var ASSET_PNG_OPTIONS = Object.freeze({
   maxInputBytes: ASSET_LIMITS.pngBytes,
@@ -11680,6 +11620,66 @@ function withImageEncoders(native) {
       }
     });
   });
+}
+
+// packages/assets/src/preview.ts
+function rgbaNativePng(rgba, width, height) {
+  integer(width, "Image width", 1, ASSET_LIMITS.interchangeSide);
+  integer(height, "Image height", 1, ASSET_LIMITS.interchangeSide);
+  if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
+    throw new Error("Image pixels are missing or exceed the four-megapixel limit.");
+  }
+  const bytes = new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  const surface = new RgbaSurface(width, height, bytes, {
+    copy: false,
+    maxPixels: ASSET_LIMITS.rasterPixels
+  });
+  return data_image_png_default.encodeRGBA(surface, {
+    filter: "none",
+    level: 6,
+    maxPixels: ASSET_LIMITS.rasterPixels,
+    maxOutputBytes: ASSET_LIMITS.pngBytes
+  });
+}
+function rgbaPreviewPng(rgba, width, height, maxEdge = 256) {
+  integer(width, "Preview width", 1, ASSET_LIMITS.rasterPixels);
+  integer(height, "Preview height", 1, ASSET_LIMITS.rasterPixels);
+  integer(maxEdge, "Preview edge", 1, ASSET_LIMITS.thumbnailEdge);
+  if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
+    throw new Error("Preview pixels are missing or exceed the four-megapixel limit.");
+  }
+  const bytes = new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  const surface = new RgbaSurface(width, height, bytes, {
+    copy: false,
+    maxPixels: ASSET_LIMITS.rasterPixels
+  }).fitNearest(maxEdge);
+  return data_image_png_default.encodeRGBA(surface, {
+    filter: "none",
+    level: 6,
+    maxPixels: 1024 * 1024
+  });
+}
+function waveformPreviewPng(samples) {
+  const width = 256;
+  const height = 64;
+  const rgba = new Uint8Array(width * height * 4);
+  for (let x = 0; x < width; x++) {
+    const start = Math.floor(x * samples.length / width);
+    const end = Math.max(start + 1, Math.ceil((x + 1) * samples.length / width));
+    let low = 0;
+    let high = 0;
+    for (let index = start; index < Math.min(end, samples.length); index++) {
+      low = Math.min(low, samples[index]);
+      high = Math.max(high, samples[index]);
+    }
+    const top = Math.max(0, Math.floor(31 - high * 30 / 32768));
+    const bottom = Math.min(63, Math.ceil(32 - low * 30 / 32768));
+    for (let y = top; y <= bottom; y++) {
+      const pixel = (y * width + x) * 4;
+      rgba.set([68, 164, 255, 255], pixel);
+    }
+  }
+  return rgbaPreviewPng(rgba, width, height);
 }
 
 // packages/assets/src/secret-of-mana/som-body-frame.ts
@@ -21788,7 +21788,28 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
 var assembly_default = createSomAssetPlugin();
 
 // packages/game-secret-of-mana/src/preview.ts
+function convertBossSheetPreview(input2) {
+  const { outputs, primaryOutput } = convertBossImage2(input2.source, input2.options, input2.resources);
+  if (input2.output !== void 0 && input2.output !== primaryOutput) {
+    throw new Error(`Asset format '${input2.format}' has no output '${input2.output}'.`);
+  }
+  const { width, height, rgba } = readAssetPng(input2.source.bytes).toRGBA();
+  const composedPngBase64 = Buffer.from(input2.source.bytes).toString("base64");
+  return {
+    kind: "image",
+    sourceBytes: input2.source.bytes.length,
+    encodedBytes: outputs.graphics.bytes.length,
+    format: input2.format,
+    output: primaryOutput,
+    thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+    composedPngBase64,
+    storagePngBase64: composedPngBase64
+  };
+}
 function convertSomFramePreview(input2) {
+  if (input2.format === "som.boss.graphics" && !input2.options.layout) {
+    return convertBossSheetPreview(input2);
+  }
   let layout2 = readFrameLayout(input2.options, input2.resources);
   let catalog = readSpritePaletteCatalog(input2.options, input2.resources);
   let source = input2.source;

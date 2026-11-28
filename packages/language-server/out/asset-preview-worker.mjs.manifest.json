@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/asset-preview-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/asset-preview-worker.mjs.licenses.txt",
-  "sha256": "5e1c21e74f1611cdba83d996163482492ee2d3209588dd1a8dca67513705c167",
+  "sha256": "6917f7792b43ce8f53c3fd2ae5b77665146c981b93ff6638f529f23ee27c03b0",
   "noticesSha256": "f325c5f66539b503ef71aec95dfe578634512c184168b1f2c6e649fabbf85a9e",
   "inputs": [
     {
@@ -365,7 +365,7 @@
     },
     {
       "file": "packages/assets/src/preview.ts",
-      "sha256": "5fac1ef0e407fe3c783a80268cecc5f16afc8428f6f2cd9295d3191838afcaa3"
+      "sha256": "0ffd0f744f8c80baa37229ca81e9e9efdf03e70132ff370f0d002df18a28a25e"
     },
     {
       "file": "packages/assets/src/raster-interchange.ts",
@@ -849,7 +849,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/preview.ts",
-      "sha256": "cb1ff3a68eaddbba5ab997f2cc5b3b022da21757485e4cb8e364e7e3b8bcc74a"
+      "sha256": "3ea37e85329850c43597e5f604953558c82c6005b7e135f1f2fa23c8c557b186"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",

@@ -31,11 +31,10 @@ export function rgbaNativePng(rgba, width, height) {
  * @returns Complete PNG bytes.
  */
 export function rgbaPreviewPng(rgba, width, height, maxEdge = 256) {
-    integer(width, "Preview width", 1, ASSET_LIMITS.interchangeSide);
-    integer(height, "Preview height", 1, ASSET_LIMITS.interchangeSide);
+    integer(width, "Preview width", 1, ASSET_LIMITS.rasterPixels);
+    integer(height, "Preview height", 1, ASSET_LIMITS.rasterPixels);
     integer(maxEdge, "Preview edge", 1, ASSET_LIMITS.thumbnailEdge);
-    // A native SoM room can fill 128 × 128 sixteen-pixel cells. Bound the input
-    // separately from the 1024-pixel display edge so complete maps can be downscaled.
+    // Tall frame atlases fit the raster budget even when they exceed interchange canvas dimensions.
     if (width * height > ASSET_LIMITS.rasterPixels || rgba.length !== width * height * 4) {
         throw new Error("Preview pixels are missing or exceed the four-megapixel limit.");
     }
