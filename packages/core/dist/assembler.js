@@ -847,6 +847,9 @@ export class Assembler {
             const record = parsed.declaration;
             if (record?.kind === "typedDataStruct") {
                 this.recordSymbolReference("label", record.typeName, { span: fallbackSpan });
+            }
+            if (record?.kind === "typedDataStruct" &&
+                !this.structEngine.usesFixedLayout(record.typeName)) {
                 const raw = command.source.raw;
                 const lineStarts = sourceLineStarts(raw);
                 const literalStart = structInitializerStart(raw);
@@ -860,20 +863,25 @@ export class Assembler {
                 });
                 return;
             }
-            if (record?.kind !== "dataStruct") {
-                return;
-            } // The directive reports its syntax error.
-            const reference = record.reference.text;
-            const containerName = record.reference.name;
-            // An array row's root name was supplied by its header, not its source line.
-            if (!command.source.raw.trimStart().startsWith("[")) {
-                this.collectExpressionReferences(this.frontEndService.parseAssemblyExpression(reference), fallbackSpan);
+            let containerName;
+            if (record?.kind === "typedDataStruct") {
+                containerName = record.name;
+            }
+            else if (record?.kind === "dataStruct") {
+                containerName = record.reference.name;
+                // An array row's root name was supplied by its header, not its source line.
+                if (command.source.raw.trimStart().startsWith("[")) {
+                    const index = record.reference.index;
+                    if (index) {
+                        this.collectExpressionReferences(index, fallbackSpan);
+                    }
+                }
+                else {
+                    this.collectExpressionReferences(this.frontEndService.parseAssemblyExpression(record.reference.text), fallbackSpan);
+                }
             }
             else {
-                const index = reference.match(/\[([^\]]+)]$/)?.[1];
-                if (index) {
-                    this.collectExpressionReferences(this.frontEndService.parseAssemblyExpression(index), fallbackSpan);
-                }
+                return;
             }
             // Read the literal from original source: row lowering supplies a struct
             // name that is absent from the source and cannot provide physical offsets.
@@ -897,6 +905,17 @@ export class Assembler {
             return;
         }
         if (command.keyword.toLowerCase() === "datastructs") {
+            const table = parsed.declaration;
+            if (table?.kind === "dataStructs" && table.layout) {
+                this.recordSymbolReference("label", table.layout, { span: fallbackSpan });
+                if (table.count) {
+                    this.collectExpressionReferences(table.count, fallbackSpan);
+                }
+                if (table.firstIndex) {
+                    this.collectExpressionReferences(table.firstIndex, fallbackSpan);
+                }
+                return;
+            }
             if (command.words[1]) {
                 this.collectExpressionReferences(this.frontEndService.parseAssemblyExpression(command.words[1]), fallbackSpan);
             }
@@ -3688,8 +3707,7 @@ export class Assembler {
             this.moduleAssetRemaining = 0;
             this.setWritePosition(0);
         }
-        this.structEngine.data.reset();
-        this.structEngine.typed.reset();
+        this.structEngine.reset();
         this.textEncoding.reset();
         if (stage === "resolveLayout") {
             // Rebuild relative-label tables from layout sizing only.

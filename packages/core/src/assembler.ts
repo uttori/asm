@@ -1233,6 +1233,11 @@ export class Assembler {
       const record = parsed.declaration;
       if (record?.kind === "typedDataStruct") {
         this.recordSymbolReference("label", record.typeName, { span: fallbackSpan });
+      }
+      if (
+        record?.kind === "typedDataStruct" &&
+        !this.structEngine.usesFixedLayout(record.typeName)
+      ) {
         const raw = command.source.raw;
         const lineStarts = sourceLineStarts(raw);
         const literalStart = structInitializerStart(raw);
@@ -1249,25 +1254,25 @@ export class Assembler {
         });
         return;
       }
-      if (record?.kind !== "dataStruct") {
-        return;
-      } // The directive reports its syntax error.
-      const reference = record.reference.text;
-      const containerName = record.reference.name;
-      // An array row's root name was supplied by its header, not its source line.
-      if (!command.source.raw.trimStart().startsWith("[")) {
-        this.collectExpressionReferences(
-          this.frontEndService.parseAssemblyExpression(reference),
-          fallbackSpan,
-        );
-      } else {
-        const index = reference.match(/\[([^\]]+)]$/)?.[1];
-        if (index) {
+      let containerName: string;
+      if (record?.kind === "typedDataStruct") {
+        containerName = record.name;
+      } else if (record?.kind === "dataStruct") {
+        containerName = record.reference.name;
+        // An array row's root name was supplied by its header, not its source line.
+        if (command.source.raw.trimStart().startsWith("[")) {
+          const index = record.reference.index;
+          if (index) {
+            this.collectExpressionReferences(index, fallbackSpan);
+          }
+        } else {
           this.collectExpressionReferences(
-            this.frontEndService.parseAssemblyExpression(index),
+            this.frontEndService.parseAssemblyExpression(record.reference.text),
             fallbackSpan,
           );
         }
+      } else {
+        return;
       }
       // Read the literal from original source: row lowering supplies a struct
       // name that is absent from the source and cannot provide physical offsets.
@@ -1300,6 +1305,17 @@ export class Assembler {
       return;
     }
     if (command.keyword.toLowerCase() === "datastructs") {
+      const table = parsed.declaration;
+      if (table?.kind === "dataStructs" && table.layout) {
+        this.recordSymbolReference("label", table.layout, { span: fallbackSpan });
+        if (table.count) {
+          this.collectExpressionReferences(table.count, fallbackSpan);
+        }
+        if (table.firstIndex) {
+          this.collectExpressionReferences(table.firstIndex, fallbackSpan);
+        }
+        return;
+      }
       if (command.words[1]) {
         this.collectExpressionReferences(
           this.frontEndService.parseAssemblyExpression(command.words[1]),
@@ -4587,8 +4603,7 @@ export class Assembler {
       this.moduleAssetRemaining = 0;
       this.setWritePosition(0);
     }
-    this.structEngine.data.reset();
-    this.structEngine.typed.reset();
+    this.structEngine.reset();
     this.textEncoding.reset();
     if (stage === "resolveLayout") {
       // Rebuild relative-label tables from layout sizing only.
@@ -5278,13 +5293,17 @@ export class Assembler {
           );
         }
         const declarations = node.commands.map((command) => {
-          if (!("source" in command)) {throw new Error("Expected a dataType field.");}
+          if (!("source" in command)) {
+            throw new Error("Expected a dataType field.");
+          }
           return command.command;
         });
         this.structEngine.typed.define(name, declarations, validator);
         this.recordSymbolDefinition("struct", name);
         for (const command of node.commands) {
-          if (!("source" in command)) {continue;}
+          if (!("source" in command)) {
+            continue;
+          }
           const field = /^\.(\w+):/.exec(command.command)?.[1];
           if (field) {
             this.currentFile = command.source.file;

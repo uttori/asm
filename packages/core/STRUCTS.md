@@ -129,6 +129,20 @@ operands can still use biased bases or compute an address beyond the initialized
 Put a complete block inside a macro or conditional instead. To label a record boundary,
 close the block, put the label at the current position, then start the next block.
 
+To place a new table of a fixed layout at the current cursor, use
+`dataStructs Name: Layout [count N [firstindex I]]`. The first row uses index
+`I` (default zero). The assembler computes the logical base from the cursor and
+the layout stride, so `Name[I].field` addresses that first physical row.
+Omit `count` for an unbounded table. Later blocks may reopen `dataStructs Name`
+at any valid row, with the same address and bounds checks as addressed tables.
+
+```asm
+dataStructs RoomPointers: BankPointer count 2 firstindex $20
+  [$20] = { offset = (FirstRoom & $FFFF) }
+  [$21] = { offset = (SecondRoom & $FFFF) }
+endDataStructs
+```
+
 Alignment bytes must also be explicit:
 
 ```asm
@@ -155,6 +169,20 @@ Named initialization reports an explicit error for a layout with a parent or ext
 `dataType` declares fields without an address. Place a named instance at the current
 logical address with `dataStruct Name: Type, { ... }`. Each instance and its scalar
 fields can be referenced as ordinary labels, including `FrameA.parts[0].tile_attributes`.
+
+The same placement syntax accepts a previously declared fixed `struct`. It reuses the
+field offsets, widths and stride and gives the instance its own address at the cursor.
+The source layout keeps its base and index bounds. Fixed records use the same initializer
+checks and explicit alignment padding as addressed records. If a `dataType` and a fixed
+`struct` share a name, the `dataType` takes precedence.
+
+```asm
+struct AudioLengthHeader $0
+  .payload_bytes: dw
+endstruct
+
+dataStruct SampleHeader: AudioLengthHeader, { payload_bytes = SampleEnd - Sample }
+```
 
 ```asm
 dataType OamPart

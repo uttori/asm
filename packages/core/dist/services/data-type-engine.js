@@ -88,6 +88,17 @@ export class DataTypeEngine {
         this.types.clear();
         this.emitted.clear();
     }
+    /** Whether this pass has declared an address-free layout of this name. */
+    has(name) {
+        return this.types.has(name);
+    }
+    /** Both layout kinds share the namespace of named records emitted in this pass. */
+    claimInstance(name) {
+        if (this.emitted.has(name)) {
+            throw new Error(`Duplicate dataStruct instance '${name}'.`);
+        }
+        this.emitted.add(name);
+    }
     /** Install a closed layout. A field can use a scalar or a previously declared layout. */
     define(name, declarations, validatorId) {
         if (!/^[A-Z_a-z]\w*$/.test(name) || this.types.has(name) || !declarations.length) {
@@ -349,10 +360,7 @@ export class DataTypeEngine {
         };
         visit(rootLayout, parsed, instanceName ?? typeName);
         if (instanceName !== undefined) {
-            if (this.emitted.has(instanceName)) {
-                throw new Error(`Duplicate dataStruct instance '${instanceName}'.`);
-            }
-            this.emitted.add(instanceName);
+            this.claimInstance(instanceName);
             this.host.recordDataInstance?.(instanceName, 0, size);
             for (const leaf of leaves) {
                 this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);

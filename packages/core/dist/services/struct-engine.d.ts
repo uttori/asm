@@ -73,7 +73,19 @@ export declare class StructEngine {
     readonly data: DataStructEngine;
     /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
     readonly typed: DataTypeEngine;
+    /** Forward references retain prior-pass addresses, but layout declarations must precede placement. */
+    private readonly fixedLayouts;
     constructor(host: StructHost);
+    /** Rebuild declaration order and instance ownership for each assembly stage. */
+    reset(): void;
+    /** A declared dataType keeps precedence when the two layout namespaces share a name. */
+    usesFixedLayout(name: string): boolean;
+    /** Place one named record at the cursor, retaining fixed-layout reflection and field attribution. */
+    emitNamed(node: Extract<DeclarationNode, {
+        kind: "typedDataStruct";
+    }>): void;
+    /** Anchor the first physical row here. The logical base also addresses earlier indexes in a biased table. */
+    placeFixed(name: string, typeName: string, bounds?: StructDefinition["indexRange"]): void;
     /**
      * Handles a struct mode command.
      * @param command The command to handle.
@@ -89,6 +101,8 @@ export declare class StructEngine {
     executeStruct(node: Extract<DeclarationNode, {
         kind: "struct";
     }>): void;
+    /** Attribute inherited members to their physical declarations in both addressed and placed records. */
+    private recordBindingSymbols;
     /**
      * Handles an endstruct command.
      * @param words The words of the command.

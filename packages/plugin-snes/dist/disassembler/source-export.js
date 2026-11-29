@@ -96,12 +96,12 @@ function isAssetIncludeFile(value) {
     return "entries" in value && Array.isArray(value.entries);
 }
 /** Source fragments are immutable assets in the generation payload and normal includes in the build. */
-const isNativeSourcePath = (value) => typeof value === "string" &&
-    /^assets\/native\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.asm$/.test(value);
+const isNativeSourcePath = (value) => typeof value === "string" && /^assets\/native\/(?:[\w-]+\/)*[\w-]+\.asm$/.test(value);
 /** Validate a native source owner before interpolating its path or symbols into assembly. */
-function nativeAssemblyInclude(value) {
-    if (typeof value !== "object" || value === null || !("assembly" in value))
+function nativeAssemblyInclude(value, inlineAssembly) {
+    if (typeof value !== "object" || value === null || !("assembly" in value)) {
         return;
+    }
     if (!("start" in value) ||
         !("end" in value) ||
         !("symbols" in value) ||
@@ -115,13 +115,14 @@ function nativeAssemblyInclude(value) {
         typeof value.symbols !== "object" ||
         value.symbols === null ||
         Array.isArray(value.symbols) ||
-        "directive" in value) {
+        "directive" in value ||
+        ("replaceBindings" in value && value.replaceBindings !== true)) {
         throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
     }
     const size = value.end - value.start;
     const symbols = Object.create(null);
     for (const [name, offset] of Object.entries(value.symbols)) {
-        if (!/^[A-Za-z_]\w*$/.test(name) ||
+        if (!/^[A-Z_a-z]\w*$/.test(name) ||
             typeof offset !== "number" ||
             !Number.isSafeInteger(offset) ||
             offset < 0 ||
@@ -130,11 +131,14 @@ function nativeAssemblyInclude(value) {
         }
         symbols[name] = offset;
     }
+    const body = inlineAssembly?.get(value.assembly);
     return {
         start: value.start,
         end: value.end,
         directive: `incsrc "../${value.assembly}"`,
         assemblySymbols: symbols,
+        ...(body !== undefined ? { inlineAssembly: body } : {}),
+        ...("replaceBindings" in value ? { replaceBindings: true } : {}),
     };
 }
 /**
@@ -172,11 +176,15 @@ function isAssetIncludeEntry(value) {
 /**
  * Load exact ROM span replacements without making the exporter game-specific.
  * @param directory Export source directory containing the optional project-owned map.
+ * @param inlineAssembly Verified source texts staged by Prepare.
  * @returns Validated replacements or undefined when the project has none.
  */
-const loadAssetIncludeMap = (directory) => {
+const loadAssetIncludeMap = (directory, inlineAssembly) => {
     const file = path.join(directory, "asset-includes.json");
     if (!fs.existsSync(file)) {
+        if (inlineAssembly?.size) {
+            throw new Error("Inline assembly requires an asset-includes.json owner.");
+        }
         return undefined;
     }
     const sourceBytes = fs.readFileSync(file);
@@ -186,7 +194,7 @@ const loadAssetIncludeMap = (directory) => {
     }
     const entries = [];
     for (const entry of data.entries) {
-        const assembly = nativeAssemblyInclude(entry);
+        const assembly = nativeAssemblyInclude(entry, inlineAssembly);
         if (assembly) {
             entries.push(assembly);
             continue;
@@ -209,6 +217,12 @@ const loadAssetIncludeMap = (directory) => {
             throw new Error("asset-includes.json has overlapping ROM spans.");
         }
     }
+    for (const path of inlineAssembly?.keys() ?? []) {
+        if (sourceDefinitions.includes(path) ||
+            !entries.some((entry) => entry.directive === `incsrc "../${path}"`)) {
+            throw new Error(`Inline assembly must own a native bank span: ${path}`);
+        }
+    }
     return {
         sourceBytes,
         entries: ordered,
@@ -216,6 +230,58 @@ const loadAssetIncludeMap = (directory) => {
         requirements: parseSnesAssetRequirements(data.requirements),
     };
 };
+/** Project the legacy map onto declarations still needed by generated assembly. */
+function activeStructMap(map, includes) {
+    const native = includes?.entries.filter((entry) => entry.replaceBindings);
+    if (!map || !native?.length) {
+        return map;
+    }
+    const retired = new Set();
+    const replacedLayouts = new Set();
+    const bindings = map.bindings.filter((binding) => {
+        const start = binding.fileOffset;
+        if (start === undefined) {
+            return true;
+        }
+        const end = start + binding.count * binding.structure.size;
+        const owner = native.find((entry) => entry.start <= start && end <= entry.end);
+        if (!owner) {
+            return true;
+        }
+        if (owner.assemblySymbols?.[binding.name] !== start - owner.start) {
+            throw new Error(`Native source replacement must supply binding '${binding.name}' at its original offset.`);
+        }
+        retired.add(binding.name);
+        replacedLayouts.add(binding.structure.id);
+        return false;
+    });
+    const needed = new Set(bindings.map((binding) => binding.structure.id));
+    for (const use of map.instructionUses ?? []) {
+        for (const operand of [use.operand, use.memoryOperand, use.stackOperand]) {
+            for (const name of operand?.expression.match(/[A-Z_a-z]\w*/g) ?? []) {
+                if (retired.has(name)) {
+                    throw new Error(`A struct instruction operand still uses replaced binding '${name}'.`);
+                }
+                needed.add(name);
+            }
+        }
+    }
+    // Shared layouts are declared in dependency order. Keep ancestors of surviving bindings and
+    // explicitly declared standalone layouts that were never part of the replacement.
+    const structures = [...map.structures]
+        .reverse()
+        .filter((layout) => {
+        if (replacedLayouts.has(layout.id) && !needed.has(layout.id)) {
+            return false;
+        }
+        if (layout.sharedLayout) {
+            needed.add(layout.sharedLayout);
+        }
+        return true;
+    })
+        .reverse();
+    return { ...map, structures, bindings };
+}
 /**
  * Replace complete non-code spans and require explicit asset symbols for any interior labels.
  * @param planned Native spans from code, annotations and struct bindings.
@@ -319,6 +385,7 @@ const applyAssetIncludes = (planned, map, metadata, bankSize) => {
             role: "raw",
             assetInclude: entry.directive,
             ...(entry.assemblySymbols ? { nativeAssembly: true } : {}),
+            ...(entry.inlineAssembly !== undefined ? { inlineAssembly: entry.inlineAssembly } : {}),
             ...(assetSymbols.size ? { assetSymbols } : {}),
             ...(assetStartMetadata ? { assetStartMetadata } : {}),
             ...(entryComments.length ? { assetEntryComments: entryComments } : {}),
@@ -676,6 +743,12 @@ const metadataLines = (shards, mapper, romSize, names) => {
         }
         values.set(offset, [...(values.get(offset) ?? []), line]);
     };
+    for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
+        append(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
+            regionHeading: true,
+            comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`,
+        });
+    }
     for (const label of [...shards.labels].toSorted((a, b) => a.id.localeCompare(b.id))) {
         append(toFileOffset(label.addressSpace, label.address, mapper, romSize), {
             name: names.get(label.id),
@@ -701,11 +774,6 @@ const metadataLines = (shards, mapper, romSize, names) => {
             identity: fn,
         });
     }
-    for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
-        append(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
-            comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`,
-        });
-    }
     for (const comment of [...shards.comments].toSorted((a, b) => a.id.localeCompare(b.id))) {
         append(toFileOffset(comment.addressSpace, comment.address, mapper, romSize), comment.placement === "inline-instruction"
             ? { instructionComment: comment.text }
@@ -729,7 +797,7 @@ const renderedMetadata = (lines, hasInstruction = false, bodyIndent = "  ") => {
     for (const [index, line] of lines.entries()) {
         // Label descriptions stay above their label. Comments after the last label or at an
         // unlabeled instruction belong to its body and must not terminate indentation folding.
-        const indent = line.name || index < lastLabelIndex ? "" : bodyIndent;
+        const indent = line.regionHeading || line.name || index < lastLabelIndex ? "" : bodyIndent;
         if (line.comment) {
             for (const text of line.comment.split(/\r\n|[\n\r\u2028\u2029]/)) {
                 const body = text ? ` ${text}` : "";
@@ -1402,12 +1470,13 @@ const planSnes65816Source = (project, rom, directory, options) => {
     if (!fs.existsSync(path.join(directory, SNES_RAM_MAP_SOURCE))) {
         throw new Error("Pure source rendering requires an explicit ram-map.json input.");
     }
-    const assetIncludes = loadAssetIncludeMap(directory);
+    const assetIncludes = loadAssetIncludeMap(directory, options.inlineAssembly);
     const ramMap = loadSnesRamMap(directory);
     const ramVariables = indexSnesRamMap(ramMap.variables);
-    const structMap = loadSnesStructMap(directory);
+    const structMap = activeStructMap(loadSnesStructMap(directory), assetIncludes);
     const structRomFields = planSnesStructRomFields(structMap, rom.length, (offset) => snesRomAddressSpace.fromOutputOffset(offset, context));
     const structIndex = new HalfOpenIntervalIndex(structRomFields);
+    const nativeOwners = new HalfOpenIntervalIndex(assetIncludes?.entries.filter((entry) => entry.replaceBindings) ?? []);
     const structFields = indexSnesStructFields(structMap);
     const indexedStructFields = indexSnesStructFields(structMap, true);
     const instructionUses = indexSnesStructInstructionUses(structMap?.instructionUses, rom, (address) => toFileOffset(SNES_CPU_ADDRESS_SPACE, address, mapper, rom.length));
@@ -1436,6 +1505,10 @@ const planSnes65816Source = (project, rom, directory, options) => {
                 const field = structIndex.at(offset).at(0);
                 if (field) {
                     typedFunctionTargets.set(offset, field);
+                    return false;
+                }
+                // A native replacement still owns the old data extent even after its struct disappears.
+                if (nativeOwners.at(offset).length) {
                     return false;
                 }
             }
@@ -1762,13 +1835,16 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                     lines.push(`  ; ${comment}`);
                 }
                 for (const annotation of span.assetInteriorComments ?? []) {
-                    lines.push(`  ; At asset offset ${hex(annotation.offset - span.start)}:`);
-                    lines.push(...renderedMetadata(annotation.lines));
+                    const rendered = formatComments(renderedMetadata(annotation.lines).join("\n"));
+                    // Evidence-only comments can disappear during rendering. A location heading needs prose.
+                    if (rendered.split("\n").some((line) => /;\s*\S/.test(line))) {
+                        lines.push(`  ; At asset offset ${hex(annotation.offset - span.start)}:`, rendered);
+                    }
                 }
                 if (span.nativeAssembly) {
                     const anchor = `NativeSourceStart${span.start.toString(16).toUpperCase().padStart(6, "0")}`;
                     // Relative assertions also work for relocatable output. They guard both extent and label order.
-                    lines.push(`${anchor}:`, `  ${span.assetInclude}`, `  assert pc() - ${anchor} == ${hex(span.end - span.start)}`);
+                    lines.push(`${anchor}:`, span.inlineAssembly?.trimEnd() ?? `  ${span.assetInclude}`, `  assert pc() - ${anchor} == ${hex(span.end - span.start)}`);
                     for (const [name, offset] of span.assetSymbols ?? []) {
                         lines.push(`  assert ${name} - ${anchor} == ${hex(offset)}`);
                     }

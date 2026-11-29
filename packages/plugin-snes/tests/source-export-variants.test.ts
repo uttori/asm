@@ -90,6 +90,41 @@ const structMap = {
   bindings: [{ name: "State", structure: "StateRecord", address: 0x7e0100, count: 1 }],
 };
 
+test("region headings precede same-address labels and stay flush with unlabeled data", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-region-indent-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const rom = new RomImage(new Uint8Array(0x8000), { headerSize: 0 });
+  const project = projectFor(rom, []);
+  const location = { addressSpace: "snes.cpu", evidence: [] };
+  renderSourceFixture(
+    {
+      ...project,
+      shards: {
+        ...project.shards,
+        labels: [
+          {
+            ...location,
+            id: "start",
+            name: "AudioStart",
+            sourceName: "AudioStart",
+            address: 0x808000,
+          },
+        ],
+        regions: [
+          { ...location, id: "audio", name: "Audio", start: 0x808000, end: 0x808004 },
+          { ...location, id: "tail", name: "Tail", start: 0x808004, end: 0x808006 },
+        ],
+      },
+    },
+    rom,
+    directory,
+    { sourceProjectSha256: "1".repeat(64) },
+  );
+  const source = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
+  t.regex(source, /^; Region: Audio\nAudioStart:/m);
+  t.regex(source, /^; Region: Tail$/m);
+});
+
 test("relocatable export produces module source, a bank recipe and byte-identical literal payloads", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-module-render-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));

@@ -667,6 +667,8 @@ interface NamedLine {
   };
   /** Derived CFG entry marker; a surviving captured instruction can disprove its byte boundary. */
   readonly inferredFunction?: boolean;
+  /** A region opens a source section at this address, including when it has no label. */
+  readonly regionHeading?: boolean;
   readonly name?: string;
   readonly comment?: string;
   readonly inlineComment?: string;
@@ -1211,6 +1213,12 @@ const metadataLines = (
     }
     values.set(offset, [...(values.get(offset) ?? []), line]);
   };
+  for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
+    append(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
+      regionHeading: true,
+      comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`,
+    });
+  }
   for (const label of [...shards.labels].toSorted((a, b) => a.id.localeCompare(b.id))) {
     append(toFileOffset(label.addressSpace, label.address, mapper, romSize), {
       name: names.get(label.id),
@@ -1236,11 +1244,6 @@ const metadataLines = (
       name: `Fn_${fn.address.toString(16).toUpperCase().padStart(6, "0")}`,
       inferredFunction: true,
       identity: fn,
-    });
-  }
-  for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
-    append(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
-      comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`,
     });
   }
   for (const comment of [...shards.comments].toSorted((a, b) => a.id.localeCompare(b.id))) {
@@ -1274,7 +1277,7 @@ const renderedMetadata = (
   for (const [index, line] of lines.entries()) {
     // Label descriptions stay above their label. Comments after the last label or at an
     // unlabeled instruction belong to its body and must not terminate indentation folding.
-    const indent = line.name || index < lastLabelIndex ? "" : bodyIndent;
+    const indent = line.regionHeading || line.name || index < lastLabelIndex ? "" : bodyIndent;
     if (line.comment) {
       for (const text of line.comment.split(/\r\n|[\n\r\u2028\u2029]/)) {
         const body = text ? ` ${text}` : "";

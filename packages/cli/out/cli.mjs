@@ -7784,6 +7784,25 @@ function parseDeclaration(text4, words) {
     return { kind: "structField", name: name4 };
   }
   if (keyword === "datastructs") {
+    const signature = words.slice(1).join(" ");
+    const separator = signature.indexOf(":");
+    if (separator !== -1) {
+      const name4 = signature.slice(0, separator).trim();
+      const [layout2, ...options] = signature.slice(separator + 1).trim().split(/\s+/);
+      const identifier3 = /^[A-Z_a-z]\w*$/;
+      const [countKeyword, count2, firstKeyword, firstIndex] = options;
+      const validBounds = [0, 2, 4].includes(options.length) && (options.length < 2 || countKeyword.toLowerCase() === "count") && (options.length < 4 || firstKeyword.toLowerCase() === "firstindex");
+      if (!identifier3.test(name4) || !identifier3.test(layout2) || !validBounds) {
+        throw new Error("Expected dataStructs Name: Layout [count N [firstindex I]].");
+      }
+      return {
+        kind: "dataStructs",
+        name: name4,
+        layout: layout2,
+        ...count2 && { count: expression(count2) },
+        ...firstIndex && { firstIndex: expression(firstIndex) }
+      };
+    }
     if (words.length !== 2) {
       throw new Error("dataStructs requires one previously defined struct name.");
     }
@@ -7879,7 +7898,13 @@ var structDeclarationGuard = syntaxUnion(
     typeName: syntaxString,
     initializer: syntaxString
   }),
-  syntaxRecord({ kind: syntaxLiteral("dataStructs"), name: syntaxString }),
+  syntaxRecord({
+    kind: syntaxLiteral("dataStructs"),
+    name: syntaxString,
+    layout: syntaxOptional(syntaxString),
+    count: syntaxOptional(syntaxExpression),
+    firstIndex: syntaxOptional(syntaxExpression)
+  }),
   syntaxRecord({ kind: syntaxLiteral("endDataStructs"), argumentCount: syntaxNumber })
 );
 
@@ -9962,7 +9987,7 @@ var registerStructBinaryDirectives = (registry5, { session }) => {
           session.structEngine.executeEndStruct(node);
           break;
         case "typedDataStruct":
-          session.structEngine.typed.emit(node.name, node.typeName, node.initializer);
+          session.structEngine.emitNamed(node);
           break;
         case "dataStruct":
           session.structEngine.data.executeRecord(node);
@@ -12684,7 +12709,7 @@ var directiveCatalog = [
   descriptor("enddatatype", "Close a reusable layout.", "endDataType", "struct"),
   descriptor(
     "datastruct",
-    "Emit an addressed record or place a named instance of a reusable data type.",
+    "Emit an addressed record or place a named instance of a dataType or fixed struct at the current cursor.",
     "dataStruct Record[index], { field = value }\ndataStruct Name: Type, { field = value }",
     "struct"
   ),
@@ -12727,7 +12752,7 @@ var directiveCatalog = [
   descriptor(
     "datastructs",
     "Begin consecutive indexed named records. Preserves logical IDs and validates placement.",
-    "dataStructs Record\n  [index] = { field = value }\nendDataStructs",
+    "dataStructs Record\n  [index] = { field = value }\nendDataStructs\ndataStructs Name: Layout [count N [firstindex I]]",
     "struct"
   ),
   descriptor(
@@ -16421,6 +16446,17 @@ var DataTypeEngine = class {
     this.types.clear();
     this.emitted.clear();
   }
+  /** Whether this pass has declared an address-free layout of this name. */
+  has(name4) {
+    return this.types.has(name4);
+  }
+  /** Both layout kinds share the namespace of named records emitted in this pass. */
+  claimInstance(name4) {
+    if (this.emitted.has(name4)) {
+      throw new Error(`Duplicate dataStruct instance '${name4}'.`);
+    }
+    this.emitted.add(name4);
+  }
   /** Install a closed layout. A field can use a scalar or a previously declared layout. */
   define(name4, declarations, validatorId) {
     if (!/^[A-Z_a-z]\w*$/.test(name4) || this.types.has(name4) || !declarations.length) {
@@ -16674,10 +16710,7 @@ var DataTypeEngine = class {
     };
     visit2(rootLayout, parsed, instanceName ?? typeName);
     if (instanceName !== void 0) {
-      if (this.emitted.has(instanceName)) {
-        throw new Error(`Duplicate dataStruct instance '${instanceName}'.`);
-      }
-      this.emitted.add(instanceName);
+      this.claimInstance(instanceName);
       this.host.recordDataInstance?.(instanceName, 0, size);
       for (const leaf of leaves) {
         this.host.recordDataInstance?.(leaf.name, leaf.offset, leaf.scalar.width);
@@ -19086,6 +19119,20 @@ var DataStructEngine = class {
     if (this.table) {
       throw new Error("Nested dataStructs blocks are not supported.");
     }
+    if (node?.kind === "dataStructs" && node.layout) {
+      const first = node.firstIndex ? this.host.operandResolver.getnum(node.firstIndex) : 0;
+      const count2 = node.count ? this.host.operandResolver.getnum(node.count) : void 0;
+      if (!Number.isSafeInteger(first) || first < 0 || count2 !== void 0 && (!Number.isSafeInteger(count2) || count2 < 1 || !Number.isSafeInteger(first + count2))) {
+        throw new Error("Invalid dataStructs count or firstindex.");
+      }
+      this.structs.placeFixed(
+        node.name,
+        node.layout,
+        count2 === void 0 ? void 0 : { count: count2, first }
+      );
+      this.table = { name: node.name, next: first, rows: 0 };
+      return;
+    }
     if (node?.kind !== "dataStructs" || !this.host.structs.has(node.name)) {
       throw new Error("dataStructs requires one previously defined struct name.");
     }
@@ -19294,6 +19341,49 @@ var StructEngine = class {
   data;
   /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
   typed;
+  /** Forward references retain prior-pass addresses, but layout declarations must precede placement. */
+  fixedLayouts = /* @__PURE__ */ new Set();
+  /** Rebuild declaration order and instance ownership for each assembly stage. */
+  reset() {
+    this.fixedLayouts.clear();
+    this.data.reset();
+    this.typed.reset();
+  }
+  /** A declared dataType keeps precedence when the two layout namespaces share a name. */
+  usesFixedLayout(name4) {
+    return this.fixedLayouts.has(name4) && !this.typed.has(name4);
+  }
+  /** Place one named record at the cursor, retaining fixed-layout reflection and field attribution. */
+  emitNamed(node) {
+    if (!this.usesFixedLayout(node.typeName)) {
+      this.typed.emit(node.name, node.typeName, node.initializer);
+      return;
+    }
+    const fields2 = parseStructInitializerEntries(node.initializer);
+    this.placeFixed(node.name, node.typeName);
+    this.data.executeRecord({
+      kind: "dataStruct",
+      reference: { name: node.name, text: node.name },
+      fields: fields2
+    });
+  }
+  /** Anchor the first physical row here. The logical base also addresses earlier indexes in a biased table. */
+  placeFixed(name4, typeName, bounds) {
+    const layout2 = this.host.structs.get(typeName);
+    if (!this.fixedLayouts.has(typeName) || !layout2 || layout2.parent || layout2.extensionSize) {
+      throw new Error(`Expected a previously declared fixed struct layout: '${typeName}'.`);
+    }
+    if (this.fixedLayouts.has(name4)) {
+      throw new Error(`Duplicate dataStruct instance '${name4}'.`);
+    }
+    this.typed.claimInstance(name4);
+    const base = this.host.currentTargetBaseAddress - (bounds?.first ?? 0) * layout2.size;
+    if (!Number.isSafeInteger(base)) {
+      throw new Error("Struct base exceeds integer precision.");
+    }
+    this.host.structs.set(name4, { ...layout2, name: name4, layout: typeName, base, indexRange: bounds });
+    this.recordBindingSymbols(name4, base, layout2);
+  }
   /**
    * Handles a struct mode command.
    * @param command The command to handle.
@@ -19403,7 +19493,8 @@ var StructEngine = class {
     this.host.currentStruct = {
       name: structName,
       base,
-      offset: layout2?.size ?? 0,
+      offset: layout2?.offset ?? 0,
+      align: layout2?.align,
       size: 0,
       labels: new Map(layout2?.labels),
       memberLocations: layout2?.memberLocations ?? /* @__PURE__ */ new Map(),
@@ -19412,6 +19503,10 @@ var StructEngine = class {
       layout: node.layout,
       extensionSize: 0
     };
+    this.recordBindingSymbols(structName, base, layout2);
+  }
+  /** Attribute inherited members to their physical declarations in both addressed and placed records. */
+  recordBindingSymbols(structName, base, layout2) {
     this.host.recordSymbolDefinition("struct", structName, { value: base });
     for (const [name4, offset] of layout2?.labels ?? []) {
       const location2 = layout2?.memberLocations?.get(name4);
@@ -19443,7 +19538,7 @@ var StructEngine = class {
     if (!currentStruct) {
       throw new Error("endstruct encountered but not inside a struct definition.");
     }
-    let align;
+    let align = currentStruct.align;
     let count2;
     let first = 0;
     const seen = /* @__PURE__ */ new Set();
@@ -19496,6 +19591,7 @@ var StructEngine = class {
       this.host.structs.set(`${parentName}.${currentStruct.name}`, currentStruct);
     }
     this.host.structs.set(currentStruct.name, currentStruct);
+    this.fixedLayouts.add(currentStruct.name);
     this.host.restoreStructDefinition();
     this.host.currentStruct = null;
   }
@@ -21571,6 +21667,8 @@ var Assembler = class _Assembler {
       const record7 = parsed.declaration;
       if (record7?.kind === "typedDataStruct") {
         this.recordSymbolReference("label", record7.typeName, { span: fallbackSpan });
+      }
+      if (record7?.kind === "typedDataStruct" && !this.structEngine.usesFixedLayout(record7.typeName)) {
         const raw2 = command.source.raw;
         const lineStarts2 = sourceLineStarts(raw2);
         const literalStart2 = structInitializerStart(raw2);
@@ -21587,24 +21685,24 @@ var Assembler = class _Assembler {
         });
         return;
       }
-      if (record7?.kind !== "dataStruct") {
-        return;
-      }
-      const reference2 = record7.reference.text;
-      const containerName = record7.reference.name;
-      if (!command.source.raw.trimStart().startsWith("[")) {
-        this.collectExpressionReferences(
-          this.frontEndService.parseAssemblyExpression(reference2),
-          fallbackSpan
-        );
-      } else {
-        const index = reference2.match(/\[([^\]]+)]$/)?.[1];
-        if (index) {
+      let containerName;
+      if (record7?.kind === "typedDataStruct") {
+        containerName = record7.name;
+      } else if (record7?.kind === "dataStruct") {
+        containerName = record7.reference.name;
+        if (command.source.raw.trimStart().startsWith("[")) {
+          const index = record7.reference.index;
+          if (index) {
+            this.collectExpressionReferences(index, fallbackSpan);
+          }
+        } else {
           this.collectExpressionReferences(
-            this.frontEndService.parseAssemblyExpression(index),
+            this.frontEndService.parseAssemblyExpression(record7.reference.text),
             fallbackSpan
           );
         }
+      } else {
+        return;
       }
       const raw = command.source.raw;
       const lineStarts = sourceLineStarts(raw);
@@ -21635,6 +21733,17 @@ var Assembler = class _Assembler {
       return;
     }
     if (command.keyword.toLowerCase() === "datastructs") {
+      const table = parsed.declaration;
+      if (table?.kind === "dataStructs" && table.layout) {
+        this.recordSymbolReference("label", table.layout, { span: fallbackSpan });
+        if (table.count) {
+          this.collectExpressionReferences(table.count, fallbackSpan);
+        }
+        if (table.firstIndex) {
+          this.collectExpressionReferences(table.firstIndex, fallbackSpan);
+        }
+        return;
+      }
       if (command.words[1]) {
         this.collectExpressionReferences(
           this.frontEndService.parseAssemblyExpression(command.words[1]),
@@ -24545,8 +24654,7 @@ var Assembler = class _Assembler {
       this.moduleAssetRemaining = 0;
       this.setWritePosition(0);
     }
-    this.structEngine.data.reset();
-    this.structEngine.typed.reset();
+    this.structEngine.reset();
     this.textEncoding.reset();
     if (stage === "resolveLayout") {
       this.forwardLabels = {};
@@ -69146,6 +69254,12 @@ var metadataLines = (shards, mapper, romSize, names) => {
     }
     values.set(offset, [...values.get(offset) ?? [], line]);
   };
+  for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
+    append3(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
+      regionHeading: true,
+      comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`
+    });
+  }
   for (const label of [...shards.labels].toSorted((a, b) => a.id.localeCompare(b.id))) {
     append3(toFileOffset(label.addressSpace, label.address, mapper, romSize), {
       name: names.get(label.id),
@@ -69169,11 +69283,6 @@ var metadataLines = (shards, mapper, romSize, names) => {
       identity: fn
     });
   }
-  for (const region of [...shards.regions].toSorted((a, b) => a.id.localeCompare(b.id))) {
-    append3(toFileOffset(region.addressSpace, region.start, mapper, romSize), {
-      comment: `Region: ${region.name}${region.context ? ` (${region.context})` : ""}`
-    });
-  }
   for (const comment2 of [...shards.comments].toSorted((a, b) => a.id.localeCompare(b.id))) {
     append3(
       toFileOffset(comment2.addressSpace, comment2.address, mapper, romSize),
@@ -69189,7 +69298,7 @@ var renderedMetadata = (lines, hasInstruction = false, bodyIndent = "  ") => {
   const output = [];
   const lastLabelIndex = lines.findLastIndex((line) => line.name);
   for (const [index, line] of lines.entries()) {
-    const indent = line.name || index < lastLabelIndex ? "" : bodyIndent;
+    const indent = line.regionHeading || line.name || index < lastLabelIndex ? "" : bodyIndent;
     if (line.comment) {
       for (const text4 of line.comment.split(/\r\n|[\n\r\u2028\u2029]/)) {
         const body = text4 ? ` ${text4}` : "";

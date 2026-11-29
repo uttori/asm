@@ -181,7 +181,7 @@ export const directiveCatalog: DirectiveDescriptor[] = [
   descriptor("enddatatype", "Close a reusable layout.", "endDataType", "struct"),
   descriptor(
     "datastruct",
-    "Emit an addressed record or place a named instance of a reusable data type.",
+    "Emit an addressed record or place a named instance of a dataType or fixed struct at the current cursor.",
     "dataStruct Record[index], { field = value }\ndataStruct Name: Type, { field = value }",
     "struct",
   ),
@@ -224,7 +224,7 @@ export const directiveCatalog: DirectiveDescriptor[] = [
   descriptor(
     "datastructs",
     "Begin consecutive indexed named records. Preserves logical IDs and validates placement.",
-    "dataStructs Record\n  [index] = { field = value }\nendDataStructs",
+    "dataStructs Record\n  [index] = { field = value }\nendDataStructs\ndataStructs Name: Layout [count N [firstindex I]]",
     "struct",
   ),
   descriptor(

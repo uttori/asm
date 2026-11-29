@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/server.ts",
   "target": "node26",
   "notices": "packages/language-server/out/server.mjs.licenses.txt",
-  "sha256": "7d7282dd97387764a140d277f341b1d9d6f8103e38b01741c40ffe1ff98a48f4",
+  "sha256": "367fa1f276cfee5f8538454d520f2947224b34cf4045a20e4959d27d8b68f9f9",
   "noticesSha256": "af9ff7cbe6ec291cdf98002e6777912b704b1d72916c1c8abf1c2838b39bce8b",
   "inputs": [
     {
@@ -809,7 +809,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "4c3b8975e2737e78b75ab70ff44c565cffc1efd992ae5609742e6a029b4a457e"
+      "sha256": "2558c3258e65369478958ff7074ccd6e7715525fe58257089d2494c8c2c1c167"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -869,7 +869,7 @@
     },
     {
       "file": "packages/core/src/directives/struct-binary.ts",
-      "sha256": "203275a247960d2a6d94a170e46ab809dcf24386e5281a1245a327baa655f1be"
+      "sha256": "d0e1bef28606ed0bdc39850fed333cf481a20a75ebeee8697b0e1cafe526d0a5"
     },
     {
       "file": "packages/core/src/directives/text.ts",
@@ -909,7 +909,7 @@
     },
     {
       "file": "packages/core/src/ir/declaration-node.ts",
-      "sha256": "1a95c91c0e275e549d973aa5ce83cfa9f703a221e35b5048a1d879a36a842a7c"
+      "sha256": "0b0a6db99e487453d69b45088e0d73d68e22ffc76dae3fec44bcb146ebb94618"
     },
     {
       "file": "packages/core/src/ir/define-template.ts",
@@ -1053,7 +1053,7 @@
     },
     {
       "file": "packages/core/src/lsp/directive-catalog.ts",
-      "sha256": "8615eba579a63d59c3a374baf60f823df1bee5563fc5f294f8fe0d829562dca2"
+      "sha256": "6e112602f7fa54cff29c31cfc1b8d8b3537eca9d18fddebb6d82ace2d351a11b"
     },
     {
       "file": "packages/core/src/lsp/index.ts",
@@ -1153,11 +1153,11 @@
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
-      "sha256": "dc3c6f6790721087fbd5a442a97998f63dc83cdeb8b6ef616b38f4969e437603"
+      "sha256": "1bfe939a18db6cb7a92368be79bf134569adb2c3eee841f9e5edfd12fecf877b"
     },
     {
       "file": "packages/core/src/services/data-type-engine.ts",
-      "sha256": "fb4d1f4d964ff9b77a61bd7f1b9eee46890fbeb9eb20c9fb656bc9620c3a7a37"
+      "sha256": "2c48db2466ea2ef4ba099ff706e1641af0d0d2381837b1d5fa1824192f8e928a"
     },
     {
       "file": "packages/core/src/services/define-engine.ts",
@@ -1209,7 +1209,7 @@
     },
     {
       "file": "packages/core/src/services/struct-engine.ts",
-      "sha256": "b781a4513cea0554d988fcd65b47452df359eb03696cab62e8526c1370f0f766"
+      "sha256": "23729dc44c04bde1092814ec8af57b545f5620ae450521649a4de6db94fb7fe3"
     },
     {
       "file": "packages/core/src/services/struct-initializer.ts",
@@ -2069,7 +2069,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "974e834fb1f9616ba75de88d53e9f09450a403467b0e9f431655807a8d1222ef"
+      "sha256": "fb49f0b9de08afb43e88bf61d67ede6ffcf4aac78ca08618da7ef5d63b95e28d"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",

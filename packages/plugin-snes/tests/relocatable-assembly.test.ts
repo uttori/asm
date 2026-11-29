@@ -354,6 +354,39 @@ dl Scene_Alias
   t.is(module.sections[0].bytes[3], 2);
 });
 
+test("placed fixed records and biased tables retain their section-relative addresses", (t) => {
+  const module = assemble(`struct Word $0
+  .value: dw
+endstruct
+section "Data", data
+dataStructs Table: Word count 2 firstindex 3
+  [3] = { value = End }
+  [4] = { value = Table[4].value }
+endDataStructs
+dataStruct Single: Word, { value = Table[3].value }
+End:
+dl Single.value`);
+  const section = { kind: "section", module: "module", section: "Data" };
+  t.deepEqual(module.symbols.find(({ name }) => name === "Table")?.value, {
+    ...section,
+    offset: -6,
+  });
+  t.deepEqual(module.symbols.find(({ name }) => name === "Single")?.value, {
+    ...section,
+    offset: 4,
+  });
+  t.deepEqual(
+    module.fixups.map(({ offset }) => offset),
+    [0, 2, 4, 6],
+  );
+  t.deepEqual(module.fixups[1].expression, {
+    kind: "binary",
+    operator: "+",
+    left: { ...section, offset: -6 },
+    right: { kind: "constant", value: 8 },
+  });
+});
+
 test("shared layouts retain section addresses and signed operands", (t) => {
   const module = assemble(`dataType Part
   .x: s8

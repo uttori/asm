@@ -445,6 +445,87 @@ dataStruct Bad: Explicit, { count = 1, parts = [] }`,
   );
 });
 
+for (const incremental of [false, true]) {
+  test(`named fixed layouts preserve member offsets and source bounds (incremental=${incremental})`, (t) => {
+    const source = `hirom
+org $C00000
+struct Header $7E0100
+  .length: dw
+  .tag: db[1]
+endstruct align 4 count 2 firstindex 3
+dataStruct First: Header, { length = After - Payload, tag = [$AB], __padding = [$FE] }
+Payload:
+  db 0
+After:
+dataStruct Second: Header, { tag = [3], __padding = [0], length = 7 }
+dl First, Second.tag, Header[3].tag
+db sizeof(Second), countof(Header)`;
+    const a = assemble(source, incremental);
+    t.deepEqual(
+      [...a.getBinaryOutput()],
+      [1, 0, 0xab, 0xfe, 0, 7, 0, 3, 0, 0, 0, 0xc0, 7, 0, 0xc0, 14, 1, 0x7e, 4, 2],
+    );
+    t.throws(() => assemble(source + "\ndataStruct First: Header, {}", incremental), {
+      message: /Duplicate dataStruct instance/,
+    });
+    t.throws(() => assemble(source.replace("tag = [$AB]", "tag = $AB"), incremental), {
+      message: /requires an array/,
+    });
+  });
+}
+
+for (const incremental of [false, true]) {
+  test(`placed fixed tables retain biased addresses when reopened (incremental=${incremental})`, (t) => {
+    const source = `hirom
+org $C00000
+struct Word $7E8000
+  .value: dw
+endstruct count 2 firstindex 8
+dataStructs Words: Word count 3 firstindex $10
+  [$10] = { value = (Last & $FFFF) }
+endDataStructs
+Middle:
+dataStructs Words
+  [$11] = { value = 2 }
+endDataStructs
+Last:
+dataStructs Words
+  [$12] = { value = 3 }
+endDataStructs
+dl Words[$10].value, Words[$11].value, Word[8].value
+db countof(Words), bytesof(Words)`;
+    t.deepEqual(
+      [...assemble(source, incremental).getBinaryOutput()],
+      [4, 0, 2, 0, 3, 0, 0, 0, 0xc0, 2, 0, 0xc0, 16, 0x80, 0x7e, 3, 6],
+    );
+    for (const [old, replacement, error] of [
+      ["[$12] =", "[$13] =", /out of bounds/],
+      ["[$10] =", "[$11] =", /expected 16/],
+      ["count 3 firstindex $10", "count 0", /count or firstindex/],
+      ["count 3 firstindex $10", "firstindex $10", /Expected dataStructs/],
+      ["Words: Word count", "Words: Missing count", /fixed struct layout/],
+    ] as const) {
+      t.throws(() => assemble(source.replace(old, replacement), incremental), { message: error });
+    }
+  });
+}
+
+test("a dataType keeps its existing named placement when a fixed layout shares its name", (t) => {
+  const source = `hirom
+org $C00000
+struct Both $7E0000
+  .word: dw
+endstruct
+dataType Both
+  .byte: db
+endDataType
+dataStruct Item: Both, { byte = 7 }
+dataStructs Table: Both
+  [0] = { word = $1234 }
+endDataStructs`;
+  t.deepEqual([...assemble(source).getBinaryOutput()], [7, 0x34, 0x12]);
+});
+
 test("fixed layout bindings preserve non-emitting RAM aliases and their own logical bounds", (t) => {
   const source = `hirom
 org $C00000

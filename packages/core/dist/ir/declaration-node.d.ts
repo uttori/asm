@@ -53,6 +53,9 @@ export type DeclarationNode = {
 } | {
     kind: "dataStructs";
     name: string;
+    layout?: string;
+    count?: ExpressionNode;
+    firstIndex?: ExpressionNode;
 } | {
     kind: "endDataStructs";
     argumentCount: number;
@@ -116,6 +119,9 @@ export declare const structDeclarationGuard: import("./syntax-codec.js").SyntaxG
 } | {
     kind: "dataStructs";
     name: string;
+    layout: string | undefined;
+    count: ExpressionNode | undefined;
+    firstIndex: ExpressionNode | undefined;
 } | {
     kind: "endDataStructs";
     argumentCount: number;

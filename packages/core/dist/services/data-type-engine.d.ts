@@ -10,6 +10,10 @@ export declare class DataTypeEngine {
     constructor(host: DataStructHost);
     /** Reset declaration and instance ownership at a pass boundary. Parsed values may be reused. */
     reset(): void;
+    /** Whether this pass has declared an address-free layout of this name. */
+    has(name: string): boolean;
+    /** Both layout kinds share the namespace of named records emitted in this pass. */
+    claimInstance(name: string): void;
     /** Install a closed layout. A field can use a scalar or a previously declared layout. */
     define(name: string, declarations: readonly string[], validatorId?: string): void;
     /** Size from the initializer's structure during layout and resolve scalar expressions during emission. */

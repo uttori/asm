@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/server/index-worker.mjs.licenses.txt",
-  "sha256": "7f1b24aa8de098062023e64c937911b52582d554e2f7c0d27600e5b72f2142e1",
+  "sha256": "561cf1bcd556b25c1820e678ada424443822df869478d8cfd888f828a88deb2d",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -481,7 +481,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "4c3b8975e2737e78b75ab70ff44c565cffc1efd992ae5609742e6a029b4a457e"
+      "sha256": "2558c3258e65369478958ff7074ccd6e7715525fe58257089d2494c8c2c1c167"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -541,7 +541,7 @@
     },
     {
       "file": "packages/core/src/directives/struct-binary.ts",
-      "sha256": "203275a247960d2a6d94a170e46ab809dcf24386e5281a1245a327baa655f1be"
+      "sha256": "d0e1bef28606ed0bdc39850fed333cf481a20a75ebeee8697b0e1cafe526d0a5"
     },
     {
       "file": "packages/core/src/directives/text.ts",
@@ -577,7 +577,7 @@
     },
     {
       "file": "packages/core/src/ir/declaration-node.ts",
-      "sha256": "1a95c91c0e275e549d973aa5ce83cfa9f703a221e35b5048a1d879a36a842a7c"
+      "sha256": "0b0a6db99e487453d69b45088e0d73d68e22ffc76dae3fec44bcb146ebb94618"
     },
     {
       "file": "packages/core/src/ir/define-template.ts",
@@ -721,7 +721,7 @@
     },
     {
       "file": "packages/core/src/lsp/directive-catalog.ts",
-      "sha256": "8615eba579a63d59c3a374baf60f823df1bee5563fc5f294f8fe0d829562dca2"
+      "sha256": "6e112602f7fa54cff29c31cfc1b8d8b3537eca9d18fddebb6d82ace2d351a11b"
     },
     {
       "file": "packages/core/src/lsp/index.ts",
@@ -821,11 +821,11 @@
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
-      "sha256": "dc3c6f6790721087fbd5a442a97998f63dc83cdeb8b6ef616b38f4969e437603"
+      "sha256": "1bfe939a18db6cb7a92368be79bf134569adb2c3eee841f9e5edfd12fecf877b"
     },
     {
       "file": "packages/core/src/services/data-type-engine.ts",
-      "sha256": "fb4d1f4d964ff9b77a61bd7f1b9eee46890fbeb9eb20c9fb656bc9620c3a7a37"
+      "sha256": "2c48db2466ea2ef4ba099ff706e1641af0d0d2381837b1d5fa1824192f8e928a"
     },
     {
       "file": "packages/core/src/services/define-engine.ts",
@@ -877,7 +877,7 @@
     },
     {
       "file": "packages/core/src/services/struct-engine.ts",
-      "sha256": "b781a4513cea0554d988fcd65b47452df359eb03696cab62e8526c1370f0f766"
+      "sha256": "23729dc44c04bde1092814ec8af57b545f5620ae450521649a4de6db94fb7fe3"
     },
     {
       "file": "packages/core/src/services/struct-initializer.ts",

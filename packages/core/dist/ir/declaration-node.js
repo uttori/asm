@@ -132,6 +132,30 @@ function parseDeclaration(text, words) {
         return { kind: "structField", name };
     }
     if (keyword === "datastructs") {
+        const signature = words.slice(1).join(" ");
+        const separator = signature.indexOf(":");
+        if (separator !== -1) {
+            const name = signature.slice(0, separator).trim();
+            const [layout, ...options] = signature
+                .slice(separator + 1)
+                .trim()
+                .split(/\s+/);
+            const identifier = /^[A-Z_a-z]\w*$/;
+            const [countKeyword, count, firstKeyword, firstIndex] = options;
+            const validBounds = [0, 2, 4].includes(options.length) &&
+                (options.length < 2 || countKeyword.toLowerCase() === "count") &&
+                (options.length < 4 || firstKeyword.toLowerCase() === "firstindex");
+            if (!identifier.test(name) || !identifier.test(layout) || !validBounds) {
+                throw new Error("Expected dataStructs Name: Layout [count N [firstindex I]].");
+            }
+            return {
+                kind: "dataStructs",
+                name,
+                layout,
+                ...(count && { count: expression(count) }),
+                ...(firstIndex && { firstIndex: expression(firstIndex) }),
+            };
+        }
         if (words.length !== 2) {
             throw new Error("dataStructs requires one previously defined struct name.");
         }
@@ -145,11 +169,11 @@ function parseDeclaration(text, words) {
         if (args.length !== 2) {
             throw new Error("dataStruct syntax: dataStruct Record[index], { field = value }.");
         }
-        // eslint-disable-next-line security/detect-unsafe-regex -- Repeated fields are separated by mandatory delimiters.
         const typed = /^([A-Z_a-z]\w*)\s*:\s*([A-Z_a-z]\w*)$/.exec(args[0]);
         if (typed) {
             return { kind: "typedDataStruct", name: typed[1], typeName: typed[2], initializer: args[1] };
         }
+        // oxlint-disable-next-line security/detect-unsafe-regex -- The optional index is bracket-delimited after the identifier.
         const reference = /^([A-Z_a-z][\w.]*)(?:\[([^\]]+)])?$/.exec(args[0]);
         if (!reference) {
             throw new Error(`Unknown dataStruct record '${args[0]}'.`);
@@ -219,5 +243,11 @@ export const structDeclarationGuard = syntaxUnion(syntaxRecord({
     name: syntaxString,
     typeName: syntaxString,
     initializer: syntaxString,
-}), syntaxRecord({ kind: syntaxLiteral("dataStructs"), name: syntaxString }), syntaxRecord({ kind: syntaxLiteral("endDataStructs"), argumentCount: syntaxNumber }));
+}), syntaxRecord({
+    kind: syntaxLiteral("dataStructs"),
+    name: syntaxString,
+    layout: syntaxOptional(syntaxString),
+    count: syntaxOptional(syntaxExpression),
+    firstIndex: syntaxOptional(syntaxExpression),
+}), syntaxRecord({ kind: syntaxLiteral("endDataStructs"), argumentCount: syntaxNumber }));
 //# sourceMappingURL=declaration-node.js.map

@@ -3,6 +3,7 @@ import { checkedDeclaration, parseDeclarationNode, } from "../ir/declaration-nod
 import { setCommandKind } from "../ir/normalized-command.js";
 import { DataStructEngine } from "./data-struct-engine.js";
 import { DataTypeEngine } from "./data-type-engine.js";
+import { parseStructInitializerEntries } from "./struct-initializer.js";
 /** Parses struct declarations and delegates indexed rows to the data struct engine. */
 export class StructEngine {
     host;
@@ -10,10 +11,54 @@ export class StructEngine {
     data;
     /** Separates reusable, address-free layouts from legacy addressed struct definitions. */
     typed;
+    /** Forward references retain prior-pass addresses, but layout declarations must precede placement. */
+    fixedLayouts = new Set();
     constructor(host) {
         this.host = host;
         this.data = new DataStructEngine(host, this);
         this.typed = new DataTypeEngine(host);
+    }
+    /** Rebuild declaration order and instance ownership for each assembly stage. */
+    reset() {
+        this.fixedLayouts.clear();
+        this.data.reset();
+        this.typed.reset();
+    }
+    /** A declared dataType keeps precedence when the two layout namespaces share a name. */
+    usesFixedLayout(name) {
+        return this.fixedLayouts.has(name) && !this.typed.has(name);
+    }
+    /** Place one named record at the cursor, retaining fixed-layout reflection and field attribution. */
+    emitNamed(node) {
+        if (!this.usesFixedLayout(node.typeName)) {
+            this.typed.emit(node.name, node.typeName, node.initializer);
+            return;
+        }
+        const fields = parseStructInitializerEntries(node.initializer);
+        this.placeFixed(node.name, node.typeName);
+        this.data.executeRecord({
+            kind: "dataStruct",
+            reference: { name: node.name, text: node.name },
+            fields,
+        });
+    }
+    /** Anchor the first physical row here. The logical base also addresses earlier indexes in a biased table. */
+    placeFixed(name, typeName, bounds) {
+        const layout = this.host.structs.get(typeName);
+        if (!this.fixedLayouts.has(typeName) || !layout || layout.parent || layout.extensionSize) {
+            throw new Error(`Expected a previously declared fixed struct layout: '${typeName}'.`);
+        }
+        if (this.fixedLayouts.has(name)) {
+            throw new Error(`Duplicate dataStruct instance '${name}'.`);
+        }
+        this.typed.claimInstance(name);
+        // Bounds belong to this placement. The source layout keeps its original base and index range.
+        const base = this.host.currentTargetBaseAddress - (bounds?.first ?? 0) * layout.size;
+        if (!Number.isSafeInteger(base)) {
+            throw new Error("Struct base exceeds integer precision.");
+        }
+        this.host.structs.set(name, { ...layout, name, layout: typeName, base, indexRange: bounds });
+        this.recordBindingSymbols(name, base, layout);
     }
     /**
      * Handles a struct mode command.
@@ -126,7 +171,8 @@ export class StructEngine {
         this.host.currentStruct = {
             name: structName,
             base,
-            offset: layout?.size ?? 0,
+            offset: layout?.offset ?? 0,
+            align: layout?.align,
             size: 0,
             labels: new Map(layout?.labels),
             memberLocations: layout?.memberLocations ?? new Map(),
@@ -135,6 +181,10 @@ export class StructEngine {
             layout: node.layout,
             extensionSize: 0,
         };
+        this.recordBindingSymbols(structName, base, layout);
+    }
+    /** Attribute inherited members to their physical declarations in both addressed and placed records. */
+    recordBindingSymbols(structName, base, layout) {
         this.host.recordSymbolDefinition("struct", structName, { value: base });
         for (const [name, offset] of layout?.labels ?? []) {
             // A binding has no member text of its own. Navigate and rename at the layout declaration.
@@ -167,7 +217,7 @@ export class StructEngine {
         if (!currentStruct) {
             throw new Error("endstruct encountered but not inside a struct definition.");
         }
-        let align;
+        let align = currentStruct.align;
         let count;
         let first = 0;
         const seen = new Set();
@@ -218,6 +268,7 @@ export class StructEngine {
             this.host.structs.set(`${parentName}.${currentStruct.name}`, currentStruct);
         }
         this.host.structs.set(currentStruct.name, currentStruct);
+        this.fixedLayouts.add(currentStruct.name);
         this.host.restoreStructDefinition();
         this.host.currentStruct = null;
     }

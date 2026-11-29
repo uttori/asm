@@ -106,6 +106,26 @@ export class DataStructEngine {
     if (this.table) {
       throw new Error("Nested dataStructs blocks are not supported.");
     }
+    if (node?.kind === "dataStructs" && node.layout) {
+      const first = node.firstIndex ? this.host.operandResolver.getnum(node.firstIndex) : 0;
+      const count = node.count ? this.host.operandResolver.getnum(node.count) : undefined;
+      if (
+        !Number.isSafeInteger(first) ||
+        first < 0 ||
+        (count !== undefined &&
+          (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(first + count)))
+      ) {
+        throw new Error("Invalid dataStructs count or firstindex.");
+      }
+      this.structs.placeFixed(
+        node.name,
+        node.layout,
+        count === undefined ? undefined : { count, first },
+      );
+      // Only the declaring block starts at the physical first row. Later blocks may reopen any in-bounds run.
+      this.table = { name: node.name, next: first, rows: 0 };
+      return;
+    }
     if (node?.kind !== "dataStructs" || !this.host.structs.has(node.name)) {
       throw new Error("dataStructs requires one previously defined struct name.");
     }

@@ -44,7 +44,7 @@ export const registerStructBinaryDirectives = (
           session.structEngine.executeEndStruct(node);
           break;
         case "typedDataStruct":
-          session.structEngine.typed.emit(node.name, node.typeName, node.initializer);
+          session.structEngine.emitNamed(node);
           break;
         case "dataStruct":
           session.structEngine.data.executeRecord(node);
