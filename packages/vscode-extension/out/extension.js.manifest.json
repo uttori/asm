@@ -1941,7 +1941,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/project-initializer.ts",
-      "sha256": "1be9dc6a78e18159c5d6f558f194dc4735054ac1907adf907fd271d722643e99"
+      "sha256": "90d59fb46dc5f1b803d8fe647c6602ae7bb83bb726c79648b8509d113e4451c0"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/ram-map.ts",
@@ -1989,7 +1989,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "fb49f0b9de08afb43e88bf61d67ede6ffcf4aac78ca08618da7ef5d63b95e28d"
+      "sha256": "3cc5f8b9a65a1db116b18b3d2dc52e46c4d76f37effbd0728fc9212e2e75ba7f"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",
@@ -2021,11 +2021,15 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-analysis.ts",
-      "sha256": "ead49da3af3331a7469428080ab467fc6c8c0601fcefb222c818682dbb749571"
+      "sha256": "4e681dceb94690dd3715bcf0aae0dd8d1fb68fd17d57478298173749cbd68aa7"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-hardware-registers.ts",
       "sha256": "5233570c277344de246d4343ea1359d1c9640de4bf5604573e25f2750a2e7644"
+    },
+    {
+      "file": "packages/plugin-snes/src/disassembler/spc700-source.ts",
+      "sha256": "d1decb8d8aa658a25bb1d0d592898fc761fac93d480f71a43f5a95d40598df93"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-state.ts",
@@ -2034,6 +2038,10 @@
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-upload.ts",
       "sha256": "9e41eea2136df212c2755224bb98873bc040d0c29357e36e43487596c769b069"
+    },
+    {
+      "file": "packages/plugin-snes/src/disassembler/spc700-uploads.ts",
+      "sha256": "dadd0aac0d53f1a8f5bace750aa0cba40832413777f8854de82556375de69c1c"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/struct-expressions.ts",

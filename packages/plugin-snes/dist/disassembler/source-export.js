@@ -12,6 +12,8 @@ import { identifySnesHardwareRegister, renderSnesHardwareDefines, SNES_HARDWARE_
 import { canonicalSnesWramAddress, indexSnesRamMap, loadSnesRamMap, renderSnesRamDefines, renderSnesRamMapSchema, SNES_RAM_DEFINES_SOURCE, SNES_RAM_MAP_SCHEMA_SOURCE, SNES_RAM_MAP_SOURCE, } from "./ram-map.js";
 import { isSnesMapper, parseSnesInternalRomHeader } from "./rom-header.js";
 import { formatStructDeclaration, omitAssemblyResearchReferences, resolveStructInlineWidth, wrapAssemblyComments, } from "./source-layout.js";
+import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
+import { spc700Source } from "./spc700-source.js";
 import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
 import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
 import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
@@ -750,7 +752,10 @@ const metadataLines = (shards, mapper, romSize, names) => {
         });
     }
     for (const label of [...shards.labels].toSorted((a, b) => a.id.localeCompare(b.id))) {
-        append(toFileOffset(label.addressSpace, label.address, mapper, romSize), {
+        const offset = label.addressSpace === SPC700_ARAM_ADDRESS_SPACE
+            ? label.mapping?.fileOffset
+            : toFileOffset(label.addressSpace, label.address, mapper, romSize);
+        append(offset, {
             name: names.get(label.id),
             identity: label,
             ...(label.comment ? { comment: label.comment } : {}),
@@ -999,6 +1004,33 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
         }
         const sourceAddress = snesRomAddressSpace.fromOutputOffset(offset, context);
         if (sourceAddress < 0) {
+            continue;
+        }
+        if (group.some((node) => node.addressSpace === SPC700_ARAM_ADDRESS_SPACE)) {
+            const first = records[0];
+            const bytes = rom.read(offset, first.size);
+            // A different processor, execution PC or decode at the same ROM bytes is ambiguous.
+            if (!bytes ||
+                group.length !== records.length ||
+                records.some((node) => node.addressSpace !== SPC700_ARAM_ADDRESS_SPACE || node.address !== first.address))
+                continue;
+            const targetLabel = (pc) => metadata
+                .get(offset + pc - first.address)
+                ?.find((line) => line.name &&
+                line.identity?.addressSpace === SPC700_ARAM_ADDRESS_SPACE &&
+                line.identity.address === pc)?.name;
+            const line = spc700Source(bytes, first, targetLabel);
+            if (line &&
+                records.slice(1).every((node) => spc700Source(bytes, node, targetLabel) === line)) {
+                candidates.set(offset, {
+                    nativeAddress: first.address,
+                    spcAddress: first.address,
+                    start: offset,
+                    end: offset + first.size,
+                    source: line,
+                    nodeIds: records.map((node) => node.id),
+                });
+            }
             continue;
         }
         if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
@@ -1573,7 +1605,9 @@ const planSnes65816Source = (project, rom, directory, options) => {
         if (span.structured) {
             continue;
         }
-        const name = metadata.get(span.start)?.find((line) => line.name)?.name;
+        const name = metadata
+            .get(span.start)
+            ?.find((line) => line.name && line.identity?.addressSpace !== SPC700_ARAM_ADDRESS_SPACE)?.name;
         if (name) {
             emittedLabels.set(span.start, name);
         }
@@ -1727,7 +1761,8 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             });
             modulePlacements.push({ section: name, load: name, run: name });
         }
-        let inSuperFx = false;
+        let architecture = "65816";
+        let nextSpcAddress;
         let execution;
         let nextAddress;
         let table;
@@ -1739,9 +1774,13 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             // The include emits matching labels, including aliases at its first byte.
             const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
             const metadataIndent = span.structRecord ? "" : "  ";
+            const logical = (spanMetadata ?? []).filter((line) => line.identity?.addressSpace === SPC700_ARAM_ADDRESS_SPACE);
+            const cartridge = logical.length
+                ? (spanMetadata ?? []).filter((line) => line.identity?.addressSpace !== SPC700_ARAM_ADDRESS_SPACE)
+                : spanMetadata;
             const named = span.structured
                 ? []
-                : renderedMetadata(spanMetadata, Boolean(span.instruction), metadataIndent);
+                : renderedMetadata(cartridge, Boolean(span.instruction), metadataIndent);
             let closedTable = false;
             if (table &&
                 (span.structRecord?.binding.name !== table.name ||
@@ -1761,10 +1800,21 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                     lines.push("; Executed by " + execution);
                 }
             }
-            const useSuperFx = span.instruction?.superFx === true;
-            if (inSuperFx !== useSuperFx) {
-                lines.push(useSuperFx ? "arch superfx" : "arch 65816");
-                inSuperFx = useSuperFx;
+            const spcAddress = span.instruction?.spcAddress;
+            // Leave ARAM before a ROM label, origin or discontinuity changes the address being defined.
+            if (nextSpcAddress !== undefined &&
+                (spcAddress !== nextSpcAddress || nextAddress !== address || named.length)) {
+                lines.push("base off");
+                nextSpcAddress = undefined;
+            }
+            let desired = "65816";
+            if (spcAddress !== undefined)
+                desired = "spc700";
+            else if (span.instruction?.superFx)
+                desired = "superfx";
+            if (architecture !== desired) {
+                lines.push("arch " + desired);
+                architecture = desired;
             }
             if (nextAddress !== address) {
                 if (!options.module) {
@@ -1787,6 +1837,17 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 for (const line of named) {
                     lines.push(line);
                 }
+            }
+            if (spcAddress !== undefined) {
+                if (nextSpcAddress === undefined)
+                    lines.push("base " + hex(spcAddress, 4));
+                nextSpcAddress = spcAddress + span.end - span.start;
+            }
+            for (const line of logical) {
+                if (spcAddress !== line.identity?.address) {
+                    throw new Error(`Mapped SPC700 label '${line.name}' does not own its decoded ARAM instruction.`);
+                }
+                lines.push(...renderedMetadata([line], true, metadataIndent));
             }
             if (span.instruction) {
                 // Explicit operand-size suffixes fix the encoding. Emitting ambient M/X directives here
@@ -1990,7 +2051,9 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
         if (execution) {
             lines.push("; End " + execution + " coverage");
         }
-        if (inSuperFx) {
+        if (nextSpcAddress !== undefined)
+            lines.push("base off");
+        if (architecture !== "65816") {
             lines.push("arch 65816");
         }
         emitFile(directory, bankPath, formatComments(`${lines.join("\n")}\n`), "source", files);

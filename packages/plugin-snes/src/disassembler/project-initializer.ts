@@ -52,6 +52,7 @@ import {
 } from "./rom-header.js";
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
+import { analyzeSpc700Uploads } from "./spc700-uploads.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
 import { analyzeSuperFxRuntimeCode } from "./superfx-runtime-code.js";
 
@@ -746,9 +747,24 @@ export const analyzeSnesProject = (
       capturedStore.close();
     }
   })();
-  const analysisRecords = [...editableRecords, ...result.records, ...capturedRecords];
+  const uploads = analyzeSpc700Uploads(
+    rom,
+    loaded.view,
+    {
+      maxWorkItems: options.maxWorkItems,
+      maxCallDepth: options.maxCallDepth,
+    },
+    result.processedWorkItems,
+  );
+  const analysisRecords = [
+    ...editableRecords,
+    ...result.records,
+    ...uploads.records,
+    ...capturedRecords,
+  ];
+  const incomplete = result.status === "incomplete" || uploads.incompleteReasons.length > 0;
   let withdrawnCode: AnalyzeSnesProjectResult["withdrawnCode"];
-  if (result.status === "incomplete") {
+  if (incomplete) {
     const lost = lostCodeRanges(previousCode, codeRanges(analysisRecords));
     const unreviewed = codeWithdrawals.length ? lostCodeRanges(lost, codeWithdrawals) : lost;
     if (unreviewed.length > 0) {
@@ -799,11 +815,14 @@ export const analyzeSnesProject = (
     ...loaded.view.evidence.filter(
       (record) =>
         record.sourceId !== "snes.65816.static-v1" &&
+        !uploads.evidence.has(record.id) &&
+        (!record.id.startsWith("static:spc700:upload:") || retainedEvidence.has(record.id)) &&
         // User records may have adopted old detector provenance. Keep those references valid.
         (record.sourceId !== "snes.function-roles.v1" || retainedEvidence.has(record.id)) &&
         !record.id.startsWith("detector:vector:"),
     ),
     ...result.evidenceRecords,
+    ...uploads.evidence.values(),
   ];
   // Compare byte unions rather than instruction counts: mirrored contexts and changed boundaries
   // must not inflate the import report's gains. Navigation retains a real instruction identity.
@@ -876,7 +895,7 @@ export const analyzeSnesProject = (
   return {
     projectDirectory,
     manifest: written,
-    status: result.status,
+    status: incomplete ? "incomplete" : "complete",
     ...(withdrawnCode ? { withdrawnCode } : {}),
     instructions: analysisRecords.filter((record) => record.kind === "cfg-node").length,
     capturedInstructions: capturedRecords.filter((record) => record.kind === "cfg-node").length,
@@ -892,12 +911,12 @@ export const analyzeSnesProject = (
     functions: analysisRecords.filter((record) => record.kind === "function").length,
     conflicts: analysisRecords.filter((record) => record.kind === "conflict").length,
     unresolved: analysisRecords.filter((record) => record.kind === "unresolved").length,
-    processedWorkItems: result.processedWorkItems,
+    processedWorkItems: result.processedWorkItems + uploads.processedWorkItems,
     runtimeSeeds,
     omittedRuntimeSeeds:
       rankedRuntime.filter(
         ({ address }) => snesRomAddressSpace.toOutputOffset(address, addressContext) >= 0,
       ).length - runtimeSeeds,
-    incompleteReasons: result.incompleteReasons,
+    incompleteReasons: [...result.incompleteReasons, ...uploads.incompleteReasons],
   };
 };

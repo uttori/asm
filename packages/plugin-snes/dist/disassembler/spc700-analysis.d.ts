@@ -14,6 +14,8 @@ export interface Spc700EntryPoint {
 }
 /** Project shards, entry points, and deterministic worklist limits for SPC700 analysis. */
 export interface Spc700AnalysisOptions extends StaticAnalysisLimits {
+    /** Physical origin of a verified contiguous upload. Distinguishes coincident ARAM code in different ROM extents. */
+    readonly uploadFileOffset?: number;
     /** Existing interval annotations that block decoding or supply seeds. */
     readonly annotations?: readonly IntervalAnnotation[];
     /** Project labels converted to ARAM entry seeds when in range. */

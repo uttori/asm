@@ -74,6 +74,8 @@ export interface Spc700EntryPoint {
 
 /** Project shards, entry points, and deterministic worklist limits for SPC700 analysis. */
 export interface Spc700AnalysisOptions extends StaticAnalysisLimits {
+  /** Physical origin of a verified contiguous upload. Distinguishes coincident ARAM code in different ROM extents. */
+  readonly uploadFileOffset?: number;
   /** Existing interval annotations that block decoding or supply seeds. */
   readonly annotations?: readonly IntervalAnnotation[];
   /** Project labels converted to ARAM entry seeds when in range. */
@@ -266,13 +268,15 @@ const annotationState = (state: Spc700AbstractState): NonNullable<IntervalAnnota
 const recordsFor = (
   result: StaticAnalysisResult<Spc700AbstractState>,
   runEvidence: string,
+  prefix: string,
+  uploadOffset: number,
 ): readonly AnalysisRecord[] => [
   ...result.nodes.map((node): AnalysisRecord => ({
-    id: `static:spc700:${node.id}`,
+    id: `${prefix}${node.id}`,
     kind: "cfg-node",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
     address: node.address,
-    fileOffset: node.fileOffset,
+    ...(node.fileOffset === undefined ? {} : { fileOffset: uploadOffset + node.fileOffset }),
     size: node.size,
     opcode: node.opcode,
     specificationId: node.specificationId,
@@ -283,16 +287,16 @@ const recordsFor = (
     outgoingState: spc700StateRecord(node.outgoingState),
     effectiveAddresses: effectiveAddressRecords(node.effectiveAddresses),
     entryPoint: node.entryPoint,
-    evidencePath: node.evidencePath.map((id) => `static:spc700:${id}`),
+    evidencePath: node.evidencePath.map((id) => `${prefix}${id}`),
     evidence: [...new Set([...node.evidence, runEvidence])].toSorted(),
   })),
   ...result.edges.map((edge): AnalysisRecord => ({
-    id: `static:spc700:${edge.id}`,
+    id: `${prefix}${edge.id}`,
     kind: "cfg-edge",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
-    from: `static:spc700:${edge.from}`,
+    from: `${prefix}${edge.from}`,
     fromAddress: edge.fromAddress,
-    ...(edge.to ? { to: `static:spc700:${edge.to}` } : {}),
+    ...(edge.to ? { to: `${prefix}${edge.to}` } : {}),
     ...(edge.toAddress === undefined ? {} : { toAddress: edge.toAddress }),
     edgeKind: edge.kind,
     indirect: edge.indirect,
@@ -301,26 +305,26 @@ const recordsFor = (
     evidence: [...new Set([...edge.evidence, runEvidence])].toSorted(),
   })),
   ...result.functions.map((fn): AnalysisRecord => ({
-    id: `static:spc700:${fn.id}`,
+    id: `${prefix}${fn.id}`,
     kind: "function",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
     address: fn.address,
     source: fn.source,
-    evidencePath: fn.evidencePath.map((id) => `static:spc700:${id}`),
+    evidencePath: fn.evidencePath.map((id) => `${prefix}${id}`),
     evidence: [...new Set([...fn.evidence, runEvidence])].toSorted(),
   })),
   ...result.conflicts.map((conflict): AnalysisRecord => ({
-    id: `static:spc700:${conflict.id}`,
+    id: `${prefix}${conflict.id}`,
     kind: "conflict",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
     address: conflict.address,
     conflictKind: conflict.kind,
     message: conflict.message,
-    nodes: conflict.nodes.map((id) => `static:spc700:${id}`),
+    nodes: conflict.nodes.map((id) => `${prefix}${id}`),
     evidence: [...new Set([...conflict.evidence, runEvidence])].toSorted(),
   })),
   ...result.unresolved.map((flow): AnalysisRecord => ({
-    id: `static:spc700:${flow.id}`,
+    id: `${prefix}${flow.id}`,
     kind: "unresolved",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
     address: flow.address,
@@ -330,7 +334,7 @@ const recordsFor = (
     evidence: [...new Set([...flow.evidence, runEvidence])].toSorted(),
   })),
   {
-    id: "static:spc700:summary",
+    id: `${prefix}summary`,
     kind: "summary",
     architecture: "snes.spc700",
     status: result.status,
@@ -408,7 +412,15 @@ export const analyzeSpc700Aram = (
   const annotations = (options.annotations ?? []).filter(
     (annotation) => !annotation.id.startsWith("static:spc700:"),
   );
-  const runEvidence = `static:spc700:${image.contentSha256}:${image.loadAddress.toString(16)}`;
+  const offset = options.uploadFileOffset;
+  if (offset !== undefined && !(Number.isSafeInteger(offset) && offset >= 0)) {
+    throw new Error("SPC700 upload requires a nonnegative original ROM offset.");
+  }
+  const prefix =
+    offset === undefined
+      ? "static:spc700:"
+      : `static:spc700:upload:${offset.toString(16)}:${image.loadAddress.toString(16)}:`;
+  const runEvidence = `${prefix}${image.contentSha256}:${image.loadAddress.toString(16)}`;
   const evidenceRecords = new Map<string, EvidenceRecord>();
   evidenceRecords.set(runEvidence, {
     id: runEvidence,
@@ -624,7 +636,7 @@ export const analyzeSpc700Aram = (
 
   return {
     ...result,
-    records: recordsFor(result, runEvidence),
+    records: recordsFor(result, runEvidence, prefix, offset ?? 0),
     annotations: annotationsFor(result, runEvidence),
     evidenceRecords: [...evidenceRecords.values()].toSorted((left, right) =>
       left.id.localeCompare(right.id),

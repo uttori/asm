@@ -18,6 +18,23 @@ and unused role evidence; evidence referenced by surviving records remains histo
 Static function candidates, generated `Fn_*` labels, MMIO identification, and the SQL call graph
 remain supported.
 
+## ROM-backed SPC700 uploads
+
+For a driver that the game copies into ARAM, declare a research region in
+`snes.spc700.aram` with context `spc700-upload`. Its half-open `start` and `end`
+are ARAM byte addresses. Set `mapping.fileOffset` to the first payload byte in the
+headerless ROM and `attributes.sha256` to the SHA-256 of that exact byte range.
+Upload headers sit outside the range unless the game copies them too.
+
+Use an ARAM entry point for the address where execution starts. For dispatch through
+a pointer table, supply the verified destinations in a target set. Mark embedded
+tables as data. When uploads reuse an ARAM address, qualify an entry with its
+physical ROM offset or its upload's `mapping.state`. Use the shared upload state
+for a target set whose destinations have different ROM offsets. Analyze follows control
+flow in the uploaded image, and source export emits the recovered instructions
+under their ARAM bases. Capture records independently identify the instructions
+actually fetched. The console IPL has its own firmware storage.
+
 ## Capture and RAM navigation
 
 `asm.debug.traceDetail` defaults to `full`. On a runtime that advertises support, runtime recording requests:
