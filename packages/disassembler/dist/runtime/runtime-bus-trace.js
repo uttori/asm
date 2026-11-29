@@ -170,7 +170,7 @@ export const createRuntimeBusTraceImporter = (metadata, context, storage) => {
     let failed = false;
     /**
      * Index one bounded chunk. Counters remain provisional until the source confirms a complete tail.
-     * @param chunk Object containing 1–4095 ordered accesses.
+     * @param chunk Object containing 1-4095 ordered accesses.
      * @returns Throws and discards the index on any invalid event or exhausted fact budget.
      */
     const push = (chunk) => {
@@ -182,7 +182,7 @@ export const createRuntimeBusTraceImporter = (metadata, context, storage) => {
                 ? chunk.accesses
                 : undefined;
             if (!Array.isArray(accesses) || accesses.length < 1 || accesses.length > 4095) {
-                throw new Error("Bus trace chunks require 1–4095 accesses.");
+                throw new Error("Bus trace chunks require 1-4095 accesses.");
             }
             // At most 4,095 normalized lines amortize native hash.update() calls without
             // retaining the whole trace. Joining must add no chunk-boundary bytes.

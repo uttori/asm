@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/runtime/live-bus-analysis-process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/live-bus-analysis-process.cjs.licenses.txt",
-  "sha256": "cb34a61edff354200cef861ea04a1c8851a0f123043a98a78310bc40d8e9637e",
+  "sha256": "d8db77a06f65a008d6d8abaced81e225310148ad2fe93682f0f202216f2ce765",
   "noticesSha256": "1acbcf4aef8332a02d171faa7e11453f231988c5aa2fcd2ef5df177c8c8a3851",
   "inputs": [
     {
@@ -13,7 +13,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
+      "sha256": "8486124d37811c9dc0997feb2fa0a8d4455988306ac891d0ce28b9028d6e6616"
     },
     {
       "file": "packages/capture/src/capture-compression.ts",
@@ -37,15 +37,15 @@
     },
     {
       "file": "packages/capture/src/capture-nes-ppu.ts",
-      "sha256": "d407d5711bfdfa9afe5b011fa73938ef9327f7aa6ff79959b0219d993943f263"
+      "sha256": "66e0eccd9d4399ddb314451e77eb294e35b367d6ac064a7eaa58dfeb11cc396f"
     },
     {
       "file": "packages/capture/src/capture-nes-timeline.ts",
-      "sha256": "53730f9ae1d87eb194c72e5bac8034a8df73137602266b67ec77199984662bfc"
+      "sha256": "94db832013e1c4f4b84a954dee89b3f44fffe027bfcca861672512f27d06aa1c"
     },
     {
       "file": "packages/capture/src/capture-v2.ts",
-      "sha256": "b64d8bc44af947aaaad6ed801a304cc5d26507127fcb4185bc07d024c95dab9b"
+      "sha256": "e30d71ad512812d2b0aab3599b3a62761d0427982b7683acca0c537169f121c7"
     },
     {
       "file": "packages/capture/src/index.ts",
@@ -153,7 +153,7 @@
     },
     {
       "file": "packages/disassembler/src/model/runtime-bus-types.ts",
-      "sha256": "2979f3af4005a6d358e4db43480552283eeda6d12d623c0a06743d9adc7d7d21"
+      "sha256": "bf5de624f26aa5536d228eb7a9640d5021d9f548c3744f758587e0786ccca8be"
     },
     {
       "file": "packages/disassembler/src/model/runtime-graphics-fact.ts",
@@ -169,7 +169,7 @@
     },
     {
       "file": "packages/disassembler/src/model/trace-detail.ts",
-      "sha256": "7f9b9cd0794a673bfedb8d67d4d876697a94e7eecdec3b934292889e6d5768f6"
+      "sha256": "b449f4c63dd84bd5e43fa57de9e9d10fcf670968fe70a0cf5db2eb21e7a6af47"
     },
     {
       "file": "packages/disassembler/src/project/capture-notes.ts",
@@ -197,7 +197,7 @@
     },
     {
       "file": "packages/disassembler/src/research-inputs/analysis.ts",
-      "sha256": "f2112befa0fd76f6e952d5930f9d911d4e9467989a6531bd94d8682cf25da01f"
+      "sha256": "d60a0f835e878f4ece4268dbeb40dba65044bed8646036ba8bf0fa4a9a2d928f"
     },
     {
       "file": "packages/disassembler/src/research-inputs/inputs.ts",
@@ -229,7 +229,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-bus-trace.ts",
-      "sha256": "cfa5238622ae6133a05e9e68b3b6d8508abd2fb3d863120bcc7b5875008d9c23"
+      "sha256": "9c79012553e076fed997ed04f20ee04dd983276c05eceb76a8df655baca32ed1"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-evidence.ts",
@@ -237,7 +237,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-graphics.ts",
-      "sha256": "4e4e0a3167ad9c5354f428886c3a0cd3def3dbefceffe0b1e75da0681e275e51"
+      "sha256": "915175255770399672544c6938b3c3a6018467490f061d878b59f041092fb734"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-ppu.ts",
@@ -253,7 +253,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-transfer.ts",
-      "sha256": "81055e13ab3046a08b0b340f6cf379d10ab0af6feceb913efcecb00eb7a1bb9b"
+      "sha256": "144861c4dc360da3af4c17eb43c7c9db165570ba92b9a0c92212d4d3f1ba23b6"
     },
     {
       "file": "packages/disassembler/src/runtime/trace-chunk-formatter.ts",

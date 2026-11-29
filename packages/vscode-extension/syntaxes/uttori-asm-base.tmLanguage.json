@@ -26,6 +26,15 @@
     "strings": {
       "patterns": [
         {
+          "comment": "An Asar character-map key contains one raw character, including the delimiter or a backslash. A standalone triple quote also represents the delimiter in data.",
+          "name": "string.quoted.single.uttori-asm",
+          "match": "'[^\\r\\n]'(?=[ \\t]*=)|'''(?=[ \\t]*(?:[,;]|$))"
+        },
+        {
+          "name": "string.quoted.double.uttori-asm",
+          "match": "\"[^\\r\\n]\"(?=[ \\t]*=)|\"\"\"(?=[ \\t]*(?:[,;]|$))"
+        },
+        {
           "name": "string.quoted.double.uttori-asm",
           "begin": "\"",
           "end": "\"",

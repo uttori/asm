@@ -66,8 +66,8 @@ var init_data_hash_crc32 = __esm({
     });
     sliceTable = (table) => {
       const slices = [Uint32Array.from(table)];
-      for (let width = 1; width < 8; width++) {
-        const previous = slices[width - 1];
+      for (let width2 = 1; width2 < 8; width2++) {
+        const previous = slices[width2 - 1];
         slices.push(Uint32Array.from(previous, (crc) => crc >>> 8 ^ table[crc & 255]));
       }
       return [slices[0], slices[1], slices[2], slices[3], slices[4], slices[5], slices[6], slices[7]];
@@ -2805,7 +2805,7 @@ function validateCaptureRequest(value) {
       if (action === "mark") {
         fields3.push("label");
         if (typeof value.label !== "string" || !value.label.trim() || value.label.includes("\0") || new TextEncoder().encode(value.label).length > 256) {
-          throw new Error("Capture milestone labels must contain 1\u2013256 UTF-8 bytes.");
+          throw new Error("Capture milestone labels must contain 1-256 UTF-8 bytes.");
         }
       }
     } else if (action !== "abort" && action !== "status") {
@@ -6739,6 +6739,611 @@ function dataResolutionExpression(text4, node) {
   return node;
 }
 
+// packages/core/src/services/struct-initializer.ts
+function splitInitializerList(text4) {
+  const entries3 = [];
+  const stack = [];
+  let quote = "";
+  let start = 0;
+  for (let index = 0; index < text4.length; index++) {
+    const char = text4[index];
+    if (quote) {
+      if (char === quote && text4[index - 1] !== "\\") {
+        quote = "";
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if ("([{".includes(char)) {
+      stack.push(char);
+    } else if (")]}".includes(char)) {
+      const expected = { ")": "(", "]": "[", "}": "{" }[char];
+      if (stack.pop() !== expected) {
+        throw new Error("Mismatched initializer delimiters.");
+      }
+    } else if (char === "," && stack.length === 0) {
+      const entry = text4.slice(start, index).trim();
+      if (!entry) {
+        throw new Error("Empty initializer item.");
+      }
+      entries3.push(entry);
+      start = index + 1;
+    }
+  }
+  if (quote || stack.length) {
+    throw new Error("Unclosed initializer delimiter.");
+  }
+  const last = text4.slice(start).trim();
+  if (last) {
+    entries3.push(last);
+  }
+  return entries3;
+}
+function structInitializerStart(text4) {
+  let depth = 0;
+  let quote = "";
+  for (let index = 0; index < text4.length; index++) {
+    const char = text4[index];
+    if (quote) {
+      if (char === "\\") {
+        index++;
+      } else if (char === quote) {
+        quote = "";
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{" && depth === 0 && text4[index - 1] !== "!") {
+      return index;
+    } else if ("([{".includes(char)) {
+      depth++;
+    } else if (")]}".includes(char)) {
+      depth--;
+    }
+  }
+  throw new Error("dataStruct requires a brace-delimited initializer.");
+}
+function parseStructInitializerEntries(text4) {
+  const trimmed = text4.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+    throw new Error("dataStruct requires a named initializer: { field = value }.");
+  }
+  const fields2 = [];
+  const names = /* @__PURE__ */ new Set();
+  let cursor = text4.indexOf("{") + 1;
+  for (const entry of splitInitializerList(trimmed.slice(1, -1))) {
+    const start = text4.indexOf(entry, cursor);
+    cursor = start + entry.length;
+    const match = entry.match(/^([A-Z_a-z][\w.]*)\s*=\s*(.+)$/s);
+    if (!match) {
+      throw new Error(`Expected 'field = value' in initializer: ${entry}`);
+    }
+    const [, name4, value] = match;
+    if (names.has(name4)) {
+      throw new Error(`Duplicate initializer field '${name4}'.`);
+    }
+    names.add(name4);
+    const valueStart = start + entry.length - value.length;
+    if (value.startsWith("[")) {
+      if (!value.endsWith("]")) {
+        throw new Error(`Unclosed array initializer '${name4}'.`);
+      }
+      let elementCursor = valueStart + 1;
+      const values = splitInitializerList(value.slice(1, -1));
+      const expressions = values.map((expression2) => {
+        const expressionStart = text4.indexOf(expression2, elementCursor);
+        elementCursor = expressionStart + expression2.length;
+        return { text: expression2, start: expressionStart };
+      });
+      fields2.push({ name: name4, value: values.map(parseInitializerValue), start, expressions });
+    } else {
+      fields2.push({
+        name: name4,
+        value: parseInitializerValue(value),
+        start,
+        expressions: [{ text: value, start: valueStart }]
+      });
+    }
+  }
+  return fields2;
+}
+function parseInitializerValue(text4) {
+  return { text: text4, expression: parseDirectiveExpression(text4) };
+}
+function isOpenStructInitializer(text4) {
+  if (!/^(?:datastruct\b|\[)/i.test(text4.trimStart())) {
+    return false;
+  }
+  let depth = 0;
+  let quote = "";
+  for (let index = 0; index < text4.length; index++) {
+    const char = text4[index];
+    if (quote) {
+      if (char === quote && text4[index - 1] !== "\\") {
+        quote = "";
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{") {
+      depth++;
+    } else if (char === "}") {
+      depth--;
+    }
+  }
+  return depth > 0;
+}
+
+// packages/core/src/syntax-profile.ts
+var ASAR_SYNTAX_PROFILE = Object.freeze({
+  id: "asar",
+  preserveLeadingWhitespace: false,
+  splitColonStatements: true,
+  splitRelativeLabelStatements: true,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze(["@"]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var NATIVE_SYNTAX_PROFILE = Object.freeze({
+  id: "native",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze([]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var CA65_SYNTAX_PROFILE = Object.freeze({
+  id: "ca65",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: false,
+  directivePrefixes: Object.freeze(["."]),
+  cheapLocalPrefix: "@",
+  fileLocalSymbols: true
+});
+
+// packages/core/src/services/command-text-service.ts
+var isEscapedAt = (text4, index) => {
+  let slashes = 0;
+  for (let at = index - 1; at >= 0 && text4[at] === "\\"; at--) {
+    slashes++;
+  }
+  return slashes % 2 === 1;
+};
+function isRawQuotedCharacter(text4, start) {
+  const delimiter = text4[start];
+  const payload = text4[start + 1];
+  if (text4[start + 2] !== delimiter || payload !== delimiter && payload !== "\\") {
+    return false;
+  }
+  let after = start + 3;
+  while (text4[after] === " " || text4[after] === "	") {
+    after++;
+  }
+  const next = text4[after];
+  return next === "=" || payload === delimiter && (next === void 0 || next === "," || next === ";");
+}
+function isStructuredCommandStart(text4) {
+  return /^(?:(?:datastruct|emit)\b|\[|(?:includeasset|fillwith)\s*\()/i.test(text4.trimStart());
+}
+var directiveCall = /^(includeasset|fillwith)\s*\(/i;
+function isOpenStructuredCommand(text4) {
+  if (!directiveCall.test(text4.trimStart())) {
+    return isOpenStructInitializer(text4);
+  }
+  let depth = 0;
+  let quote = "";
+  for (let index = 0; index < text4.length; index++) {
+    const char = text4[index];
+    if ((char === '"' || char === "'") && !isEscapedAt(text4, index)) {
+      if (quote === char) {
+        quote = "";
+      } else if (!quote) {
+        quote = char;
+      }
+    } else if (!quote && char === "(") {
+      depth++;
+    } else if (!quote && char === ")") {
+      depth--;
+    }
+  }
+  return depth > 0;
+}
+var StructuredContinuation = class {
+  /** Parenthesized directives and brace-delimited records use different closing delimiters. */
+  kind;
+  /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
+  depth = 0;
+  /** Active quote character while scanning nested structured text. */
+  quote = "";
+  previous = "";
+  slashes = 0;
+  constructor(prefix) {
+    if (directiveCall.test(prefix.trimStart())) {
+      this.kind = "call";
+    } else if (/^(?:(?:datastruct|emit)\b|\[)/i.test(prefix.trimStart())) {
+      this.kind = "record";
+    }
+  }
+  /** Scan only appended physical text, retaining the existing record and asset escape rules. */
+  append(text4) {
+    for (const char of text4) {
+      if (this.kind === "call") {
+        if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
+          if (this.quote === char) {
+            this.quote = "";
+          } else if (!this.quote) {
+            this.quote = char;
+          }
+        } else if (!this.quote && char === "(") {
+          this.depth++;
+        } else if (!this.quote && char === ")") {
+          this.depth--;
+        }
+      } else if (this.quote) {
+        if (char === this.quote && this.previous !== "\\") {
+          this.quote = "";
+        }
+      } else if (char === '"' || char === "'") {
+        this.quote = char;
+      } else if (char === "{") {
+        this.depth++;
+      } else if (char === "}") {
+        this.depth--;
+      }
+      this.previous = char;
+      this.slashes = char === "\\" ? this.slashes + 1 : 0;
+    }
+  }
+};
+var removeInlineComment = (line, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if ((ch === '"' || ch === "'") && !isEscapedAt(line, i)) {
+      if (!quote && isRawQuotedCharacter(line, i)) {
+        i += 2;
+      } else if (quote === ch) {
+        quote = "";
+      } else if (quote === "") {
+        quote = ch;
+      }
+    } else if (quote === "" && ch === ";") {
+      const uncommented = line.substring(0, i);
+      return syntaxProfile.preserveLeadingWhitespace ? uncommented.trimEnd() : uncommented.trim();
+    }
+  }
+  return syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
+};
+var preprocessBlockCommands = (block, commandBuffer = "", syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const lines = block.split("\n");
+  const sourcedCommands = [];
+  let nextCommandBuffer = commandBuffer;
+  let bufferStartLine;
+  let continuation = new StructuredContinuation(commandBuffer);
+  continuation.append(commandBuffer);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    let line = lines[lineIndex];
+    const structuredContinuation = nextCommandBuffer !== "" && continuation.kind !== void 0;
+    line = syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
+    if (!line.trim()) {
+      if (structuredContinuation) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    if (!structuredContinuation && line.trimStart().startsWith(";`+")) {
+      sourcedCommands.push({ text: line, line: lineIndex });
+      continue;
+    }
+    line = removeInlineComment(line, syntaxProfile);
+    if (!line.trim()) {
+      if (structuredContinuation) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    const structured = structuredContinuation || isStructuredCommandStart(line);
+    if (structured) {
+      line = removeInlineComment(lines[lineIndex], {
+        ...syntaxProfile,
+        preserveLeadingWhitespace: true
+      });
+    }
+    if (nextCommandBuffer === "") {
+      continuation = new StructuredContinuation(line);
+    }
+    if (line.endsWith("\\")) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += line.slice(0, -1);
+      continuation.append(line.slice(0, -1));
+      if (structured) {
+        nextCommandBuffer += "\n";
+        continuation.append("\n");
+      }
+      continue;
+    }
+    let open5;
+    if (continuation.kind) {
+      continuation.append(line);
+      open5 = continuation.depth > 0;
+    } else {
+      const combined = nextCommandBuffer + line;
+      open5 = isOpenStructuredCommand(combined);
+      if (open5) {
+        continuation = new StructuredContinuation(combined);
+        continuation.append(combined);
+      }
+    }
+    if (open5) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += `${line}
+`;
+      continuation.append("\n");
+    } else if (line.endsWith(",")) {
+      if (nextCommandBuffer === "") {
+        bufferStartLine = lineIndex;
+      }
+      nextCommandBuffer += line;
+    } else {
+      sourcedCommands.push({
+        text: nextCommandBuffer + line,
+        line: nextCommandBuffer === "" ? lineIndex : bufferStartLine ?? lineIndex
+      });
+      nextCommandBuffer = "";
+      bufferStartLine = void 0;
+    }
+  }
+  return {
+    commands: sourcedCommands.map((command) => command.text),
+    sourcedCommands,
+    commandBuffer: nextCommandBuffer
+  };
+};
+var splitOnInlineStatementSeparator = (command) => {
+  if (/^(?:(?:datastruct|emit)\b|\[)/i.test(command.trimStart())) {
+    return [command];
+  }
+  const parts2 = [];
+  let current = "";
+  let quote = "";
+  let depth = 0;
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i];
+    if ((char === '"' || char === "'") && !isEscapedAt(command, i)) {
+      if (!quote && isRawQuotedCharacter(command, i)) {
+        current += command.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
+      if (quote === char) {
+        quote = "";
+      } else if (quote === "") {
+        quote = char;
+      }
+      current += char;
+      continue;
+    }
+    if (quote === "") {
+      if (char === "(" || char === "[" || char === "{") {
+        depth++;
+      } else if (char === ")" || char === "]" || char === "}") {
+        depth--;
+      }
+    }
+    const next = command[i + 1];
+    const afterIndex = i + 2;
+    const after = afterIndex < command.length ? command[afterIndex] : void 0;
+    if (quote === "" && depth === 0 && /\s/.test(char) && next === ":" && /\s/.test(after ?? "")) {
+      const trimmed2 = current.trim();
+      if (trimmed2 !== "") {
+        parts2.push(trimmed2);
+      }
+      current = "";
+      i += 2;
+      continue;
+    }
+    current += char;
+  }
+  const trimmed = current.trim();
+  if (trimmed !== "") {
+    parts2.push(trimmed);
+  }
+  return parts2;
+};
+var splitInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const output = [];
+  for (const command of commands) {
+    const split = syntaxProfile.splitColonStatements ? splitOnInlineStatementSeparator(command) : [command];
+    if (split.length === 0) {
+      continue;
+    }
+    for (const entry of split) {
+      const relativeLabelMatch = syntaxProfile.splitRelativeLabelStatements ? entry.match(/^([+-]+:)\s+(.+)$/) : null;
+      if (relativeLabelMatch) {
+        output.push(relativeLabelMatch[1].trim(), relativeLabelMatch[2].trim());
+        continue;
+      }
+      output.push(entry);
+    }
+  }
+  return output;
+};
+var splitSourcedInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
+  const output = [];
+  for (const command of commands) {
+    for (const text4 of splitInlineCommands([command.text], syntaxProfile)) {
+      output.push({ text: text4, line: command.line });
+    }
+  }
+  return output;
+};
+var splitCommandIntoWords = (command) => {
+  const trimmed = command.trim();
+  const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
+  const labelPrefix = label?.[0] ?? "";
+  const remainder = trimmed.slice(labelPrefix.length);
+  const call = directiveCall.exec(remainder);
+  if (call) {
+    return [...label ? [label[1]] : [], call[1].toLowerCase(), remainder.slice(call[1].length)];
+  }
+  const words = [];
+  let currentWord = "";
+  let inQuotes = false;
+  let quoteChar = "";
+  const trimmedCommand = command.trim();
+  for (let i = 0; i < trimmedCommand.length; i++) {
+    const char = trimmedCommand[i];
+    if ((char === '"' || char === "'") && !isEscapedAt(trimmedCommand, i)) {
+      if (!inQuotes && isRawQuotedCharacter(trimmedCommand, i)) {
+        currentWord += trimmedCommand.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+      currentWord += char;
+    } else if (/\s/.test(char) && !inQuotes) {
+      if (currentWord) {
+        words.push(currentWord);
+        currentWord = "";
+      }
+    } else {
+      currentWord += char;
+    }
+  }
+  if (currentWord) {
+    words.push(currentWord);
+  }
+  return words;
+};
+var splitRespectingFunctions = (input2) => {
+  const result = [];
+  let current = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let quoteChar = "";
+  for (let i = 0; i < input2.length; i++) {
+    const char = input2[i];
+    if ((char === '"' || char === "'") && (i === 0 || input2[i - 1] !== "\\")) {
+      if (!inQuotes && isRawQuotedCharacter(input2, i)) {
+        current += input2.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+    }
+    if (!inQuotes) {
+      if (char === "(") {
+        parenDepth++;
+      } else if (char === ")") {
+        parenDepth--;
+      } else if (char === "," && parenDepth === 0) {
+        result.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += char;
+  }
+  if (current) {
+    result.push(current.trim());
+  }
+  return result;
+};
+function isLabelIdentifierStart(char) {
+  const code = char.charCodeAt(0);
+  return char === "_" || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+function isLabelIdentifierPart(char) {
+  const code = char.charCodeAt(0);
+  return char === "_" || code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+function isBareLabelReference(input2) {
+  if (!input2) {
+    return false;
+  }
+  if (/^(a|x|y|ya|sp|s|c|r\d{1,2})$/i.test(input2)) {
+    return false;
+  }
+  let numericOnly = true;
+  for (const char of input2) {
+    if (char < "0" || char > "9") {
+      numericOnly = false;
+      break;
+    }
+  }
+  if (numericOnly) {
+    return true;
+  }
+  let index = 0;
+  while (input2[index] === ".") {
+    index += 1;
+  }
+  if (index >= input2.length || !isLabelIdentifierStart(input2[index])) {
+    return false;
+  }
+  const consumeIdentifier = () => {
+    if (index >= input2.length || !isLabelIdentifierStart(input2[index])) {
+      return false;
+    }
+    index += 1;
+    while (index < input2.length && isLabelIdentifierPart(input2[index])) {
+      index += 1;
+    }
+    return true;
+  };
+  if (!consumeIdentifier()) {
+    return false;
+  }
+  while (index < input2.length && input2[index] === ".") {
+    index += 1;
+    if (!consumeIdentifier()) {
+      return false;
+    }
+  }
+  if (index < input2.length && input2[index] === "[") {
+    index += 1;
+    const digitStart = index;
+    while (index < input2.length && input2[index] >= "0" && input2[index] <= "9") {
+      index += 1;
+    }
+    if (digitStart === index || input2[index] !== "]") {
+      return false;
+    }
+    index += 1;
+    while (index < input2.length && input2[index] === ".") {
+      index += 1;
+      if (!consumeIdentifier()) {
+        return false;
+      }
+    }
+  }
+  return index === input2.length;
+}
+
 // packages/core/src/ir/source-syntax.ts
 function copySyntaxValue(value) {
   return copySyntaxTree(value, false);
@@ -7376,144 +7981,6 @@ function parseCommandOperation(text4, raw = text4) {
   } catch (cause) {
     return { kind: "invalid", message: cause instanceof Error ? cause.message : String(cause) };
   }
-}
-
-// packages/core/src/services/struct-initializer.ts
-function splitInitializerList(text4) {
-  const entries3 = [];
-  const stack = [];
-  let quote = "";
-  let start = 0;
-  for (let index = 0; index < text4.length; index++) {
-    const char = text4[index];
-    if (quote) {
-      if (char === quote && text4[index - 1] !== "\\") {
-        quote = "";
-      }
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      quote = char;
-      continue;
-    }
-    if ("([{".includes(char)) {
-      stack.push(char);
-    } else if (")]}".includes(char)) {
-      const expected = { ")": "(", "]": "[", "}": "{" }[char];
-      if (stack.pop() !== expected) {
-        throw new Error("Mismatched initializer delimiters.");
-      }
-    } else if (char === "," && stack.length === 0) {
-      const entry = text4.slice(start, index).trim();
-      if (!entry) {
-        throw new Error("Empty initializer item.");
-      }
-      entries3.push(entry);
-      start = index + 1;
-    }
-  }
-  if (quote || stack.length) {
-    throw new Error("Unclosed initializer delimiter.");
-  }
-  const last = text4.slice(start).trim();
-  if (last) {
-    entries3.push(last);
-  }
-  return entries3;
-}
-function structInitializerStart(text4) {
-  let depth = 0;
-  let quote = "";
-  for (let index = 0; index < text4.length; index++) {
-    const char = text4[index];
-    if (quote) {
-      if (char === "\\") {
-        index++;
-      } else if (char === quote) {
-        quote = "";
-      }
-      continue;
-    }
-    if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === "{" && depth === 0 && text4[index - 1] !== "!") {
-      return index;
-    } else if ("([{".includes(char)) {
-      depth++;
-    } else if (")]}".includes(char)) {
-      depth--;
-    }
-  }
-  throw new Error("dataStruct requires a brace-delimited initializer.");
-}
-function parseStructInitializerEntries(text4) {
-  const trimmed = text4.trim();
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
-    throw new Error("dataStruct requires a named initializer: { field = value }.");
-  }
-  const fields2 = [];
-  const names = /* @__PURE__ */ new Set();
-  let cursor = text4.indexOf("{") + 1;
-  for (const entry of splitInitializerList(trimmed.slice(1, -1))) {
-    const start = text4.indexOf(entry, cursor);
-    cursor = start + entry.length;
-    const match = entry.match(/^([A-Z_a-z][\w.]*)\s*=\s*(.+)$/s);
-    if (!match) {
-      throw new Error(`Expected 'field = value' in initializer: ${entry}`);
-    }
-    const [, name4, value] = match;
-    if (names.has(name4)) {
-      throw new Error(`Duplicate initializer field '${name4}'.`);
-    }
-    names.add(name4);
-    const valueStart = start + entry.length - value.length;
-    if (value.startsWith("[")) {
-      if (!value.endsWith("]")) {
-        throw new Error(`Unclosed array initializer '${name4}'.`);
-      }
-      let elementCursor = valueStart + 1;
-      const values = splitInitializerList(value.slice(1, -1));
-      const expressions = values.map((expression2) => {
-        const expressionStart = text4.indexOf(expression2, elementCursor);
-        elementCursor = expressionStart + expression2.length;
-        return { text: expression2, start: expressionStart };
-      });
-      fields2.push({ name: name4, value: values.map(parseInitializerValue), start, expressions });
-    } else {
-      fields2.push({
-        name: name4,
-        value: parseInitializerValue(value),
-        start,
-        expressions: [{ text: value, start: valueStart }]
-      });
-    }
-  }
-  return fields2;
-}
-function parseInitializerValue(text4) {
-  return { text: text4, expression: parseDirectiveExpression(text4) };
-}
-function isOpenStructInitializer(text4) {
-  if (!/^(?:datastruct\b|\[)/i.test(text4.trimStart())) {
-    return false;
-  }
-  let depth = 0;
-  let quote = "";
-  for (let index = 0; index < text4.length; index++) {
-    const char = text4[index];
-    if (quote) {
-      if (char === quote && text4[index - 1] !== "\\") {
-        quote = "";
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === "{") {
-      depth++;
-    } else if (char === "}") {
-      depth--;
-    }
-  }
-  return depth > 0;
 }
 
 // packages/core/src/ir/function-template.ts
@@ -8183,6 +8650,11 @@ function splitCommaArguments(input2) {
   for (let i = 0; i < input2.length; i++) {
     const char = input2[i];
     if ((char === '"' || char === "'") && input2[i - 1] !== "\\") {
+      if (!inQuote && isRawQuotedCharacter(input2, i)) {
+        current += input2.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
       if (!inQuote) {
         inQuote = true;
         quoteChar = char;
@@ -8217,443 +8689,6 @@ function splitCommaArguments(input2) {
     values.push(tail);
   }
   return values;
-}
-
-// packages/core/src/syntax-profile.ts
-var ASAR_SYNTAX_PROFILE = Object.freeze({
-  id: "asar",
-  preserveLeadingWhitespace: false,
-  splitColonStatements: true,
-  splitRelativeLabelStatements: true,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze(["@"]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var NATIVE_SYNTAX_PROFILE = Object.freeze({
-  id: "native",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze([]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var CA65_SYNTAX_PROFILE = Object.freeze({
-  id: "ca65",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: false,
-  directivePrefixes: Object.freeze(["."]),
-  cheapLocalPrefix: "@",
-  fileLocalSymbols: true
-});
-
-// packages/core/src/services/command-text-service.ts
-var isEscapedAt = (text4, index) => {
-  let slashes = 0;
-  for (let at = index - 1; at >= 0 && text4[at] === "\\"; at--) {
-    slashes++;
-  }
-  return slashes % 2 === 1;
-};
-function isStructuredCommandStart(text4) {
-  return /^(?:(?:datastruct|emit)\b|\[|(?:includeasset|fillwith)\s*\()/i.test(text4.trimStart());
-}
-var directiveCall = /^(includeasset|fillwith)\s*\(/i;
-function isOpenStructuredCommand(text4) {
-  if (!directiveCall.test(text4.trimStart())) {
-    return isOpenStructInitializer(text4);
-  }
-  let depth = 0;
-  let quote = "";
-  for (let index = 0; index < text4.length; index++) {
-    const char = text4[index];
-    if ((char === '"' || char === "'") && !isEscapedAt(text4, index)) {
-      if (quote === char) {
-        quote = "";
-      } else if (!quote) {
-        quote = char;
-      }
-    } else if (!quote && char === "(") {
-      depth++;
-    } else if (!quote && char === ")") {
-      depth--;
-    }
-  }
-  return depth > 0;
-}
-var StructuredContinuation = class {
-  /** Parenthesized directives and brace-delimited records use different closing delimiters. */
-  kind;
-  /** Signed delimiter balance; malformed input is left for the normal parser's diagnostics. */
-  depth = 0;
-  /** Active quote character while scanning nested structured text. */
-  quote = "";
-  previous = "";
-  slashes = 0;
-  constructor(prefix) {
-    if (directiveCall.test(prefix.trimStart())) {
-      this.kind = "call";
-    } else if (/^(?:(?:datastruct|emit)\b|\[)/i.test(prefix.trimStart())) {
-      this.kind = "record";
-    }
-  }
-  /** Scan only appended physical text, retaining the existing record and asset escape rules. */
-  append(text4) {
-    for (const char of text4) {
-      if (this.kind === "call") {
-        if ((char === '"' || char === "'") && this.slashes % 2 === 0) {
-          if (this.quote === char) {
-            this.quote = "";
-          } else if (!this.quote) {
-            this.quote = char;
-          }
-        } else if (!this.quote && char === "(") {
-          this.depth++;
-        } else if (!this.quote && char === ")") {
-          this.depth--;
-        }
-      } else if (this.quote) {
-        if (char === this.quote && this.previous !== "\\") {
-          this.quote = "";
-        }
-      } else if (char === '"' || char === "'") {
-        this.quote = char;
-      } else if (char === "{") {
-        this.depth++;
-      } else if (char === "}") {
-        this.depth--;
-      }
-      this.previous = char;
-      this.slashes = char === "\\" ? this.slashes + 1 : 0;
-    }
-  }
-};
-var removeInlineComment = (line, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  let quote = "";
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if ((ch === '"' || ch === "'") && !isEscapedAt(line, i)) {
-      if (quote === ch) {
-        quote = "";
-      } else if (quote === "") {
-        quote = ch;
-      }
-    } else if (quote === "" && ch === ";") {
-      const uncommented = line.substring(0, i);
-      return syntaxProfile.preserveLeadingWhitespace ? uncommented.trimEnd() : uncommented.trim();
-    }
-  }
-  return syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
-};
-var preprocessBlockCommands = (block, commandBuffer = "", syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const lines = block.split("\n");
-  const sourcedCommands = [];
-  let nextCommandBuffer = commandBuffer;
-  let bufferStartLine;
-  let continuation = new StructuredContinuation(commandBuffer);
-  continuation.append(commandBuffer);
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    let line = lines[lineIndex];
-    const structuredContinuation = nextCommandBuffer !== "" && continuation.kind !== void 0;
-    line = syntaxProfile.preserveLeadingWhitespace ? line.trimEnd() : line.trim();
-    if (!line.trim()) {
-      if (structuredContinuation) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    if (!structuredContinuation && line.trimStart().startsWith(";`+")) {
-      sourcedCommands.push({ text: line, line: lineIndex });
-      continue;
-    }
-    line = removeInlineComment(line, syntaxProfile);
-    if (!line.trim()) {
-      if (structuredContinuation) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    const structured = structuredContinuation || isStructuredCommandStart(line);
-    if (structured) {
-      line = removeInlineComment(lines[lineIndex], {
-        ...syntaxProfile,
-        preserveLeadingWhitespace: true
-      });
-    }
-    if (nextCommandBuffer === "") {
-      continuation = new StructuredContinuation(line);
-    }
-    if (line.endsWith("\\")) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += line.slice(0, -1);
-      continuation.append(line.slice(0, -1));
-      if (structured) {
-        nextCommandBuffer += "\n";
-        continuation.append("\n");
-      }
-      continue;
-    }
-    let open5;
-    if (continuation.kind) {
-      continuation.append(line);
-      open5 = continuation.depth > 0;
-    } else {
-      const combined = nextCommandBuffer + line;
-      open5 = isOpenStructuredCommand(combined);
-      if (open5) {
-        continuation = new StructuredContinuation(combined);
-        continuation.append(combined);
-      }
-    }
-    if (open5) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += `${line}
-`;
-      continuation.append("\n");
-    } else if (line.endsWith(",")) {
-      if (nextCommandBuffer === "") {
-        bufferStartLine = lineIndex;
-      }
-      nextCommandBuffer += line;
-    } else {
-      sourcedCommands.push({
-        text: nextCommandBuffer + line,
-        line: nextCommandBuffer === "" ? lineIndex : bufferStartLine ?? lineIndex
-      });
-      nextCommandBuffer = "";
-      bufferStartLine = void 0;
-    }
-  }
-  return {
-    commands: sourcedCommands.map((command) => command.text),
-    sourcedCommands,
-    commandBuffer: nextCommandBuffer
-  };
-};
-var splitOnInlineStatementSeparator = (command) => {
-  if (/^(?:(?:datastruct|emit)\b|\[)/i.test(command.trimStart())) {
-    return [command];
-  }
-  const parts2 = [];
-  let current = "";
-  let quote = "";
-  let depth = 0;
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i];
-    if ((char === '"' || char === "'") && !isEscapedAt(command, i)) {
-      if (quote === char) {
-        quote = "";
-      } else if (quote === "") {
-        quote = char;
-      }
-      current += char;
-      continue;
-    }
-    if (quote === "") {
-      if (char === "(" || char === "[" || char === "{") {
-        depth++;
-      } else if (char === ")" || char === "]" || char === "}") {
-        depth--;
-      }
-    }
-    const next = command[i + 1];
-    const afterIndex = i + 2;
-    const after = afterIndex < command.length ? command[afterIndex] : void 0;
-    if (quote === "" && depth === 0 && /\s/.test(char) && next === ":" && /\s/.test(after ?? "")) {
-      const trimmed2 = current.trim();
-      if (trimmed2 !== "") {
-        parts2.push(trimmed2);
-      }
-      current = "";
-      i += 2;
-      continue;
-    }
-    current += char;
-  }
-  const trimmed = current.trim();
-  if (trimmed !== "") {
-    parts2.push(trimmed);
-  }
-  return parts2;
-};
-var splitInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const output = [];
-  for (const command of commands) {
-    const split = syntaxProfile.splitColonStatements ? splitOnInlineStatementSeparator(command) : [command];
-    if (split.length === 0) {
-      continue;
-    }
-    for (const entry of split) {
-      const relativeLabelMatch = syntaxProfile.splitRelativeLabelStatements ? entry.match(/^([+-]+:)\s+(.+)$/) : null;
-      if (relativeLabelMatch) {
-        output.push(relativeLabelMatch[1].trim(), relativeLabelMatch[2].trim());
-        continue;
-      }
-      output.push(entry);
-    }
-  }
-  return output;
-};
-var splitSourcedInlineCommands = (commands, syntaxProfile = ASAR_SYNTAX_PROFILE) => {
-  const output = [];
-  for (const command of commands) {
-    for (const text4 of splitInlineCommands([command.text], syntaxProfile)) {
-      output.push({ text: text4, line: command.line });
-    }
-  }
-  return output;
-};
-var splitCommandIntoWords = (command) => {
-  const trimmed = command.trim();
-  const label = /^([$.?A-Z_a-z][\w$.?]*:)\s+/.exec(trimmed);
-  const labelPrefix = label?.[0] ?? "";
-  const remainder = trimmed.slice(labelPrefix.length);
-  const call = directiveCall.exec(remainder);
-  if (call) {
-    return [...label ? [label[1]] : [], call[1].toLowerCase(), remainder.slice(call[1].length)];
-  }
-  const words = [];
-  let currentWord = "";
-  let inQuotes = false;
-  let quoteChar = "";
-  const trimmedCommand = command.trim();
-  for (let i = 0; i < trimmedCommand.length; i++) {
-    const char = trimmedCommand[i];
-    if ((char === '"' || char === "'") && !isEscapedAt(trimmedCommand, i)) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-      currentWord += char;
-    } else if (/\s/.test(char) && !inQuotes) {
-      if (currentWord) {
-        words.push(currentWord);
-        currentWord = "";
-      }
-    } else {
-      currentWord += char;
-    }
-  }
-  if (currentWord) {
-    words.push(currentWord);
-  }
-  return words;
-};
-var splitRespectingFunctions = (input2) => {
-  const result = [];
-  let current = "";
-  let parenDepth = 0;
-  let inQuotes = false;
-  let quoteChar = "";
-  for (let i = 0; i < input2.length; i++) {
-    const char = input2[i];
-    if ((char === '"' || char === "'") && (i === 0 || input2[i - 1] !== "\\")) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-    }
-    if (!inQuotes) {
-      if (char === "(") {
-        parenDepth++;
-      } else if (char === ")") {
-        parenDepth--;
-      } else if (char === "," && parenDepth === 0) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-    }
-    current += char;
-  }
-  if (current) {
-    result.push(current.trim());
-  }
-  return result;
-};
-function isLabelIdentifierStart(char) {
-  const code = char.charCodeAt(0);
-  return char === "_" || code >= 65 && code <= 90 || code >= 97 && code <= 122;
-}
-function isLabelIdentifierPart(char) {
-  const code = char.charCodeAt(0);
-  return char === "_" || code >= 48 && code <= 57 || code >= 65 && code <= 90 || code >= 97 && code <= 122;
-}
-function isBareLabelReference(input2) {
-  if (!input2) {
-    return false;
-  }
-  if (/^(a|x|y|ya|sp|s|c|r\d{1,2})$/i.test(input2)) {
-    return false;
-  }
-  let numericOnly = true;
-  for (const char of input2) {
-    if (char < "0" || char > "9") {
-      numericOnly = false;
-      break;
-    }
-  }
-  if (numericOnly) {
-    return true;
-  }
-  let index = 0;
-  while (input2[index] === ".") {
-    index += 1;
-  }
-  if (index >= input2.length || !isLabelIdentifierStart(input2[index])) {
-    return false;
-  }
-  const consumeIdentifier = () => {
-    if (index >= input2.length || !isLabelIdentifierStart(input2[index])) {
-      return false;
-    }
-    index += 1;
-    while (index < input2.length && isLabelIdentifierPart(input2[index])) {
-      index += 1;
-    }
-    return true;
-  };
-  if (!consumeIdentifier()) {
-    return false;
-  }
-  while (index < input2.length && input2[index] === ".") {
-    index += 1;
-    if (!consumeIdentifier()) {
-      return false;
-    }
-  }
-  if (index < input2.length && input2[index] === "[") {
-    index += 1;
-    const digitStart = index;
-    while (index < input2.length && input2[index] >= "0" && input2[index] <= "9") {
-      index += 1;
-    }
-    if (digitStart === index || input2[index] !== "]") {
-      return false;
-    }
-    index += 1;
-    while (index < input2.length && input2[index] === ".") {
-      index += 1;
-      if (!consumeIdentifier()) {
-        return false;
-      }
-    }
-  }
-  return index === input2.length;
 }
 
 // packages/core/src/ir/data-node.ts
@@ -8820,16 +8855,16 @@ function materializeNumericData(statement) {
   const { literalData, ...ordinary } = statement;
   return { ...ordinary, operands: Array.from(literalDataOperands(literalData)) };
 }
-function compactNumericData(width, operands2) {
+function compactNumericData(width2, operands2) {
   if (operands2.length < 8) {
-    return { width, operands: operands2 };
+    return { width: width2, operands: operands2 };
   }
   const literalData = [];
   for (const { text: text4, expression: expression2 } of operands2) {
     if (expression2.type !== "literal" || !expression2.span || expression2.parenthesized || expression2.numericValue !== void 0 && !Number.isFinite(expression2.numericValue) || Object.keys(expression2).some(
       (key3) => !["type", "value", "numericValue", "span"].includes(key3)
     ) || Object.keys(expression2.span).some((key3) => !["start", "end", "line"].includes(key3))) {
-      return { width, operands: operands2 };
+      return { width: width2, operands: operands2 };
     }
     literalData.push(
       text4,
@@ -8840,7 +8875,7 @@ function compactNumericData(width, operands2) {
       expression2.span.line ?? null
     );
   }
-  return { width, operands: [], literalData };
+  return { width: width2, operands: [], literalData };
 }
 function parseLabelStatement(command, leadingDotLabels) {
   const { keyword, words, source: source2 } = command;
@@ -8900,12 +8935,12 @@ function parseNumericDataStatement(command) {
     "dc.w": 2,
     "dc.l": 3
   };
-  const width = widths2[data.directive];
-  if (!width) {
+  const width2 = widths2[data.directive];
+  if (!width2) {
     return void 0;
   }
   if (!data.operands.length) {
-    return { width, emptyDirective: data.directive, operands: [] };
+    return { width: width2, emptyDirective: data.directive, operands: [] };
   }
   const operands2 = [];
   const physical2 = command.source.physical?.text ?? command.source.raw;
@@ -8937,7 +8972,7 @@ function parseNumericDataStatement(command) {
     compactExpressionSpans(parsed.node, relocate);
     operands2.push({ text: text4, expression: dataResolutionExpression(text4, parsed.node) });
   }
-  return compactNumericData(width, operands2);
+  return compactNumericData(width2, operands2);
 }
 function sliceTrailingCommand(command, count2) {
   if (count2 >= command.words.length) {
@@ -9042,33 +9077,33 @@ var patternWidth = (keyword, kind) => {
   if (!keyword.startsWith(kind)) {
     throw new Error(`Unrecognized ${kind} directive.`);
   }
-  const width = PATTERN_WIDTH[keyword];
-  if (width === void 0) {
+  const width2 = PATTERN_WIDTH[keyword];
+  if (width2 === void 0) {
     throw new Error(`Unrecognized ${kind} directive.`);
   }
-  return width;
+  return width2;
 };
-var writeLittleEndianRepeats = (value, width, dest, length) => {
+var writeLittleEndianRepeats = (value, width2, dest, length) => {
   const unit = value >>> 0;
   const bytes3 = [unit & 255, unit >>> 8 & 255, unit >>> 16 & 255, unit >>> 24 & 255];
   for (let i = 0; i < length; i++) {
-    dest[i] = bytes3[i % width];
+    dest[i] = bytes3[i % width2];
   }
 };
 var parsePattern = (words, kind) => {
-  const width = patternWidth(words[0], kind);
+  const width2 = patternWidth(words[0], kind);
   if (words.length !== 2) {
     throw new Error(`${words[0].toUpperCase()} directive requires exactly one parameter.`);
   }
-  return { width, expression: parseDirectiveExpression(words[1]) };
+  return { width: width2, expression: parseDirectiveExpression(words[1]) };
 };
-var executePattern = (context, kind, { width, expression: expression2 }) => {
+var executePattern = (context, kind, { width: width2, expression: expression2 }) => {
   const value = context.operandResolver.getnum(expression2);
   if (kind === "fill") {
-    writeLittleEndianRepeats(value, width, context.session.fillbyte, FILL_PATTERN_SIZE);
+    writeLittleEndianRepeats(value, width2, context.session.fillbyte, FILL_PATTERN_SIZE);
   } else {
-    context.session.padUnit = width;
-    writeLittleEndianRepeats(value, width, context.session.padbyte, width);
+    context.session.padUnit = width2;
+    writeLittleEndianRepeats(value, width2, context.session.padbyte, width2);
   }
 };
 var registerFillPadDirectives = (registry5, context) => {
@@ -10707,6 +10742,83 @@ var NodeAssemblySnapshotProvider = class extends NodeAssemblyFileProvider {
     }
   }
 };
+var MemoryAssemblyFileProvider = class {
+  constructor(files = /* @__PURE__ */ new Map(), options = {}) {
+    this.options = options;
+    this.files = files instanceof Map ? new Map(files) : new Map(Object.entries(files));
+  }
+  options;
+  /** Mutable document map. Construction copies keys/entries but retains supplied byte-array values. */
+  files;
+  /**
+   * Match an exact virtual key, then search macro/source/include directories and workingDirectory.
+   * @param filename Include path token, optionally quoted.
+   * @param [options] Source and include directories in search order.
+   * @returns First existing file identity, or undefined.
+   */
+  resolvePath(filename, options = {}) {
+    if (!filename) {
+      return void 0;
+    }
+    const normalized = stripWrappingQuotes(filename);
+    if (this.files.has(normalized)) {
+      return normalized;
+    }
+    if (path.isAbsolute(normalized)) {
+      return void 0;
+    }
+    const baseDirectories = [
+      options.macroSourceFile ? path.dirname(options.macroSourceFile) : void 0,
+      options.currentFile ? path.dirname(options.currentFile) : void 0,
+      ...options.includePaths ?? [],
+      this.options.workingDirectory
+    ].filter((entry) => Boolean(entry));
+    for (const baseDirectory of baseDirectories) {
+      const candidate = path.resolve(baseDirectory, normalized);
+      if (this.files.has(candidate)) {
+        return candidate;
+      }
+    }
+    return void 0;
+  }
+  /** Reports virtual document presence and encoded byte length. */
+  stat(filePath) {
+    const entry = this.files.get(filePath);
+    if (entry === void 0) {
+      return {
+        exists: false,
+        readable: false
+      };
+    }
+    return {
+      exists: true,
+      readable: true,
+      size: typeof entry === "string" ? new TextEncoder().encode(entry).length : entry.length
+    };
+  }
+  /** Returns a copy of virtual file bytes, encoding strings as UTF-8. */
+  readFile(filePath) {
+    const entry = this.files.get(filePath);
+    if (entry === void 0) {
+      throw new Error(`Virtual file not found: ${filePath}`);
+    }
+    return typeof entry === "string" ? new TextEncoder().encode(entry) : new Uint8Array(entry);
+  }
+  /** Returns stored string content or decodes binary virtual entries. */
+  readTextFile(filePath, encoding = "utf8") {
+    const entry = this.files.get(filePath);
+    if (entry === void 0) {
+      throw new Error(`Virtual file not found: ${filePath}`);
+    }
+    if (typeof entry === "string") {
+      return entry;
+    }
+    if (typeof Buffer !== "undefined") {
+      return Buffer.from(entry).toString(encoding);
+    }
+    return new TextDecoder(encoding).decode(entry);
+  }
+};
 function stripWrappingQuotes(filename) {
   if (filename.startsWith('"') && filename.endsWith('"') || filename.startsWith("'") && filename.endsWith("'") || filename.startsWith("`") && filename.endsWith("`")) {
     return filename.slice(1, -1);
@@ -10921,20 +11033,20 @@ function requireLinkConstant(expression2, purpose) {
 // packages/core/src/ir/parsed-operand.ts
 function parseInstructionOperands(mnemonic, text4, grammar2) {
   const suffix = /\.([blw])$/i.exec(mnemonic)?.[1]?.toLowerCase();
-  let width;
+  let width2;
   if (suffix === "b") {
-    width = 1;
+    width2 = 1;
   } else if (suffix === "w") {
-    width = 2;
+    width2 = 2;
   } else if (suffix === "l") {
-    width = 3;
+    width2 = 3;
   }
   const mnemonicBit = grammar2.bitSelectors ? /^(?:bbs|bbc|set1|clr1)([0-7])$/i.exec(mnemonic)?.[1] : void 0;
   const result = {
     operands: []
   };
-  if (width) {
-    result.width = width;
+  if (width2) {
+    result.width = width2;
   }
   if (mnemonicBit !== void 0) {
     result.mnemonicBit = Number(mnemonicBit);
@@ -15569,11 +15681,11 @@ var AssetAssemblyService = class _AssetAssemblyService {
     let end = 0;
     const declared = [];
     for (const field of fields2.toSorted((left, right) => left.offset - right.offset)) {
-      const { reference: reference2, offset, size: width, scalar: scalar3 } = field;
-      if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width) || width <= 0 || offset < end || offset + width > size) {
+      const { reference: reference2, offset, size: width2, scalar: scalar3 } = field;
+      if (!reference2 || seen.has(reference2) || !Number.isSafeInteger(offset) || !Number.isSafeInteger(width2) || width2 <= 0 || offset < end || offset + width2 > size) {
         throw new Error(`Invalid or overlapping includeAsset field '${reference2}'.`);
       }
-      if (scalar3 && (scalar3.width !== width || ![1, 2, 3, 4].includes(scalar3.width) || !["little", "big"].includes(scalar3.endian))) {
+      if (scalar3 && (scalar3.width !== width2 || ![1, 2, 3, 4].includes(scalar3.width) || !["little", "big"].includes(scalar3.endian))) {
         throw new Error(`Invalid scalar format for includeAsset field '${reference2}'.`);
       }
       const binding = bindings.get(reference2);
@@ -15581,7 +15693,7 @@ var AssetAssemblyService = class _AssetAssemblyService {
         throw new Error(`includeAsset field '${reference2}' does not accept a binding.`);
       }
       seen.add(reference2);
-      end = offset + width;
+      end = offset + width2;
       declared.push({ ...field, binding });
     }
     for (const key3 of bindings.keys()) {
@@ -16429,8 +16541,8 @@ function parseValue(text4, depth = 0, start = 0, visitor) {
   }
   return record7;
 }
-function byteRange({ width, signed: signed2 }) {
-  const upper = 2 ** (width * 8 - Number(signed2));
+function byteRange({ width: width2, signed: signed2 }) {
+  const upper = 2 ** (width2 * 8 - Number(signed2));
   return { minimum: signed2 ? -upper : 0, maximum: upper - 1 };
 }
 var DataTypeEngine = class {
@@ -17299,16 +17411,16 @@ var DirectiveRuntimeService = class {
     }
   }
   /** Keep expression ownership until the writer can decide between an immediate scalar and a fixup. */
-  writeDataExpression(width, expression2) {
+  writeDataExpression(width2, expression2) {
     if (this.host.moduleIdentity !== void 0 && this.host.writeExpression) {
-      this.host.writeExpression(expression2, width);
+      this.host.writeExpression(expression2, width2);
     } else {
-      this.writeDataByLength(width, this.host.operandResolver.getnum(expression2));
+      this.writeDataByLength(width2, this.host.operandResolver.getnum(expression2));
     }
   }
   /**
    * Estimates data size with the same expansion order as emission, without resolving final values.
-   * @param len Bytes per numeric item (1–4). String characters each occupy one item.
+   * @param len Bytes per numeric item (1-4). String characters each occupy one item.
    * @param params Source operands, including defines that may expand to data lists.
    */
   estimateDataDirectiveSize(len, params) {
@@ -18737,15 +18849,15 @@ var OutputWriterService = class {
     this.write1(num >> 24 & 255);
   }
   /**
-   * Writes the low 1–4 bytes of a safe integer, using two's complement for negatives.
+   * Writes the low 1-4 bytes of a safe integer, using two's complement for negatives.
    * Invalid arguments throw before lifecycle hooks, output, or the cursor change.
    * @param num Safe integer; high bits outside the selected width are discarded.
    * @param width Integral byte width from 1 through 4; use writeBytes for wider values.
    * @param endianness Byte order, defaulting to little-endian.
    */
-  writeValue(num, width, endianness = "little") {
-    if (!Number.isInteger(width) || width < 1 || width > 4) {
-      throw new Error(`Invalid write width: ${width}`);
+  writeValue(num, width2, endianness = "little") {
+    if (!Number.isInteger(width2) || width2 < 1 || width2 > 4) {
+      throw new Error(`Invalid write width: ${width2}`);
     }
     if (!Number.isSafeInteger(num)) {
       throw new Error(`Write value must be a safe integer: ${num}`);
@@ -18753,9 +18865,9 @@ var OutputWriterService = class {
     if (!["little", "big"].includes(endianness)) {
       throw new Error(`Invalid write endianness: ${endianness}`);
     }
-    this.validateWrite(width);
-    for (let index = 0; index < width; index++) {
-      const shift = endianness === "little" ? index : width - index - 1;
+    this.validateWrite(width2);
+    for (let index = 0; index < width2; index++) {
+      const shift = endianness === "little" ? index : width2 - index - 1;
       this.write1(num >> shift * 8 & 255);
     }
   }
@@ -18852,9 +18964,9 @@ function createPluginSessionCapabilities(session, assertBorrowed) {
       assertBorrowed();
       return session.compileLinkExpression(expression2);
     },
-    write(expression2, width, endianness) {
+    write(expression2, width2, endianness) {
       assertBorrowed();
-      session.writeExpression(expression2, width, endianness);
+      session.writeExpression(expression2, width2, endianness);
     },
     reserve(count2, fill) {
       assertBorrowed();
@@ -19404,9 +19516,9 @@ var StructEngine = class {
       const labelName = declaration.name;
       const typed = declaration.storage;
       if (typed) {
-        const width = typed.width;
+        const width2 = typed.width;
         const count2 = typed.count === void 0 ? 1 : this.host.operandResolver.getnum(typed.count);
-        if (!Number.isSafeInteger(count2) || count2 < 1 || count2 * width > 65536) {
+        if (!Number.isSafeInteger(count2) || count2 < 1 || count2 * width2 > 65536) {
           throw new Error(`Invalid array length for '${currentStruct.name}.${labelName}'.`);
         }
         if (currentStruct.labels.has(labelName)) {
@@ -19415,7 +19527,7 @@ var StructEngine = class {
         (currentStruct.fields ??= /* @__PURE__ */ new Map()).set(labelName, {
           name: labelName,
           offset: currentStruct.offset,
-          width,
+          width: width2,
           count: count2,
           array: typed.count !== void 0
         });
@@ -22672,15 +22784,15 @@ var Assembler = class _Assembler {
     );
   }
   /** Numeric scalar directives and struct fields share exactly the encoder relocation contract. */
-  writeExpression(expression2, width, endianness = "little") {
+  writeExpression(expression2, width2, endianness = "little") {
     if (this.moduleAssembly) {
       this.writeRelocation(this.compileLinkExpression(expression2), {
-        width,
+        width: width2,
         endianness,
         truncate: true
       });
     } else {
-      this.outputWriter.writeValue(this.operandResolver.getnum(expression2), width, endianness);
+      this.outputWriter.writeValue(this.operandResolver.getnum(expression2), width2, endianness);
     }
   }
   /** Records one emitted module byte against the current range kind, including asset tails. */
@@ -23010,15 +23122,15 @@ var Assembler = class _Assembler {
    * @param logicalAddress Target logical address of the write.
    * @param width Write width in bytes.
    */
-  beforeWrite(logicalAddress, width) {
-    this.pluginAddressSpace.validateWrite?.(logicalAddress, width);
+  beforeWrite(logicalAddress, width2) {
+    this.pluginAddressSpace.validateWrite?.(logicalAddress, width2);
     this.runLifecycleHook(
       "beforeWrite",
       (lifecycle) => lifecycle.beforeWrite?.({
         state: this.pluginState,
         session: this.#pluginCapabilities,
         logicalAddress,
-        width
+        width: width2
       })
     );
   }
@@ -23043,7 +23155,7 @@ var Assembler = class _Assembler {
     );
   }
   /** Record the actual typed field encoding without splitting or overlapping its row's byte ownership. */
-  recordStructField(reference2, expression2, offset, width) {
+  recordStructField(reference2, expression2, offset, width2) {
     if (!this.collectSourceMetadata || !this.canEmitBytes) {
       return;
     }
@@ -23052,7 +23164,7 @@ var Assembler = class _Assembler {
         ...this.moduleAssembly.position(this.currentTargetAddress + offset),
         reference: reference2,
         expression: expression2,
-        size: width,
+        size: width2,
         source: this.moduleSource()
       });
       return;
@@ -23068,7 +23180,7 @@ var Assembler = class _Assembler {
       line: (command?.line ?? this.currentLine) + 1,
       reference: reference2,
       expression: expression2,
-      size: width,
+      size: width2,
       outputOffset
     });
   }
@@ -23131,12 +23243,12 @@ var Assembler = class _Assembler {
    * @param pos Starting byte index.
    * @param width Width in bytes, at most four.
    */
-  readLittleEndian(bytes3, pos, width) {
-    if (!Number.isInteger(pos) || pos < 0 || pos + width > bytes3.length) {
+  readLittleEndian(bytes3, pos, width2) {
+    if (!Number.isInteger(pos) || pos < 0 || pos + width2 > bytes3.length) {
       return void 0;
     }
     let out = 0;
-    for (let i = 0; i < width; i++) {
+    for (let i = 0; i < width2; i++) {
       out |= (bytes3[pos + i] ?? 0) << 8 * i;
     }
     return out >>> 0;
@@ -23157,7 +23269,7 @@ var Assembler = class _Assembler {
    * Read an unsigned little-endian value after truncating offset and width.
    * @param source Borrowed input bytes, never modified.
    * @param position Zero-based byte offset.
-   * @param size Width in bytes, used by the 1–4-byte expression readers.
+   * @param size Width in bytes, used by the 1-4-byte expression readers.
    * @param defaultValue Returned for an out-of-bounds read when supplied.
    * @param errorMessage Error thrown for an out-of-bounds read without a default.
    * @returns Unsigned value or the supplied default.
@@ -24132,9 +24244,9 @@ var Assembler = class _Assembler {
                 assertLive();
                 session.outputWriter.writeBytes(values);
               },
-              writeValue(value, width, endianness) {
+              writeValue(value, width2, endianness) {
                 assertLive();
-                session.outputWriter.writeValue(value, width, endianness);
+                session.outputWriter.writeValue(value, width2, endianness);
               }
             },
             diagnostics: {
@@ -26273,11 +26385,11 @@ function isMemoryAccess(entry) {
   const addressSpace = entry.addressSpace;
   const address3 = entry.address;
   const access = entry.access;
-  const width = entry.width;
+  const width2 = entry.width;
   const value = entry.value;
   const actor = entry.actor;
   const channel = entry.channel;
-  return typeof addressSpace === "string" && addressSpace !== "" && isSafeInteger(address3) && address3 >= 0 && (access === "read" || access === "write" || access === "fetch") && isSafeInteger(width) && width >= 1 && width <= 8 && (value === void 0 || isSafeInteger(value) && value >= 0) && (actor === void 0 || actor === "cpu" || actor === "dma" || actor === "hdma") && (channel === void 0 || isInteger(channel) && channel >= 0 && channel <= 7 && (actor === "dma" || actor === "hdma"));
+  return typeof addressSpace === "string" && addressSpace !== "" && isSafeInteger(address3) && address3 >= 0 && (access === "read" || access === "write" || access === "fetch") && isSafeInteger(width2) && width2 >= 1 && width2 <= 8 && (value === void 0 || isSafeInteger(value) && value >= 0) && (actor === void 0 || actor === "cpu" || actor === "dma" || actor === "hdma") && (channel === void 0 || isInteger(channel) && channel >= 0 && channel <= 7 && (actor === "dma" || actor === "hdma"));
 }
 var validateRuntimeInstructionDetails = (value, count2) => {
   if (!isUnknownArray3(value) || value.length !== count2) {
@@ -26287,16 +26399,16 @@ var validateRuntimeInstructionDetails = (value, count2) => {
   let sortedKeys = [];
   return value.map((entry) => {
     if (!isRecord4(entry)) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const rawBytes = entry.bytes;
     if (!isUnknownArray3(rawBytes) || rawBytes.length < 1 || rawBytes.length > 16) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const bytes3 = [];
     for (const byte of rawBytes) {
       if (!(isInteger(byte) && byte >= 0 && byte <= 255)) {
-        throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+        throw new Error("Trace instruction bytes must contain 1-16 byte values.");
       }
       bytes3.push(byte);
     }
@@ -29006,7 +29118,7 @@ ${JSON.stringify(meta)}
     try {
       const accesses = typeof chunk2 === "object" && chunk2 !== null && isRowRecord2(chunk2) ? chunk2.accesses : void 0;
       if (!Array.isArray(accesses) || accesses.length < 1 || accesses.length > 4095) {
-        throw new Error("Bus trace chunks require 1\u20134095 accesses.");
+        throw new Error("Bus trace chunks require 1-4095 accesses.");
       }
       const hashLines = [];
       for (const item of accesses) {
@@ -30167,17 +30279,17 @@ var encodePackedRuntimePayload = (record7) => {
   }
   let mask = 0;
   let size = HEADER_BYTES + (bytes3?.length ?? 0) + CHECKSUM_BYTES;
-  for (const [index, [key3, width]] of FIELDS.entries()) {
+  for (const [index, [key3, width2]] of FIELDS.entries()) {
     if (!Object.hasOwn(record7.state, key3)) {
       continue;
     }
     const value = record7.state[key3];
-    const max = key3 === "e" ? 1 : 2 ** (width * 8) - 1;
+    const max = key3 === "e" ? 1 : 2 ** (width2 * 8) - 1;
     if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) {
       return void 0;
     }
     mask |= 1 << index;
-    size += width;
+    size += width2;
   }
   const encoded = Buffer.allocUnsafe(size);
   MAGIC.copy(encoded);
@@ -30187,14 +30299,14 @@ var encodePackedRuntimePayload = (record7) => {
   for (const byte of bytes3 ?? []) {
     encoded[offset++] = byte;
   }
-  for (const [index, [key3, width]] of FIELDS.entries()) {
+  for (const [index, [key3, width2]] of FIELDS.entries()) {
     if (mask & 1 << index) {
       const field = record7.state[key3];
       if (typeof field !== "number") {
         return void 0;
       }
-      encoded.writeUIntLE(field, offset, width);
-      offset += width;
+      encoded.writeUIntLE(field, offset, width2);
+      offset += width2;
     }
   }
   encoded.writeUInt32LE(crc32(encoded.subarray(0, offset)), offset);
@@ -30209,9 +30321,9 @@ var decodePackedRuntimePayload = (bytes3) => {
   const mask = encoded.readUInt16LE(4);
   const byteCount = encoded[6];
   let expected = HEADER_BYTES + byteCount + CHECKSUM_BYTES;
-  for (const [index, [, width]] of FIELDS.entries()) {
+  for (const [index, [, width2]] of FIELDS.entries()) {
     if (mask & 1 << index) {
-      expected += width;
+      expected += width2;
     }
   }
   if (mask >= 1 << FIELDS.length || byteCount > 4 || encoded.length !== expected) {
@@ -30223,14 +30335,14 @@ var decodePackedRuntimePayload = (bytes3) => {
   }
   const state = {};
   let offset = HEADER_BYTES + byteCount;
-  for (const [index, [key3, width]] of FIELDS.entries()) {
+  for (const [index, [key3, width2]] of FIELDS.entries()) {
     if (mask & 1 << index) {
-      const value = encoded.readUIntLE(offset, width);
+      const value = encoded.readUIntLE(offset, width2);
       if (key3 === "e" && value > 1) {
         throw new Error("Invalid packed emulation register.");
       }
       state[key3] = value;
-      offset += width;
+      offset += width2;
     }
   }
   if (byteCount === 0) {
@@ -37100,7 +37212,7 @@ function changeResearchAnalysis(snapshot, change, spaces) {
     throw new Error("Research changed since selection. Open the action again.");
   }
   if (typeof change.reason !== "string" || !change.reason.trim() || change.reason.length > 4096 || change.reason.includes("\0")) {
-    throw new Error("Describe the evidence or reasoning for this decision (1\u20134096 characters).");
+    throw new Error("Describe the evidence or reasoning for this decision (1-4096 characters).");
   }
   validateResearchDecision({ collection: change.collection, id: id2, value: change.value });
   validateLocations(change.value, spaces);
@@ -42545,8 +42657,8 @@ var AudioWAV = class extends data_buffer_default {
     }
   }
   /** Check count-derived ranges before allocating objects or entering a loop. */
-  static #countFits(count2, width, available, name4) {
-    if (count2 > Math.floor(available / width)) {
+  static #countFits(count2, width2, available, name4) {
+    if (count2 > Math.floor(available / width2)) {
       throw new RangeError(`Invalid ${name4}: ${count2} entries exceed ${available} bytes`);
     }
   }
@@ -45261,34 +45373,34 @@ var RgbaSurface = class _RgbaSurface {
   height;
   rgba;
   maxPixels;
-  constructor(width, height, rgba, options = {}) {
+  constructor(width2, height2, rgba, options = {}) {
     const maxPixels = options.maxPixels ?? DEFAULT_MAX_PIXELS;
-    if (!Number.isSafeInteger(width) || width < 1 || width > 2147483647) {
+    if (!Number.isSafeInteger(width2) || width2 < 1 || width2 > 2147483647) {
       throw new RangeError("Width must be an integer in [1, 2147483647].");
     }
-    if (!Number.isSafeInteger(height) || height < 1 || height > 2147483647) {
+    if (!Number.isSafeInteger(height2) || height2 < 1 || height2 > 2147483647) {
       throw new RangeError("Height must be an integer in [1, 2147483647].");
     }
     if (!Number.isSafeInteger(maxPixels) || maxPixels < 1 || maxPixels > Number.MAX_SAFE_INTEGER) {
       throw new RangeError(`Pixel limit must be an integer in [1, ${Number.MAX_SAFE_INTEGER}].`);
     }
-    if (!Number.isSafeInteger(width * height) || width * height > maxPixels) {
-      throw new RangeError(`Image dimensions ${width}\xD7${height} exceed the pixel limit ${maxPixels}.`);
+    if (!Number.isSafeInteger(width2 * height2) || width2 * height2 > maxPixels) {
+      throw new RangeError(`Image dimensions ${width2}\xD7${height2} exceed the pixel limit ${maxPixels}.`);
     }
     if (rgba !== void 0) {
-      validateRGBA({ width, height, rgba }, maxPixels);
+      validateRGBA({ width: width2, height: height2, rgba }, maxPixels);
     }
     let bytes3;
     if (rgba === void 0) {
-      bytes3 = new Uint8Array(width * height * 4);
+      bytes3 = new Uint8Array(width2 * height2 * 4);
     } else if (options.copy === false) {
       bytes3 = rgba;
     } else {
       bytes3 = Uint8Array.from(rgba);
     }
     this.kind = "rgba-image";
-    this.width = width;
-    this.height = height;
+    this.width = width2;
+    this.height = height2;
     this.rgba = bytes3;
     this.maxPixels = maxPixels;
     Object.defineProperties(this, {
@@ -45355,18 +45467,18 @@ var RgbaSurface = class _RgbaSurface {
     if (!Number.isSafeInteger(y) || y < -2147483647 || y > 2147483647) {
       throw new RangeError("Fill y must be an integer in [-2147483647, 2147483647].");
     }
-    const width = rect.width ?? this.width;
-    if (!Number.isSafeInteger(width) || width < 0 || width > 2147483647) {
+    const width2 = rect.width ?? this.width;
+    if (!Number.isSafeInteger(width2) || width2 < 0 || width2 > 2147483647) {
       throw new RangeError("Fill width must be an integer in [0, 2147483647].");
     }
-    const height = rect.height ?? this.height;
-    if (!Number.isSafeInteger(height) || height < 0 || height > 2147483647) {
+    const height2 = rect.height ?? this.height;
+    if (!Number.isSafeInteger(height2) || height2 < 0 || height2 > 2147483647) {
       throw new RangeError("Fill height must be an integer in [0, 2147483647].");
     }
     const left = Math.max(0, x);
     const top = Math.max(0, y);
-    const right = Math.min(this.width, x + width);
-    const bottom = Math.min(this.height, y + height);
+    const right = Math.min(this.width, x + width2);
+    const bottom = Math.min(this.height, y + height2);
     if (left >= right || top >= bottom) {
       return this;
     }
@@ -45405,12 +45517,12 @@ var RgbaSurface = class _RgbaSurface {
     if (!Number.isSafeInteger(sy) || sy < -2147483647 || sy > 2147483647) {
       throw new RangeError("Source y must be an integer in [-2147483647, 2147483647].");
     }
-    const width = options.width ?? source2.width;
-    if (!Number.isSafeInteger(width) || width < 0 || width > 2147483647) {
+    const width2 = options.width ?? source2.width;
+    if (!Number.isSafeInteger(width2) || width2 < 0 || width2 > 2147483647) {
       throw new RangeError("Blit width must be an integer in [0, 2147483647].");
     }
-    const height = options.height ?? source2.height;
-    if (!Number.isSafeInteger(height) || height < 0 || height > 2147483647) {
+    const height2 = options.height ?? source2.height;
+    if (!Number.isSafeInteger(height2) || height2 < 0 || height2 > 2147483647) {
       throw new RangeError("Blit height must be an integer in [0, 2147483647].");
     }
     const mode3 = options.mode ?? "copy";
@@ -45419,8 +45531,8 @@ var RgbaSurface = class _RgbaSurface {
     }
     const left = Math.max(0, -sx, -x);
     const top = Math.max(0, -sy, -y);
-    const right = Math.min(width, source2.width - sx, this.width - x);
-    const bottom = Math.min(height, source2.height - sy, this.height - y);
+    const right = Math.min(width2, source2.width - sx, this.width - x);
+    const bottom = Math.min(height2, source2.height - sy, this.height - y);
     if (left >= right || top >= bottom) {
       return this;
     }
@@ -45452,29 +45564,29 @@ var RgbaSurface = class _RgbaSurface {
     return this;
   }
   /** Strict in-bounds crop; invalid or zero dimensions are errors rather than implicit padding. */
-  crop(x, y, width, height) {
+  crop(x, y, width2, height2) {
     if (!Number.isSafeInteger(x) || x < 0 || x > 2147483647) {
       throw new RangeError("Crop x must be an integer in [0, 2147483647].");
     }
     if (!Number.isSafeInteger(y) || y < 0 || y > 2147483647) {
       throw new RangeError("Crop y must be an integer in [0, 2147483647].");
     }
-    if (!Number.isSafeInteger(width) || width < 1 || width > 2147483647) {
+    if (!Number.isSafeInteger(width2) || width2 < 1 || width2 > 2147483647) {
       throw new RangeError("Width must be an integer in [1, 2147483647].");
     }
-    if (!Number.isSafeInteger(height) || height < 1 || height > 2147483647) {
+    if (!Number.isSafeInteger(height2) || height2 < 1 || height2 > 2147483647) {
       throw new RangeError("Height must be an integer in [1, 2147483647].");
     }
     if (!Number.isSafeInteger(this.maxPixels) || this.maxPixels < 1 || this.maxPixels > Number.MAX_SAFE_INTEGER) {
       throw new RangeError(`Pixel limit must be an integer in [1, ${Number.MAX_SAFE_INTEGER}].`);
     }
-    if (!Number.isSafeInteger(width * height) || width * height > this.maxPixels) {
-      throw new RangeError(`Image dimensions ${width}\xD7${height} exceed the pixel limit ${this.maxPixels}.`);
+    if (!Number.isSafeInteger(width2 * height2) || width2 * height2 > this.maxPixels) {
+      throw new RangeError(`Image dimensions ${width2}\xD7${height2} exceed the pixel limit ${this.maxPixels}.`);
     }
-    if (x + width > this.width || y + height > this.height) {
+    if (x + width2 > this.width || y + height2 > this.height) {
       throw new RangeError("Crop rectangle exceeds surface bounds.");
     }
-    return new _RgbaSurface(width, height, void 0, { maxPixels: this.maxPixels }).blit(this, 0, 0, { sx: x, sy: y, width, height });
+    return new _RgbaSurface(width2, height2, void 0, { maxPixels: this.maxPixels }).blit(this, 0, 0, { sx: x, sy: y, width: width2, height: height2 });
   }
   /** Flip the surface horizontally or vertically. */
   flip({ horizontal = false, vertical = false } = {}) {
@@ -45513,8 +45625,8 @@ var RgbaSurface = class _RgbaSurface {
     return this.flip({ vertical: true });
   }
   /** Nearest neighbor with floor(x * sourceWidth / width), independently on each axis. */
-  scaleNearest(width, height) {
-    return this._resample(width, height);
+  scaleNearest(width2, height2) {
+    return this._resample(width2, height2);
   }
   /** Aspect fit with the original preview.ts shared-scale sampling convention. */
   fitNearest(maxEdge, { upscale = false } = {}) {
@@ -45527,33 +45639,33 @@ var RgbaSurface = class _RgbaSurface {
     const scale = Math.min(upscale ? Infinity : 1, maxEdge / Math.max(this.width, this.height));
     return this._resample(Math.max(1, Math.floor(this.width * scale)), Math.max(1, Math.floor(this.height * scale)), scale);
   }
-  _resample(width, height, scale) {
-    if (!Number.isSafeInteger(width) || width < 1 || width > 2147483647) {
+  _resample(width2, height2, scale) {
+    if (!Number.isSafeInteger(width2) || width2 < 1 || width2 > 2147483647) {
       throw new RangeError("Width must be an integer in [1, 2147483647].");
     }
-    if (!Number.isSafeInteger(height) || height < 1 || height > 2147483647) {
+    if (!Number.isSafeInteger(height2) || height2 < 1 || height2 > 2147483647) {
       throw new RangeError("Height must be an integer in [1, 2147483647].");
     }
     if (!Number.isSafeInteger(this.maxPixels) || this.maxPixels < 1 || this.maxPixels > Number.MAX_SAFE_INTEGER) {
       throw new RangeError(`Pixel limit must be an integer in [1, ${Number.MAX_SAFE_INTEGER}].`);
     }
-    if (!Number.isSafeInteger(width * height) || width * height > this.maxPixels) {
-      throw new RangeError(`Image dimensions ${width}\xD7${height} exceed the pixel limit ${this.maxPixels}.`);
+    if (!Number.isSafeInteger(width2 * height2) || width2 * height2 > this.maxPixels) {
+      throw new RangeError(`Image dimensions ${width2}\xD7${height2} exceed the pixel limit ${this.maxPixels}.`);
     }
-    const result = new _RgbaSurface(width, height, void 0, { maxPixels: this.maxPixels });
-    const offsets = new Uint32Array(width), inputWords = wordView(this.rgba), outputWords = wordView(result.rgba);
-    for (let x = 0; x < width; x++) {
-      offsets[x] = Math.min(this.width - 1, Math.floor(scale === void 0 ? x * this.width / width : x / scale));
+    const result = new _RgbaSurface(width2, height2, void 0, { maxPixels: this.maxPixels });
+    const offsets = new Uint32Array(width2), inputWords = wordView(this.rgba), outputWords = wordView(result.rgba);
+    for (let x = 0; x < width2; x++) {
+      offsets[x] = Math.min(this.width - 1, Math.floor(scale === void 0 ? x * this.width / width2 : x / scale));
     }
-    for (let y = 0; y < height; y++) {
-      const sy = Math.min(this.height - 1, Math.floor(scale === void 0 ? y * this.height / height : y / scale));
-      const sourceRow = sy * this.width, destinationRow = y * width;
+    for (let y = 0; y < height2; y++) {
+      const sy = Math.min(this.height - 1, Math.floor(scale === void 0 ? y * this.height / height2 : y / scale));
+      const sourceRow = sy * this.width, destinationRow = y * width2;
       if (inputWords && outputWords) {
-        for (let x = 0; x < width; x++) {
+        for (let x = 0; x < width2; x++) {
           outputWords[destinationRow + x] = inputWords[sourceRow + offsets[x]];
         }
       } else {
-        for (let x = 0; x < width; x++) {
+        for (let x = 0; x < width2; x++) {
           const input2 = (sourceRow + offsets[x]) * 4, output = (destinationRow + x) * 4;
           result.rgba[output] = this.rgba[input2];
           result.rgba[output + 1] = this.rgba[input2 + 1];
@@ -45905,10 +46017,10 @@ function makeChunk(type, data) {
   output.set(checksum.data, data.length + 8);
   return output;
 }
-function makeHeader(width, height, bitDepth, colorType) {
+function makeHeader(width2, height2, bitDepth, colorType) {
   const header = data_buffer_default.allocate(13);
-  header.writeUInt32(width);
-  header.writeUInt32(height);
+  header.writeUInt32(width2);
+  header.writeUInt32(height2);
   header.writeUInt8(bitDepth);
   header.writeUInt8(colorType);
   header.writeUInt8(0);
@@ -46378,27 +46490,27 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
       throw new Error("PNG requires a 13-byte IHDR.");
     }
     const header = new data_buffer_default(chunk2);
-    const width = header.readUInt32();
-    const height = header.readUInt32();
+    const width2 = header.readUInt32();
+    const height2 = header.readUInt32();
     const bitDepth = header.readUInt8();
     const colorType = header.readUInt8();
     const compressionMethod = header.readUInt8();
     const filterMethod = header.readUInt8();
     const interlaceMethod = header.readUInt8();
-    if (!Number.isSafeInteger(width) || width < 1 || width > 2147483647) {
+    if (!Number.isSafeInteger(width2) || width2 < 1 || width2 > 2147483647) {
       throw new RangeError("Width must be an integer in [1, 2147483647].");
     }
-    if (!Number.isSafeInteger(height) || height < 1 || height > 2147483647) {
+    if (!Number.isSafeInteger(height2) || height2 < 1 || height2 > 2147483647) {
       throw new RangeError("Height must be an integer in [1, 2147483647].");
     }
-    if (!Number.isSafeInteger(width * height) || width * height > this._limits.maxPixels) {
-      throw new RangeError(`Image dimensions ${width}x${height} exceed the pixel limit ${this._limits.maxPixels}.`);
+    if (!Number.isSafeInteger(width2 * height2) || width2 * height2 > this._limits.maxPixels) {
+      throw new RangeError(`Image dimensions ${width2}x${height2} exceed the pixel limit ${this._limits.maxPixels}.`);
     }
     if (!COLOR_DEPTHS[colorType]?.includes(bitDepth)) {
       throw new Error(`Invalid PNG color type ${colorType} at ${bitDepth} bits.`);
     }
-    this.width = width;
-    this.height = height;
+    this.width = width2;
+    this.height = height2;
     this.setBitDepth(bitDepth);
     this.setColorType(colorType);
     this.setCompressionMethod(compressionMethod);
@@ -46492,13 +46604,13 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
       throw new Error("Invalid PNG pHYs chunk.");
     }
     const buffer = new data_buffer_default(chunk2);
-    const width = buffer.readUInt32();
-    const height = buffer.readUInt32();
+    const width2 = buffer.readUInt32();
+    const height2 = buffer.readUInt32();
     const unit = buffer.readUInt8();
     if (unit > 1) {
       throw new Error("Invalid PNG pHYs chunk.");
     }
-    this.physical = { width, height, unit };
+    this.physical = { width: width2, height: height2, unit };
   }
   /**
    * Decode the IEND (Image trailer) chunk.
@@ -46540,11 +46652,11 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
     }
     let expected = 0;
     for (const [startX, startY, stepX, stepY] of passes) {
-      const width = passLength(this.width, startX, stepX);
-      const height = passLength(this.height, startY, stepY);
-      if (width !== 0 && height !== 0) {
-        const rowBytes = Math.ceil(width * this.colors * this.bitDepth / 8);
-        expected += height * (rowBytes + 1);
+      const width2 = passLength(this.width, startX, stepX);
+      const height2 = passLength(this.height, startY, stepY);
+      if (width2 !== 0 && height2 !== 0) {
+        const rowBytes = Math.ceil(width2 * this.colors * this.bitDepth / 8);
+        expected += height2 * (rowBytes + 1);
       }
     }
     if (!Number.isSafeInteger(expected) || expected > this._limits.maxInflatedBytes) {
@@ -46666,8 +46778,8 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
     if (data.length !== this._expectedInflatedBytes(interlaceMethod)) {
       throw new Error("PNG scanline length mismatch.");
     }
-    const { width, height, colors, bitDepth } = this;
-    const sampleCount = width * height * colors;
+    const { width: width2, height: height2, colors, bitDepth } = this;
+    const sampleCount = width2 * height2 * colors;
     let samples;
     if (bitDepth === 16) {
       samples = new Uint16Array(sampleCount);
@@ -46679,13 +46791,13 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
       passes = ADAM7_PASSES;
     }
     const bytesPerPixel = Math.max(1, Math.ceil(colors * bitDepth / 8));
-    const maxRowBytes = Math.ceil(width * colors * bitDepth / 8);
+    const maxRowBytes = Math.ceil(width2 * colors * bitDepth / 8);
     let current = new data_buffer_default(maxRowBytes);
     let previous = new data_buffer_default(maxRowBytes);
     const scanlines = new data_buffer_default(data);
     for (const [startX, startY, stepX, stepY] of passes) {
-      const passWidth = passLength(width, startX, stepX);
-      const passHeight = passLength(height, startY, stepY);
+      const passWidth = passLength(width2, startX, stepX);
+      const passHeight = passLength(height2, startY, stepY);
       if (passWidth === 0 || passHeight === 0) {
         continue;
       }
@@ -46697,7 +46809,7 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
         scanlines.advance(rowBytes);
         current.reset();
         unfilterRow(current.data, previous.data, bytesPerPixel, rowBytes, filter);
-        let destination = ((startY + y * stepY) * width + startX) * colors;
+        let destination = ((startY + y * stepY) * width2 + startX) * colors;
         if (bitDepth === 8 && stepX === 1) {
           samples.set(current.data.subarray(0, rowBytes), destination);
         } else if (bitDepth < 8) {
@@ -47015,9 +47127,9 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
     }
     const original = image.toIndexed({ copy: false });
     const palette = edit.palette ?? original.palette;
-    const width = edit.dimensions?.width ?? original.width;
-    const height = edit.dimensions?.height ?? original.height;
-    const resized = width !== original.width || height !== original.height;
+    const width2 = edit.dimensions?.width ?? original.width;
+    const height2 = edit.dimensions?.height ?? original.height;
+    const resized = width2 !== original.width || height2 !== original.height;
     if (resized && edit.indexes === void 0) {
       throw new Error("Resizing requires replacement indexed pixels.");
     }
@@ -47025,13 +47137,13 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
       throw new Error("Palette edit must preserve slot count.");
     }
     const indexes = edit.indexes ?? original.indexes;
-    const next = { width, height, palette, indexes };
+    const next = { width: width2, height: height2, palette, indexes };
     validateIndexed(next, image.bitDepth, image._limits.maxPixels);
     if (options.validateIndexed !== void 0) {
       if (typeof options.validateIndexed !== "function") {
         throw new TypeError("validateIndexed must be a function.");
       }
-      options.validateIndexed({ width, height, indexes });
+      options.validateIndexed({ width: width2, height: height2, indexes });
     }
     const retained = new Set(edit.preserveChunks ?? []);
     for (const type of retained) {
@@ -47075,7 +47187,7 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
     for (const chunk2 of image.chunks) {
       const { type } = chunk2;
       if (type === "IHDR" && pixelsChanged) {
-        parts2.push(makeChunk(type, makeHeader(width, height, image.bitDepth, 3)));
+        parts2.push(makeChunk(type, makeHeader(width2, height2, image.bitDepth, 3)));
       } else if (type === "PLTE" && paletteChanged) {
         parts2.push(...makePaletteChunks(palette));
       } else if (type === "tRNS" && paletteChanged) {
@@ -47135,8 +47247,8 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
    * @param limits Resolved allocation limits.
    * @returns A complete zlib stream.
    */
-  static _encodeRows(height, rowBytes, bpp, fillRow, options, limits) {
-    const length = height * (rowBytes + 1);
+  static _encodeRows(height2, rowBytes, bpp, fillRow, options, limits) {
+    const length = height2 * (rowBytes + 1);
     if (!Number.isSafeInteger(length) || length > limits.maxInflatedBytes) {
       throw new RangeError("PNG exceeds the scanline byte limit.");
     }
@@ -47150,7 +47262,7 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
     }
     const rows2 = new Uint8Array(length);
     if (filter === "none") {
-      for (let y = 0; y < height; y++) {
+      for (let y = 0; y < height2; y++) {
         const offset = y * (rowBytes + 1);
         fillRow(rows2.subarray(offset + 1, offset + rowBytes + 1), y);
       }
@@ -47164,7 +47276,7 @@ var ImagePNG = class _ImagePNG extends data_buffer_default {
         firstFilter = 1;
         lastFilter = 1;
       }
-      for (let y = 0; y < height; y++) {
+      for (let y = 0; y < height2; y++) {
         current.fill(0);
         fillRow(current, y);
         const offset = y * (rowBytes + 1);
@@ -47335,10 +47447,10 @@ function boundedSum(total, next, maximum, label) {
   integer2(next, label, 0, maximum - total);
   return total + next;
 }
-function rasterArea(width, height, label = "Raster", side = ASSET_LIMITS.rasterPixels) {
-  integer2(width, `${label} width`, 1, side);
-  integer2(height, `${label} height`, 1, side);
-  return boundedProduct(width, height, ASSET_LIMITS.rasterPixels, `${label} pixels`);
+function rasterArea(width2, height2, label = "Raster", side = ASSET_LIMITS.rasterPixels) {
+  integer2(width2, `${label} width`, 1, side);
+  integer2(height2, `${label} height`, 1, side);
+  return boundedProduct(width2, height2, ASSET_LIMITS.rasterPixels, `${label} pixels`);
 }
 var PNG_EDITOR_BACKUP_BYTES = Math.ceil((ASSET_LIMITS.pngBytes + 2 * ASSET_LIMITS.rasterPixels) / 3) * 4 + 1024 * 1024;
 
@@ -47774,7 +47886,7 @@ var externalPalette = (input2) => {
   }
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes));
   if (!isRecord19(value) || value.version !== 1 || !Array.isArray(value.colors) || value.colors.length === 0 || value.colors.length > 256) {
-    throw new Error("External palette requires version 1 and 1\u2013256 RGB8 colors.");
+    throw new Error("External palette requires version 1 and 1-256 RGB8 colors.");
   }
   const transparentIndex = readInteger(
     value.transparentIndex,
@@ -47926,38 +48038,38 @@ function selectPalette(image, options, resources2, capacity2) {
   }
   return { colors, indexes, sourceToNative };
 }
-function tileCoordinates(width, height, layout2) {
+function tileCoordinates(width2, height2, layout2) {
   const result = [];
   if (layout2.tileOrder === "row-major") {
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height2; y++) {
+      for (let x = 0; x < width2; x++) {
         result.push([x, y]);
       }
     }
   } else if (layout2.tileOrder === "column-major") {
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width2; x++) {
+      for (let y = 0; y < height2; y++) {
         result.push([x, y]);
       }
     }
   } else {
-    if (width % 2 || height % 2) {
+    if (width2 % 2 || height2 % 2) {
       throw new Error("2\xD72 block layout requires complete tile blocks.");
     }
-    const blockY = Array.from({ length: height / 2 }, (_, index) => index);
+    const blockY = Array.from({ length: height2 / 2 }, (_, index) => index);
     if (layout2.blockRows === "bottom-to-top") {
       blockY.reverse();
     }
     if (layout2.blockOrder === "row-major") {
       for (const by of blockY) {
-        for (let bx = 0; bx < width / 2; bx++) {
+        for (let bx = 0; bx < width2 / 2; bx++) {
           for (const quadrant of layout2.withinBlock) {
             result.push([bx * 2 + quadrant % 2, by * 2 + Math.floor(quadrant / 2)]);
           }
         }
       }
     } else {
-      for (let bx = 0; bx < width / 2; bx++) {
+      for (let bx = 0; bx < width2 / 2; bx++) {
         for (const by of blockY) {
           for (const quadrant of layout2.withinBlock) {
             result.push([bx * 2 + quadrant % 2, by * 2 + Math.floor(quadrant / 2)]);
@@ -47968,19 +48080,19 @@ function tileCoordinates(width, height, layout2) {
   }
   return result;
 }
-function mapOrder(width, height, layout2) {
+function mapOrder(width2, height2, layout2) {
   if (layout2 === "row-major") {
-    return Array.from({ length: width * height }, (_, index) => index);
+    return Array.from({ length: width2 * height2 }, (_, index) => index);
   }
-  if (![32, 64].includes(width) || ![32, 64].includes(height)) {
+  if (![32, 64].includes(width2) || ![32, 64].includes(height2)) {
     throw new Error("BG screen-block tilemap requires 32\xD732, 64\xD732, 32\xD764, or 64\xD764 cells.");
   }
   const order = [];
-  for (let by = 0; by < height; by += 32) {
-    for (let bx = 0; bx < width; bx += 32) {
+  for (let by = 0; by < height2; by += 32) {
+    for (let bx = 0; bx < width2; bx += 32) {
       for (let y = 0; y < 32; y++) {
         for (let x = 0; x < 32; x++) {
-          order.push((by + y) * width + bx + x);
+          order.push((by + y) * width2 + bx + x);
         }
       }
     }
@@ -48590,8 +48702,8 @@ function readSpritePaletteCatalog(options, resources2) {
 }
 
 // packages/assets/src/secret-of-mana/som-frame-atlas.ts
-function rectangle(bounds, width, height, label) {
-  if (!Array.isArray(bounds) || bounds.length !== 4 || bounds.some((v) => !Number.isSafeInteger(v)) || bounds[0] < 0 || bounds[1] < 0 || bounds[2] < 1 || bounds[3] < 1 || bounds[0] + bounds[2] > width || bounds[1] + bounds[3] > height) {
+function rectangle(bounds, width2, height2, label) {
+  if (!Array.isArray(bounds) || bounds.length !== 4 || bounds.some((v) => !Number.isSafeInteger(v)) || bounds[0] < 0 || bounds[1] < 0 || bounds[2] < 1 || bounds[3] < 1 || bounds[0] + bounds[2] > width2 || bounds[1] + bounds[3] > height2) {
     throw new Error(`Invalid ${label} bounds.`);
   }
 }
@@ -48785,10 +48897,10 @@ function validateFrameLayout(layout2, { segmentName, whole = false } = {}) {
         };
       });
       for (const [index, strip] of strips.entries()) {
-        const [x, y, width, height] = strip.bounds;
+        const [x, y, width2, height2] = strip.bounds;
         for (const other of [...layout2.frames, ...strips.slice(index + 1)]) {
           const [ox, oy, ow, oh] = other.bounds;
-          if (x < ox + ow && ox < x + width && y < oy + oh && oy < y + height) {
+          if (x < ox + ow && ox < x + width2 && y < oy + oh && oy < y + height2) {
             throw new Error(`Stable storage overlaps ${other.id}: ${strip.id}.`);
           }
         }
@@ -49019,6 +49131,57 @@ function decompressSomLz(source2, offset = 0, maxOutputBytes = LZ_MAX_OUTPUT_BYT
     literalRuns,
     copyRuns
   };
+}
+function compressSomLzWithTokens(source2, plan2) {
+  invariant(source2.length <= LZ_MAX_OUTPUT_BYTES, "LZ decoded size exceeds 16-bit header.");
+  invariant(
+    plan2.length >= LZ_HEADER_BYTES && plan2.length <= LZ_HEADER_BYTES + 2 * LZ_MAX_OUTPUT_BYTES,
+    "Invalid LZ token plan size."
+  );
+  const mode3 = plan2[0];
+  invariant(mode3 < DISTANCE_MASKS.length, "Invalid LZ token plan mode.");
+  const mask = DISTANCE_MASKS[mode3];
+  const size = plan2[2] << 8 | plan2[3];
+  invariant(source2.length === size, "Edited LZ data must fit its original decoded allocation exactly.");
+  let matches = true;
+  const output = new Uint8Array(plan2.length + size);
+  output.set(plan2.subarray(0, LZ_HEADER_BYTES));
+  let written = LZ_HEADER_BYTES;
+  let decoded2 = 0;
+  let cursor = LZ_HEADER_BYTES;
+  while (cursor < plan2.length) {
+    const token = plan2[cursor++];
+    output[written++] = token;
+    let length = token + 1;
+    if (token < LZ_COPY_FLAG) {
+      invariant(decoded2 + length <= size, "LZ literal plan exceeds declared size.");
+      output.set(source2.subarray(decoded2, decoded2 + length), written);
+      written += length;
+    } else {
+      invariant(cursor < plan2.length, "Truncated LZ token plan distance.");
+      const low = plan2[cursor++];
+      output[written++] = low;
+      const distance = ((token & mask) << 8) + low + 1;
+      length = Math.floor((token & LZ_TOKEN_PAYLOAD_MASK) / (mask + 1)) + LZ_MIN_COPY_BYTES;
+      invariant(
+        distance <= decoded2 && decoded2 + length <= size,
+        "Invalid LZ token plan back-reference."
+      );
+      for (let i = decoded2; matches && i < decoded2 + length; i++) {
+        matches = source2[i] === source2[i - distance];
+      }
+    }
+    decoded2 += length;
+  }
+  invariant(decoded2 === size, "Incomplete LZ token plan.");
+  if (matches) {
+    return output.slice(0, written);
+  }
+  const edited = compressSomLz(source2, { mode: mode3, unusedHeaderByte: plan2[1] });
+  invariant(edited.length <= written, "Edited LZ stream exceeds its original ROM allocation.");
+  const stored = new Uint8Array(written);
+  stored.set(edited);
+  return stored;
 }
 function assertLzOptions(options) {
   invariant(options && typeof options === "object" && !Array.isArray(options), "Invalid LZ options.");
@@ -49296,1009 +49459,5508 @@ function readBossNativeReference(source2, options, resources2) {
   return bytes3?.slice();
 }
 
-// packages/assets/src/secret-of-mana/som-boss-background.ts
-function integer3(value, minimum, maximum) {
-  if (!Number.isInteger(value) || value < minimum || value > maximum) {
-    throw new Error(`Boss background value must be ${minimum}..${maximum}.`);
-  }
-  return value;
-}
-function decodeBossTilemap(source2, size) {
-  integer3(size, 1, 65535);
-  if (!source2.length) {
-    throw new Error("Missing boss tilemap storage tag.");
-  }
-  const tag = source2[0];
-  if (!tag) {
-    if (source2.length < size + 1) {
-      throw new Error("Truncated raw boss tilemap.");
+// packages/game-secret-of-mana/src/boot-night-tiles.ts
+var bootNightTilesFormat = {
+  id: "som.boot.night-tiles",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source2) {
+    const image = readAssetPng(source2.bytes).toIndexed({ copy: false });
+    if (image.width !== 256 || image.height !== 128) {
+      throw new Error("Ending night tiles require both 128x128 pages in one 256x128 image.");
     }
-    return { data: source2.slice(1, size + 1), consumed: size + 1, tag };
+    const tiles = [];
+    for (let tile = 0; tile < 512; tile++) {
+      const x = tile % 16 * 8 + (tile >>> 8) * 128;
+      const y = (tile >>> 4 & 15) * 8;
+      const rows2 = [];
+      for (let row = 0; row < 8; row++) {
+        const start = (y + row) * image.width + x;
+        rows2.push(Array.from(image.indexes.subarray(start, start + 8)));
+      }
+      tiles.push(rows2);
+    }
+    return { primaryOutput: "tiles", outputs: { tiles: { bytes: encodePlanarTiles(tiles, 2) } } };
   }
-  const result = expandBossMask(source2.subarray(1), size);
-  return { ...result, consumed: result.consumed + 1, tag };
-}
-function encodeBossTilemap(data, tag = 1) {
-  integer3(data.length, 1, 65535);
-  integer3(tag, 0, 255);
-  const body = tag ? encodeBossMask(data) : data;
-  const result = new Uint8Array(body.length + 1);
-  result[0] = tag;
-  result.set(body, 1);
-  return result;
-}
+};
 
-// packages/assets/src/secret-of-mana/som-dialogue-command.ts
-function encodeSomDialogueCommand(text4) {
-  const names = ["${boy}", "${girl}", "${sprite}"];
-  const index = names.indexOf(text4);
-  if (index >= 0) {
-    return { family: "party-name", bytes: Uint8Array.of(87, index) };
-  }
-  if (text4 === "${wait}") {
-    return { family: "wait", bytes: Uint8Array.of(40, 0) };
-  }
-  const wait = /^\${wait:(0|[1-9]\d*)}$/.exec(text4);
-  if (wait) {
-    const count2 = Number(wait[1]);
-    if (!Number.isSafeInteger(count2) || count2 > 255) {
-      throw new Error("Dialogue wait must fit one unsigned byte.");
+// packages/game-secret-of-mana/src/boot-palette.ts
+var bootPaletteFormat = {
+  id: "som.boot.palette",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source2) {
+    const { width: width2, height: height2, rgba } = readAssetPng(source2.bytes).toRGBA({ copy: false });
+    if (height2 !== 8 || width2 % 8 !== 0 || width2 < 8 || width2 > 16 * 8) {
+      throw new Error("Boot palettes require one row of up to sixteen 8x8 swatches.");
     }
-    return { family: "wait", bytes: Uint8Array.of(40, count2) };
+    const bytes3 = new Uint8Array(width2 / 8 * 2);
+    for (let column = 0; column < width2; column += 8) {
+      const first = column * 4;
+      const [r, g, b, a] = rgba.subarray(first, first + 4);
+      const expanded = (channel) => channel & 248 | channel >>> 5;
+      if (a !== 255 || r !== expanded(r) || g !== expanded(g) || b !== expanded(b)) {
+        throw new Error("Boot swatches must be opaque colors on the SNES BGR555 scale.");
+      }
+      for (let y = 0; y < height2; y++) {
+        for (let x = column; x < column + 8; x++) {
+          const pixel = (y * width2 + x) * 4;
+          if (rgba[pixel] !== r || rgba[pixel + 1] !== g || rgba[pixel + 2] !== b || rgba[pixel + 3] !== a) {
+            throw new Error("Each boot palette swatch must contain one color.");
+          }
+        }
+      }
+      const word2 = r >>> 3 | g >>> 3 << 5 | b >>> 3 << 10;
+      bytes3[column / 4] = word2 & 255;
+      bytes3[column / 4 + 1] = word2 >>> 8;
+    }
+    return { primaryOutput: "palette", outputs: { palette: { bytes: bytes3 } } };
   }
-  const windows = /* @__PURE__ */ new Map([
-    ["${openDialogue}", 80],
-    ["${closeDialogue}", 81],
-    ["${clearDialogue}", 82]
-  ]);
-  const opcode = windows.get(text4);
-  if (opcode !== void 0) {
-    return { family: "text-window", bytes: Uint8Array.of(opcode) };
-  }
-  throw new Error(`Unsupported dialogue command token ${text4}.`);
-}
+};
 
-// packages/assets/src/secret-of-mana/som-dialogue.ts
-var SOM_DIALOGUE_PAIR_COUNT = 61;
-var MAX_GLYPHS = 4096;
-var punctuation = /* @__PURE__ */ new Map([
-  [191, "."],
-  [192, ","],
-  [193, "/"],
-  [194, "'"],
-  [197, ":"],
-  [198, "-"],
-  [199, "%"],
-  [200, "!"],
-  [202, "?"]
-]);
-function readSomDialogueDictionary(bytes3) {
-  if (bytes3.length !== SOM_DIALOGUE_PAIR_COUNT * 2 || bytes3.some((byte) => byte < 128 || byte > 210)) {
-    throw new Error("SoM dialogue requires 61 pairs of ordinary font codes.");
-  }
-  return Array.from(
-    { length: SOM_DIALOGUE_PAIR_COUNT },
-    (_, i) => [bytes3[i * 2], bytes3[i * 2 + 1]]
-  );
-}
-function glyphText(byte) {
-  if (byte === 127) {
-    return "\n";
-  }
-  if (byte === 128) {
-    return " ";
-  }
-  if (byte >= 129 && byte <= 154) {
-    return String.fromCharCode(byte - 129 + 97);
-  }
-  if (byte >= 155 && byte <= 180) {
-    return String.fromCharCode(byte - 155 + 65);
-  }
-  if (byte >= 181 && byte <= 190) {
-    return String.fromCharCode(byte - 181 + 48);
-  }
-  return punctuation.get(byte) ?? `\\x${byte.toString(16).padStart(2, "0").toUpperCase()}`;
-}
-function expandSomDialogue(bytes3, dictionary) {
-  const output = [];
-  for (const byte of bytes3) {
-    let index;
-    if (byte >= 96 && byte <= 126) {
-      index = byte - 96;
-    } else if (byte >= 211) {
-      index = byte - 195;
+// packages/game-secret-of-mana/src/boot-tilemap.ts
+var width = 32;
+var height = 29;
+var tileSize = 8;
+var sheets = {
+  ending: [{ image: "ending-text-tiles.png", columns: 17, tilecount: 17, firstgid: 1 }],
+  title: [
+    { image: "logo-title-tiles.png", columns: 16, tilecount: 96, firstgid: 1 },
+    { image: "title-credits-glyphs.png", columns: 8, tilecount: 32, firstgid: 97 }
+  ]
+};
+var blankTile = { ending: 16, title: 96 };
+var bootTilemapFormat = {
+  id: "som.boot.tilemap",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source2) {
+    const map = JSON.parse(new TextDecoder().decode(source2.bytes));
+    const layer = map?.layers?.[0];
+    if (map?.type !== "map" || map.orientation !== "orthogonal" || map.infinite || map.tilewidth !== tileSize || map.tileheight !== tileSize || map.width !== width || map.height !== height || map.layers?.length !== 1 || layer?.type !== "tilelayer" || layer.x !== 0 || layer.y !== 0 || layer.width !== width || layer.height !== height || !Array.isArray(layer.data) || layer.data.length !== width * height) {
+      throw new Error("Boot tilemaps require one 32 x 29 orthogonal tile layer of 8 x 8 cells.");
     }
-    if (index !== void 0) {
-      const pair = dictionary.at(index);
-      if (!pair) {
-        throw new Error(`Missing SoM dialogue pair ${index}.`);
-      }
-      output.push(...pair);
-    } else {
-      if (byte < 127) {
-        throw new Error(`Event/control byte ${byte.toString(16)} is outside a text span.`);
-      }
-      output.push(byte);
-    }
-  }
-  return Uint8Array.from(output);
-}
-function decodeSomDialogue(bytes3, dictionary) {
-  return [...expandSomDialogue(bytes3, dictionary)].map(glyphText).join("");
-}
-function parseGlyphs(text4) {
-  const inverse = new Map(
-    Array.from({ length: 84 }, (_, i) => i + 127).filter((byte) => !glyphText(byte).startsWith("\\")).map((byte) => [glyphText(byte), byte])
-  );
-  const bytes3 = [];
-  for (let offset = 0; offset < text4.length; ) {
-    if (text4[offset] === "\\") {
-      const match = /^\\x([\da-f]{2})/i.exec(text4.slice(offset));
-      if (!match) {
-        throw new Error(`Invalid dialogue escape at character ${offset}.`);
-      }
-      const byte = Number.parseInt(match[1], 16);
-      if (byte < 127 || byte > 210) {
-        throw new Error("Dialogue escapes must select an ordinary glyph or line break.");
-      }
-      bytes3.push(byte);
-      offset += 4;
-    } else {
-      const byte = inverse.get(text4[offset]);
-      if (byte === void 0) {
-        throw new Error(
-          `Unsupported dialogue character at ${offset}; use a verified glyph escape.`
-        );
-      }
-      bytes3.push(byte);
-      offset++;
-    }
-  }
-  if (bytes3.length > MAX_GLYPHS) {
-    throw new Error("Dialogue span exceeds the 4096-glyph authoring limit.");
-  }
-  return bytes3;
-}
-function validateLineGeometry(options) {
-  const { lineColumns, initialColumn } = options;
-  if (lineColumns === void 0) {
-    if (initialColumn !== void 0) {
-      throw new Error("Initial dialogue column requires a line capacity.");
-    }
-    return;
-  }
-  if (!Number.isSafeInteger(lineColumns) || lineColumns < 1 || lineColumns > 32) {
-    throw new Error("Dialogue line capacity must be an integer from 1 to 32 glyphs.");
-  }
-  if (initialColumn !== void 0 && (!Number.isSafeInteger(initialColumn) || initialColumn < 0 || initialColumn >= lineColumns)) {
-    throw new Error("Initial dialogue column must be within the supplied line capacity.");
-  }
-}
-function encodeSomDialogue(text4, dictionary, options = {}) {
-  const glyphs = parseGlyphs(text4);
-  validateLineGeometry(options);
-  if (options.literal !== void 0 && typeof options.literal !== "boolean") {
-    throw new Error("Dialogue literal policy must be boolean.");
-  }
-  if (options.literal === true) {
-    if (options.original?.some((byte) => byte < 127 || byte > 210)) {
-      throw new Error("Literal dialogue requires uncompressed native glyphs.");
-    }
-    if (options.byteLength !== void 0 && (!Number.isSafeInteger(options.byteLength) || options.byteLength < 0 || options.byteLength > MAX_GLYPHS)) {
-      throw new Error("Dialogue byte budget must be an integer from 0 to 4096.");
-    }
-    if (options.byteLength !== void 0 && glyphs.length !== options.byteLength) {
+    const kind = map.tilesets?.length === 1 ? "ending" : "title";
+    const expected = sheets[kind];
+    if (!Array.isArray(map.tilesets) || map.tilesets.length !== expected.length || !expected.every((sheet, i) => {
+      const actual = map.tilesets[i];
+      return actual?.image === sheet.image && actual.columns === sheet.columns && actual.firstgid === sheet.firstgid && actual.tilecount === sheet.tilecount && actual.tilewidth === tileSize && actual.tileheight === tileSize && actual.margin === 0 && actual.spacing === 0;
+    })) {
       throw new Error(
-        `Literal dialogue cannot fit its exact ${options.byteLength}-byte glyph cells.`
+        "Boot tilemap tilesets must match the PNG sheets and tile allocation loaded by the scene."
       );
     }
-    return Uint8Array.from(glyphs);
-  }
-  const pairs = /* @__PURE__ */ new Map();
-  for (let code = 96; code <= 255; code++) {
-    if (code === 125) {
-      continue;
-    }
-    let index;
-    if (code <= 126) {
-      index = code - 96;
-    } else if (code >= 211) {
-      index = code - 195;
-    }
-    if (index === void 0) {
-      continue;
-    }
-    const pair = dictionary.at(index);
-    if (!pair) {
-      throw new Error(`Missing SoM dialogue pair ${index}.`);
-    }
-    const key3 = pair[0] | pair[1] << 8;
-    if (!pairs.has(key3)) {
-      pairs.set(key3, code);
-    }
-  }
-  let target = options.byteLength;
-  if (target !== void 0 && (!Number.isSafeInteger(target) || target < 0 || target > MAX_GLYPHS)) {
-    throw new Error("Dialogue byte budget must be an integer from 0 to 4096.");
-  }
-  if (options.original && decodeSomDialogue(options.original, dictionary) === text4) {
-    if (target !== void 0 && target !== options.original.length) {
-      throw new Error("Original dialogue disagrees with byte budget.");
-    }
-    return options.original.slice();
-  }
-  const columns2 = new Uint8Array(glyphs.length);
-  if (options.lineColumns !== void 0) {
-    let column = options.initialColumn ?? 0;
-    for (const [index, glyph] of glyphs.entries()) {
-      columns2[index] = column;
-      if (glyph === 127) {
-        column = 0;
-      } else {
-        column = (column + 1) % options.lineColumns;
+    const last = expected[expected.length - 1];
+    const limit = last.firstgid + last.tilecount;
+    const bytes3 = Uint8Array.from(layer.data, (gid, index) => {
+      if (!Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
+        throw new Error(`Invalid or transformed boot tile GID ${gid} at cell ${index}.`);
       }
-    }
+      return gid === 0 ? blankTile[kind] : gid - 1;
+    });
+    return { primaryOutput: "tiles", outputs: { tiles: { bytes: bytes3 } } };
   }
-  const pairAt = (i) => {
-    if (i + 1 >= glyphs.length) {
-      return void 0;
-    }
-    if (options.lineColumns !== void 0 && columns2[i] === options.lineColumns - 1) {
-      return void 0;
-    }
-    return pairs.get(glyphs[i] | glyphs[i + 1] << 8);
-  };
-  if (target === void 0) {
-    const minimum = new Uint16Array(glyphs.length + 1);
-    for (let i = glyphs.length - 1; i >= 0; i--) {
-      minimum[i] = minimum[i + 1] + 1;
-      if (pairAt(i) !== void 0) {
-        minimum[i] = Math.min(minimum[i], minimum[i + 2] + 1);
-      }
-    }
-    target = minimum[0];
+};
+
+// packages/plugin-snes/src/architectures/65816-spec.ts
+var mode = (id2, syntax2, minimumSize, maximumSize = minimumSize, widthFlag) => ({
+  id: id2,
+  syntax: syntax2,
+  minimumSize,
+  maximumSize,
+  ...widthFlag ? { widthFlag } : {}
+});
+var cpu65816Modes = Object.freeze({
+  imp: mode("implied", "", 1),
+  acc: mode("accumulator", "", 1),
+  sig: mode("signature", "#const", 2),
+  immM: mode("immediate", "#const", 2, 3, "m"),
+  immX: mode("immediate", "#const", 2, 3, "x"),
+  imm16: mode("immediate16", "addr", 3),
+  dp: mode("direct", "dp", 2),
+  dpx: mode("directIndexedX", "dp,x", 2),
+  dpy: mode("directIndexedY", "dp,y", 2),
+  dpi: mode("directIndirect", "(dp)", 2),
+  dil: mode("directIndirectLong", "[dp]", 2),
+  dix: mode("directIndexedXIndirect", "(dp,x)", 2),
+  diy: mode("directIndirectIndexedY", "(dp),y", 2),
+  dily: mode("directIndirectLongIndexedY", "[dp],y", 2),
+  sr: mode("stackRelative", "sr,s", 2),
+  sriy: mode("stackRelativeIndirectIndexedY", "(sr,s),y", 2),
+  abs: mode("absolute", "addr", 3),
+  abx: mode("absoluteIndexedX", "addr,x", 3),
+  aby: mode("absoluteIndexedY", "addr,y", 3),
+  long: mode("absoluteLong", "long", 4),
+  longx: mode("absoluteLongIndexedX", "long,x", 4),
+  rel8: mode("relative", "label", 2),
+  rel16: mode("relativeLong", "label", 3),
+  ind: mode("absoluteIndirect", "(addr)", 3),
+  indx: mode("absoluteIndexedXIndirect", "(addr,x)", 3),
+  indlong: mode("absoluteIndirectLong", "[addr]", 3),
+  block: mode("blockMove", "srcBank,destBank", 3)
+});
+function isCpu65816ModeKey(value) {
+  return Object.hasOwn(cpu65816Modes, value);
+}
+var opcodeRows = [
+  "BRK:sig ORA:dix COP:sig ORA:sr TSB:dp ORA:dp ASL:dp ORA:dil PHP:imp ORA:immM ASL:acc PHD:imp TSB:abs ORA:abs ASL:abs ORA:long",
+  "BPL:rel8 ORA:diy ORA:dpi ORA:sriy TRB:dp ORA:dpx ASL:dpx ORA:dily CLC:imp ORA:aby INC:acc TCS:imp TRB:abs ORA:abx ASL:abx ORA:longx",
+  "JSR:abs AND:dix JSL:long AND:sr BIT:dp AND:dp ROL:dp AND:dil PLP:imp AND:immM ROL:acc PLD:imp BIT:abs AND:abs ROL:abs AND:long",
+  "BMI:rel8 AND:diy AND:dpi AND:sriy BIT:dpx AND:dpx ROL:dpx AND:dily SEC:imp AND:aby DEC:acc TSC:imp BIT:abx AND:abx ROL:abx AND:longx",
+  "RTI:imp EOR:dix WDM:sig EOR:sr MVP:block EOR:dp LSR:dp EOR:dil PHA:imp EOR:immM LSR:acc PHK:imp JMP:abs EOR:abs LSR:abs EOR:long",
+  "BVC:rel8 EOR:diy EOR:dpi EOR:sriy MVN:block EOR:dpx LSR:dpx EOR:dily CLI:imp EOR:aby PHY:imp TCD:imp JML:long EOR:abx LSR:abx EOR:longx",
+  "RTS:imp ADC:dix PER:rel16 ADC:sr STZ:dp ADC:dp ROR:dp ADC:dil PLA:imp ADC:immM ROR:acc RTL:imp JMP:ind ADC:abs ROR:abs ADC:long",
+  "BVS:rel8 ADC:diy ADC:dpi ADC:sriy STZ:dpx ADC:dpx ROR:dpx ADC:dily SEI:imp ADC:aby PLY:imp TDC:imp JMP:indx ADC:abx ROR:abx ADC:longx",
+  "BRA:rel8 STA:dix BRL:rel16 STA:sr STY:dp STA:dp STX:dp STA:dil DEY:imp BIT:immM TXA:imp PHB:imp STY:abs STA:abs STX:abs STA:long",
+  "BCC:rel8 STA:diy STA:dpi STA:sriy STY:dpx STA:dpx STX:dpy STA:dily TYA:imp STA:aby TXS:imp TXY:imp STZ:abs STA:abx STZ:abx STA:longx",
+  "LDY:immX LDA:dix LDX:immX LDA:sr LDY:dp LDA:dp LDX:dp LDA:dil TAY:imp LDA:immM TAX:imp PLB:imp LDY:abs LDA:abs LDX:abs LDA:long",
+  "BCS:rel8 LDA:diy LDA:dpi LDA:sriy LDY:dpx LDA:dpx LDX:dpy LDA:dily CLV:imp LDA:aby TSX:imp TYX:imp LDY:abx LDA:abx LDX:aby LDA:longx",
+  "CPY:immX CMP:dix REP:sig CMP:sr CPY:dp CMP:dp DEC:dp CMP:dil INY:imp CMP:immM DEX:imp WAI:imp CPY:abs CMP:abs DEC:abs CMP:long",
+  "BNE:rel8 CMP:diy CMP:dpi CMP:sriy PEI:dpi CMP:dpx DEC:dpx CMP:dily CLD:imp CMP:aby PHX:imp STP:imp JML:indlong CMP:abx DEC:abx CMP:longx",
+  "CPX:immX SBC:dix SEP:sig SBC:sr CPX:dp SBC:dp INC:dp SBC:dil INX:imp SBC:immM NOP:imp XBA:imp CPX:abs SBC:abs INC:abs SBC:long",
+  "BEQ:rel8 SBC:diy SBC:dpi SBC:sriy PEA:imm16 SBC:dpx INC:dpx SBC:dily SED:imp SBC:aby PLX:imp XCE:imp JSR:indx SBC:abx INC:abx SBC:longx"
+];
+var summaries = {
+  ADC: "Add with carry to the accumulator.",
+  AND: "Bitwise AND with the accumulator.",
+  ASL: "Arithmetic shift left.",
+  BCC: "Branch if carry clear.",
+  BCS: "Branch if carry set.",
+  BEQ: "Branch if equal (zero set).",
+  BIT: "Test bits against the accumulator.",
+  BMI: "Branch if minus (negative set).",
+  BNE: "Branch if not equal (zero clear).",
+  BPL: "Branch if plus (negative clear).",
+  BRA: "Branch always.",
+  BRK: "Software break / interrupt.",
+  BRL: "Branch always long (16-bit relative).",
+  BVC: "Branch if overflow clear.",
+  BVS: "Branch if overflow set.",
+  CLC: "Clear carry flag.",
+  CLD: "Clear decimal flag.",
+  CLI: "Clear interrupt-disable flag.",
+  CLV: "Clear overflow flag.",
+  CMP: "Compare with the accumulator.",
+  COP: "Coprocessor enable interrupt.",
+  CPX: "Compare with the X register.",
+  CPY: "Compare with the Y register.",
+  DEC: "Decrement memory or the accumulator.",
+  DEX: "Decrement the X register.",
+  DEY: "Decrement the Y register.",
+  EOR: "Bitwise exclusive-OR with the accumulator.",
+  INC: "Increment memory or the accumulator.",
+  INX: "Increment the X register.",
+  INY: "Increment the Y register.",
+  JML: "Jump long (24-bit).",
+  JMP: "Jump.",
+  JSL: "Jump to subroutine long.",
+  JSR: "Jump to subroutine.",
+  LDA: "Load the accumulator.",
+  LDX: "Load the X register.",
+  LDY: "Load the Y register.",
+  LSR: "Logical shift right.",
+  MVN: "Block move next (ascending).",
+  MVP: "Block move previous (descending).",
+  NOP: "No operation.",
+  ORA: "Bitwise OR with the accumulator.",
+  PEA: "Push effective absolute address.",
+  PEI: "Push effective indirect address.",
+  PER: "Push effective PC-relative address.",
+  PHA: "Push the accumulator.",
+  PHB: "Push the data bank register.",
+  PHD: "Push the direct page register.",
+  PHK: "Push the program bank register.",
+  PHP: "Push the processor status register.",
+  PHX: "Push the X register.",
+  PHY: "Push the Y register.",
+  PLA: "Pull the accumulator.",
+  PLB: "Pull the data bank register.",
+  PLD: "Pull the direct page register.",
+  PLP: "Pull the processor status register.",
+  PLX: "Pull the X register.",
+  PLY: "Pull the Y register.",
+  REP: "Reset status bits.",
+  ROL: "Rotate left through carry.",
+  ROR: "Rotate right through carry.",
+  RTI: "Return from interrupt.",
+  RTL: "Return from subroutine long.",
+  RTS: "Return from subroutine.",
+  SBC: "Subtract with borrow from the accumulator.",
+  SEC: "Set carry flag.",
+  SED: "Set decimal flag.",
+  SEI: "Set interrupt-disable flag.",
+  SEP: "Set status bits.",
+  STA: "Store the accumulator.",
+  STP: "Stop the processor.",
+  STX: "Store the X register.",
+  STY: "Store the Y register.",
+  STZ: "Store zero to memory.",
+  TAX: "Transfer accumulator to X.",
+  TAY: "Transfer accumulator to Y.",
+  TCD: "Transfer accumulator to direct page register.",
+  TCS: "Transfer accumulator to stack pointer.",
+  TDC: "Transfer direct page register to accumulator.",
+  TRB: "Test and reset bits.",
+  TSB: "Test and set bits.",
+  TSC: "Transfer stack pointer to accumulator.",
+  TSX: "Transfer stack pointer to X.",
+  TXA: "Transfer X to accumulator.",
+  TXS: "Transfer X to stack pointer.",
+  TXY: "Transfer X to Y.",
+  TYA: "Transfer Y to accumulator.",
+  TYX: "Transfer Y to X.",
+  WAI: "Wait for interrupt.",
+  WDM: "Reserved (William D. Mensch) opcode.",
+  XBA: "Exchange the bytes of the accumulator.",
+  XCE: "Exchange carry and emulation flags."
+};
+var conditionalBranches = /* @__PURE__ */ new Set([
+  "BCC",
+  "BCS",
+  "BEQ",
+  "BMI",
+  "BNE",
+  "BPL",
+  "BVC",
+  "BVS"
+]);
+var flowFor = (mnemonic, addressingMode) => {
+  if (conditionalBranches.has(mnemonic)) {
+    return { kind: "conditionalBranch", fallthrough: true };
   }
-  const width = target + 1, possible = new Uint8Array((glyphs.length + 1) * width);
-  possible[glyphs.length * width] = 1;
-  for (let i = glyphs.length - 1; i >= 0; i--) {
-    for (let count2 = 1; count2 <= target; count2++) {
-      if (possible[(i + 1) * width + count2 - 1] || pairAt(i) !== void 0 && possible[(i + 2) * width + count2 - 1]) {
-        possible[i * width + count2] = 1;
-      }
+  if (mnemonic === "BRA" || mnemonic === "BRL") {
+    return { kind: "jump", fallthrough: false };
+  }
+  if (mnemonic === "JMP" || mnemonic === "JML") {
+    return {
+      kind: "jump",
+      fallthrough: false,
+      ...addressingMode.includes("Indirect") ? { indirect: true } : {}
+    };
+  }
+  if (mnemonic === "JSR" || mnemonic === "JSL") {
+    return {
+      kind: "call",
+      fallthrough: true,
+      ...addressingMode.includes("Indirect") ? { indirect: true } : {}
+    };
+  }
+  if (mnemonic === "RTI" || mnemonic === "RTL" || mnemonic === "RTS") {
+    return { kind: "return", fallthrough: false };
+  }
+  if (mnemonic === "BRK" || mnemonic === "COP") {
+    return { kind: "interrupt", fallthrough: false };
+  }
+  if (mnemonic === "WAI") {
+    return { kind: "wait", fallthrough: false };
+  }
+  if (mnemonic === "STP") {
+    return { kind: "stop", fallthrough: false };
+  }
+  return { kind: "fallthrough", fallthrough: true };
+};
+var effects = {
+  CLC: [{ kind: "clearBits", target: "p", mask: 1 }],
+  SEC: [{ kind: "setBits", target: "p", mask: 1 }],
+  CLI: [{ kind: "clearBits", target: "p", mask: 4 }],
+  SEI: [{ kind: "setBits", target: "p", mask: 4 }],
+  CLD: [{ kind: "clearBits", target: "p", mask: 8 }],
+  SED: [{ kind: "setBits", target: "p", mask: 8 }],
+  CLV: [{ kind: "clearBits", target: "p", mask: 64 }],
+  PHA: [{ kind: "push", source: "a" }],
+  PHB: [{ kind: "push", source: "dbr" }],
+  PHD: [{ kind: "push", source: "d" }],
+  PHK: [{ kind: "push", source: "pbr" }],
+  PHP: [{ kind: "push", source: "p" }],
+  PHX: [{ kind: "push", source: "x" }],
+  PHY: [{ kind: "push", source: "y" }],
+  PLA: [{ kind: "pull", target: "a" }],
+  PLB: [{ kind: "pull", target: "dbr" }],
+  PLD: [{ kind: "pull", target: "d" }],
+  PLP: [{ kind: "pull", target: "p" }],
+  PLX: [{ kind: "pull", target: "x" }],
+  PLY: [{ kind: "pull", target: "y" }],
+  TAX: [{ kind: "copy", from: "a", to: "x" }],
+  TAY: [{ kind: "copy", from: "a", to: "y" }],
+  TCD: [{ kind: "copy", from: "a", to: "d" }],
+  TCS: [{ kind: "copy", from: "a", to: "s" }],
+  TDC: [{ kind: "copy", from: "d", to: "a" }],
+  TSC: [{ kind: "copy", from: "s", to: "a" }],
+  TSX: [{ kind: "copy", from: "s", to: "x" }],
+  TXA: [{ kind: "copy", from: "x", to: "a" }],
+  TXS: [{ kind: "copy", from: "x", to: "s" }],
+  TXY: [{ kind: "copy", from: "x", to: "y" }],
+  TYA: [{ kind: "copy", from: "y", to: "a" }],
+  TYX: [{ kind: "copy", from: "y", to: "x" }],
+  XBA: [{ kind: "custom", name: "exchange-accumulator-bytes" }],
+  XCE: [
+    { kind: "exchange", left: "c", right: "e" },
+    { kind: "custom", name: "normalize-emulation-widths" }
+  ],
+  RTI: [
+    { kind: "pull", target: "p" },
+    { kind: "pull", target: "pc" },
+    { kind: "pull", target: "pbr" }
+  ],
+  RTS: [{ kind: "pull", target: "pc" }],
+  RTL: [
+    { kind: "pull", target: "pc" },
+    { kind: "pull", target: "pbr" }
+  ]
+};
+var entries = opcodeRows.flatMap((row) => row.split(" "));
+if (entries.length !== 256) {
+  throw new Error(`65816 opcode table has ${entries.length} entries.`);
+}
+var cpu65816Specifications = Object.freeze(
+  entries.map((entry, opcode) => {
+    const [mnemonic, modeKeyText] = entry.split(":");
+    if (!mnemonic || !isCpu65816ModeKey(modeKeyText)) {
+      throw new Error(`Invalid 65816 opcode entry '${entry}'.`);
     }
-  }
-  if (!possible[target]) {
-    throw new Error(
-      `Dialogue cannot fit its exact ${target}-byte ROM span; relocation or a different edit is required.`
-    );
-  }
-  const encoded = [];
-  for (let i = 0, remaining = target; i < glyphs.length; remaining--) {
-    const pair = pairAt(i);
-    if (pair !== void 0 && possible[(i + 2) * width + remaining - 1]) {
-      encoded.push(pair);
-      i += 2;
+    const definition = cpu65816Modes[modeKeyText];
+    let operandStatusEffect;
+    if (mnemonic === "REP") {
+      operandStatusEffect = "clearBits";
+    } else if (mnemonic === "SEP") {
+      operandStatusEffect = "setBits";
+    }
+    return Object.freeze({
+      id: `snes.65816.${opcode.toString(16).padStart(2, "0")}`,
+      architecture: "snes.65816",
+      opcode: [opcode],
+      mnemonic,
+      mode: definition.id,
+      syntax: mnemonic === "PEI" ? "dp" : definition.syntax,
+      minimumSize: definition.minimumSize,
+      maximumSize: definition.maximumSize,
+      summary: summaries[mnemonic] ?? `${mnemonic} instruction.`,
+      flow: flowFor(mnemonic, definition.id),
+      effects: effects[mnemonic] ?? [],
+      ...definition.widthFlag ? { widthFlag: definition.widthFlag } : {},
+      ...operandStatusEffect ? { operandStatusEffect } : {}
+    });
+  })
+);
+function buildCpu65816Catalog() {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const specification2 of cpu65816Specifications) {
+    const addressingMode = {
+      mode: specification2.mode,
+      syntax: specification2.syntax,
+      opcode: specification2.opcode[0],
+      ...specification2.minimumSize === specification2.maximumSize ? { size: specification2.minimumSize } : {}
+    };
+    const descriptor3 = grouped.get(specification2.mnemonic);
+    if (descriptor3) {
+      descriptor3.modes.push(addressingMode);
     } else {
-      encoded.push(glyphs[i++]);
-    }
-  }
-  return Uint8Array.from(encoded);
-}
-function hexBytes(value) {
-  if (typeof value !== "string" || value.length > MAX_GLYPHS * 2 || value.length % 2 !== 0 || /[^\da-f]/i.test(value)) {
-    throw new Error("Invalid or oversized native dialogue hex.");
-  }
-  return Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
-}
-function isRecord21(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function hasDialogueLayoutShape(value) {
-  return isRecord21(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && (value.anchors === void 0 || isRecord21(value.anchors)) && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord21(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
-      (slot) => isRecord21(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
-    ))
-  );
-}
-function readSomDialogueScriptLayout(value) {
-  if (!hasDialogueLayoutShape(value)) {
-    throw new Error("Invalid SoM dialogue-script layout.");
-  }
-  const dictionary = readSomDialogueDictionary(hexBytes(value.dictionaryHex));
-  let total = 0;
-  for (const [index, segment] of value.segments.entries()) {
-    if (index > 0 && segment.kind === value.segments[index - 1].kind) {
-      throw new Error("Dialogue segments must alternate raw/text.");
-    }
-    const bytes3 = hexBytes(segment.nativeHex);
-    if (!bytes3.length || bytes3.length > MAX_GLYPHS) {
-      throw new Error("Invalid dialogue segment size.");
-    }
-    if (segment.literal !== void 0 && segment.kind !== "text") {
-      throw new Error("Literal dialogue policy requires a text segment and boolean value.");
-    }
-    if (segment.encoding !== void 0 && segment.kind !== "text") {
-      throw new Error("Dialogue text encoding requires a text segment.");
-    }
-    if (segment.literal === true && bytes3.some((byte) => byte < 127 || byte > 210)) {
-      throw new Error("Literal dialogue requires uncompressed native glyphs.");
-    }
-    if (segment.kind === "text") {
-      validateLineGeometry(segment);
-      if (segment.encoding === "credits") {
-        if (segment.literal !== void 0) {
-          throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
-        }
-        encodeCreditsText(decodeCreditsText(bytes3), segment);
-      } else if (segment.encoding === "legacy-japanese") {
-        if (segment.literal !== void 0) {
-          throw new Error("Legacy Japanese text cannot use the ordinary literal-glyph policy.");
-        }
-        validateLegacyJapaneseGlyphs(bytes3, segment);
-      } else {
-        parseGlyphs(decodeSomDialogue(bytes3, dictionary));
-      }
-    } else if (segment.lineColumns !== void 0 || segment.initialColumn !== void 0) {
-      throw new Error("Raw dialogue commands cannot carry text geometry.");
-    }
-    if (segment.commands !== void 0) {
-      if (segment.kind !== "raw" || segment.commands.length > bytes3.length) {
-        throw new Error("Named dialogue commands require a bounded raw segment.");
-      }
-      let end = 0;
-      for (const slot of segment.commands) {
-        if (!Number.isSafeInteger(slot.offset) || slot.offset < end) {
-          throw new Error("Invalid or overlapping dialogue command slot.");
-        }
-        const command = encodeSomDialogueCommand(slot.token);
-        end = slot.offset + command.bytes.length;
-        if (end > bytes3.length || !command.bytes.every((byte, i) => byte === bytes3[slot.offset + i])) {
-          throw new Error("Named dialogue command disagrees with its native bytes.");
-        }
-      }
-    }
-    total += bytes3.length;
-  }
-  if (total > 65536) {
-    throw new Error("Dialogue script exceeds one ROM bank.");
-  }
-  byteAnchorRegions(value.anchors, total);
-  return value;
-}
-function decodeCreditsText(bytes3) {
-  if (bytes3.some(
-    (byte) => byte !== 32 && byte !== 46 && byte !== 127 && (byte < 65 || byte > 90)
-  )) {
-    throw new Error("Unsupported credits glyph or embedded credits control.");
-  }
-  return [...bytes3].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
-}
-function encodeCreditsText(text4, geometry, byteLength) {
-  if (/[^\n .A-Z]/.test(text4) || text4.length > MAX_GLYPHS) {
-    throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
-  }
-  let column = geometry.initialColumn ?? 0;
-  for (const character of text4) {
-    if (character === "\n") {
-      column = 0;
-    } else if (++column > (geometry.lineColumns ?? 32)) {
-      throw new Error("Credits text exceeds its tile row.");
-    }
-  }
-  if (byteLength !== void 0 && text4.length !== byteLength) {
-    throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
-  }
-  return Uint8Array.from(
-    { length: text4.length },
-    (_, index) => text4[index] === "\n" ? 127 : text4.charCodeAt(index)
-  );
-}
-function validateLegacyJapaneseGlyphs(bytes3, geometry) {
-  if (bytes3.length > MAX_GLYPHS) {
-    throw new Error("Legacy Japanese text exceeds the dialogue span limit.");
-  }
-  let column = geometry.initialColumn ?? 0;
-  for (let index = 0; index < bytes3.length; index++) {
-    const byte = bytes3[index];
-    if (byte >= 128) {
-      column++;
-      continue;
-    }
-    if (byte < 96 || byte > 111) {
-      throw new Error("Legacy Japanese controls must stay outside glyph spans.");
-    }
-    const count2 = byte < 104 ? byte - 95 : (byte & 3) + 1;
-    index += count2;
-    if (index >= bytes3.length) {
-      throw new Error("Truncated legacy Japanese glyph shift.");
-    }
-    column += count2;
-  }
-  if (geometry.lineColumns !== void 0 && column > geometry.lineColumns) {
-    throw new Error("Legacy Japanese text exceeds its glyph columns.");
-  }
-}
-function encodeLegacyJapaneseText(text4, geometry, byteLength) {
-  const tokens = text4.match(/\\x[\da-f]{2}/gi) ?? [];
-  if (tokens.length * 4 !== text4.length) {
-    throw new Error("Legacy Japanese text requires \\xHH byte escapes.");
-  }
-  const bytes3 = Uint8Array.from(tokens, (token) => Number.parseInt(token.slice(2), 16));
-  validateLegacyJapaneseGlyphs(bytes3, geometry);
-  if (byteLength !== void 0 && bytes3.length !== byteLength) {
-    throw new Error(`Legacy Japanese text cannot fit its exact ${byteLength}-byte span.`);
-  }
-  return bytes3;
-}
-function rawParts(segment, index) {
-  const native = hexBytes(segment.nativeHex), parts2 = [];
-  let cursor = 0, opaque = 0;
-  for (const slot of segment.commands ?? []) {
-    if (slot.offset > cursor) {
-      parts2.push({
-        marker: `{raw:${index}:${opaque++}}`,
-        bytes: native.slice(cursor, slot.offset)
+      grouped.set(specification2.mnemonic, {
+        mnemonic: specification2.mnemonic,
+        summary: specification2.summary,
+        modes: [addressingMode]
       });
     }
-    const bytes3 = encodeSomDialogueCommand(slot.token).bytes;
-    parts2.push({ marker: slot.token, bytes: bytes3, slot });
-    cursor = slot.offset + bytes3.length;
   }
-  if (cursor < native.length) {
-    let marker = `{raw:${index}}`;
-    if (segment.commands?.length) {
-      marker = `{raw:${index}:${opaque}}`;
-    }
-    parts2.push({ marker, bytes: native.slice(cursor) });
-  }
-  return parts2;
-}
-function packSomDialogueScript(source2, layout2, sizing = "fixed") {
-  if (!["fixed", "variable"].includes(sizing)) {
-    throw new Error("Invalid dialogue field sizing policy.");
-  }
-  if (source2.some((byte) => byte > 127)) {
-    throw new Error("SoM dialogue source must be ASCII.");
-  }
-  readSomDialogueScriptLayout(layout2);
-  const dictionary = readSomDialogueDictionary(hexBytes(layout2.dictionaryHex));
-  let text4 = new TextDecoder().decode(source2).replaceAll("\r\n", "\n");
-  if (text4.includes("\r")) {
-    throw new Error("Bare carriage returns are not dialogue line breaks.");
-  }
-  if (layout2.segments.at(-1)?.kind === "raw" && text4.endsWith("\n")) {
-    text4 = text4.slice(0, -1);
-  }
-  const chunks = [], segments = [];
-  let cursor = 0, raw = 0, nativePreserved = true, originalOffset = 0, outputOffset = 0;
-  for (const segment of layout2.segments) {
-    const original = hexBytes(segment.nativeHex);
-    const firstChunk = chunks.length;
-    if (segment.kind === "raw") {
-      const index = raw++, legacy = `{raw:${index}}`;
-      if (text4.startsWith(legacy, cursor)) {
-        cursor += legacy.length;
-        chunks.push(original);
-      } else {
-        for (const part of rawParts(segment, index)) {
-          if (!part.slot) {
-            if (!text4.startsWith(part.marker, cursor)) {
-              throw new Error(`Missing or reordered command marker ${part.marker}.`);
-            }
-            cursor += part.marker.length;
-            chunks.push(part.bytes);
-            continue;
-          }
-          const match = /^\${[^{}]+}/.exec(text4.slice(cursor));
-          if (!match) {
-            throw new Error(`Missing dialogue command ${part.slot.token}.`);
-          }
-          const command = encodeSomDialogueCommand(match[0]), expected = encodeSomDialogueCommand(part.slot.token);
-          if (command.family !== expected.family || command.bytes.length !== part.bytes.length) {
-            throw new Error("Dialogue command edit changed its admitted family or width.");
-          }
-          const preserved2 = command.bytes.every((byte, i) => byte === part.bytes[i]);
-          if (part.slot.editable === false && !preserved2) {
-            throw new Error("Dialogue command slot is read-only.");
-          }
-          nativePreserved &&= preserved2;
-          chunks.push(command.bytes);
-          cursor += match[0].length;
-        }
-      }
-    } else {
-      const boundaries = [text4.indexOf("{raw:", cursor), text4.indexOf("${", cursor)].filter(
-        (index) => index >= 0
-      );
-      const end = boundaries.length ? Math.min(...boundaries) : text4.length;
-      let byteLength;
-      if (sizing === "fixed" || segment.literal === true) {
-        byteLength = original.length;
-      }
-      let encoded;
-      if (segment.encoding === "credits") {
-        encoded = encodeCreditsText(text4.slice(cursor, end), segment, byteLength);
-      } else if (segment.encoding === "legacy-japanese") {
-        encoded = encodeLegacyJapaneseText(text4.slice(cursor, end), segment, byteLength);
-      } else {
-        encoded = encodeSomDialogue(text4.slice(cursor, end), dictionary, {
-          original,
-          byteLength,
-          lineColumns: segment.lineColumns,
-          initialColumn: segment.initialColumn,
-          literal: segment.literal
-        });
-      }
-      nativePreserved &&= encoded.length === original.length && encoded.every((byte, index) => byte === original[index]);
-      chunks.push(encoded);
-      cursor = end;
-    }
-    const emitted = chunks.slice(firstChunk);
-    const length = emitted.reduce((sum, chunk2) => sum + chunk2.length, 0);
-    let position = 0;
-    const preserved = length === original.length && emitted.every((chunk2) => {
-      const matches = chunk2.every((byte, index) => byte === original[position + index]);
-      position += chunk2.length;
-      return matches;
-    });
-    segments.push({
-      kind: segment.kind,
-      originalOffset,
-      originalLength: original.length,
-      offset: outputOffset,
-      length,
-      preserved
-    });
-    originalOffset += original.length;
-    outputOffset += length;
-  }
-  if (cursor !== text4.length) {
-    throw new Error("Unexpected text after the final command marker.");
-  }
-  const bytes3 = new Uint8Array(chunks.reduce((sum, chunk2) => sum + chunk2.length, 0));
-  if (bytes3.length > 65536) {
-    throw new Error("Packed dialogue script exceeds one ROM bank.");
-  }
-  let offset = 0;
-  for (const chunk2 of chunks) {
-    bytes3.set(chunk2, offset);
-    offset += chunk2.length;
-  }
-  return { bytes: bytes3, segments, nativePreserved, fixedFieldOffsets: sizing === "fixed" };
-}
-function convertSomDialogueScript(source2, options, resources2) {
-  if (typeof options.layout !== "string" || !Object.hasOwn(resources2, options.layout)) {
-    throw new Error("Dialogue layout resource is required.");
-  }
-  const layout2 = readSomDialogueScriptLayout(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources2[options.layout].bytes))
+  return [...grouped.values()].toSorted(
+    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
   );
-  const result = packSomDialogueScript(source2.bytes, layout2);
-  const regions = byteAnchorRegions(layout2.anchors, result.bytes.length);
-  const output = {
-    bytes: result.bytes,
-    mediaType: "application/octet-stream",
-    ...regions.length ? { regions } : {},
-    metadata: {
-      nativePreserved: result.nativePreserved,
-      fixedFieldOffsets: result.fixedFieldOffsets
-    }
-  };
-  return { primaryOutput: "script", outputs: { script: output } };
 }
 
-// packages/assets/src/secret-of-mana/som-room-composition.ts
-var LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
-var DISPLAY_LIMITATION = "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
-function somRoomPaletteColor(word2, transparent) {
-  integer2(word2, "Room palette word", 0, 65535);
-  if (transparent) {
-    return [0, 0, 0, 0];
+// packages/plugin-snes/src/architectures/65816-decoder.ts
+var flagValue = (value) => {
+  if (value === true || value === 1) {
+    return 1;
   }
-  return [
-    Math.floor((word2 & 31) * 255 / 31),
-    Math.floor((word2 >>> 5 & 31) * 255 / 31),
-    Math.floor((word2 >>> 10 & 31) * 255 / 31),
-    255
-  ];
+  if (value === false || value === 0) {
+    return 0;
+  }
+  return "unknown";
+};
+var resolvedWidthFlag = (state, flag) => {
+  const emulation = flagValue(state.e);
+  if (emulation === 1) {
+    return 1;
+  }
+  const width2 = flagValue(state[flag]);
+  if (width2 === 1) {
+    return 1;
+  }
+  if (width2 === 0 && emulation === 0) {
+    return 0;
+  }
+  return "unknown";
+};
+var readLittleEndian = (bytes3, offset, width2) => {
+  let value = 0;
+  for (let index = 0; index < width2; index++) {
+    value |= (bytes3[offset + index] ?? 0) << index * 8;
+  }
+  return value >>> 0;
+};
+function byteAt(bytes3, index) {
+  return index >= 0 && index < bytes3.length ? bytes3[index] : void 0;
 }
-function somRoomPaletteWord(before, color) {
-  integer2(before, "Room palette word", 0, 65535);
-  if (color.length !== 4 || color[3] !== 255) {
-    throw new Error("Room palette edits require opaque RGB8.");
-  }
-  let word2 = before & 32768;
-  for (let channel = 0; channel < 3; channel++) {
-    const value = integer2(color[channel], "Room palette channel", 0, 255), native = Math.round(value * 31 / 255);
-    if (Math.floor(native * 255 / 31) !== value) {
-      throw new Error(`RGB channel ${value} is not exactly room BGR555 representable.`);
+var signed = (value, width2) => {
+  const signBit = 1 << width2 * 8 - 1;
+  const modulus = 2 ** (width2 * 8);
+  return value & signBit ? value - modulus : value;
+};
+var bankLocalTarget = (logicalAddress, size, displacement) => logicalAddress & 16711680 | logicalAddress + size + displacement & 65535;
+var addressOperand = (value, width2) => ({
+  kind: "address",
+  value,
+  width: width2
+});
+var operandsFor = (specification2, bytes3, logicalAddress) => {
+  const firstOperandByte = byteAt(bytes3, 1);
+  const value8 = firstOperandByte ?? 0;
+  const value16 = readLittleEndian(bytes3, 1, 2);
+  const value24 = readLittleEndian(bytes3, 1, 3);
+  switch (specification2.mode) {
+    case "implied":
+      return [];
+    case "accumulator":
+      return [{ kind: "accumulator", register: "a" }];
+    case "signature":
+      return [{ kind: "signature", value: value8, width: 1 }];
+    case "immediate":
+      return [
+        {
+          kind: "immediate",
+          value: bytes3.length === 2 ? value8 : value16,
+          width: bytes3.length - 1
+        }
+      ];
+    case "immediate16":
+      return [{ kind: "immediate", value: value16, width: 2 }];
+    case "direct":
+    case "directIndexedX":
+    case "directIndexedY":
+    case "directIndirect":
+    case "directIndirectLong":
+    case "directIndexedXIndirect":
+    case "directIndirectIndexedY":
+    case "directIndirectLongIndexedY":
+    case "stackRelative":
+    case "stackRelativeIndirectIndexedY":
+      return [addressOperand(value8, 1)];
+    case "absolute":
+    case "absoluteIndexedX":
+    case "absoluteIndexedY":
+    case "absoluteIndirect":
+    case "absoluteIndexedXIndirect":
+    case "absoluteIndirectLong":
+      return [addressOperand(value16, 2)];
+    case "absoluteLong":
+    case "absoluteLongIndexedX":
+      return [addressOperand(value24, 3)];
+    case "relative": {
+      const displacement = signed(value8, 1);
+      return [
+        {
+          kind: "displacement",
+          value: displacement,
+          width: 1,
+          signed: true,
+          targetAddress: bankLocalTarget(logicalAddress, bytes3.length, displacement)
+        }
+      ];
     }
-    word2 |= native << channel * 5;
-  }
-  return word2;
-}
-function physicalGraphics(graphics2, mask) {
-  if (typeof graphics2 !== "string" || !graphics2.length || graphics2.length > 32768 * 2 || graphics2.length % 64 || !/^[\da-f]+$/i.test(graphics2)) {
-    throw new Error("Invalid or oversized planar room graphics.");
-  }
-  if (typeof mask !== "string" || mask.length !== graphics2.length || !/^(?:00|01)+$/.test(mask)) {
-    throw new Error("Preview graphics require a matching physical-coverage mask.");
-  }
-  const bytes3 = new Uint8Array(graphics2.length / 2), known4 = new Uint8Array(bytes3.length);
-  for (let offset = 0; offset < bytes3.length; offset++) {
-    bytes3[offset] = Number.parseInt(graphics2.slice(offset * 2, offset * 2 + 2), 16);
-    known4[offset] = mask.charCodeAt(offset * 2 + 1) - 48;
-  }
-  return { bytes: bytes3, known: known4 };
-}
-function composeSomRoom(room, preview, story) {
-  if (room.format !== "som.room" || room.version !== 1 || preview.format !== "som.room.preview" || preview.version !== 1) {
-    throw new Error("Unsupported room composition inputs.");
-  }
-  if (!Array.isArray(room.header) || room.header.length !== 8) {
-    throw new Error("Room header requires eight bytes.");
-  }
-  room.header.forEach((value) => integer2(value, "Room header byte", 0, 255));
-  integer2(room.pieces.length, "Room piece count", 0, 65536);
-  const key3 = `${room.header[0] & 63}:${room.header[2]}:${room.header[1] & 127}`;
-  if (!Object.hasOwn(preview.tilesets, key3)) {
-    throw new Error(`Preview resources do not contain tileset ${key3}.`);
-  }
-  const assets = preview.tilesets[key3], states = { ...room.previewStory, ...story }, pieces = [];
-  const display = preview.display;
-  if (display !== void 0) {
-    if (display.selector !== (room.header[5] & 63)) {
-      throw new Error("Room preview display does not match the selected native configuration.");
+    case "relativeLong": {
+      const displacement = signed(value16, 2);
+      return [
+        {
+          kind: "displacement",
+          value: displacement,
+          width: 2,
+          signed: true,
+          targetAddress: bankLocalTarget(logicalAddress, bytes3.length, displacement)
+        }
+      ];
     }
-    integer2(display.mainLayers, "Room main-screen mask", 0, 255);
-    integer2(display.subLayers, "Room sub-screen mask", 0, 255);
-    integer2(display.mosaic ?? 0, "Room mosaic", 0, 255);
-    integer2(display.colorMath, "Room color math", 0, 255);
-    integer2(display.backdrop, "Room backdrop word", 0, 65535);
+    case "blockMove":
+      return [
+        { kind: "bank", value: value8, width: 1 },
+        { kind: "bank", value: byteAt(bytes3, 2) ?? 0, width: 1 }
+      ];
+    default:
+      return [];
   }
-  let columns2 = 0, rows2 = 0, placementWork = 0;
-  for (const [sourceIndex, piece] of room.pieces.entries()) {
-    integer2(piece.variable, "Story variable", 0, 255);
-    integer2(piece.minimum, "Story minimum", 0, 15);
-    integer2(piece.maximum, "Story maximum", piece.minimum, 15);
-    const value = integer2(states[piece.variable], `Preview story ${piece.variable}`, 0, 255);
-    if (value < piece.minimum || value > piece.maximum) {
-      continue;
-    }
-    integer2(piece.x, "Piece x", 0, 127);
-    integer2(piece.y, "Piece y", 0, 127);
-    integer2(piece.layer, "Piece layer", 1, 2);
-    integer2(piece.layout, "Layout id", 1, 1023);
-    const layout2 = Object.hasOwn(preview.layouts, piece.layout) ? preview.layouts[piece.layout] : void 0;
-    if (!layout2) {
-      throw new Error("Missing or incomplete layout preview.");
-    }
-    integer2(layout2.width, "Layout width", 1, 128);
-    integer2(layout2.height, "Layout height", 1, 128);
-    const area = layout2.width * layout2.height;
-    if (!Array.isArray(layout2.tiles) || layout2.tiles.length !== area) {
-      throw new Error("Missing or incomplete layout preview.");
-    }
-    columns2 = Math.max(columns2, piece.x + layout2.width);
-    rows2 = Math.max(rows2, piece.y + layout2.height);
-    if (columns2 > 128 || rows2 > 128) {
-      throw new Error("Room pieces exceed the native 128-tile layer bounds.");
-    }
-    placementWork = boundedSum(
-      placementWork,
-      area * 256,
-      ASSET_LIMITS.renderPixels,
-      "Room placement work"
-    );
-    layout2.tiles.forEach((tile) => integer2(tile, "Static metatile id", 0, 191));
-    pieces.push({ ...piece, sourceIndex, width: layout2.width, height: layout2.height });
+};
+var targetFor = (specification2, operands2, state, logicalAddress) => {
+  const operand = operands2.length > 0 ? operands2[0] : void 0;
+  if (!operand) {
+    return void 0;
   }
-  if (!pieces.length) {
-    throw new Error("No active room pieces in this preview state.");
+  if (operand.targetAddress !== void 0) {
+    return operand.targetAddress;
   }
-  const width = columns2 * 16, height = rows2 * 16;
-  rasterArea(width, height, "Room composition", ASSET_LIMITS.interchangeSide);
-  const maps = [
-    new Int16Array(columns2 * rows2).fill(-1),
-    new Int16Array(columns2 * rows2).fill(-1)
-  ];
-  for (const piece of pieces) {
-    const layout2 = preview.layouts[piece.layout], map = maps[piece.layer - 1];
-    for (let y = 0; y < piece.height; y++) {
-      map.set(
-        layout2.tiles.slice(y * piece.width, (y + 1) * piece.width),
-        (piece.y + y) * columns2 + piece.x
-      );
+  if (operand.value === void 0) {
+    return void 0;
+  }
+  if (specification2.mode === "absoluteLong") {
+    return operand.value;
+  }
+  if (specification2.mode === "absolute") {
+    const bank = (state.programBank ?? logicalAddress >>> 16) & 255;
+    return bank << 16 | operand.value;
+  }
+  return void 0;
+};
+var referencesFor = (specification2, operands2, state, logicalAddress) => {
+  const { mnemonic, mode: mode3 } = specification2;
+  const isBranch = conditionalBranches.has(mnemonic) || mnemonic === "BRA" || mnemonic === "BRL";
+  const isCall = mnemonic === "JSR" || mnemonic === "JSL";
+  const isJump = mnemonic === "JMP" || mnemonic === "JML";
+  if (isBranch || isCall || isJump) {
+    const target = targetFor(specification2, operands2, state, logicalAddress);
+    let kind = "jump";
+    if (isBranch) {
+      kind = "branch";
+    } else if (isCall) {
+      kind = "call";
     }
-  }
-  const { bytes: graphics2, known: graphicsKnown } = physicalGraphics(
-    assets.graphics,
-    assets.graphicsKnown
-  );
-  if (!Array.isArray(assets.colors) || assets.colors.length !== 128 || !Array.isArray(assets.layerWords) || assets.layerWords.length !== 2) {
-    throw new Error("Incomplete palette/metatile preview.");
-  }
-  const paletteWords = Uint16Array.from(
-    assets.colors,
-    (word2) => integer2(word2, "Palette word", 0, 65535)
-  ), palette = Array.from(
-    paletteWords,
-    (word2, index) => somRoomPaletteColor(word2, index % 16 === 0)
-  );
-  for (const words of assets.layerWords) {
-    if (!Array.isArray(words) || words.length !== 768) {
-      throw new Error("Incomplete metatile preview.");
-    }
-    words.forEach((word2) => integer2(word2, "Metatile word", 0, 65535));
-  }
-  const tiles = decodePlanarTiles(graphics2, 4).map((tile) => Uint8Array.from(tile.flat())), passOrder = [
-    [2, 0],
-    [1, 0],
-    [2, 1],
-    [1, 1]
-  ];
-  const passes = passOrder.map(([layer, priority]) => {
-    const cells = [], map = maps[layer - 1], words = assets.layerWords[layer - 1];
-    for (let position = 0; position < map.length; position++) {
-      const metatile = map[position];
-      if (metatile < 0) {
-        continue;
+    return [
+      {
+        kind,
+        operandIndex: 0,
+        ...target === void 0 ? {} : { address: target },
+        ...mode3.includes("Indirect") ? { indirect: true } : {}
       }
-      for (let quadrant = 0; quadrant < 4; quadrant++) {
-        const word2 = words[metatile * 4 + quadrant];
-        if ((word2 >>> 13 & 1) !== priority) {
-          continue;
-        }
-        const tile = word2 & 1023, offset = tile * 32;
-        if (offset + 32 > graphics2.length) {
-          throw new Error("Preview references uncaptured graphics.");
-        }
-        if (!graphicsKnown.subarray(offset, offset + 32).every((byte) => byte === 1)) {
-          throw new Error("Preview references unknown physical graphics bytes.");
-        }
-        cells.push({
-          x: position % columns2 * 16 + quadrant % 2 * 8,
-          y: Math.floor(position / columns2) * 16 + (quadrant >>> 1) * 8,
-          metatile,
-          word: word2,
-          tile,
-          palette: word2 >>> 10 & 7,
-          flipX: !!(word2 & 16384),
-          flipY: !!(word2 & 32768)
-        });
+    ];
+  }
+  if (mode3.includes("Indirect")) {
+    const value = operands2[0]?.value;
+    return [
+      {
+        kind: "pointer",
+        operandIndex: 0,
+        ...value === void 0 ? {} : { address: value },
+        indirect: true
       }
-    }
-    return { layer, priority, cells };
-  });
+    ];
+  }
+  const memoryMode = mode3.startsWith("direct") || mode3.startsWith("absolute") || mode3.startsWith("stackRelative");
+  if (!memoryMode || operands2[0]?.value === void 0) {
+    return [];
+  }
+  if (mode3.startsWith("direct")) {
+    return [
+      {
+        kind: "data",
+        operandIndex: 0,
+        ...state.directPage === void 0 ? {} : { address: state.directPage + operands2[0].value & 65535 }
+      }
+    ];
+  }
+  if (!mode3.startsWith("absoluteLong") && mode3.startsWith("absolute")) {
+    return [
+      {
+        kind: "data",
+        operandIndex: 0,
+        ...state.dataBank === void 0 ? {} : { address: (state.dataBank & 255) << 16 | operands2[0].value }
+      }
+    ];
+  }
+  return [{ kind: "data", operandIndex: 0, address: operands2[0].value }];
+};
+var effectsFor = (specification2, operands2) => {
+  const mask = operands2[0]?.value;
+  if (specification2.operandStatusEffect && mask !== void 0) {
+    return [{ kind: specification2.operandStatusEffect, target: "p", mask }];
+  }
+  return specification2.effects;
+};
+var buildInstruction = (specification2, bytes3, context, state) => {
+  const operands2 = operandsFor(specification2, bytes3, context.logicalAddress);
   return {
-    width,
-    height,
-    tileset: key3,
-    activePieces: pieces,
-    metatiles: maps,
-    passes,
-    ...display === void 0 ? {} : { display: { ...display } },
-    graphics: graphics2,
-    graphicsKnown,
-    tiles,
-    paletteWords,
-    palette,
-    provenance: structuredClone(preview.provenance),
-    limitation: display === void 0 ? LIMITATION : DISPLAY_LIMITATION
+    architecture: "snes.65816",
+    specificationId: specification2.id,
+    opcode: specification2.opcode[0],
+    mnemonic: specification2.mnemonic,
+    mode: specification2.mode,
+    offset: context.offset,
+    logicalAddress: context.logicalAddress & 16777215,
+    bytes: bytes3,
+    size: bytes3.length,
+    operands: operands2,
+    references: referencesFor(specification2, operands2, state, context.logicalAddress),
+    flow: specification2.flow,
+    effects: effectsFor(specification2, operands2)
   };
+};
+var Cpu65816Decoder = class {
+  /**
+   * Decodes a 65816 instruction.
+   * @param context The decode context.
+   * @returns The decode result.
+   */
+  decode(context) {
+    const availableBytes = Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
+    const opcode = context.source.readByte(context.offset);
+    if (opcode === void 0) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        message: `Cannot read a 65816 opcode at offset ${context.offset}.`,
+        offset: context.offset,
+        requiredBytes: 1,
+        availableBytes
+      };
+    }
+    const specification2 = opcode >= 0 && opcode < cpu65816Specifications.length ? cpu65816Specifications[opcode] : void 0;
+    if (!specification2) {
+      return {
+        kind: "error",
+        code: "invalidOpcode",
+        message: `Unknown 65816 opcode $${opcode.toString(16).padStart(2, "0")}.`,
+        offset: context.offset
+      };
+    }
+    const state = context.state ?? {};
+    let sizes = [specification2.minimumSize];
+    if (specification2.widthFlag) {
+      const width2 = resolvedWidthFlag(state, specification2.widthFlag);
+      sizes = width2 === "unknown" ? [2, 3] : [width2 === 1 ? 2 : 3];
+    }
+    const minimumSize = Math.min(...sizes);
+    const maximumSize = Math.max(...sizes);
+    if (availableBytes < minimumSize) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: `Truncated ${specification2.mnemonic}: requires at least ${minimumSize} byte(s), ${availableBytes} available.`,
+        offset: context.offset,
+        requiredBytes: minimumSize,
+        availableBytes
+      };
+    }
+    if (sizes.length === 1 && availableBytes < maximumSize) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: `Truncated ${specification2.mnemonic}: requires ${maximumSize} byte(s), ${availableBytes} available.`,
+        offset: context.offset,
+        requiredBytes: maximumSize,
+        availableBytes
+      };
+    }
+    const availableSizes = sizes.filter((size) => size <= availableBytes);
+    const alternatives = availableSizes.map((size) => {
+      const bytes3 = context.source.readBytes(context.offset, size);
+      if (!bytes3) {
+        throw new Error("Decoder byte source violated its bounds contract.");
+      }
+      return buildInstruction(specification2, bytes3, context, state);
+    });
+    if (sizes.length === 2) {
+      return {
+        kind: "ambiguous",
+        reason: `The 65816 ${specification2.widthFlag?.toUpperCase()} flag is unknown.`,
+        requiredState: [specification2.widthFlag ?? "m"],
+        alternatives,
+        ...availableSizes.length === sizes.length ? {} : {
+          unavailableAlternatives: sizes.filter((size) => size > availableBytes).map((size) => ({ code: "truncated", size, availableBytes }))
+        },
+        minimumSize: 2,
+        maximumSize: 3
+      };
+    }
+    return { kind: "instruction", instruction: alternatives[0] };
+  }
+};
+var hex3 = (value, width2) => `$${(value >>> 0).toString(16).toUpperCase().padStart(width2 * 2, "0").slice(-width2 * 2)}`;
+function formatCpu65816Instruction(instruction) {
+  if (instruction.architecture !== "snes.65816") {
+    throw new Error(`Cannot format architecture '${instruction.architecture}' as 65816.`);
+  }
+  const operand = instruction.operands.length > 0 ? instruction.operands[0] : void 0;
+  const value = operand?.value ?? 0;
+  let text4 = "";
+  switch (instruction.mode) {
+    case "implied":
+      break;
+    // The project encoder's native accumulator spelling omits the operand.
+    case "accumulator":
+      break;
+    case "signature":
+      text4 = `#${hex3(value, 1)}`;
+      break;
+    case "immediate":
+      text4 = `#${hex3(value, operand?.width ?? 1)}`;
+      break;
+    case "immediate16":
+      text4 = hex3(value, 2);
+      break;
+    case "direct":
+      text4 = hex3(value, 1);
+      break;
+    case "directIndexedX":
+      text4 = `${hex3(value, 1)},x`;
+      break;
+    case "directIndexedY":
+      text4 = `${hex3(value, 1)},y`;
+      break;
+    case "directIndirect":
+      text4 = instruction.mnemonic === "PEI" ? hex3(value, 1) : `(${hex3(value, 1)})`;
+      break;
+    case "directIndirectLong":
+      text4 = `[${hex3(value, 1)}]`;
+      break;
+    case "directIndexedXIndirect":
+      text4 = `(${hex3(value, 1)},x)`;
+      break;
+    case "directIndirectIndexedY":
+      text4 = `(${hex3(value, 1)}),y`;
+      break;
+    case "directIndirectLongIndexedY":
+      text4 = `[${hex3(value, 1)}],y`;
+      break;
+    case "stackRelative":
+      text4 = `${hex3(value, 1)},s`;
+      break;
+    case "stackRelativeIndirectIndexedY":
+      text4 = `(${hex3(value, 1)},s),y`;
+      break;
+    case "absolute":
+      text4 = hex3(value, 2);
+      break;
+    case "absoluteIndexedX":
+      text4 = `${hex3(value, 2)},x`;
+      break;
+    case "absoluteIndexedY":
+      text4 = `${hex3(value, 2)},y`;
+      break;
+    case "absoluteLong":
+      text4 = hex3(value, 3);
+      break;
+    case "absoluteLongIndexedX":
+      text4 = `${hex3(value, 3)},x`;
+      break;
+    case "absoluteIndirect":
+      text4 = `(${hex3(value, 2)})`;
+      break;
+    case "absoluteIndexedXIndirect":
+      text4 = `(${hex3(value, 2)},x)`;
+      break;
+    case "absoluteIndirectLong":
+      text4 = `[${hex3(value, 2)}]`;
+      break;
+    case "relative":
+      text4 = hex3(operand?.targetAddress ?? 0, 3);
+      break;
+    case "relativeLong":
+      text4 = instruction.mnemonic === "PER" ? hex3(value, 2) : hex3(operand?.targetAddress ?? 0, 3);
+      break;
+    case "blockMove":
+      text4 = `${hex3(instruction.operands[0]?.value ?? 0, 1)},${hex3(instruction.operands[1]?.value ?? 0, 1)}`;
+      break;
+    default:
+      throw new Error(`Unsupported 65816 formatter mode '${instruction.mode}'.`);
+  }
+  return text4 ? `${instruction.mnemonic} ${text4}` : instruction.mnemonic;
 }
 
-// packages/assets/src/secret-of-mana/som-room-assets.ts
-function isRecord22(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+// packages/plugin-snes/src/architectures/operand-plans.ts
+function operandParts2(text4) {
+  const result = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  const append3 = (end) => {
+    const raw = text4.slice(start, end);
+    const trimmed = raw.trim();
+    if (trimmed) {
+      result.push({ text: trimmed, start: start + raw.length - raw.trimStart().length });
+    }
+  };
+  for (let i = 0; i < text4.length; i++) {
+    const ch = text4[i];
+    if (quote) {
+      if (ch === "\\") {
+        i++;
+      } else if (ch === quote) {
+        quote = "";
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "(" || ch === "[") {
+      depth++;
+    } else if (ch === ")" || ch === "]") {
+      depth--;
+    } else if (ch === "," && depth === 0) {
+      append3(i);
+      start = i + 1;
+    }
+  }
+  append3(text4.length);
+  return result;
 }
-function isRoomEntity(value) {
-  return isRecord22(value);
+function containsCall(node) {
+  if (node.type === "call") {
+    return true;
+  }
+  if (node.type === "binary") {
+    return containsCall(node.left) || containsCall(node.right);
+  }
+  if (node.type === "unary") {
+    return containsCall(node.argument);
+  }
+  if (node.type === "index") {
+    return containsCall(node.object) || containsCall(node.index);
+  }
+  if (node.type === "member") {
+    return containsCall(node.object);
+  }
+  return false;
 }
-function isRoomPiece(value) {
-  return isRecord22(value);
+function operandScalarSyntax(text4, start, force) {
+  const expression2 = parseExpressionNode(text4);
+  let spelling = "expression";
+  let literalBytes;
+  if (expression2.type === "literal" && !expression2.parenthesized) {
+    if (text4.startsWith("$")) {
+      spelling = "hex";
+      literalBytes = Math.max(1, Math.ceil((text4.length - 1) / 2));
+    } else if (text4.startsWith("%")) {
+      spelling = "binary";
+      literalBytes = Math.max(1, Math.ceil((text4.length - 1) / 8));
+    } else if (!text4.startsWith("0x")) {
+      spelling = "decimal";
+    }
+  } else if (isReferenceExpressionNode(expression2)) {
+    spelling = "symbol";
+  }
+  return {
+    expression: expression2,
+    span: { start, end: start + text4.length },
+    width: {
+      spelling,
+      grouped: expression2.parenthesized === true,
+      ...literalBytes ? { literalBytes } : {},
+      ...force ? { forcedBytes: force } : {}
+    }
+  };
 }
-function isRoomPreview(value) {
-  return isRecord22(value) && value.format === "som.room.preview" && value.version === 1 && isRecord22(value.tilesets) && isRecord22(value.layouts) && (value.display === void 0 || isRecord22(value.display));
+function expansionPlan(input2, start) {
+  let text4 = input2.trim();
+  const prefix = /^([afz]):\s*/i.exec(text4);
+  let force;
+  if (prefix) {
+    if (prefix[1].toLowerCase() === "z") {
+      force = 1;
+    } else if (prefix[1].toLowerCase() === "a") {
+      force = 2;
+    } else {
+      force = 3;
+    }
+    text4 = text4.slice(prefix[0].length);
+    start += prefix[0].length;
+  }
+  text4 = text4.replace(/^(#?)(-?\d+|\$[\da-f]+|%[01]+)\.base(\s*,\s*[sxy])?$/i, "$1$2$3");
+  const immediate3 = text4.startsWith("#");
+  const body = immediate3 ? text4.slice(1).trim() : text4;
+  const suffix = !immediate3 ? /^(.*),\s*([sxy])$/i.exec(body) : null;
+  const expressionText = suffix ? suffix[1].trim() : body;
+  const numeric = operandScalarSyntax(expressionText, start + text4.indexOf(expressionText), force);
+  const mathematicalScalar = numeric;
+  const relative5 = /^(?:\?[+-]|:?\++|:?-+)$/.test(text4);
+  const mathematical = /^[A-Z_a-z]\w*\s*\(/.test(body) || /[&*+/^|-]|<<|>>/.test(body);
+  let probeText = body;
+  if (text4.startsWith("[") && text4.endsWith("]")) {
+    probeText = text4.slice(1, -1).trim();
+  } else if (!immediate3 && text4.includes(",")) {
+    probeText = text4.slice(0, text4.lastIndexOf(",")).trim();
+  }
+  let probe;
+  if (!/^[\d$%(]/.test(probeText) && !probeText.includes(",")) {
+    const candidate = operandScalarSyntax(probeText, start + text4.indexOf(probeText));
+    if (isReferenceExpressionNode(candidate.expression) && candidate.expression.type !== "relativeReference") {
+      probe = candidate;
+    }
+  }
+  let hexWidth;
+  if (body.startsWith("$")) {
+    const atom = body.slice(1).split(",")[0];
+    hexWidth = Math.max(1, Math.ceil(atom.length / 2));
+  }
+  const groupedAtom = numeric.expression.parenthesized && (isReferenceExpressionNode(numeric.expression) || numeric.expression.type === "literal" && numeric.expression.value.includes("."));
+  const native = !relative5 && !/^[([]/.test(text4) && !/^[aq]$/i.test(text4) && numeric.expression.type !== "error" && numeric.expression.type !== "range" && numeric.expression.type !== "template" && !containsCall(numeric.expression) && !groupedAtom;
+  let numericScalar = numeric;
+  if (groupedAtom && expressionText.includes(".") && !mathematical) {
+    numericScalar = { ...numeric, expression: { type: "identifier", name: expressionText } };
+  }
+  return {
+    scalar: numericScalar,
+    unbound: /![\w{]|<[^>]+>|\\[A-Z_a-z]/.test(input2),
+    display: expressionText,
+    ...suffix ? { index: suffix[2].toLowerCase() } : {},
+    immediate: immediate3,
+    relative: relative5,
+    directHex: body.startsWith("$"),
+    native,
+    ...force ? { force } : {},
+    ...hexWidth ? { hexWidth } : {},
+    ...probe ? { probe } : {},
+    ...mathematical && !relative5 ? { math: mathematicalScalar } : {}
+  };
 }
-function isRoomAsset(value) {
-  return isRecord22(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
+function cachedOperandGrammar(parse4) {
+  const cache = /* @__PURE__ */ new Map();
+  return (mnemonic, text4) => {
+    const key3 = JSON.stringify([mnemonic, text4]);
+    const existing = cache.get(key3);
+    if (existing) {
+      return existing;
+    }
+    const syntax2 = parse4(mnemonic, text4);
+    freeze(syntax2);
+    if (cache.size === 256) {
+      cache.delete(cache.keys().next().value);
+    }
+    cache.set(key3, syntax2);
+    return syntax2;
+  };
 }
-function integer4(value, maximum, name4) {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maximum) {
-    fail(`${name4} must be 0..${maximum}.`);
+function freeze(value) {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
+    return;
+  }
+  Object.freeze(value);
+  for (const child of Object.values(value)) {
+    freeze(child);
+  }
+}
+
+// packages/plugin-snes/src/architectures/65816-syntax.ts
+function parse65816Operands(mnemonic, text4) {
+  const grammar2 = {
+    registers: ["a", "x", "y", "s"],
+    indexRegisters: ["x", "y", "s"],
+    commaIndex: true
+  };
+  const common = parseInstructionOperands(mnemonic, text4, grammar2);
+  const first = common.operands.at(0);
+  const structural = first?.kind === "template" ? first.structure : common;
+  const whole = expansionPlan(text4, 0), shape = structural.operands.at(0);
+  let scalar3 = whole.scalar;
+  if (shape?.kind === "immediate") {
+    scalar3 = shape.value;
+  }
+  if (shape?.kind === "memory" && !("kind" in shape.address)) {
+    scalar3 = shape.address;
+  }
+  let op3 = mnemonic.toUpperCase(), width2, suffixError;
+  if (op3.includes(".")) {
+    const at = op3.indexOf("."), suffix = op3.slice(at + 1);
+    op3 = op3.slice(0, at);
+    width2 = { B: 1, W: 2, L: 3, D: 4 }[suffix];
+    if (width2 === void 0) {
+      suffixError = `Error: Invalid opcode length in '${mnemonic.toUpperCase()}'.`;
+    }
+  }
+  const body = text4.trim().replace(/^#/, "").trim();
+  const base = body.replace(/,\s*[sxy]$/i, "").trim();
+  const hex15 = /^\$([\da-f]+)$/i.exec(base);
+  const hinted = /^_([\da-f]{2})[\da-f]{4}/i.exec(text4.trim());
+  let wholeScalar = operandScalarSyntax(body, text4.indexOf(body));
+  if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
+    wholeScalar = { ...wholeScalar, expression: { type: "identifier", name: body } };
+  }
+  const repeat2 = Number.parseInt(body.replace(/^\$/, ""), 10);
+  return {
+    ...common,
+    cpu65816: {
+      kind: "cpu65816-v2",
+      mnemonic: op3,
+      ...width2 ? { width: width2 } : {},
+      ...suffixError ? { suffixError } : {},
+      whole,
+      parts: operandParts2(text4).map((p) => expansionPlan(p.text, p.start)),
+      scalar: scalar3,
+      wholeScalar,
+      display: text4.slice(scalar3.span.start, scalar3.span.end),
+      original: text4.trim(),
+      innerDisplay: base,
+      ...shape ? { shape } : {},
+      hasOperand: !!text4.trim(),
+      stateImmediate: /[&()*+/<>^|-]/.test(body) || /^[A-Z_a-z]\w*$/.test(body),
+      numericSpelling: /^[\d!#$%]/.test(text4.trim()),
+      // The optional suffix is separated from a bounded six-digit literal by a comma.
+      // oxlint-disable-next-line security/detect-unsafe-regex -- Bounded literal and mandatory separator.
+      explicitLong: /^\$[\da-f]{5,6}(?:\s*,\s*[xy])?$/i.test(text4.trim()),
+      bankWord: text4.includes("<:") || text4.includes("bank(") || text4.includes("bankbyte("),
+      indexedLabel: /,\s*x$/i.test(text4) && !/^[\d!#$%([]/.test(text4.trim()),
+      ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
+      ...hex15 ? { hexDigits: hex15[1].length } : {},
+      ...Number.isNaN(repeat2) ? {} : { impliedRepeat: repeat2 }
+    }
+  };
+}
+function syntax65816(value) {
+  if (!hasPolicy(value)) {
+    throw new Error("65816 encoder requires its registered operand grammar.");
   }
   return value;
 }
-function parseRoomAsset(source2) {
-  equal(source2.mediaType, "application/json", "Room source must be JSON.");
-  const parsed = JSON.parse(new TextDecoder().decode(source2.bytes));
-  if (!isRecord22(parsed)) {
-    fail("Room source must be a JSON object.");
-  }
-  equal(parsed.format, "som.room");
-  equal(parsed.version, 1);
-  integer4(parsed.id, 510, "room id");
-  invariant(
-    Array.isArray(parsed.header) && parsed.header.length === 8,
-    "Room header requires eight bytes."
-  );
-  for (const byte of parsed.header) {
-    integer4(byte, 255, "header byte");
-  }
-  for (const key3 of ["entities", "pieces", "triggers"]) {
-    invariant(Array.isArray(parsed[key3]), `Missing room ${key3}.`);
-  }
-  if (!isRoomAsset(parsed)) {
-    fail("Room entities, pieces, and triggers must match the room record.");
-  }
-  return parsed;
-}
-function parseRoomPreview(bytes3) {
-  const parsed = JSON.parse(new TextDecoder().decode(bytes3));
-  if (!isRecord22(parsed)) {
-    fail("Room preview resource must be a JSON object.");
-  }
-  equal(parsed.format, "som.room.preview");
-  equal(parsed.version, 1);
-  if (!isRoomPreview(parsed)) {
-    fail("Room preview resource must include tileset and layout records.");
-  }
-  return parsed;
-}
-function condition(record7) {
-  const variable = integer4(record7.variable, 255, "story variable");
-  const minimum = integer4(record7.minimum, 15, "story minimum"), maximum = integer4(record7.maximum, 15, "story maximum");
-  invariant(minimum <= maximum, "Story range is reversed.");
-  return [variable, minimum << 4 | maximum];
-}
-function encodeRoomSection(room, section) {
-  invariant(
-    ["objects", "assembly", "triggers"].includes(section),
-    "Room section must be objects, assembly or triggers."
-  );
-  const bytes3 = [];
-  if (section === "objects") {
-    bytes3.push(...room.header);
-    for (const entity of room.entities) {
-      const flags = integer4(entity.flags, 255, "entity flags");
-      equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
-      const event = integer4(entity.event, 4095, "entity event");
-      bytes3.push(
-        ...condition(entity),
-        integer4(entity.x, 127, "entity x") | (flags & 64) << 1,
-        integer4(entity.y, 127, "entity y") | flags & 128,
-        integer4(entity.orientationAndLayer, 255, "orientation/layer byte"),
-        integer4(entity.entity, 255, "entity id"),
-        event & 255,
-        integer4(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
-      );
-    }
-  } else if (section === "assembly") {
-    let layer = 1;
-    for (const piece of room.pieces) {
-      if (piece.marker !== void 0) {
-        invariant(piece.marker === 254 || piece.marker === 255, "Layer marker must be FE or FF.");
-        bytes3.push(piece.marker);
-        layer = piece.marker - 253;
-      }
-      equal(piece.layer, layer, "A layer change requires an explicit marker.");
-      const predicate = condition(piece);
-      invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
-      const layout2 = integer4(piece.layout, 1023, "layout id");
-      invariant(layout2 > 0, "Native layout IDs are one-based.");
-      bytes3.push(
-        ...predicate,
-        layout2 & 255,
-        integer4(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
-        integer4(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
-      );
-    }
-  } else {
-    for (const trigger of room.triggers) {
-      integer4(trigger, 65535, "packed trigger word");
-      bytes3.push(trigger & 255, trigger >>> 8);
-    }
-  }
-  const owner = room.sections?.[section];
-  invariant(
-    owner && Number.isInteger(owner.address) && Number.isInteger(owner.bytes),
-    "Missing fixed section ownership."
-  );
-  equal(
-    bytes3.length,
-    owner.bytes,
-    "Room edit changes its fixed ROM extent; relocation is required."
-  );
-  return Uint8Array.from(bytes3);
-}
-function convertRoomAsset(source2, options) {
-  const room = parseRoomAsset(source2);
-  const outputs = {};
-  for (const section of ["objects", "assembly", "triggers"]) {
-    outputs[section] = { bytes: encodeRoomSection(room, section) };
-  }
-  const selected2 = options.section;
-  invariant(
-    typeof selected2 === "string" && Object.hasOwn(outputs, selected2),
-    "Select a room section."
-  );
-  return { primaryOutput: selected2, outputs };
+function hasPolicy(value) {
+  return "cpu65816" in value && typeof value.cpu65816 === "object" && value.cpu65816 !== null && "kind" in value.cpu65816 && value.cpu65816.kind === "cpu65816-v2";
 }
 
-// packages/assets/src/atlas-interchange.ts
-var ATLAS_FILE_LIMIT = ASSET_LIMITS.asepriteBytes;
-function validateAtlasDocument(document2) {
-  validateIndexedPixels(document2);
-  rasterArea(document2.width, document2.height, "Atlas", ASSET_LIMITS.interchangeSide);
-  indexedPalette(document2.palette);
-  integer2(document2.transparentIndex, "Atlas transparent slot", 0, document2.palette.length - 1);
-  if (document2.indexes.some((index) => index >= document2.palette.length)) {
-    throw new Error("Atlas pixel references a missing palette slot.");
-  }
-  if (document2.exportId !== void 0 && !/^[\da-f-]{36}$/.test(document2.exportId)) {
-    throw new Error("Invalid atlas export identity.");
-  }
+// packages/plugin-snes/src/architectures/spc700-spec.ts
+var mode2 = (id2, syntax2, size) => ({
+  id: id2,
+  syntax: syntax2,
+  size
+});
+var spc700Modes = Object.freeze({
+  imp: mode2("implied", "", 1),
+  tc: mode2("tableCall", "n", 1),
+  dpBit: mode2("directBit", "dp", 2),
+  dpBitRel: mode2("directBitRelative", "dp,label", 3),
+  aDp: mode2("accumulatorDirect", "A,dp", 2),
+  aAbs: mode2("accumulatorAbsolute", "A,addr", 3),
+  aIndX: mode2("accumulatorIndirectX", "A,(X)", 1),
+  aDpxi: mode2("accumulatorDirectIndexedXIndirect", "A,(dp+X)", 2),
+  aImm: mode2("accumulatorImmediate", "A,#const", 2),
+  dpDp: mode2("directDirect", "dp,dp", 3),
+  cBit: mode2("carryMemoryBit", "C,addr.bit", 3),
+  cBitInv: mode2("carryInvertedMemoryBit", "C,/addr.bit", 3),
+  bitC: mode2("memoryBitCarry", "addr.bit,C", 3),
+  bit: mode2("memoryBit", "addr.bit", 3),
+  dp: mode2("direct", "dp", 2),
+  dpx: mode2("directIndexedX", "dp+X", 2),
+  abs: mode2("absolute", "addr", 3),
+  rel: mode2("relative", "label", 2),
+  absA: mode2("absoluteAccumulator", "addr,A", 3),
+  aDpx: mode2("accumulatorDirectIndexedX", "A,dp+X", 2),
+  aAbx: mode2("accumulatorAbsoluteIndexedX", "A,addr+X", 3),
+  aAby: mode2("accumulatorAbsoluteIndexedY", "A,addr+Y", 3),
+  aDpiy: mode2("accumulatorDirectIndirectIndexedY", "A,(dp)+Y", 2),
+  dpImm: mode2("directImmediate", "dp,#const", 3),
+  xy: mode2("indirectXY", "(X),(Y)", 1),
+  dpWord: mode2("directWord", "dp", 2),
+  regA: mode2("registerA", "A", 1),
+  regX: mode2("registerX", "X", 1),
+  regY: mode2("registerY", "Y", 1),
+  regP: mode2("registerP", "P", 1),
+  regYA: mode2("registerYA", "YA", 1),
+  regYAX: mode2("registerYAX", "YA,X", 1),
+  regXA: mode2("registerXA", "X,A", 1),
+  regAX: mode2("registerAX", "A,X", 1),
+  regXSP: mode2("registerXSP", "X,SP", 1),
+  regSPX: mode2("registerSPX", "SP,X", 1),
+  regAY: mode2("registerAY", "A,Y", 1),
+  regYA2: mode2("registerYA2", "Y,A", 1),
+  regPostXA: mode2("registerPostIncrementXA", "(X+),A", 1),
+  regAPostX: mode2("registerAPostIncrementX", "A,(X+)", 1),
+  regIndXA: mode2("registerIndirectXA", "(X),A", 1),
+  regAIndX: mode2("registerAIndirectX", "A,(X)", 1),
+  xAbs: mode2("registerXAbsolute", "X,addr", 3),
+  xDp: mode2("registerXDirect", "X,dp", 2),
+  xDpy: mode2("registerXDirectIndexedY", "X,dp+Y", 2),
+  yAbs: mode2("registerYAbsolute", "Y,addr", 3),
+  yDp: mode2("registerYDirect", "Y,dp", 2),
+  yDpx: mode2("registerYDirectIndexedX", "Y,dp+X", 2),
+  xImm: mode2("registerXImmediate", "X,#const", 2),
+  yImm: mode2("registerYImmediate", "Y,#const", 2),
+  jmpAbx: mode2("absoluteIndexedXIndirect", "(addr+X)", 3),
+  dpRel: mode2("directRelative", "dp,label", 3),
+  dpxRel: mode2("directIndexedXRelative", "dp+X,label", 3),
+  yRel: mode2("registerYRelative", "Y,label", 2),
+  yaDp: mode2("registerYADirect", "YA,dp", 2),
+  dpYa: mode2("directRegisterYA", "dp,YA", 2),
+  pcall: mode2("upperPageCall", "upage", 2),
+  dpA: mode2("directRegisterA", "dp,A", 2),
+  absRegA: mode2("absoluteRegisterA", "addr,A", 3),
+  indXA: mode2("indirectXRegisterA", "(X),A", 1),
+  dpxiA: mode2("directIndexedXIndirectRegisterA", "(dp+X),A", 2),
+  dpxA: mode2("directIndexedXRegisterA", "dp+X,A", 2),
+  abxA: mode2("absoluteIndexedXRegisterA", "addr+X,A", 3),
+  abyA: mode2("absoluteIndexedYRegisterA", "addr+Y,A", 3),
+  dpiyA: mode2("directIndirectIndexedYRegisterA", "(dp)+Y,A", 2),
+  dpX: mode2("directRegisterX", "dp,X", 2),
+  dpyX: mode2("directIndexedYRegisterX", "dp+Y,X", 2),
+  absX: mode2("absoluteRegisterX", "addr,X", 3),
+  dpY: mode2("directRegisterY", "dp,Y", 2),
+  dpxY: mode2("directIndexedXRegisterY", "dp+X,Y", 2),
+  absY: mode2("absoluteRegisterY", "addr,Y", 3)
+});
+function isSpc700ModeKey(value) {
+  return Object.hasOwn(spc700Modes, value);
 }
-function indexedAtlasDocument(value, transparentIndex) {
-  if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "indexed-image") {
-    throw new Error("Atlas interchange requires indexed artwork; RGB mapping is not supported.");
+var opcodeRows2 = [
+  "NOP:imp TCALL:tc SET0:dpBit BBS0:dpBitRel OR:aDp OR:aAbs OR:aIndX OR:aDpxi OR:aImm OR:dpDp OR1:cBit ASL:dp ASL:abs PUSH:regP TSET:absA BRK:imp",
+  "BPL:rel TCALL:tc CLR0:dpBit BBC0:dpBitRel OR:aDpx OR:aAbx OR:aAby OR:aDpiy OR:dpImm OR:xy DECW:dpWord ASL:dpx ASL:regA DEC:regX CMP:xAbs JMP:jmpAbx",
+  "CLRP:imp TCALL:tc SET1:dpBit BBS1:dpBitRel AND:aDp AND:aAbs AND:aIndX AND:aDpxi AND:aImm AND:dpDp OR1:cBitInv ROL:dp ROL:abs PUSH:regA CBNE:dpRel BRA:rel",
+  "BMI:rel TCALL:tc CLR1:dpBit BBC1:dpBitRel AND:aDpx AND:aAbx AND:aAby AND:aDpiy AND:dpImm AND:xy INCW:dpWord ROL:dpx ROL:regA INC:regX CMP:xDp CALL:abs",
+  "SETP:imp TCALL:tc SET2:dpBit BBS2:dpBitRel EOR:aDp EOR:aAbs EOR:aIndX EOR:aDpxi EOR:aImm EOR:dpDp AND1:cBit LSR:dp LSR:abs PUSH:regX TCLR:absA PCALL:pcall",
+  "BVC:rel TCALL:tc CLR2:dpBit BBC2:dpBitRel EOR:aDpx EOR:aAbx EOR:aAby EOR:aDpiy EOR:dpImm EOR:xy CMPW:yaDp LSR:dpx LSR:regA MOV:regXA CMP:yAbs JMP:abs",
+  "CLRC:imp TCALL:tc SET3:dpBit BBS3:dpBitRel CMP:aDp CMP:aAbs CMP:aIndX CMP:aDpxi CMP:aImm CMP:dpDp AND1:cBitInv ROR:dp ROR:abs PUSH:regY DBNZ:dpRel RET:imp",
+  "BVS:rel TCALL:tc CLR3:dpBit BBC3:dpBitRel CMP:aDpx CMP:aAbx CMP:aAby CMP:aDpiy CMP:dpImm CMP:xy ADDW:yaDp ROR:dpx ROR:regA MOV:regAX CMP:yDp RETI:imp",
+  "SETC:imp TCALL:tc SET4:dpBit BBS4:dpBitRel ADC:aDp ADC:aAbs ADC:aIndX ADC:aDpxi ADC:aImm ADC:dpDp EOR1:cBit DEC:dp DEC:abs MOV:yImm POP:regP MOV:dpImm",
+  "BCC:rel TCALL:tc CLR4:dpBit BBC4:dpBitRel ADC:aDpx ADC:aAbx ADC:aAby ADC:aDpiy ADC:dpImm ADC:xy SUBW:yaDp DEC:dpx DEC:regA MOV:regXSP DIV:regYAX XCN:regA",
+  "EI:imp TCALL:tc SET5:dpBit BBS5:dpBitRel SBC:aDp SBC:aAbs SBC:aIndX SBC:aDpxi SBC:aImm SBC:dpDp MOV1:cBit INC:dp INC:abs CMP:yImm POP:regA MOV:regPostXA",
+  "BCS:rel TCALL:tc CLR5:dpBit BBC5:dpBitRel SBC:aDpx SBC:aAbx SBC:aAby SBC:aDpiy SBC:dpImm SBC:xy MOVW:yaDp INC:dpx INC:regA MOV:regSPX DAS:regA MOV:regAPostX",
+  "DI:imp TCALL:tc SET6:dpBit BBS6:dpBitRel MOV:dpA MOV:absRegA MOV:indXA MOV:dpxiA CMP:xImm MOV:absX MOV1:bitC MOV:dpY MOV:absY MOV:xImm POP:regX MUL:regYA",
+  "BNE:rel TCALL:tc CLR6:dpBit BBC6:dpBitRel MOV:dpxA MOV:abxA MOV:abyA MOV:dpiyA MOV:dpX MOV:dpyX MOVW:dpYa MOV:dpxY DEC:regY MOV:regAY CBNE:dpxRel DAA:regA",
+  "CLRV:imp TCALL:tc SET7:dpBit BBS7:dpBitRel MOV:aDp MOV:aAbs MOV:regAIndX MOV:aDpxi MOV:aImm MOV:xAbs NOT1:bit MOV:yDp MOV:yAbs NOTC:imp POP:regY SLEEP:imp",
+  "BEQ:rel TCALL:tc CLR7:dpBit BBC7:dpBitRel MOV:aDpx MOV:aAbx MOV:aAby MOV:aDpiy MOV:xDp MOV:xDpy MOV:dpDp MOV:yDpx INC:regY MOV:regYA2 DBNZ:yRel STOP:imp"
+];
+var summaries2 = {
+  ADC: "Add with carry.",
+  ADDW: "Add a direct-page word to YA.",
+  AND: "Bitwise AND.",
+  AND1: "AND carry with a memory bit.",
+  ASL: "Arithmetic shift left.",
+  BBC0: "Branch if direct-page bit 0 is clear.",
+  BBS0: "Branch if direct-page bit 0 is set.",
+  BRA: "Branch always.",
+  BRK: "Software interrupt.",
+  CALL: "Call an absolute subroutine.",
+  CBNE: "Compare accumulator and branch if not equal.",
+  CLR0: "Clear direct-page bit 0.",
+  CLRC: "Clear carry.",
+  CLRP: "Select direct page zero.",
+  CLRV: "Clear overflow and half-carry.",
+  CMP: "Compare values.",
+  CMPW: "Compare YA with a direct-page word.",
+  DAA: "Decimal-adjust accumulator after addition.",
+  DAS: "Decimal-adjust accumulator after subtraction.",
+  DBNZ: "Decrement and branch if not zero.",
+  DEC: "Decrement.",
+  DECW: "Decrement a direct-page word.",
+  DI: "Disable interrupts.",
+  DIV: "Divide YA by X.",
+  EI: "Enable interrupts.",
+  EOR: "Bitwise exclusive OR.",
+  EOR1: "Exclusive-OR carry with a memory bit.",
+  INC: "Increment.",
+  INCW: "Increment a direct-page word.",
+  JMP: "Jump.",
+  LSR: "Logical shift right.",
+  MOV: "Move data between registers and memory.",
+  MOV1: "Move a memory bit to or from carry.",
+  MOVW: "Move a direct-page word to or from YA.",
+  MUL: "Multiply Y by A into YA.",
+  NOP: "No operation.",
+  NOT1: "Invert a memory bit.",
+  NOTC: "Invert carry.",
+  OR: "Bitwise OR.",
+  OR1: "OR carry with a memory bit.",
+  PCALL: "Call within the upper page.",
+  POP: "Pop a register from the stack.",
+  PUSH: "Push a register onto the stack.",
+  RET: "Return from subroutine.",
+  RETI: "Return from interrupt.",
+  ROL: "Rotate left through carry.",
+  ROR: "Rotate right through carry.",
+  SBC: "Subtract with borrow.",
+  SET0: "Set direct-page bit 0.",
+  SETC: "Set carry.",
+  SETP: "Select direct page one.",
+  SLEEP: "Wait for an interrupt.",
+  STOP: "Stop the processor.",
+  SUBW: "Subtract a direct-page word from YA.",
+  TCALL: "Call through a fixed vector table entry.",
+  TCLR: "Test and clear accumulator bits in memory.",
+  TSET: "Test and set accumulator bits in memory.",
+  XCN: "Exchange accumulator nibbles."
+};
+var spc700ConditionalBranches = /* @__PURE__ */ new Set([
+  "BCC",
+  "BCS",
+  "BEQ",
+  "BMI",
+  "BNE",
+  "BPL",
+  "BVC",
+  "BVS",
+  "CBNE",
+  "DBNZ"
+]);
+var flowFor2 = (mnemonic, addressingMode) => {
+  if (spc700ConditionalBranches.has(mnemonic) || mnemonic.startsWith("BBS") || mnemonic.startsWith("BBC")) {
+    return { kind: "conditionalBranch", fallthrough: true };
   }
-  if (!("width" in value) || typeof value.width !== "number" || !("height" in value) || typeof value.height !== "number" || !("indexes" in value) || !(value.indexes instanceof Uint8Array) || !("palette" in value) || !Array.isArray(value.palette)) {
-    throw new Error("Invalid indexed atlas value.");
+  if (mnemonic === "BRA") {
+    return { kind: "jump", fallthrough: false };
   }
-  const palette = indexedPalette(value.palette);
-  const document2 = {
-    width: value.width,
-    height: value.height,
-    indexes: Uint8Array.from(value.indexes),
-    palette,
-    transparentIndex
-  };
-  validateAtlasDocument(document2);
-  return document2;
+  if (mnemonic === "JMP") {
+    return {
+      kind: "jump",
+      fallthrough: false,
+      ...addressingMode === "absoluteIndexedXIndirect" ? { indirect: true } : {}
+    };
+  }
+  if (mnemonic === "CALL" || mnemonic === "PCALL" || mnemonic === "TCALL") {
+    return {
+      kind: "call",
+      fallthrough: true,
+      ...mnemonic === "TCALL" ? { indirect: true } : {}
+    };
+  }
+  if (mnemonic === "RET" || mnemonic === "RETI") {
+    return { kind: "return", fallthrough: false };
+  }
+  if (mnemonic === "BRK") {
+    return { kind: "interrupt", fallthrough: false };
+  }
+  if (mnemonic === "SLEEP") {
+    return { kind: "wait", fallthrough: false };
+  }
+  if (mnemonic === "STOP") {
+    return { kind: "stop", fallthrough: false };
+  }
+  return { kind: "fallthrough", fallthrough: true };
+};
+var effects2 = {
+  CLRC: [{ kind: "clearBits", target: "p", mask: 1 }],
+  SETC: [{ kind: "setBits", target: "p", mask: 1 }],
+  DI: [{ kind: "clearBits", target: "p", mask: 4 }],
+  EI: [{ kind: "setBits", target: "p", mask: 4 }],
+  CLRP: [{ kind: "clearBits", target: "p", mask: 32 }],
+  SETP: [{ kind: "setBits", target: "p", mask: 32 }],
+  CLRV: [{ kind: "clearBits", target: "p", mask: 72 }],
+  NOTC: [{ kind: "custom", name: "invert-status-bit", details: { target: "p", mask: 1 } }],
+  PUSH: [{ kind: "push", source: "operand-register" }],
+  POP: [{ kind: "pull", target: "operand-register" }],
+  RET: [{ kind: "pull", target: "pc" }],
+  RETI: [
+    { kind: "pull", target: "p" },
+    { kind: "pull", target: "pc" }
+  ]
+};
+var entries2 = opcodeRows2.flatMap((row) => row.split(" "));
+if (entries2.length !== 256) {
+  throw new Error(`SPC700 opcode table has ${entries2.length} entries.`);
 }
-function inspectAtlasChanges(before, after, policy) {
-  validateAtlasDocument(before);
-  validateAtlasDocument(after);
-  if (before.width !== after.width || before.height !== after.height || before.transparentIndex !== after.transparentIndex || before.palette.length !== after.palette.length) {
-    throw new Error("Atlas canvas, transparency or palette inventory changed.");
-  }
-  if (before.exportId !== void 0 && after.exportId !== void 0 && before.exportId !== after.exportId) {
-    throw new Error("Atlas document belongs to a different export.");
-  }
-  const colors = indexedPaletteChanges(before.palette, after.palette, policy.editablePaletteSlots);
-  const claimed = new Uint8Array(before.indexes.length);
-  const ids = /* @__PURE__ */ new Set();
-  const pixels2 = [];
-  for (const owner of policy.owners) {
-    if (!owner.id || ids.has(owner.id)) {
-      throw new Error("Missing or duplicate atlas owner.");
+var spc700Specifications = Object.freeze(
+  entries2.map((entry, opcode) => {
+    const [mnemonic, modeKeyText] = entry.split(":");
+    if (!mnemonic || !isSpc700ModeKey(modeKeyText)) {
+      throw new Error(`Invalid SPC700 opcode entry '${entry}'.`);
     }
-    ids.add(owner.id);
-    const oldPixels = extractIndexedRegion(before, owner);
-    const newPixels = extractIndexedRegion(after, owner);
-    for (let y = owner.y; y < owner.y + owner.height; y++) {
-      for (let x = owner.x; x < owner.x + owner.width; x++) {
-        const offset = y * before.width + x;
-        if (claimed[offset]) {
-          throw new Error("Overlapping atlas pixel authorities require reconciliation.");
+    const definition = spc700Modes[modeKeyText];
+    const summaryKey = mnemonic.replace(/[0-7]$/, "0");
+    return Object.freeze({
+      id: `snes.spc700.${opcode.toString(16).padStart(2, "0")}`,
+      architecture: "snes.spc700",
+      opcode: [opcode],
+      mnemonic,
+      mode: definition.id,
+      syntax: definition.syntax,
+      minimumSize: definition.size,
+      maximumSize: definition.size,
+      summary: summaries2[mnemonic] ?? summaries2[summaryKey] ?? `${mnemonic} instruction.`,
+      flow: flowFor2(mnemonic, definition.id),
+      effects: effects2[mnemonic] ?? []
+    });
+  })
+);
+function buildSpc700Catalog() {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const specification2 of spc700Specifications) {
+    const addressingMode = {
+      mode: specification2.mode,
+      syntax: specification2.syntax,
+      opcode: specification2.opcode[0],
+      size: specification2.minimumSize
+    };
+    const descriptor3 = grouped.get(specification2.mnemonic);
+    if (descriptor3) {
+      descriptor3.modes.push(addressingMode);
+    } else {
+      grouped.set(specification2.mnemonic, {
+        mnemonic: specification2.mnemonic,
+        summary: specification2.summary,
+        modes: [addressingMode]
+      });
+    }
+  }
+  return [...grouped.values()].toSorted(
+    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
+  );
+}
+
+// packages/plugin-snes/src/architectures/spc700-decoder.ts
+var readLittleEndian2 = (bytes3, offset, width2) => {
+  let value = 0;
+  for (let index = 0; index < width2; index++) {
+    value |= (bytes3[offset + index] ?? 0) << index * 8;
+  }
+  return value >>> 0;
+};
+function byteAt2(bytes3, index) {
+  return index >= 0 && index < bytes3.length ? bytes3[index] : void 0;
+}
+var signedByte = (value) => value & 128 ? value - 256 : value;
+var register = (name4) => ({ kind: "register", register: name4 });
+var address = (value, width2) => ({
+  kind: "address",
+  value,
+  width: width2
+});
+var immediate = (value) => ({ kind: "immediate", value, width: 1 });
+var bit = (value) => ({ kind: "bit", value, width: 1 });
+var relative = (value, logicalAddress, size) => ({
+  kind: "displacement",
+  value: signedByte(value),
+  width: 1,
+  signed: true,
+  targetAddress: logicalAddress + size + signedByte(value) & 65535
+});
+var bitAddress = (bytes3) => {
+  const encoded = readLittleEndian2(bytes3, 1, 2);
+  return [address(encoded & 8191, 2), bit(encoded >>> 13)];
+};
+var fixedRegisters = {
+  registerA: ["A"],
+  registerX: ["X"],
+  registerY: ["Y"],
+  registerP: ["P"],
+  registerYA: ["YA"],
+  registerYAX: ["YA", "X"],
+  registerXA: ["X", "A"],
+  registerAX: ["A", "X"],
+  registerXSP: ["X", "SP"],
+  registerSPX: ["SP", "X"],
+  registerAY: ["A", "Y"],
+  registerYA2: ["Y", "A"],
+  registerPostIncrementXA: ["X", "A"],
+  registerAPostIncrementX: ["A", "X"],
+  registerIndirectXA: ["X", "A"],
+  registerAIndirectX: ["A", "X"],
+  indirectXY: ["X", "Y"]
+};
+var operandsFor2 = (specification2, bytes3, logicalAddress) => {
+  const firstOperandByte = byteAt2(bytes3, 1);
+  const byte = firstOperandByte ?? 0;
+  const word2 = readLittleEndian2(bytes3, 1, 2);
+  const fixed = fixedRegisters[specification2.mode];
+  if (fixed) {
+    return fixed.map(register);
+  }
+  switch (specification2.mode) {
+    case "implied":
+      return [];
+    case "tableCall":
+      return [immediate(specification2.opcode[0] >>> 4)];
+    case "directBit":
+      return [address(byte, 1), bit(Number(specification2.mnemonic.at(-1)))];
+    case "directBitRelative":
+      return [
+        address(byte, 1),
+        bit(Number(specification2.mnemonic.at(-1))),
+        relative(byteAt2(bytes3, 2) ?? 0, logicalAddress, bytes3.length)
+      ];
+    case "accumulatorDirect":
+    case "accumulatorDirectIndexedX":
+    case "accumulatorDirectIndexedXIndirect":
+    case "accumulatorDirectIndirectIndexedY":
+      return [register("A"), address(byte, 1)];
+    case "accumulatorAbsolute":
+    case "accumulatorAbsoluteIndexedX":
+    case "accumulatorAbsoluteIndexedY":
+      return [register("A"), address(word2, 2)];
+    case "accumulatorIndirectX":
+      return [register("A"), register("X")];
+    case "accumulatorImmediate":
+      return [register("A"), immediate(byte)];
+    case "directDirect":
+      return [address(byteAt2(bytes3, 2) ?? 0, 1), address(byte, 1)];
+    case "carryMemoryBit":
+    case "carryInvertedMemoryBit": {
+      const [memory, bitOperand] = bitAddress(bytes3);
+      return [register("C"), memory, bitOperand];
+    }
+    case "memoryBitCarry": {
+      const [memory, bitOperand] = bitAddress(bytes3);
+      return [memory, bitOperand, register("C")];
+    }
+    case "memoryBit":
+      return bitAddress(bytes3);
+    case "direct":
+    case "directIndexedX":
+    case "directWord":
+      return [address(byte, 1)];
+    case "absolute":
+    case "absoluteIndexedXIndirect":
+      return [address(word2, 2)];
+    case "relative":
+      return [relative(byte, logicalAddress, bytes3.length)];
+    case "absoluteAccumulator":
+      return [address(word2, 2), register("A")];
+    case "directImmediate":
+      return [address(byteAt2(bytes3, 2) ?? 0, 1), immediate(byte)];
+    case "registerXAbsolute":
+      return [register("X"), address(word2, 2)];
+    case "registerXDirect":
+    case "registerXDirectIndexedY":
+      return [register("X"), address(byte, 1)];
+    case "registerYAbsolute":
+      return [register("Y"), address(word2, 2)];
+    case "registerYDirect":
+    case "registerYDirectIndexedX":
+      return [register("Y"), address(byte, 1)];
+    case "registerXImmediate":
+      return [register("X"), immediate(byte)];
+    case "registerYImmediate":
+      return [register("Y"), immediate(byte)];
+    case "directRelative":
+    case "directIndexedXRelative":
+      return [address(byte, 1), relative(byteAt2(bytes3, 2) ?? 0, logicalAddress, bytes3.length)];
+    case "registerYRelative":
+      return [register("Y"), relative(byte, logicalAddress, bytes3.length)];
+    case "registerYADirect":
+      return [register("YA"), address(byte, 1)];
+    case "directRegisterYA":
+      return [address(byte, 1), register("YA")];
+    case "upperPageCall":
+      return [address(65280 | byte, 2)];
+    case "directRegisterA":
+    case "directIndexedXRegisterA":
+    case "directIndirectIndexedYRegisterA":
+    case "directIndexedXIndirectRegisterA":
+      return [address(byte, 1), register("A")];
+    case "absoluteRegisterA":
+    case "absoluteIndexedXRegisterA":
+    case "absoluteIndexedYRegisterA":
+      return [address(word2, 2), register("A")];
+    case "indirectXRegisterA":
+      return [register("X"), register("A")];
+    case "directRegisterX":
+    case "directIndexedYRegisterX":
+      return [address(byte, 1), register("X")];
+    case "absoluteRegisterX":
+      return [address(word2, 2), register("X")];
+    case "directRegisterY":
+    case "directIndexedXRegisterY":
+      return [address(byte, 1), register("Y")];
+    case "absoluteRegisterY":
+      return [address(word2, 2), register("Y")];
+    default:
+      throw new Error(`Unhandled SPC700 decode mode '${specification2.mode}'.`);
+  }
+};
+var referencesFor2 = (specification2, operands2, state) => {
+  const references = [];
+  const branchIndex = operands2.findIndex((operand) => operand.targetAddress !== void 0);
+  if (branchIndex >= 0) {
+    references.push({
+      kind: "branch",
+      operandIndex: branchIndex,
+      address: operands2[branchIndex].targetAddress
+    });
+  } else if (specification2.mnemonic === "TCALL") {
+    const vector = 65502 - (specification2.opcode[0] >>> 4) * 2;
+    references.push({ kind: "call", operandIndex: 0, indirect: true });
+    references.push({ kind: "pointer", operandIndex: 0, address: vector, indirect: true });
+  } else if (specification2.mnemonic === "PCALL") {
+    references.push({ kind: "call", operandIndex: 0, address: operands2[0]?.value });
+  } else if (specification2.mnemonic === "CALL" || specification2.mnemonic === "JMP") {
+    if (specification2.flow.indirect) {
+      references.push({ kind: "jump", operandIndex: 0, indirect: true });
+      references.push({
+        kind: "pointer",
+        operandIndex: 0,
+        address: operands2[0]?.value,
+        indirect: true
+      });
+    } else {
+      references.push({
+        kind: specification2.mnemonic === "CALL" ? "call" : "jump",
+        operandIndex: 0,
+        address: operands2[0]?.value
+      });
+    }
+  }
+  for (let index = 0; index < operands2.length; index++) {
+    const operand = operands2[index];
+    if (operand.kind !== "address" || operand.value === void 0) {
+      continue;
+    }
+    if (references.some((reference2) => reference2.operandIndex === index)) {
+      continue;
+    }
+    const isDirect = operand.width === 1;
+    let resolved = operand.value;
+    if (isDirect) {
+      resolved = state.directPage === void 0 || state.directPage === "unknown" ? void 0 : state.directPage + operand.value & 65535;
+    }
+    references.push({
+      kind: specification2.mode.includes("Indirect") ? "pointer" : "data",
+      operandIndex: index,
+      ...resolved === void 0 ? {} : { address: resolved },
+      ...specification2.mode.includes("Indirect") ? { indirect: true } : {}
+    });
+  }
+  return references;
+};
+var buildInstruction2 = (specification2, bytes3, context) => {
+  const operands2 = operandsFor2(specification2, bytes3, context.logicalAddress);
+  return {
+    architecture: "snes.spc700",
+    specificationId: specification2.id,
+    opcode: specification2.opcode[0],
+    mnemonic: specification2.mnemonic,
+    mode: specification2.mode,
+    offset: context.offset,
+    logicalAddress: context.logicalAddress & 65535,
+    bytes: bytes3,
+    size: bytes3.length,
+    operands: operands2,
+    references: referencesFor2(specification2, operands2, context.state ?? {}),
+    flow: specification2.flow,
+    effects: specification2.effects
+  };
+};
+var Spc700Decoder = class {
+  /**
+   * Decodes one SPC700 instruction using the fixed 256-entry opcode matrix.
+   * @param context Byte source, offset, and optional direct-page decode state.
+   * @returns A decoded instruction or a bounds/opcode error.
+   */
+  decode(context) {
+    const availableBytes = Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
+    const opcode = context.source.readByte(context.offset);
+    if (opcode === void 0) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        message: `Cannot read an SPC700 opcode at offset ${context.offset}.`,
+        offset: context.offset,
+        requiredBytes: 1,
+        availableBytes
+      };
+    }
+    const specification2 = opcode >= 0 && opcode < spc700Specifications.length ? spc700Specifications[opcode] : void 0;
+    if (!specification2) {
+      return {
+        kind: "error",
+        code: "invalidOpcode",
+        message: `Unknown SPC700 opcode $${opcode.toString(16).padStart(2, "0")}.`,
+        offset: context.offset
+      };
+    }
+    const size = specification2.minimumSize;
+    if (availableBytes < size) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: `Truncated ${specification2.mnemonic}: requires ${size} byte(s), ${availableBytes} available.`,
+        offset: context.offset,
+        requiredBytes: size,
+        availableBytes
+      };
+    }
+    const bytes3 = context.source.readBytes(context.offset, size);
+    if (!bytes3) {
+      throw new Error("Decoder byte source violated its bounds contract.");
+    }
+    return { kind: "instruction", instruction: buildInstruction2(specification2, bytes3, context) };
+  }
+};
+
+// packages/plugin-snes/src/architectures/spc700-syntax.ts
+function parseSpcOperands(mnemonic, text4) {
+  const grammar2 = {
+    registers: ["a", "x", "y", "ya", "sp", "p", "psw", "c"],
+    indexRegisters: ["x", "y"],
+    commaIndex: false,
+    plusIndex: true,
+    bitSelectors: true
+  };
+  const common = parseInstructionOperands(mnemonic, text4, grammar2);
+  const first = common.operands.at(0);
+  const structural = first?.kind === "template" ? first.structure : common;
+  const parts2 = [];
+  for (const [i, part] of operandParts2(text4).entries()) {
+    const shape = structural.operands.at(i);
+    let body = part.text, scalar3 = operandScalarSyntax(body, part.start);
+    if (shape?.kind === "immediate") {
+      scalar3 = shape.value;
+    }
+    if (shape?.kind === "memory" && !("kind" in shape.address)) {
+      scalar3 = shape.address;
+    }
+    const display = text4.slice(scalar3.span.start, scalar3.span.end);
+    let bitBody = part.text, invert = false;
+    if (/^[!/]/.test(bitBody)) {
+      invert = true;
+      bitBody = bitBody.slice(1).trim();
+    }
+    const dotted = /^(.*)\.([0-7])$/.exec(bitBody);
+    if (dotted) {
+      bitBody = dotted[1].trim();
+    }
+    const bitHex = /^\$([\da-f]+)$/i.exec(bitBody);
+    const hex15 = /^\$([\da-f]+)$/i.exec(display);
+    const reg = /^(a|x|y|ya|sp|p|psw|c)$/i.exec(part.text);
+    parts2.push({
+      ...shape ? { shape } : {},
+      scalar: scalar3,
+      wholeScalar: part.text.startsWith("!$") ? {
+        ...operandScalarSyntax(part.text, part.start),
+        expression: { type: "identifier", name: part.text }
+      } : operandScalarSyntax(part.text.replace(/^#/, ""), part.start),
+      plan: expansionPlan(part.text, part.start),
+      display,
+      wholeDisplay: part.text,
+      register: reg?.[1].toLowerCase() ?? "",
+      hexDigits: hex15?.[1].length ?? 0,
+      bareHex: !reg && /^[\d$a-f]+$/i.test(part.text),
+      hexPrefix: Number.parseInt(part.text.replace(/\$/g, ""), 16) || 0,
+      filteredHex: Number.parseInt(part.text.replace(/[^\da-f]/gi, ""), 16) || 0,
+      ...Number.isNaN(Number.parseInt(part.text, 10)) ? {} : { decimalPrefix: Number.parseInt(part.text, 10) },
+      containsDollar: part.text.includes("$"),
+      parenthesizedHex: /\(\s*\$/.test(part.text),
+      leadingHexDigits: /^\$([\da-f]+)/i.exec(part.text)?.[1].length ?? 0,
+      baseHex: Number.parseInt(display.replace(/\$/g, ""), 16) || 0,
+      compound: operandScalarSyntax(text4, 0),
+      ...dotted ? { bit: Number(dotted[2]) } : {},
+      invert,
+      ...bitHex ? { bitValue: Number.parseInt(bitHex[1], 16) } : {}
+    });
+  }
+  const op3 = mnemonic.toUpperCase(), dot = op3.indexOf(".");
+  const name4 = dot < 0 ? op3 : op3.slice(0, dot);
+  const width2 = dot < 0 ? void 0 : { B: 1, W: 2, L: 3, D: 4 }[op3[dot + 1]];
+  const numbered = /^(OR|AND|EOR|MOV|NOT)([0-7])$/.exec(name4), branch = /^(BBS|BBC|SET|CLR)([0-7])?$/.exec(name4);
+  const bitFamily = numbered?.[1] ?? branch?.[1], bitText = numbered?.[2] ?? branch?.[2];
+  return {
+    ...common,
+    spc700: {
+      kind: "spc700-v2",
+      mnemonic: name4,
+      ...width2 ? { width: width2 } : {},
+      suffixError: dot >= 0 && width2 === void 0,
+      ...bitFamily ? { bitFamily } : {},
+      ...bitText ? { bit: Number(bitText) } : {},
+      parts: parts2,
+      whole: expansionPlan(text4, 0)
+    }
+  };
+}
+function spcSyntax(value) {
+  if (!hasPolicy2(value)) {
+    throw new Error("SPC700 encoder requires its registered operand grammar.");
+  }
+  return value;
+}
+function hasPolicy2(value) {
+  return "spc700" in value && typeof value.spc700 === "object" && value.spc700 !== null && "kind" in value.spc700 && value.spc700.kind === "spc700-v2";
+}
+
+// packages/plugin-snes/src/architectures/superfx-spec.ts
+function isSuperFxAltState(value) {
+  return value === 0 || value === 1 || value === 2 || value === 3;
+}
+var syntaxFor = (encoding) => {
+  switch (encoding) {
+    case "implied":
+      return "";
+    case "relative":
+      return "label";
+    case "register":
+      return "Rn";
+    case "registerIndirect":
+      return "(Rn)";
+    case "immediateNibble":
+      return "#n";
+    case "registerImmediate8":
+    case "registerImmediate16":
+      return "Rn,#imm";
+    case "registerRamShort":
+      return "Rn,(addr)";
+    case "ramShortRegister":
+      return "(addr),Rn";
+    case "registerRamAbsolute":
+      return "Rn,(addr)";
+    case "ramAbsoluteRegister":
+      return "(addr),Rn";
+  }
+  throw new Error("Unsupported SuperFX operand encoding.");
+};
+var implied = (mnemonic, writesDestination = false) => ({
+  mnemonic,
+  encoding: "implied",
+  size: 1,
+  ...writesDestination ? { writesDestination: true } : {}
+});
+var register2 = (mnemonic, value, writesDestination = false) => ({
+  mnemonic,
+  encoding: "register",
+  size: 1,
+  register: value,
+  ...writesDestination ? { writesDestination: true } : {}
+});
+var registerIndirect = (mnemonic, value, writesDestination = false) => ({
+  mnemonic,
+  encoding: "registerIndirect",
+  size: 1,
+  register: value,
+  ...writesDestination ? { writesDestination: true } : {}
+});
+var nibble = (mnemonic, value, writesDestination = false) => ({
+  mnemonic,
+  encoding: "immediateNibble",
+  size: 1,
+  register: value,
+  ...writesDestination ? { writesDestination: true } : {}
+});
+var baseDefinition = (opcode) => {
+  if (opcode === 0) {
+    return implied("STOP");
+  }
+  if (opcode === 1) {
+    return implied("NOP");
+  }
+  if (opcode === 2) {
+    return implied("CACHE");
+  }
+  if (opcode === 3) {
+    return implied("LSR", true);
+  }
+  if (opcode === 4) {
+    return implied("ROL", true);
+  }
+  const branches = ["BRA", "BGE", "BLT", "BNE", "BEQ", "BPL", "BMI", "BCC", "BCS", "BVC", "BVS"];
+  if (opcode >= 5 && opcode <= 15) {
+    return { mnemonic: branches[opcode - 5], encoding: "relative", size: 2 };
+  }
+  if (opcode >= 16 && opcode <= 31) {
+    return register2("TO", opcode & 15);
+  }
+  if (opcode >= 32 && opcode <= 47) {
+    return register2("WITH", opcode & 15);
+  }
+  if (opcode >= 48 && opcode <= 59) {
+    return registerIndirect("STW", opcode & 15);
+  }
+  if (opcode === 60) {
+    return implied("LOOP");
+  }
+  if (opcode === 61) {
+    return implied("ALT1");
+  }
+  if (opcode === 62) {
+    return implied("ALT2");
+  }
+  if (opcode === 63) {
+    return implied("ALT3");
+  }
+  if (opcode >= 64 && opcode <= 75) {
+    return registerIndirect("LDW", opcode & 15, true);
+  }
+  if (opcode === 76) {
+    return implied("PLOT");
+  }
+  if (opcode === 77) {
+    return implied("SWAP", true);
+  }
+  if (opcode === 78) {
+    return implied("COLOR");
+  }
+  if (opcode === 79) {
+    return implied("NOT", true);
+  }
+  if (opcode >= 80 && opcode <= 95) {
+    return register2("ADD", opcode & 15, true);
+  }
+  if (opcode >= 96 && opcode <= 111) {
+    return register2("SUB", opcode & 15, true);
+  }
+  if (opcode === 112) {
+    return implied("MERGE", true);
+  }
+  if (opcode >= 113 && opcode <= 127) {
+    return register2("AND", opcode & 15, true);
+  }
+  if (opcode >= 128 && opcode <= 143) {
+    return register2("MULT", opcode & 15, true);
+  }
+  if (opcode === 144) {
+    return implied("SBK");
+  }
+  if (opcode >= 145 && opcode <= 148) {
+    return nibble("LINK", opcode & 15);
+  }
+  if (opcode === 149) {
+    return implied("SEX", true);
+  }
+  if (opcode === 150) {
+    return implied("ASR", true);
+  }
+  if (opcode === 151) {
+    return implied("ROR", true);
+  }
+  if (opcode >= 152 && opcode <= 157) {
+    return register2("JMP", opcode & 15);
+  }
+  if (opcode === 158) {
+    return implied("LOB", true);
+  }
+  if (opcode === 159) {
+    return implied("FMULT", true);
+  }
+  if (opcode >= 160 && opcode <= 175) {
+    return {
+      mnemonic: "IBT",
+      encoding: "registerImmediate8",
+      size: 2,
+      register: opcode & 15
+    };
+  }
+  if (opcode >= 176 && opcode <= 191) {
+    return register2("FROM", opcode & 15);
+  }
+  if (opcode === 192) {
+    return implied("HIB", true);
+  }
+  if (opcode >= 193 && opcode <= 207) {
+    return register2("OR", opcode & 15, true);
+  }
+  if (opcode >= 208 && opcode <= 222) {
+    return register2("INC", opcode & 15);
+  }
+  if (opcode === 223) {
+    return implied("GETC");
+  }
+  if (opcode >= 224 && opcode <= 238) {
+    return register2("DEC", opcode & 15);
+  }
+  if (opcode === 239) {
+    return implied("GETB", true);
+  }
+  return {
+    mnemonic: "IWT",
+    encoding: "registerImmediate16",
+    size: 3,
+    register: opcode & 15
+  };
+};
+var altDefinition = (alt, opcode) => {
+  if (alt === 0) {
+    return baseDefinition(opcode);
+  }
+  const low = opcode & 15;
+  if (alt === 1) {
+    if (opcode >= 48 && opcode <= 59) {
+      return registerIndirect("STB", low);
+    }
+    if (opcode >= 64 && opcode <= 75) {
+      return registerIndirect("LDB", low, true);
+    }
+    if (opcode === 76) {
+      return implied("RPIX", true);
+    }
+    if (opcode === 78) {
+      return implied("CMODE");
+    }
+    if (opcode >= 80 && opcode <= 95) {
+      return register2("ADC", low, true);
+    }
+    if (opcode >= 96 && opcode <= 111) {
+      return register2("SBC", low, true);
+    }
+    if (opcode >= 113 && opcode <= 127) {
+      return register2("BIC", low, true);
+    }
+    if (opcode >= 128 && opcode <= 143) {
+      return register2("UMULT", low, true);
+    }
+    if (opcode === 150) {
+      return implied("DIV2", true);
+    }
+    if (opcode >= 152 && opcode <= 157) {
+      return register2("LJMP", low);
+    }
+    if (opcode === 159) {
+      return implied("LMULT", true);
+    }
+    if (opcode >= 160 && opcode <= 175) {
+      return {
+        mnemonic: "LMS",
+        encoding: "registerRamShort",
+        size: 2,
+        register: low
+      };
+    }
+    if (opcode >= 193 && opcode <= 207) {
+      return register2("XOR", low, true);
+    }
+    if (opcode === 239) {
+      return implied("GETBH", true);
+    }
+    if (opcode >= 240) {
+      return {
+        mnemonic: "LM",
+        encoding: "registerRamAbsolute",
+        size: 3,
+        register: low
+      };
+    }
+  }
+  if (alt === 2) {
+    if (opcode >= 80 && opcode <= 95) {
+      return nibble("ADD", low, true);
+    }
+    if (opcode >= 96 && opcode <= 111) {
+      return nibble("SUB", low, true);
+    }
+    if (opcode >= 113 && opcode <= 127) {
+      return nibble("AND", low, true);
+    }
+    if (opcode >= 128 && opcode <= 143) {
+      return nibble("MULT", low, true);
+    }
+    if (opcode >= 160 && opcode <= 175) {
+      return {
+        mnemonic: "SMS",
+        encoding: "ramShortRegister",
+        size: 2,
+        register: low
+      };
+    }
+    if (opcode >= 193 && opcode <= 207) {
+      return nibble("OR", low, true);
+    }
+    if (opcode === 223) {
+      return implied("RAMB");
+    }
+    if (opcode === 239) {
+      return implied("GETBL", true);
+    }
+    if (opcode >= 240) {
+      return {
+        mnemonic: "SM",
+        encoding: "ramAbsoluteRegister",
+        size: 3,
+        register: low
+      };
+    }
+  }
+  if (alt === 3) {
+    if (opcode >= 80 && opcode <= 95) {
+      return nibble("ADC", low, true);
+    }
+    if (opcode >= 96 && opcode <= 111) {
+      return register2("CMP", low);
+    }
+    if (opcode >= 113 && opcode <= 127) {
+      return nibble("BIC", low, true);
+    }
+    if (opcode >= 128 && opcode <= 143) {
+      return nibble("UMULT", low, true);
+    }
+    if (opcode >= 193 && opcode <= 207) {
+      return nibble("XOR", low, true);
+    }
+    if (opcode === 223) {
+      return implied("ROMB");
+    }
+    if (opcode === 239) {
+      return implied("GETBS", true);
+    }
+  }
+  return baseDefinition(opcode);
+};
+var flowFor3 = (definition, opcode) => {
+  if (definition.mnemonic === "STOP") {
+    return { kind: "stop", fallthrough: false };
+  }
+  if (definition.mnemonic === "BRA") {
+    return { kind: "jump", fallthrough: false };
+  }
+  if (opcode >= 6 && opcode <= 15) {
+    return { kind: "conditionalBranch", fallthrough: true };
+  }
+  if (definition.mnemonic === "LOOP") {
+    return { kind: "conditionalBranch", fallthrough: true, indirect: true };
+  }
+  if (definition.mnemonic === "JMP" || definition.mnemonic === "LJMP") {
+    return { kind: "jump", fallthrough: false, indirect: true };
+  }
+  return { kind: "fallthrough", fallthrough: true };
+};
+var effectsFor2 = (definition) => {
+  if (definition.mnemonic === "ALT1" || definition.mnemonic === "ALT2" || definition.mnemonic === "ALT3") {
+    return [
+      {
+        kind: "custom",
+        name: "set-superfx-alt",
+        details: { alt: Number(definition.mnemonic.at(-1)) }
+      }
+    ];
+  }
+  if (definition.mnemonic === "TO") {
+    return [
+      {
+        kind: "custom",
+        name: "select-superfx-destination",
+        details: { register: definition.register }
+      }
+    ];
+  }
+  if (definition.mnemonic === "WITH") {
+    return [
+      {
+        kind: "custom",
+        name: "select-superfx-source-destination",
+        details: { register: definition.register }
+      }
+    ];
+  }
+  if (definition.mnemonic === "FROM") {
+    return [
+      { kind: "custom", name: "select-superfx-source", details: { register: definition.register } }
+    ];
+  }
+  return [];
+};
+var summaryFor = (mnemonic) => {
+  const summaries4 = {
+    STOP: "Stop the GSU.",
+    NOP: "No operation.",
+    CACHE: "Set the cache base register.",
+    BRA: "Branch always.",
+    BGE: "Branch if greater or equal.",
+    BLT: "Branch if less than.",
+    BNE: "Branch if not equal.",
+    BEQ: "Branch if equal.",
+    BPL: "Branch if plus.",
+    BMI: "Branch if minus.",
+    BCC: "Branch if carry clear.",
+    BCS: "Branch if carry set.",
+    BVC: "Branch if overflow clear.",
+    BVS: "Branch if overflow set.",
+    JMP: "Jump through a register.",
+    LJMP: "Long jump through a register.",
+    IWT: "Load a register with a word.",
+    IBT: "Load a register with a signed byte.",
+    LM: "Load a register from RAM.",
+    LMS: "Load a register from short RAM.",
+    SM: "Store a register to RAM.",
+    SMS: "Store a register to short RAM."
+  };
+  return summaries4[mnemonic] ?? `${mnemonic} instruction.`;
+};
+var specification = (alt, opcode) => {
+  const definition = altDefinition(alt, opcode);
+  const base = baseDefinition(opcode);
+  const alteredByAlt = alt !== 0 && (definition.mnemonic !== base.mnemonic || definition.encoding !== base.encoding);
+  return Object.freeze({
+    id: `snes.superfx.alt${alt}.${opcode.toString(16).padStart(2, "0")}`,
+    architecture: "snes.superfx",
+    opcode: [opcode],
+    mnemonic: definition.mnemonic,
+    mode: definition.encoding,
+    syntax: syntaxFor(definition.encoding),
+    operandEncoding: definition.encoding,
+    minimumSize: definition.size,
+    maximumSize: definition.size,
+    alt,
+    ...definition.register === void 0 ? {} : { register: definition.register },
+    summary: summaryFor(definition.mnemonic),
+    flow: flowFor3(definition, opcode),
+    effects: effectsFor2(definition),
+    ...definition.writesDestination ? { writesDestination: true } : {},
+    alteredByAlt
+  });
+};
+var superFxOpcodeMatrix = Object.freeze(
+  [0, 1, 2, 3].map(
+    (alt) => Object.freeze(Array.from({ length: 256 }, (_, opcode) => specification(alt, opcode)))
+  )
+);
+var superFxBaseSpecifications = superFxOpcodeMatrix[0];
+var superFxSpecifications = Object.freeze([
+  ...superFxBaseSpecifications,
+  ...superFxOpcodeMatrix.slice(1).flatMap((row) => row.filter((entry) => entry.alteredByAlt))
+]);
+var fusedFlow = (destinationRegister) => destinationRegister === 15 ? { kind: "jump", fallthrough: false, indirect: true } : { kind: "fallthrough", fallthrough: true };
+var fusedSyntax = (mode3) => {
+  if (mode3 === "registerRegister") {
+    return "Rn,Rm";
+  }
+  if (mode3 === "registerRegisterIndirect") {
+    return "Rn,(Rm)";
+  }
+  return "(Rn),Rm";
+};
+var fused = (mnemonic, opcode, mode3, destinationRegister, sourceRegister, pointerRegister) => Object.freeze({
+  id: `snes.superfx.fused.${opcode.map((value) => value.toString(16).padStart(2, "0")).join("-")}`,
+  architecture: "snes.superfx",
+  opcode,
+  mnemonic,
+  mode: mode3,
+  syntax: fusedSyntax(mode3),
+  minimumSize: opcode.length,
+  maximumSize: opcode.length,
+  destinationRegister,
+  ...sourceRegister === void 0 ? {} : { sourceRegister },
+  ...pointerRegister === void 0 ? {} : { pointerRegister },
+  summary: `${mnemonic} fused selector form.`,
+  flow: fusedFlow(destinationRegister),
+  effects: []
+});
+var superFxFusedSpecifications = Object.freeze([
+  ...Array.from(
+    { length: 16 },
+    (_, source2) => Array.from(
+      { length: 16 },
+      (_item, destination) => fused("MOVE", [32 + source2, 16 + destination], "registerRegister", destination, source2)
+    )
+  ).flat(),
+  ...Array.from(
+    { length: 16 },
+    (_, destination) => Array.from(
+      { length: 16 },
+      (_item, source2) => fused(
+        "MOVES",
+        [32 + destination, 176 + source2],
+        "registerRegister",
+        destination,
+        source2
+      )
+    )
+  ).flat(),
+  ...Array.from({ length: 15 }, (_, index) => index + 1).flatMap(
+    (destination) => Array.from({ length: 12 }, (_, pointer) => [
+      fused(
+        "MOVEW",
+        [16 + destination, 64 + pointer],
+        "registerRegisterIndirect",
+        destination,
+        void 0,
+        pointer
+      ),
+      fused(
+        "MOVEB",
+        [16 + destination, 61, 64 + pointer],
+        "registerRegisterIndirect",
+        destination,
+        void 0,
+        pointer
+      )
+    ]).flat()
+  ),
+  ...Array.from({ length: 15 }, (_, index) => index + 1).flatMap(
+    (source2) => Array.from({ length: 12 }, (_, pointer) => [
+      fused(
+        "MOVEW",
+        [176 + source2, 48 + pointer],
+        "registerIndirectRegister",
+        0,
+        source2,
+        pointer
+      ),
+      fused(
+        "MOVEB",
+        [176 + source2, 61, 48 + pointer],
+        "registerIndirectRegister",
+        0,
+        source2,
+        pointer
+      )
+    ]).flat()
+  )
+]);
+function buildSuperFxCatalog() {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const entry of superFxSpecifications) {
+    const mode3 = {
+      mode: entry.mode,
+      syntax: entry.syntax,
+      opcode: entry.opcode[0],
+      size: entry.minimumSize + (entry.alt === 0 ? 0 : 1)
+    };
+    const existing = grouped.get(entry.mnemonic);
+    if (existing) {
+      if (!existing.modes.some((value) => JSON.stringify(value) === JSON.stringify(mode3))) {
+        existing.modes.push(mode3);
+      }
+    } else {
+      grouped.set(entry.mnemonic, {
+        mnemonic: entry.mnemonic,
+        summary: entry.summary ?? `${entry.mnemonic} instruction.`,
+        modes: [mode3]
+      });
+    }
+  }
+  const conveniences = [
+    {
+      mnemonic: "LEA",
+      summary: "Load a register with an effective address.",
+      modes: [{ mode: "registerAbsolute", syntax: "Rn,addr", size: 3 }]
+    },
+    {
+      mnemonic: "MOVE",
+      summary: "Move register, immediate, or RAM data.",
+      modes: [
+        { mode: "registerRegister", syntax: "Rn,Rm", size: 2 },
+        { mode: "registerImmediate", syntax: "Rn,#imm" },
+        { mode: "registerRam", syntax: "Rn,(addr)" },
+        { mode: "ramRegister", syntax: "(addr),Rn" }
+      ]
+    },
+    {
+      mnemonic: "MOVES",
+      summary: "Move a register and update flags.",
+      modes: [{ mode: "registerRegister", syntax: "Rn,Rm", size: 2 }]
+    },
+    {
+      mnemonic: "MOVEB",
+      summary: "Move a byte through a register pointer.",
+      modes: [
+        { mode: "registerIndirect", syntax: "Rn,(Rm)" },
+        { mode: "indirectRegister", syntax: "(Rn),Rm" }
+      ]
+    },
+    {
+      mnemonic: "MOVEW",
+      summary: "Move a word through a register pointer.",
+      modes: [
+        { mode: "registerIndirect", syntax: "Rn,(Rm)" },
+        { mode: "indirectRegister", syntax: "(Rn),Rm" }
+      ]
+    }
+  ];
+  for (const entry of conveniences) {
+    grouped.set(entry.mnemonic, entry);
+  }
+  return [...grouped.values()].toSorted(
+    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
+  );
+}
+
+// packages/plugin-snes/src/architectures/superfx-decoder.ts
+var word = (bytes3, offset) => (bytes3[offset] ?? 0) | (bytes3[offset + 1] ?? 0) << 8;
+var register3 = (value) => ({ kind: "register", register: `R${value}` });
+var immediate2 = (value, width2, signed2 = false) => ({
+  kind: "immediate",
+  value,
+  width: width2,
+  ...signed2 ? { signed: true } : {}
+});
+var address2 = (value, width2) => ({
+  kind: "address",
+  value,
+  width: width2
+});
+var operandsFor3 = (specification2, bytes3, prefixLength, logicalAddress) => {
+  const operandOffset = prefixLength + 1;
+  const registerNumber = specification2.register ?? 0;
+  switch (specification2.operandEncoding) {
+    case "implied":
+      return [];
+    case "relative": {
+      const raw = bytes3[operandOffset] ?? 0;
+      const displacement = raw & 128 ? raw - 256 : raw;
+      return [
+        {
+          kind: "displacement",
+          value: displacement,
+          width: 1,
+          signed: true,
+          targetAddress: logicalAddress & 16711680 | logicalAddress + bytes3.length + displacement & 65535
         }
-        if (before.indexes[offset] !== after.indexes[offset] && owner.indexMap && owner.indexMap[before.indexes[offset]] === owner.indexMap[after.indexes[offset]]) {
-          throw new Error("Changed atlas slot aliases require an explicit canonical mapping.");
+      ];
+    }
+    case "register":
+    case "registerIndirect":
+      return [register3(registerNumber)];
+    case "immediateNibble":
+      return [immediate2(registerNumber, 1)];
+    case "registerImmediate8":
+      return [register3(registerNumber), immediate2(bytes3[operandOffset] ?? 0, 1, true)];
+    case "registerImmediate16":
+      return [register3(registerNumber), immediate2(word(bytes3, operandOffset), 2)];
+    case "registerRamShort":
+      return [register3(registerNumber), address2((bytes3[operandOffset] ?? 0) << 1, 2)];
+    case "ramShortRegister":
+      return [address2((bytes3[operandOffset] ?? 0) << 1, 2), register3(registerNumber)];
+    case "registerRamAbsolute":
+      return [register3(registerNumber), address2(word(bytes3, operandOffset), 2)];
+    case "ramAbsoluteRegister":
+      return [address2(word(bytes3, operandOffset), 2), register3(registerNumber)];
+  }
+  throw new Error("Unsupported SuperFX operand encoding.");
+};
+var r15Target = (specification2, operands2, state, logicalAddress) => {
+  if (specification2.register === 15) {
+    if (specification2.mnemonic === "IWT") {
+      return (((state.programBank === "unknown" ? logicalAddress >>> 16 : state.programBank) ?? logicalAddress >>> 16) & 255) << 16 | (operands2[1]?.value ?? 0);
+    }
+    if (specification2.mnemonic === "IBT") {
+      const raw = operands2[1]?.value ?? 0;
+      const target = raw & 128 ? 65280 | raw : raw;
+      const bank = state.programBank === "unknown" || state.programBank === void 0 ? logicalAddress >>> 16 : state.programBank;
+      return (bank & 255) << 16 | target;
+    }
+    if (specification2.mnemonic === "LM" || specification2.mnemonic === "LMS") {
+      return "indirect";
+    }
+  }
+  if (specification2.writesDestination && state.destinationRegister === 15) {
+    return "indirect";
+  }
+  return void 0;
+};
+var controlsFor = (specification2, operands2, state, logicalAddress) => {
+  const r15 = r15Target(specification2, operands2, state, logicalAddress);
+  if (typeof r15 === "number") {
+    return {
+      flow: { kind: "jump", fallthrough: false },
+      references: [{ kind: "jump", operandIndex: 1, address: r15 }]
+    };
+  }
+  if (r15 === "indirect") {
+    return {
+      flow: { kind: "jump", fallthrough: false, indirect: true },
+      references: [{ kind: "jump", indirect: true }]
+    };
+  }
+  if (specification2.mnemonic === "BRA" || specification2.mnemonic.startsWith("B") && specification2.operandEncoding === "relative") {
+    return {
+      flow: specification2.flow,
+      references: [{ kind: "branch", operandIndex: 0, address: operands2[0]?.targetAddress }]
+    };
+  }
+  if (specification2.mnemonic === "LOOP") {
+    return {
+      flow: specification2.flow,
+      references: [{ kind: "branch", indirect: true }]
+    };
+  }
+  if (specification2.mnemonic === "JMP" || specification2.mnemonic === "LJMP") {
+    return {
+      flow: specification2.flow,
+      references: [{ kind: "jump", operandIndex: 0, indirect: true }]
+    };
+  }
+  let memoryIndex;
+  if (specification2.operandEncoding === "registerRamShort" || specification2.operandEncoding === "registerRamAbsolute") {
+    memoryIndex = 1;
+  } else if (specification2.operandEncoding === "ramShortRegister" || specification2.operandEncoding === "ramAbsoluteRegister") {
+    memoryIndex = 0;
+  }
+  if (memoryIndex !== void 0) {
+    return {
+      flow: specification2.flow,
+      references: [
+        { kind: "data", operandIndex: memoryIndex, address: operands2[memoryIndex]?.value }
+      ]
+    };
+  }
+  if (specification2.operandEncoding === "registerIndirect") {
+    return {
+      flow: specification2.flow,
+      references: [{ kind: "pointer", operandIndex: 0, indirect: true }]
+    };
+  }
+  return { flow: specification2.flow, references: [] };
+};
+var buildInstruction3 = (specification2, bytes3, context, state, prefixLength) => {
+  const operands2 = operandsFor3(specification2, bytes3, prefixLength, context.logicalAddress);
+  const controls = controlsFor(specification2, operands2, state, context.logicalAddress);
+  return {
+    architecture: "snes.superfx",
+    specificationId: specification2.id,
+    opcode: specification2.opcode[0],
+    mnemonic: specification2.mnemonic,
+    mode: specification2.mode,
+    offset: context.offset,
+    logicalAddress: context.logicalAddress & 16777215,
+    bytes: bytes3,
+    size: bytes3.length,
+    operands: operands2,
+    references: controls.references,
+    flow: controls.flow,
+    effects: specification2.effects
+  };
+};
+var buildFusedInstruction = (specification2, bytes3, context) => {
+  let operands2;
+  if (specification2.mode === "registerRegister") {
+    operands2 = [
+      register3(specification2.destinationRegister),
+      register3(specification2.sourceRegister ?? 0)
+    ];
+  } else if (specification2.mode === "registerRegisterIndirect") {
+    operands2 = [
+      register3(specification2.destinationRegister),
+      register3(specification2.pointerRegister ?? 0)
+    ];
+  } else {
+    operands2 = [
+      register3(specification2.sourceRegister ?? 0),
+      register3(specification2.pointerRegister ?? 0)
+    ];
+  }
+  return {
+    architecture: "snes.superfx",
+    specificationId: specification2.id,
+    opcode: specification2.opcode.at(-1) ?? specification2.opcode[0],
+    mnemonic: specification2.mnemonic,
+    mode: specification2.mode,
+    offset: context.offset,
+    logicalAddress: context.logicalAddress & 16777215,
+    bytes: bytes3,
+    size: bytes3.length,
+    operands: operands2,
+    references: specification2.flow.kind === "jump" ? [{ kind: "jump", indirect: true }] : [],
+    flow: specification2.flow,
+    effects: specification2.effects
+  };
+};
+var matchFused = (context) => superFxFusedSpecifications.find(
+  (entry) => entry.opcode.every((value, index) => context.source.readByte(context.offset + index) === value)
+);
+var availableAt = (context) => Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
+var truncated = (context, requiredBytes) => ({
+  kind: "error",
+  code: "truncated",
+  message: `SuperFX instruction at offset ${context.offset} needs ${requiredBytes} byte(s).`,
+  offset: context.offset,
+  requiredBytes,
+  availableBytes: availableAt(context)
+});
+var prefixAlt = (opcode) => {
+  const alt = opcode - 60;
+  return opcode >= 61 && opcode <= 63 && isSuperFxAltState(alt) ? alt : void 0;
+};
+var SuperFxDecoder = class {
+  /**
+   * Decodes one GSU instruction, fusing ALT prefixes and macro selector sequences when present.
+   * @param context Byte source, offset, and optional GSU decode state.
+   * @returns A decoded instruction or a bounds/state error.
+   */
+  decode(context) {
+    const opcode = context.source.readByte(context.offset);
+    if (opcode === void 0) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        message: `No SuperFX opcode exists at offset ${context.offset}.`,
+        offset: context.offset,
+        availableBytes: availableAt(context)
+      };
+    }
+    const state = context.state ?? {};
+    const requestedAlt = state.alt ?? 0;
+    if (requestedAlt !== "unknown" && ![0, 1, 2, 3].includes(requestedAlt)) {
+      return {
+        kind: "error",
+        code: "invalidState",
+        message: `Invalid SuperFX ALT state '${requestedAlt}'.`,
+        offset: context.offset,
+        availableBytes: availableAt(context)
+      };
+    }
+    if (requestedAlt === 0 && (state.destinationRegister === void 0 || state.destinationRegister === 0) && (state.sourceRegister === void 0 || state.sourceRegister === 0)) {
+      const fused2 = matchFused(context);
+      if (fused2) {
+        const bytes4 = context.source.readBytes(context.offset, fused2.minimumSize);
+        if (!bytes4) {
+          return truncated(context, fused2.minimumSize);
         }
-        claimed[offset] = 1;
+        return { kind: "instruction", instruction: buildFusedInstruction(fused2, bytes4, context) };
       }
     }
-    if (newPixels.indexes.some((index, i) => index !== oldPixels.indexes[i])) {
-      pixels2.push({ owner: owner.id, indexes: newPixels.indexes });
+    const prefix = prefixAlt(opcode);
+    if (prefix !== void 0) {
+      const next = context.source.readByte(context.offset + 1);
+      const canFuse = requestedAlt === 0 || requestedAlt === "unknown";
+      if (next !== void 0 && canFuse && prefixAlt(next) === void 0) {
+        const effective = superFxOpcodeMatrix[prefix][next];
+        if (effective.alteredByAlt) {
+          const required = effective.minimumSize + 1;
+          const bytes5 = context.source.readBytes(context.offset, required);
+          if (!bytes5) {
+            return truncated(context, required);
+          }
+          return {
+            kind: "instruction",
+            instruction: buildInstruction3(effective, bytes5, context, { ...state, alt: prefix }, 1)
+          };
+        }
+      }
+      const specification3 = superFxOpcodeMatrix[0][opcode];
+      const bytes4 = context.source.readBytes(context.offset, 1);
+      return {
+        kind: "instruction",
+        instruction: buildInstruction3(specification3, bytes4, context, state, 0)
+      };
+    }
+    if (requestedAlt === "unknown") {
+      const candidates = [0, 1, 2, 3].map((alt2) => superFxOpcodeMatrix[alt2][opcode]);
+      const unique2 = [
+        ...new Map(candidates.map((entry) => [`${entry.mnemonic}:${entry.mode}`, entry])).values()
+      ];
+      if (unique2.length > 1) {
+        const alternatives = unique2.flatMap((entry) => {
+          const bytes4 = context.source.readBytes(context.offset, entry.minimumSize);
+          return bytes4 ? [buildInstruction3(entry, bytes4, context, { ...state, alt: entry.alt }, 0)] : [];
+        });
+        return {
+          kind: "ambiguous",
+          reason: `SuperFX opcode $${opcode.toString(16).toUpperCase().padStart(2, "0")} depends on ALT state.`,
+          requiredState: ["alt"],
+          alternatives,
+          minimumSize: Math.min(...unique2.map((entry) => entry.minimumSize)),
+          maximumSize: Math.max(...unique2.map((entry) => entry.maximumSize)),
+          ...alternatives.length === unique2.length ? {} : {
+            unavailableAlternatives: unique2.filter(
+              (entry) => context.source.readBytes(context.offset, entry.minimumSize) === void 0
+            ).map((entry) => ({
+              code: "truncated",
+              size: entry.minimumSize,
+              availableBytes: availableAt(context)
+            }))
+          }
+        };
+      }
+    }
+    const alt = requestedAlt === "unknown" ? 0 : requestedAlt;
+    const specification2 = superFxOpcodeMatrix[alt][opcode];
+    const bytes3 = context.source.readBytes(context.offset, specification2.minimumSize);
+    if (!bytes3) {
+      return truncated(context, specification2.minimumSize);
+    }
+    return {
+      kind: "instruction",
+      instruction: buildInstruction3(specification2, bytes3, context, state, 0)
+    };
+  }
+};
+var hex4 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`;
+function formatSuperFxInstruction(instruction) {
+  if (instruction.architecture !== "snes.superfx") {
+    throw new Error(`Cannot format architecture '${instruction.architecture}' as SuperFX.`);
+  }
+  const values = instruction.operands.map((operand) => operand.value ?? 0);
+  const registers = instruction.operands.map((operand) => operand.register ?? "R0");
+  let operands2 = "";
+  switch (instruction.mode) {
+    case "relative":
+      operands2 = hex4(instruction.operands[0]?.targetAddress ?? 0, 3);
+      break;
+    case "register":
+      operands2 = registers[0];
+      break;
+    case "registerIndirect":
+      operands2 = `(${registers[0]})`;
+      break;
+    case "immediateNibble":
+      operands2 = `#${values[0]}`;
+      break;
+    case "registerImmediate8":
+      operands2 = `${registers[0]},#${hex4(values[1], 1)}`;
+      break;
+    case "registerImmediate16":
+      operands2 = `${registers[0]},#${hex4(values[1], 2)}`;
+      break;
+    case "registerRegister":
+      operands2 = `${registers[0]},${registers[1]}`;
+      break;
+    case "registerRegisterIndirect":
+      operands2 = `${registers[0]},(${registers[1]})`;
+      break;
+    case "registerIndirectRegister":
+      operands2 = `(${registers[0]}),${registers[1]}`;
+      break;
+    case "registerRamShort":
+    case "registerRamAbsolute":
+      operands2 = `${registers[0]},(${hex4(values[1], 2)})`;
+      break;
+    case "ramShortRegister":
+    case "ramAbsoluteRegister":
+      operands2 = `(${hex4(values[0], 2)}),${registers[1]}`;
+      break;
+  }
+  return operands2 ? `${instruction.mnemonic} ${operands2}` : instruction.mnemonic;
+}
+
+// packages/plugin-snes/src/architectures/superfx-syntax.ts
+function register4(text4) {
+  const match = /^r(\d{1,2})$/i.exec(text4);
+  if (!match) {
+    return null;
+  }
+  const value = Number(match[1]);
+  return value <= 15 ? value : null;
+}
+function parseSuperFxOperands(mnemonic, text4) {
+  const common = parseInstructionOperands(mnemonic, text4, {
+    registers: Array.from({ length: 16 }, (_, i) => `r${i}`),
+    indexRegisters: [],
+    commaIndex: false
+  });
+  const parts2 = operandParts2(text4).map((part) => {
+    const immediate3 = part.text.startsWith("#");
+    const indirect = part.text.startsWith("(") && part.text.endsWith(")");
+    let body = part.text;
+    if (immediate3) {
+      body = body.slice(1).trim();
+    } else if (indirect) {
+      body = body.slice(1, -1).trim();
+    }
+    return {
+      register: register4(part.text),
+      indirectRegister: indirect ? register4(body) : null,
+      immediate: immediate3,
+      indirect,
+      rawOffset: /^\$[\da-f]{2}$/i.test(part.text),
+      scalar: operandScalarSyntax(body, part.start + part.text.indexOf(body)),
+      display: body,
+      expansion: expansionPlan(part.text, part.start)
+    };
+  });
+  return {
+    ...common,
+    superfx: {
+      kind: "superfx-v2",
+      mnemonic: mnemonic.toUpperCase(),
+      parts: parts2,
+      whole: expansionPlan(text4, 0)
+    }
+  };
+}
+function superFxSyntax(value) {
+  if (!hasPolicy3(value)) {
+    throw new Error("SuperFX encoder requires its registered operand grammar.");
+  }
+  return value;
+}
+function hasPolicy3(value) {
+  return "superfx" in value && typeof value.superfx === "object" && value.superfx !== null && "kind" in value.superfx && value.superfx.kind === "superfx-v2";
+}
+
+// packages/plugin-snes/src/architectures/operand-values.ts
+function valueWidth(value) {
+  if (!Number.isFinite(value)) {
+    return 4;
+  }
+  let integer8 = Math.floor(Math.abs(value));
+  let digits = 1;
+  while (integer8 >= 16) {
+    integer8 = Math.floor(integer8 / 16);
+    digits++;
+  }
+  if (value < 0) {
+    digits++;
+  }
+  let fraction = Math.abs(value) % 1;
+  if (fraction) {
+    digits++;
+    for (let n = 0; fraction && n < 268; n++) {
+      fraction = fraction * 16 % 1;
+      digits++;
     }
   }
-  if (after.indexes.some((index, i) => index !== before.indexes[i] && !claimed[i])) {
-    throw new Error("Atlas padding or derived preview pixels changed.");
-  }
-  return { pixels: pixels2, colors };
+  return Math.max(1, Math.ceil(digits / 2));
 }
+function expandOperandPlan(plan2, frame) {
+  let length = plan2.hexWidth ?? 2;
+  let value = 0;
+  let generated = false;
+  let flattened = false;
+  if (plan2.unbound && frame.bindingFailure?.reason === "other") {
+    return { length: plan2.force ?? length, value, flattened, generated };
+  }
+  if (plan2.relative) {
+    return { length: 2, value, generated, flattened };
+  }
+  if (plan2.probe && isReferenceExpressionNode(plan2.probe.expression)) {
+    const result = frame.reference(plan2.probe.expression);
+    if (result.kind === "resolved") {
+      value = result.value;
+      generated = true;
+      length = valueWidth(value);
+    }
+  }
+  if (plan2.immediate && !generated && (plan2.math || !plan2.directHex)) {
+    try {
+      value = frame.evaluate(plan2.scalar, "classification", true).value;
+      generated = true;
+      length = valueWidth(value);
+    } catch {
+    }
+  }
+  if (!generated && plan2.math) {
+    try {
+      const result = frame.evaluate(plan2.math, "classification", true, "math").value;
+      if (!Number.isNaN(result)) {
+        value = result;
+        generated = true;
+        flattened = true;
+        length = valueWidth(value);
+      }
+    } catch {
+    }
+  }
+  if (plan2.force === 1) {
+    length = 1;
+  } else if (plan2.force) {
+    length = Math.max(plan2.force, length);
+  }
+  return { length, value, generated, flattened };
+}
+function generatedValue(value) {
+  if (value < 0 || Number.isNaN(value)) {
+    throw new Error("Invalid number: NaN");
+  }
+  if (!Number.isFinite(value)) {
+    throw new Error("Invalid number: $" + String(value).toUpperCase());
+  }
+  if (!Number.isInteger(value)) {
+    throw new Error("Invalid number: $" + value.toString(16).toUpperCase());
+  }
+  return value;
+}
+function isOperandExpansion(value) {
+  return typeof value === "object" && value !== null && "length" in value && typeof value.length === "number" && "value" in value && typeof value.value === "number" && "generated" in value && typeof value.generated === "boolean" && "flattened" in value && typeof value.flattened === "boolean";
+}
+function chooseOperandPreparation(frame, form, parts2) {
+  const state = [];
+  for (const part of parts2) {
+    state.push(part.length, part.value, part.generated, part.flattened);
+  }
+  frame.chooseScalars(form, 0, ...state);
+}
+function preparedParts(frame) {
+  const state = frame.preparation?.state;
+  if (state === void 0) {
+    return void 0;
+  }
+  if (Array.isArray(state)) {
+    if (state.length % 4 !== 0) {
+      throw new Error("Invalid prepared operand snapshot.");
+    }
+    const parts2 = [];
+    for (let index = 0; index < state.length; index += 4) {
+      const length = state[index];
+      const value = state[index + 1];
+      const generated = state[index + 2];
+      const flattened = state[index + 3];
+      if (typeof length !== "number" || typeof value !== "number" || typeof generated !== "boolean" || typeof flattened !== "boolean") {
+        throw new Error("Invalid prepared operand snapshot.");
+      }
+      parts2.push({ length, value, generated, flattened });
+    }
+    return parts2;
+  }
+  if (typeof state !== "object" || state === null || !("parts" in state) || !Array.isArray(state.parts) || !state.parts.every(isOperandExpansion)) {
+    throw new Error("Invalid prepared operand snapshot.");
+  }
+  return state.parts;
+}
+
+// packages/plugin-snes/src/architectures/65816-resolution.ts
+function classify65816(syntax2, frame) {
+  const p = syntax2.cpu65816, expanded = expandOperandPlan(p.whole, frame);
+  let length = expanded.length;
+  let hexDigits = p.hexDigits ?? 0;
+  if (expanded.generated) {
+    hexDigits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
+  }
+  const numeric = hexDigits > 0;
+  if (p.bankWord) {
+    length = 2;
+  } else if (expanded.generated) {
+    const same = (frame.currentAddress() >>> 16 & 255) === (expanded.value >>> 16 & 255);
+    if (length === 3 && !p.explicitLong && same) {
+      length = 2;
+    }
+    if (p.indexedLabel) {
+      length = same ? 2 : 3;
+    }
+  }
+  let mode3 = "unknown";
+  const s = p.shape;
+  if (s?.kind === "register") {
+    mode3 = "register";
+  } else if (p.whole.immediate) {
+    mode3 = "immediate";
+  } else if (s?.kind === "memory") {
+    const delimiter = expanded.flattened ? "none" : s.delimiter;
+    const index = s.index?.register;
+    if (delimiter === "brackets") {
+      mode3 = index === "y" ? "dily" : "dil";
+    } else if (delimiter === "parentheses") {
+      if (s.innerIndex === "s") {
+        mode3 = "sriy";
+      } else if (s.index?.position === "inside" && index === "x") {
+        mode3 = "dix";
+      } else if (index === "y") {
+        mode3 = "diy";
+      } else {
+        mode3 = "dpi";
+      }
+    } else if (index === "s") {
+      mode3 = "sr";
+    } else if (index === "x") {
+      mode3 = "dpx";
+      if (length === 2) {
+        mode3 = "abx";
+      } else if (length >= 3) {
+        mode3 = "longx";
+      }
+    } else if (index === "y") {
+      mode3 = "aby";
+    } else if (numeric && length >= 3) {
+      mode3 = "long";
+    } else if (numeric && length === 2) {
+      mode3 = "abs";
+    }
+  }
+  return {
+    ...expanded,
+    length,
+    mode: mode3,
+    hexDigits,
+    explicitDp: numeric && hexDigits <= 2 && (p.numericSpelling || !expanded.generated),
+    scalar: p.scalar
+  };
+}
+function prepare65816(syntax2, frame) {
+  const p = syntax2.cpu65816;
+  if (p.parts.length === 1) {
+    const first = classify65816(syntax2, frame);
+    if (p.whole.native && !(first.generated && (first.value < 0 || !Number.isInteger(first.value)))) {
+      return first;
+    }
+  } else {
+    for (const part of p.parts) {
+      expandOperandPlan(part, frame);
+    }
+  }
+  return classify65816(syntax2, frame);
+}
+function read65816(syntax2, resolved, frame, native = false, whole = false) {
+  const p = syntax2.cpu65816;
+  if (p.whole.unbound && frame.bindingFailure?.reason === "other") {
+    throw new Error(frame.bindingFailure.message);
+  }
+  const scalar3 = whole ? p.wholeScalar : resolved.scalar;
+  let display = whole ? p.original : p.display;
+  if (resolved.generated) {
+    display = "$" + resolved.value.toString(16).toUpperCase();
+    if ((whole || native) && p.whole.immediate) {
+      display = "#" + display;
+    }
+  } else if (native && p.whole.immediate) {
+    display = p.original;
+  }
+  if (resolved.generated && !(native && p.whole.native && resolved.value >= 0 && Number.isInteger(resolved.value))) {
+    let value;
+    try {
+      value = generatedValue(resolved.value);
+    } catch (cause) {
+      if (frame.stageName === "emitProgram") {
+        throw cause;
+      }
+      value = 0;
+    }
+    frame.observe(scalar3, value, "operand", display);
+    return value;
+  }
+  try {
+    return frame.evaluate(
+      scalar3,
+      "operand",
+      false,
+      scalar3.expression.parenthesized ? "math" : "numeric",
+      display
+    ).value;
+  } catch (cause) {
+    if (scalar3.expression.parenthesized && frame.stageName !== "emitProgram") {
+      return 0;
+    }
+    throw cause;
+  }
+}
+function prepared65816(frame, scalar3) {
+  const state = frame.preparation?.state;
+  if (state === void 0) {
+    return void 0;
+  }
+  if (Array.isArray(state)) {
+    const tuple = state;
+    const [length, value, generated, flattened, mode3, hexDigits, explicitDp] = tuple;
+    if (state.length !== 7 || typeof length !== "number" || typeof value !== "number" || typeof generated !== "boolean" || typeof flattened !== "boolean" || typeof mode3 !== "string" || typeof hexDigits !== "number" || typeof explicitDp !== "boolean") {
+      throw new Error("Invalid prepared 65816 snapshot.");
+    }
+    return { length, value, generated, flattened, mode: mode3, hexDigits, explicitDp, scalar: scalar3 };
+  }
+  if (!isOperandExpansion(state) || !("mode" in state) || typeof state.mode !== "string" || !("hexDigits" in state) || typeof state.hexDigits !== "number" || !("explicitDp" in state) || typeof state.explicitDp !== "boolean") {
+    throw new Error("Invalid prepared 65816 snapshot.");
+  }
+  return {
+    ...state,
+    mode: state.mode,
+    hexDigits: state.hexDigits,
+    explicitDp: state.explicitDp,
+    scalar: scalar3
+  };
+}
+
+// packages/plugin-snes/src/architectures/typed-65816.ts
+var encodings = /* @__PURE__ */ new Map();
+for (const spec of cpu65816Specifications) {
+  const modes = encodings.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
+  modes.set(spec.mode, spec.opcode[0]);
+  encodings.set(spec.mnemonic, modes);
+}
+var generic = {
+  BRK: 0,
+  COP: 2,
+  PEA: 244,
+  PEI: 212,
+  REP: 194,
+  SEP: 226,
+  WDM: 66
+};
+var families = /* @__PURE__ */ new Map();
+var family = (op3, values) => {
+  let set = families.get(values);
+  if (!set) {
+    set = new Set(values.split(" "));
+    families.set(values, set);
+  }
+  return set.has(op3);
+};
+var modeId = (key3) => cpu65816Modes[key3]?.id ?? key3;
+var Typed65816 = class {
+  /**
+   * Creates a 65816 encoder with optional direct-page width optimization.
+   * @param optimizeDirectPage When true, same-bank labels may encode as DP addresses.
+   */
+  constructor(optimizeDirectPage = () => false) {
+    this.optimizeDirectPage = optimizeDirectPage;
+  }
+  optimizeDirectPage;
+  /** Relocatable object emission covers the shared 65816 opcode matrix. */
+  supportsRelocatable = true;
+  /** Operand binding failures surface at the final read, not during width collection. */
+  deferOperandBindingErrors = true;
+  /** True selects 16-bit expression immediates; lexical widths can override this hint. */
+  m16 = false;
+  /** X/Y immediate-width hint, independent of the accumulator. */
+  x16 = false;
+  /** SEP/REP update hints only while smart tracking is enabled. */
+  smartMode = true;
+  /** Clears M/X width hints at the start of each assembly pass. */
+  beginPass() {
+    this.m16 = false;
+    this.x16 = false;
+  }
+  /**
+   * Sets the accumulator immediate-width hint used when expressions follow M flag state.
+   * @param value True selects 16-bit accumulator immediates.
+   */
+  setAccumulatorWidth(value) {
+    this.m16 = value;
+  }
+  /**
+   * Sets the index immediate-width hint used when expressions follow X flag state.
+   * @param value True selects 16-bit index immediates.
+   */
+  setIndexWidth(value) {
+    this.x16 = value;
+  }
+  /**
+   * Enables or disables REP/SEP smart tracking of M and X flag hints.
+   * @param value When false, width hints ignore SEP/REP operands.
+   */
+  setSmartMode(value) {
+    this.smartMode = value;
+  }
+  /**
+   * Stores the classified operand tuple for reuse during encoding.
+   * @param frame Active resolution frame for the occurrence.
+   */
+  prepare(frame) {
+    if (frame.isRelocatable) {
+      frame.choose("65816-module-preparation", 0);
+      return;
+    }
+    const r = prepare65816(syntax65816(frame.instruction.operands), frame);
+    frame.chooseScalars(
+      "65816-preparation",
+      0,
+      r.length,
+      r.value,
+      r.generated,
+      r.flattened,
+      r.mode,
+      r.hexDigits,
+      r.explicitDp
+    );
+  }
+  /**
+   * Returns the byte size chosen for the current instruction form.
+   * @param frame Active resolution frame for the occurrence.
+   * @returns Encoded instruction length in bytes, or `-1` when unrecognized.
+   */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /**
+   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
+   * @param frame Active resolution frame for the occurrence.
+   * @param context Emission sink and diagnostics for the emit pass.
+   * @returns True when a recognized form produced bytes.
+   */
+  encode(frame, context) {
+    return this.run(frame, context) >= 0;
+  }
+  /** Shared selection preserves the distinct numeric-read positions of each hardware family. */
+  run(frame, context) {
+    if (frame.isRelocatable) {
+      return this.runModule(frame, context);
+    }
+    return this.runAbsolute(frame, context);
+  }
+  /** Existing numeric selection remains shared with explicit Asar source adaptation. */
+  runAbsolute(frame, context) {
+    const syntax2 = syntax65816(frame.instruction.operands), p = syntax2.cpu65816, op3 = p.mnemonic, emit = !!context;
+    if (p.suffixError) {
+      throw new Error(p.suffixError);
+    }
+    let r = frame.isRelocatable ? void 0 : prepared65816(frame, p.scalar);
+    r ??= prepare65816(syntax2, frame);
+    r = { ...r, scalar: p.scalar };
+    const initial = r;
+    const forced = p.width !== void 0, len = p.width ?? r.length;
+    const memory = family(op3, "ADC LDA SBC STA"), logic = family(op3, "AND ORA EOR CMP CPX CPY"), shift = family(op3, "ASL LSR ROL ROR INC DEC"), load = op3 === "LDX" || op3 === "LDY", store = family(op3, "STX STY STZ"), bit2 = family(op3, "BIT TSB TRB"), jump = family(op3, "JMP JSR JML JSL");
+    const table = encodings.get(op3);
+    const opcode = (mode4) => table?.get(modeId(mode4));
+    const write = (value2, width2 = 1) => {
+      if (width2 === 1) {
+        context?.emission.write1(value2);
+      } else if (width2 === 2) {
+        context?.emission.write2(value2);
+      } else if (width2 === 3) {
+        context?.emission.write3(value2);
+      }
+    };
+    const select = (mode4, size) => {
+      frame.choose(mode4, size, { m16: this.m16, x16: this.x16, smartMode: this.smartMode });
+      return size;
+    };
+    const display = () => r.generated ? (p.whole.immediate ? "#" : "") + "$" + r.value.toString(16).toUpperCase() : p.original;
+    const invalid = () => new Error(`Error: Invalid operand format for ${op3}: ${display()}`);
+    const read = (native = false, whole = false) => read65816(syntax2, r, frame, native, whole);
+    const output = (mode4, width2, after = false, value2) => {
+      const code = opcode(mode4);
+      if (code === void 0) {
+        throw invalid();
+      }
+      if (emit) {
+        if (after) {
+          write(code);
+          write(value2 ?? read(memory), width2);
+        } else {
+          const number3 = value2 ?? read(memory);
+          write(code);
+          write(number3, width2);
+        }
+      }
+      return select(mode4, width2 + 1);
+    };
+    if (this.smartMode && (op3 === "REP" || op3 === "SEP")) {
+      try {
+        const value2 = frame.evaluate(
+          p.wholeScalar,
+          "beforeOpcode",
+          false,
+          "numeric",
+          p.original
+        ).value;
+        const set = op3 === "REP";
+        if (value2 & 32) {
+          this.m16 = set;
+        }
+        if (value2 & 16) {
+          this.x16 = set;
+        }
+      } catch {
+      }
+    }
+    const immediateWidth = (expandedOnly = false) => {
+      if (forced) {
+        return len <= 1 ? 1 : 2;
+      }
+      if (p.bankWord) {
+        return 2;
+      }
+      if (!p.stateImmediate || expandedOnly && r.generated) {
+        return len <= 1 ? 1 : 2;
+      }
+      const wide = family(op3, "LDX LDY CPX CPY") ? this.x16 : this.m16;
+      return wide || len > 1 ? 2 : 1;
+    };
+    const implied2 = opcode("imp"), acc = opcode("acc");
+    if (implied2 !== void 0) {
+      let count2 = 1;
+      if (p.whole.immediate) {
+        if (!emit) {
+          try {
+            count2 = Math.max(1, frame.evaluate(p.whole.scalar, "sizing").value);
+          } catch {
+            count2 = 1;
+          }
+        } else if (r.generated) {
+          count2 = decimalHexPrefix(r.value);
+        } else {
+          count2 = p.impliedRepeat ?? NaN;
+        }
+        if (emit && Number.isNaN(count2)) {
+          throw new Error(`Invalid repeat count in pseudo opcode: ${display()}`);
+        }
+      }
+      if (emit) {
+        for (let i = 0; i < count2; i++) {
+          write(implied2);
+        }
+      }
+      return select("implied-repeat", Math.max(0, Math.ceil(count2)));
+    }
+    if (shift && (p.whole.immediate || !p.hasOperand || p.shape?.kind === "register" && p.shape.name === "a")) {
+      let count2 = 1;
+      if (p.whole.immediate) {
+        count2 = emit ? read() : frame.evaluate(p.wholeScalar, "sizing").value;
+        if (emit && (!Number.isInteger(count2) || count2 < 1)) {
+          throw new Error(`Invalid repeat count in pseudo opcode: ${display()}`);
+        }
+      }
+      if (emit) {
+        for (let i = 0; i < count2; i++) {
+          write(acc);
+        }
+      }
+      return select("accumulator-repeat", Math.max(0, Math.ceil(count2)));
+    }
+    if (!emit || logic || jump) {
+      r = classify65816(syntax2, frame);
+    }
+    const mode3 = r.mode;
+    const fixed = family(mode3, "dil dily diy dix sr sriy") || mode3 === "dpi" && len === 1;
+    const index = p.shape?.kind === "memory" ? p.shape.index?.register : void 0;
+    const x = index === "x" && !fixed, y = index === "y" && !fixed;
+    if (!emit) {
+      if (opcode("rel8") !== void 0) {
+        return select("relative", 2);
+      }
+      if (op3 === "BRL" || op3 === "PER" || op3 === "PEA" || op3 === "MVP" || op3 === "MVN") {
+        return select("fixed-word", 3);
+      }
+      if (Object.hasOwn(generic, op3)) {
+        return select("signature", 2);
+      }
+      if (mode3 === "dil" || mode3 === "dily") {
+        return select(mode3, jump ? 3 : 2);
+      }
+      if (op3 === "JSL" || op3 === "JML") {
+        return select("long", 4);
+      }
+      if (jump) {
+        return select("jump", 3);
+      }
+      if (forced) {
+        return select("forced", 1 + len);
+      }
+      if (p.whole.immediate) {
+        return select("immediate", 1 + immediateWidth());
+      }
+      if (fixed || mode3 === "dpi") {
+        return select(mode3, 2);
+      }
+      if (mode3 === "long" || mode3 === "longx") {
+        return select(mode3, 4);
+      }
+      return select(mode3, 1 + initial.length);
+    }
+    if (op3 === "MVP" || op3 === "MVN") {
+      if (p.parts.length !== 2) {
+        throw new Error(`Error: ${op3} requires two parameters (source, destination).`);
+      }
+      if (frame.bindingFailure?.reason === "other") {
+        throw new Error(frame.bindingFailure.message);
+      }
+      const values = p.parts.map(
+        (part) => frame.evaluate(part.scalar, "beforeOpcode", false, "numeric", part.display).value
+      );
+      write(op3 === "MVP" ? 68 : 84);
+      write(values[0]);
+      write(values[1]);
+      return select("block", 3);
+    }
+    if (op3 === "PER") {
+      if (!p.hasOperand) {
+        throw new Error("Error: PER requires an operand.");
+      }
+      return output("rel16", 2, false, read(false, true) & 65535);
+    }
+    if (opcode("rel8") !== void 0 || op3 === "BRL") {
+      const width2 = op3 === "BRL" ? 2 : 1, end = frame.currentAddress() + width2 + 1;
+      let target;
+      const expression2 = p.whole.scalar.expression;
+      if (expression2.type === "relativeReference" && isReferenceExpressionNode(expression2)) {
+        const reference2 = frame.reference(expression2, end);
+        if (reference2.kind === "error" && (expression2.direction === -1 || frame.stageName === "emitProgram")) {
+          throw reference2.error;
+        }
+        target = reference2.kind === "resolved" ? reference2.value : 0;
+      } else {
+        target = read(false, true);
+      }
+      let offset = target - end;
+      if (width2 === 1 && !p.whole.immediate && !index && r.hexDigits > 0 && r.hexDigits <= 2) {
+        offset = target;
+        if (offset > 127) {
+          offset -= 256;
+        }
+      }
+      if (frame.stageName !== "emitProgram") {
+        offset = 0;
+      } else if (Number.isNaN(offset)) {
+        throw frame.error("Error: relativeAddress is NaN.");
+      } else if (width2 === 2 && (offset < -32768 || offset > 32767)) {
+        throw frame.error(`Error: BRL target out of range (${offset}).`);
+      } else if (width2 === 1 && (offset < -128 || offset > 127)) {
+        throw frame.error(
+          `Error: Branch target out of range (${offset}) for ${op3} ${display()} at $${frame.currentAddress().toString(16)}.`
+        );
+      }
+      write(opcode(width2 === 1 ? "rel8" : "rel16"));
+      let value2 = offset;
+      if (width2 === 1) {
+        value2 = (offset & 255) >>> 0;
+        if (offset < 0) {
+          value2 |= 256;
+        }
+      }
+      write(value2, width2);
+      return select("relative", width2 + 1);
+    }
+    if (jump) {
+      let value2;
+      try {
+        value2 = read();
+      } catch {
+        throw invalid();
+      }
+      if (mode3 === "dil") {
+        write(220);
+        write(value2 & 65535, 2);
+        return select("indlong", 3);
+      }
+      if (mode3 === "dix") {
+        write(op3 === "JSR" ? 252 : 124);
+        write(value2 & 65535, 2);
+        return select("indx", 3);
+      }
+      if (mode3 === "dpi") {
+        write(108);
+        write(value2 & 65535, 2);
+        return select("ind", 3);
+      }
+      let long = op3 === "JML" || op3 === "JSL";
+      if (value2 > 65535 && !long) {
+        const bank = frame.currentAddress() >>> 16 & 255;
+        long = (value2 >>> 16 & 255) !== bank && p.hintedBank !== bank;
+      }
+      let code = op3 === "JSR" ? 32 : 76;
+      if (long) {
+        code = op3 === "JSR" || op3 === "JSL" ? 34 : 92;
+      }
+      write(code);
+      write(value2, long ? 3 : 2);
+      return select("jump", long ? 4 : 3);
+    }
+    if (memory || logic) {
+      if (memory && !p.hasOperand) {
+        throw new Error(`Error: ${op3} requires an operand.`);
+      }
+      if (p.whole.immediate) {
+        if (op3 === "STA") {
+          throw new Error("Error: STA does not support immediate mode.");
+        }
+        return output(family(op3, "CPX CPY") ? "immX" : "immM", immediateWidth(), memory);
+      }
+      let selected2 = mode3, width2 = 1;
+      if (forced && !fixed) {
+        if (len === 4) {
+          if (memory) {
+            write(void 0);
+          }
+          return select("forced-double", memory ? 1 : 0);
+        }
+        if (x) {
+          selected2 = len === 1 ? "dpx" : "abx";
+        } else if (y) {
+          selected2 = "aby";
+        } else {
+          selected2 = len === 1 ? "dp" : "abs";
+        }
+        if (len === 3 && !y) {
+          selected2 = x ? "longx" : "long";
+        }
+        width2 = len;
+        if (y && len !== 2 || opcode(selected2) === void 0) {
+          const label = x || y ? "indexed" : "non-indexed";
+          let message = `Opcode ${op3} not supported in forced ${label} mode.`;
+          if (memory) {
+            message = `Error: Opcode ${op3} not supported in forced ${y ? "indexed-Y" : label} mode.`;
+          }
+          throw new Error(message);
+        }
+        return output(selected2, width2, true);
+      }
+      if (mode3 === "abx" || mode3 === "aby" || mode3 === "abs") {
+        width2 = 2;
+      } else if (mode3 === "long" || mode3 === "longx") {
+        width2 = 3;
+      } else if (mode3 === "unknown" || mode3 === "register") {
+        selected2 = "abs";
+        width2 = 2;
+        if (memory && (this.optimizeDirectPage() || r.explicitDp)) {
+          selected2 = "dp";
+          width2 = 1;
+        }
+        if (logic && r.hexDigits === 2) {
+          selected2 = "dp";
+          width2 = 1;
+        } else if (logic) {
+          throw invalid();
+        }
+      } else if (mode3 === "dpx" && memory && !this.optimizeDirectPage() && !r.explicitDp) {
+        selected2 = "abx";
+        width2 = 2;
+      }
+      if (logic && opcode(selected2) === void 0) {
+        if (family(selected2, "dpx abx aby sr sriy longx")) {
+          throw invalid();
+        }
+        read();
+        throw new Error(`Error: Invalid operand format for ${op3}: ${display()} => undefined`);
+      }
+      return output(selected2, width2, memory);
+    }
+    if (shift) {
+      let selected2 = "dp", width2 = 1;
+      if (forced) {
+        selected2 = x ? "dpx" : "dp";
+        if (len === 2) {
+          selected2 = x ? "abx" : "abs";
+        }
+        width2 = len;
+      } else if (mode3 === "dpx") {
+        selected2 = "dpx";
+      } else if (mode3 === "abx") {
+        selected2 = "abx";
+        width2 = 2;
+      } else if (mode3 === "abs") {
+        selected2 = "abs";
+        width2 = 2;
+      }
+      if (forced && len > 2) {
+        write(void 0);
+        throw new Error("Forced length for arithmetic operations must be 1 or 2 bytes.");
+      }
+      write(opcode(selected2));
+      write(read(false, !x), width2);
+      return select(selected2, width2 + 1);
+    }
+    if (load) {
+      if (!p.hasOperand) {
+        throw new Error(`Error: ${op3} requires an operand.`);
+      }
+      if (p.whole.immediate) {
+        return output("immX", immediateWidth(true), false);
+      }
+      const indexed = op3 === "LDX" ? y : x;
+      const value2 = read(false, !indexed);
+      let width2 = 1;
+      if (forced) {
+        width2 = len;
+      } else if (r.hexDigits > 2 && r.hexDigits <= 4 || !r.hexDigits && (r.length === 2 || len === 2) || value2 > 255) {
+        width2 = 2;
+      }
+      let selected2 = width2 === 1 ? "dp" : "abs";
+      if (indexed) {
+        if (op3 === "LDX") {
+          selected2 = width2 === 1 ? "dpy" : "aby";
+        } else {
+          selected2 = width2 === 1 ? "dpx" : "abx";
+        }
+      }
+      if (forced && len > 2) {
+        write(opcode(selected2));
+        throw new Error(`Forced length ${len} not supported for ${op3}`);
+      }
+      return output(selected2, width2, false, value2);
+    }
+    if (store) {
+      const indexed = op3 === "STX" ? y : x;
+      if (!forced && (p.whole.immediate || index && !indexed || fixed)) {
+        throw invalid();
+      }
+      let width2 = 1, selected2 = "dp";
+      if (forced) {
+        width2 = len;
+        if (len !== 1) {
+          selected2 = "abs";
+        }
+      } else if (r.hexDigits >= 3 && r.hexDigits <= 4 || mode3 === "abs" && !indexed) {
+        width2 = 2;
+        selected2 = "abs";
+      } else if (!indexed && r.hexDigits !== 2) {
+        throw invalid();
+      }
+      if (indexed) {
+        if (op3 === "STZ") {
+          selected2 = width2 === 1 ? "dpx" : "abx";
+        } else if (width2 === 1 || forced) {
+          selected2 = op3 === "STX" ? "dpy" : "dpx";
+        }
+      }
+      if (forced) {
+        write(opcode(selected2));
+        const value2 = read(false, !indexed);
+        if (len > 2) {
+          throw new Error(`Forced length ${len} not supported for ${op3}`);
+        }
+        write(value2, width2);
+        return select(selected2, width2 + 1);
+      }
+      if (indexed && (op3 === "STX" || r.hexDigits === 2 || op3 === "STZ" && mode3 === "abx")) {
+        read();
+      }
+      return output(selected2, width2, false, read(false, !indexed));
+    }
+    if (bit2) {
+      const value2 = read(false, !x && !p.whole.immediate);
+      if (!forced && !p.whole.immediate && (index && !x || r.generated && (r.value < 0 || !Number.isInteger(r.value)))) {
+        throw invalid();
+      }
+      if (p.whole.immediate) {
+        if (op3 !== "BIT") {
+          throw new Error(`Opcode ${op3} does not support immediate mode.`);
+        }
+        const width3 = len <= 1 ? 1 : 2;
+        return output("immM", width3, false, value2);
+      }
+      let width2 = 1;
+      if (forced) {
+        width2 = len === 1 ? 1 : 2;
+      } else if (r.hexDigits === 4) {
+        width2 = 2;
+      } else if (!r.hexDigits || r.hexDigits > 2) {
+        throw invalid();
+      }
+      if (forced && x && op3 !== "BIT") {
+        throw new Error(`Opcode ${op3} does not support indexed addressing in forced mode.`);
+      }
+      let selected2 = width2 === 1 ? "dp" : "abs";
+      if (x && op3 === "BIT") {
+        selected2 = width2 === 1 ? "dpx" : "abx";
+      }
+      return output(selected2, width2, false, value2);
+    }
+    const value = p.hasOperand ? read(false, true) : 0;
+    if (Object.hasOwn(generic, op3)) {
+      if ((op3 === "REP" || op3 === "SEP") && (len !== 1 || value < 0 || value > 255)) {
+        throw new Error("Error: invalid_number");
+      }
+      write(generic[op3]);
+      write(value, op3 === "PEA" ? 2 : 1);
+      return select("signature", op3 === "PEA" ? 3 : 2);
+    }
+    frame.choose("unknown", 0);
+    return -1;
+  }
+  /** Module forms are determined from syntax/state; final symbol addresses cannot shrink instructions. */
+  runModule(frame, context) {
+    const p = syntax65816(frame.instruction.operands).cpu65816;
+    if (p.suffixError) {
+      throw frame.error(p.suffixError);
+    }
+    const op3 = p.mnemonic;
+    let compatibility;
+    if (frame.sourceAdapter === "asar" && (!p.hasOperand || frame.previewSource(p.scalar) !== void 0)) {
+      compatibility = frame.withSourcePreview((advance) => {
+        this.runAbsolute(frame, {
+          emission: {
+            write1: () => advance(1),
+            write2: () => advance(2),
+            write3: () => advance(3),
+            writeByte: () => advance(1),
+            writeBytes: (bytes3) => advance(bytes3.length),
+            writeValue: (_value, width3) => advance(width3)
+          },
+          diagnostics: { error: (message) => frame.error(message) }
+        });
+        return frame.snapshot();
+      });
+    }
+    const instruction = new RelocatableInstruction(frame, context);
+    const table = encodings.get(op3);
+    const code = (mode4) => {
+      const value = table?.get(modeId(mode4));
+      if (value === void 0) {
+        throw frame.error(`${op3} does not support relocatable form '${mode4}'.`);
+      }
+      return value;
+    };
+    const finish = (mode4) => instruction.finish(mode4, { m16: this.m16, x16: this.x16, smartMode: this.smartMode });
+    if (table?.has(modeId("imp"))) {
+      let count2 = 1;
+      if (p.whole.immediate) {
+        count2 = compatibility?.size ?? frame.constant(p.wholeScalar, "Instruction repeat count");
+      }
+      if (!Number.isInteger(count2) || count2 < 1 || count2 > 16777216) {
+        throw frame.error("Invalid instruction repeat count.");
+      }
+      for (let index = 0; index < count2; index++) {
+        instruction.opcode(code("imp"));
+      }
+      return finish("implied-repeat");
+    }
+    if (p.shape?.kind === "register" && p.shape.name === "a" || !p.hasOperand && table?.has(modeId("acc"))) {
+      instruction.opcode(code("acc"));
+      return finish("accumulator");
+    }
+    if (family(op3, "ASL LSR ROL ROR INC DEC") && p.whole.immediate) {
+      const count2 = compatibility?.size ?? frame.constant(p.wholeScalar, "Accumulator repeat count");
+      if (count2 < 1 || count2 > 16777216) {
+        throw frame.error("Invalid accumulator repeat count.");
+      }
+      for (let index = 0; index < count2; index++) {
+        instruction.opcode(code("acc"));
+      }
+      return finish("accumulator-repeat");
+    }
+    if (family(op3, "MVP MVN")) {
+      if (p.parts.length !== 2) {
+        throw frame.error(`${op3} requires source and destination banks.`);
+      }
+      instruction.opcode(code("block"));
+      for (const part of p.parts) {
+        instruction.field(part.scalar, { width: 1, minimum: 0 });
+      }
+      return finish("blockMove");
+    }
+    if (table?.has(modeId("rel8")) || op3 === "BRL" || op3 === "PER") {
+      const width3 = op3 === "BRL" || op3 === "PER" ? 2 : 1;
+      instruction.opcode(code(width3 === 1 ? "rel8" : "rel16"));
+      instruction.field(p.wholeScalar, {
+        width: width3,
+        kind: "relative",
+        signed: true,
+        addressWidth: 24,
+        wrapWidth: 16
+      });
+      return finish("relative");
+    }
+    if (family(op3, "BRK COP WDM REP SEP")) {
+      if (this.smartMode && (op3 === "REP" || op3 === "SEP")) {
+        const mask = frame.constant(p.scalar, `${op3} CPU-width mask`);
+        if (mask & 32) {
+          this.m16 = op3 === "REP";
+        }
+        if (mask & 16) {
+          this.x16 = op3 === "REP";
+        }
+      }
+      instruction.opcode(code("sig")).field(p.hasOperand ? p.scalar : linkConstant(0), { width: 1 });
+      return finish("signature");
+    }
+    if (op3 === "PEA") {
+      instruction.opcode(code("imm16")).field(p.scalar, { width: 2 });
+      return finish("immediate16");
+    }
+    if (p.whole.immediate) {
+      const index = family(op3, "LDX LDY CPX CPY");
+      let width3 = p.width;
+      if (compatibility && compatibility.size > 1) {
+        width3 = compatibility.size - 1;
+      }
+      if (width3 === void 0) {
+        width3 = index ? Number(this.x16) + 1 : Number(this.m16) + 1;
+        if (p.scalar.width.literalBytes !== void 0) {
+          width3 = p.scalar.width.literalBytes;
+        }
+      }
+      if (width3 !== 1 && width3 !== 2) {
+        throw frame.error("65816 immediates require a byte or word width.");
+      }
+      instruction.opcode(code(index ? "immX" : "immM")).field(p.scalar, { width: width3, truncate: frame.sourceAdapter === "asar" });
+      return finish("immediate");
+    }
+    const shape = p.shape;
+    if (!p.hasOperand || shape?.kind !== "memory" || "kind" in shape.address) {
+      throw frame.error(`${op3} requires a scalar address.`);
+    }
+    const jump = family(op3, "JMP JSR JML JSL");
+    const indexed = shape.index?.register;
+    const groupedMath = p.whole.math && shape.index?.position !== "inside" && shape.innerIndex !== "s";
+    let mode3 = "abs";
+    let width2 = 2;
+    if (shape.delimiter === "brackets") {
+      if (jump) {
+        mode3 = "indlong";
+      } else {
+        mode3 = indexed === "y" ? "dily" : "dil";
+        width2 = 1;
+      }
+    } else if (shape.delimiter === "parentheses" && !groupedMath) {
+      if (jump) {
+        mode3 = shape.index?.position === "inside" ? "indx" : "ind";
+      } else {
+        width2 = 1;
+        if (shape.innerIndex === "s") {
+          mode3 = "sriy";
+        } else if (shape.index?.position === "inside") {
+          mode3 = "dix";
+        } else {
+          mode3 = indexed === "y" ? "diy" : "dpi";
+        }
+      }
+    } else if (indexed === "s") {
+      mode3 = "sr";
+      width2 = 1;
+    } else {
+      const authored = p.width ?? p.scalar.width.literalBytes;
+      if (authored !== void 0) {
+        if (authored !== 1 && authored !== 2 && authored !== 3) {
+          throw frame.error("Address width must be 1..3 bytes.");
+        }
+        width2 = authored;
+      }
+      if (op3 === "JML" || op3 === "JSL") {
+        width2 = 3;
+      }
+      if (jump && op3 !== "JML" && op3 !== "JSL") {
+        width2 = 2;
+      }
+      if (width2 === 1) {
+        mode3 = "dp";
+        if (indexed === "x") {
+          mode3 = "dpx";
+        } else if (indexed === "y") {
+          mode3 = "dpy";
+        }
+      } else if (width2 === 2) {
+        mode3 = "abs";
+        if (indexed === "x") {
+          mode3 = "abx";
+        } else if (indexed === "y") {
+          mode3 = "aby";
+        }
+      } else {
+        mode3 = indexed === "x" ? "longx" : "long";
+      }
+    }
+    if (compatibility && compatibility.size >= 2 && compatibility.size <= 4 && table?.has(modeId(compatibility.form))) {
+      mode3 = compatibility.form;
+      const selectedWidth = compatibility.size - 1;
+      if (selectedWidth === 1 || selectedWidth === 2 || selectedWidth === 3) {
+        width2 = selectedWidth;
+      }
+    }
+    if (op3 === "PEI") {
+      mode3 = "dpi";
+      width2 = 1;
+    }
+    let kind = "absolute";
+    if (width2 === 1 && mode3 !== "sr" && mode3 !== "sriy") {
+      kind = "directPage";
+    }
+    if (width2 === 2 && mode3 !== "ind" && mode3 !== "indlong") {
+      kind = jump ? "programBank" : "dataBank";
+    }
+    const addressWidth = mode3 === "ind" || mode3 === "indlong" ? 16 : 24;
+    let operand = shape.address;
+    if (frame.sourceAdapter === "asar" && kind === "dataBank") {
+      operand = linkBinary("&", frame.compileLink(shape.address), linkConstant(65535));
+      kind = "absolute";
+    }
+    instruction.opcode(code(mode3)).field(operand, { width: width2, kind, addressWidth, minimum: 0 });
+    return finish(mode3);
+  }
+};
+function decimalHexPrefix(value) {
+  if (!Number.isFinite(value) || value < 0) {
+    return NaN;
+  }
+  let remaining = Math.floor(value), digits = [];
+  do {
+    digits.unshift(remaining % 16);
+    remaining = Math.floor(remaining / 16);
+  } while (remaining);
+  let result = 0, count2 = 0;
+  for (const digit of digits) {
+    if (digit > 9) {
+      break;
+    }
+    result = result * 10 + digit;
+    count2++;
+  }
+  return count2 ? result : NaN;
+}
+
+// packages/plugin-snes/src/architectures/typed-spc700.ts
+var moduleRegister = (name4) => name4 === "psw" ? "p" : name4;
+var encodings2 = /* @__PURE__ */ new Map();
+for (const spec of spc700Specifications) {
+  const forms = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
+  forms.set(spec.mode, spec.opcode[0]);
+  encodings2.set(spec.mnemonic, forms);
+}
+var familySets = /* @__PURE__ */ new Map();
+var families2 = (value, list3) => {
+  let set = familySets.get(list3);
+  if (!set) {
+    set = new Set(list3.split(" "));
+    familySets.set(list3, set);
+  }
+  return set.has(value);
+};
+var modulePatterns = spc700Specifications.map((specification2) => ({
+  specification: specification2,
+  parts: parseSpcOperands(
+    specification2.mnemonic,
+    specification2.syntax.replaceAll("addr.bit", "addr.0")
+  ).spc700.parts
+}));
+var TypedSpc700 = class {
+  /** Relocatable object emission covers the full opcode matrix. */
+  supportsRelocatable = true;
+  /** Operand binding failures surface at the final read, not during width collection. */
+  deferOperandBindingErrors = true;
+  /** Preserve per-slot observations before the whole-fragment width probe. */
+  prepare(frame) {
+    if (frame.isRelocatable) {
+      frame.choose("spc700-module-preparation", 0);
+      return;
+    }
+    const syntax2 = spcSyntax(frame.instruction.operands).spc700;
+    const parts2 = syntax2.parts.map((p) => expandOperandPlan(p.plan, frame));
+    expandOperandPlan(syntax2.whole, frame);
+    chooseOperandPreparation(frame, "spc700-preparation", parts2);
+  }
+  /**
+   * Returns the byte size chosen for the current instruction form.
+   * @param frame Active resolution frame for the occurrence.
+   * @returns Encoded instruction length in bytes.
+   */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /**
+   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
+   * @param frame Active resolution frame for the occurrence.
+   * @param context Emission sink and diagnostics for the emit pass.
+   * @returns True when a recognized form produced bytes.
+   */
+  encode(frame, context) {
+    return this.run(frame, context) > 0;
+  }
+  run(frame, context) {
+    if (frame.isRelocatable) {
+      return this.runModule(frame, context);
+    }
+    const syntax2 = spcSyntax(frame.instruction.operands).spc700, op3 = syntax2.mnemonic, emit = !!context;
+    if (emit && syntax2.suffixError) {
+      throw new Error("Error: Invalid opcode length.");
+    }
+    const state = preparedParts(frame);
+    const parts2 = syntax2.parts.map((part, i) => {
+      const expanded = state?.[i] ?? expandOperandPlan(part.plan, frame);
+      const s = part.shape;
+      let mode3 = "direct", digits = part.hexDigits;
+      if (expanded.generated) {
+        digits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
+      }
+      if (s?.kind === "immediate") {
+        mode3 = "immediate";
+      } else if (s?.kind === "register") {
+        mode3 = "register";
+      } else if (s?.kind === "memory" && !expanded.flattened) {
+        if ("kind" in s.address) {
+          mode3 = s.postIncrement ? "post" : "indirectRegister";
+        } else if (s.index?.position === "inside" && s.index.register === "x") {
+          mode3 = "indirectX";
+        } else if (s.delimiter === "parentheses" && s.index?.register === "y") {
+          mode3 = "indirectY";
+        } else if (s.index?.register === "x") {
+          mode3 = "indexedX";
+        } else if (s.index?.register === "y") {
+          mode3 = "indexedY";
+        } else if (s.delimiter === "parentheses") {
+          mode3 = "parentheses";
+        }
+      }
+      const hex15 = expanded.generated || part.hexDigits > 0;
+      const value = expanded.generated ? expanded.value : part.hexPrefix;
+      let register5 = part.register;
+      if (s?.kind === "memory" && "kind" in s.address) {
+        register5 = s.address.name;
+      }
+      return {
+        part,
+        expanded,
+        register: register5,
+        mode: mode3,
+        digits,
+        hex: hex15,
+        value,
+        width: hex15 && digits <= 2 ? 1 : 2
+      };
+    });
+    const a = parts2.at(0), b = parts2.at(1), n = parts2.length;
+    const write = (value, width3 = 1) => {
+      if (width3 === 2) {
+        context?.emission.write2(value);
+      } else {
+        context?.emission.write1(value);
+      }
+    };
+    const choose = (mode3, size) => {
+      frame.choose(mode3, size);
+      return size;
+    };
+    const code = (mode3) => encodings2.get(op3)?.get(spc700Modes[mode3]?.id ?? mode3);
+    const output = (mode3, values = []) => {
+      const byte = code(mode3);
+      if (byte === void 0) {
+        return choose("unknown", emit ? 0 : 1);
+      }
+      write(byte);
+      let size = 1;
+      for (const value of values) {
+        write(value.value, value.width);
+        size += value.width;
+      }
+      return choose(mode3, size);
+    };
+    const prefix = (p) => p.expanded.generated ? p.expanded.value : p.part.hexPrefix;
+    const filtered = (p) => p.expanded.generated ? p.expanded.value : p.part.filteredHex;
+    const read = (p, whole = false, catchFailure = false) => {
+      try {
+        if (p.part.plan.unbound && frame.bindingFailure?.reason === "other") {
+          throw new Error(frame.bindingFailure.message);
+        }
+        const scalar3 = whole ? p.part.wholeScalar : p.part.scalar;
+        let display = whole ? p.part.wholeDisplay : p.part.display;
+        if (p.expanded.generated) {
+          let value;
+          try {
+            value = generatedValue(p.expanded.value);
+          } catch (cause) {
+            if (frame.stageName === "emitProgram") {
+              throw cause;
+            }
+            value = 0;
+          }
+          display = "$" + p.expanded.value.toString(16).toUpperCase();
+          if (whole && p.part.plan.immediate) {
+            display = "#" + display;
+          }
+          frame.observe(scalar3, value, "operand", display);
+          return value;
+        }
+        return frame.evaluate(scalar3, "operand", false, "numeric", display).value;
+      } catch (cause) {
+        if (catchFailure) {
+          return prefix(p) & 65535;
+        }
+        throw cause;
+      }
+    };
+    const numeric = (p, whole = false, catchFailure = false) => emit ? read(p, whole, catchFailure) : 0;
+    const literal = (p) => p.hex || p.part.bareHex;
+    const plain = (p) => p.mode === "direct" && p.part.bit === void 0;
+    const reg = (p, name4) => p?.mode === "register" && p.register === name4;
+    const width2 = (p) => {
+      if (syntax2.width === void 0) {
+        return p.width;
+      }
+      return syntax2.width === 1 ? 1 : 2;
+    };
+    const address3 = (p) => {
+      if (p.hex && plain(p)) {
+        return prefix(p) >>> 0;
+      }
+      return numeric(p, false, true) & 65535;
+    };
+    const branchTarget = (p, end) => {
+      const expression2 = p.part.wholeScalar.expression;
+      if (expression2.type === "relativeReference" && isReferenceExpressionNode(expression2)) {
+        const r = frame.reference(expression2, end);
+        if (r.kind === "error" && (expression2.direction === -1 || frame.stageName === "emitProgram")) {
+          throw r.error;
+        }
+        return r.kind === "resolved" ? r.value : 0;
+      }
+      return read(p, true);
+    };
+    const lexicalWidth = (p) => {
+      const digits = p?.expanded.generated ? p.digits : p?.part.leadingHexDigits ?? 0;
+      return digits > 0 && digits <= 2 ? 1 : 2;
+    };
+    const implied2 = code("imp");
+    if (implied2 !== void 0) {
+      write(implied2);
+      return choose("implied", 1);
+    }
+    if (!emit) {
+      if (families2(op3, "TCALL PUSH POP MUL DIV")) {
+        return choose("fixed", 1);
+      }
+      if (code("rel") !== void 0 || families2(syntax2.bitFamily ?? "", "SET CLR")) {
+        return choose("fixed", 2);
+      }
+      if (families2(syntax2.bitFamily ?? "", "BBS BBC OR AND EOR MOV NOT") || families2(op3, "CALL JMP CBNE TSET TCLR")) {
+        return choose("fixed", 3);
+      }
+      if (op3 === "DBNZ") {
+        return choose("branch", reg(a, "y") ? 2 : 3);
+      }
+      if (op3 === "PCALL" || families2(op3, "INCW DECW CMPW ADDW SUBW MOVW")) {
+        return choose("fixed", 2);
+      }
+      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
+        return choose(
+          "shift",
+          a?.mode === "register" && families2(a.register, "a x y") ? 1 : 1 + lexicalWidth(a)
+        );
+      }
+      if (op3 === "MOV") {
+        const pair = a && b && (a.mode === "register" && b.mode === "register" && ["x,a", "a,x", "x,sp", "sp,x", "a,y", "y,a"].includes(a.register + "," + b.register) || a.register === "x" && families2(a.mode, "post indirectRegister") && reg(b, "a") || b.register === "x" && families2(b.mode, "post indirectRegister") && reg(a, "a"));
+        if (pair) {
+          return choose("move", 1);
+        }
+        if (a && b && a.mode === "register" && families2(a.register, "a x y") && b.mode === "immediate") {
+          return choose("move", 2);
+        }
+        if (a && b && literal(a) && literal(b) && plain(a) && plain(b) || a && b && literal(a) && plain(a) && b.mode === "immediate") {
+          return choose("move", 3);
+        }
+        if (a && b && a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
+          return choose("move", 3);
+        }
+        if (a?.part.parenthesizedHex || b?.part.parenthesizedHex) {
+          return choose("move", 2);
+        }
+        const memory = a && (a.expanded.generated || a.part.containsDollar) ? a : b;
+        return choose(
+          "move",
+          memory && (memory.expanded.generated || memory.part.containsDollar) ? 1 + lexicalWidth(memory) : 2
+        );
+      }
+      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
+        if (reg(a, "x") || reg(a, "y")) {
+          return choose("alu", b?.mode === "immediate" ? 2 : 1 + lexicalWidth(b));
+        }
+        if (a?.mode === "indirectRegister" && a.register === "x" && b?.mode === "indirectRegister" && b.register === "y") {
+          return choose("alu", 1);
+        }
+        if (a && b && literal(a) && plain(a) && (b.mode === "immediate" || literal(b) && plain(b))) {
+          return choose("alu", 3);
+        }
+        if (a && b && a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
+          return choose("alu", 3);
+        }
+        if (!reg(a, "a")) {
+          return choose("alu", 2);
+        }
+        if (b?.mode === "indirectRegister" && b.register === "x") {
+          return choose("alu", 1);
+        }
+        if (b && families2(b.mode, "immediate indirectX indirectY")) {
+          return choose("alu", 2);
+        }
+        return choose("alu", b?.mode === "indexedY" ? 3 : 1 + (b?.hex ? b.width : lexicalWidth(b)));
+      }
+    }
+    if (n === 1 && a) {
+      if (code("rel") !== void 0) {
+        write(code("rel"));
+        const target = branchTarget(a, frame.currentAddress() + 1);
+        const offset = target - frame.currentAddress() - 1;
+        write(frame.stageName === "emitProgram" ? offset & 255 : 255);
+        return choose("relative", 2);
+      }
+      if (syntax2.bitFamily === "SET" || syntax2.bitFamily === "CLR") {
+        const bit2 = a.part.bit ?? syntax2.bit;
+        if (bit2 === void 0) {
+          return choose("unknown", 0);
+        }
+        const base = syntax2.bitFamily === "SET" ? 2 : 18;
+        write(bit2 << 5 | base);
+        write((a.part.bitValue ?? prefix(a)) & 255);
+        return choose("direct-bit", 2);
+      }
+      if (op3 === "TCALL") {
+        const value = a.expanded.generated ? NaN : a.part.decimalPrefix ?? NaN;
+        if (!Number.isInteger(value) || value < 0 || value > 15) {
+          return choose("unknown", 0);
+        }
+        write(value << 4 | 1);
+        return choose("tcall", 1);
+      }
+      if (families2(op3, "PUSH POP")) {
+        return output("reg" + a.register.toUpperCase());
+      }
+      if (families2(op3, "CALL PCALL JMP")) {
+        let byte = op3 === "CALL" ? 63 : 79;
+        if (op3 === "JMP") {
+          byte = a.mode === "indirectX" ? 31 : 95;
+        }
+        write(byte);
+        write(numeric(a, op3 !== "JMP" || a.mode !== "indirectX", true), op3 === "PCALL" ? 1 : 2);
+        return choose("call", op3 === "PCALL" ? 2 : 3);
+      }
+      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
+        if (reg(a, "a") || (op3 === "INC" || op3 === "DEC") && (reg(a, "x") || reg(a, "y"))) {
+          return output("reg" + a.register.toUpperCase());
+        }
+        const valueWidth3 = (prefix(a) & 65535) <= 255 ? 1 : 2;
+        const w = syntax2.width === void 0 ? valueWidth3 : width2(a);
+        const indexed = a.mode === "indexedX";
+        let mode3 = w === 1 ? "dp" : "abs";
+        if (indexed && w === 1) {
+          mode3 = "dpx";
+        }
+        return output(mode3, [{ value: prefix(a) & 65535, width: w }]);
+      }
+      if (op3 === "INCW" || op3 === "DECW") {
+        return output("dpWord", [{ value: prefix(a) & 255, width: 1 }]);
+      }
+      if (families2(op3, "DAA DAS XCN") && reg(a, "a")) {
+        return output("regA");
+      }
+      if (op3 === "MUL" && reg(a, "ya")) {
+        return output("regYA");
+      }
+    }
+    if (n === 2 && a && b) {
+      if (syntax2.bitFamily === "BBS" || syntax2.bitFamily === "BBC") {
+        const bit2 = a.part.bit ?? syntax2.bit;
+        if (bit2 === void 0) {
+          return choose("unknown", 0);
+        }
+        write(bit2 << 5 | (syntax2.bitFamily === "BBS" ? 3 : 19));
+        write((a.part.bitValue ?? prefix(a)) & 255);
+        let offset = 255;
+        if (frame.stageName === "emitProgram") {
+          offset = read(b, true) - frame.currentAddress() - 1;
+        }
+        write(offset & 255);
+        return choose("bit-branch", 3);
+      }
+      if (op3 === "DBNZ" || op3 === "CBNE") {
+        const y = op3 === "DBNZ" && reg(a, "y"), size = y ? 2 : 3;
+        const expression2 = b.part.wholeScalar.expression;
+        if (expression2.type === "binary" && (expression2.operator === "+" || expression2.operator === "-") && expression2.left.type === "literal" && !expression2.parenthesized && !expression2.left.parenthesized && isReferenceExpressionNode(expression2.right)) {
+          const reference2 = frame.reference(expression2.right);
+          if (reference2.kind === "error") {
+            throw reference2.error;
+          }
+          if (reference2.kind === "missing" && expression2.right.type === "identifier") {
+            throw new Error(`Error: Label '${expression2.right.name}' not found.`);
+          }
+        }
+        const target = read(b, true), offset = target - frame.currentAddress() - size;
+        if (frame.stageName === "emitProgram" && (offset < -128 || offset > 127)) {
+          throw frame.error(`Branch target out of range (${offset})`);
+        }
+        let byte = op3 === "DBNZ" ? 110 : 46;
+        if (y) {
+          byte = 254;
+        } else if (op3 === "CBNE" && a.mode === "indexedX") {
+          byte = 222;
+        }
+        write(byte);
+        if (!y) {
+          write(prefix(a) & 255);
+        }
+        write(offset & 255);
+        return choose("compare-branch", size);
+      }
+      if (op3 === "DIV" && reg(a, "ya") && reg(b, "x")) {
+        return output("regYAX");
+      }
+      if (op3 === "CMP" && (reg(a, "x") || reg(a, "y"))) {
+        const name4 = a.register;
+        if (b.mode === "immediate") {
+          return output(name4 + "Imm", [{ value: filtered(b) & 255, width: 1 }]);
+        }
+        const w = width2(b);
+        return output(name4 + (w === 1 ? "Dp" : "Abs"), [{ value: prefix(b) & 65535, width: w }]);
+      }
+      if (op3 === "MOV" && (reg(a, "x") || reg(a, "y")) && b.mode === "immediate") {
+        write(code(a.register + "Imm"));
+        write(numeric(b) & 255);
+        return choose("register-immediate", 2);
+      }
+      if (families2(op3, "ADC SBC AND OR EOR CMP") && reg(a, "a")) {
+        if (b.mode === "indirectRegister" && b.register === "x") {
+          return output("aIndX");
+        }
+        let mode3 = "aAbs", w = 2;
+        const value = address3(b);
+        if (b.mode === "immediate") {
+          mode3 = "aImm";
+          w = 1;
+        } else if (b.mode === "indirectX") {
+          mode3 = "aDpxi";
+          w = 1;
+        } else if (b.mode === "indirectY") {
+          mode3 = "aDpiy";
+          w = 1;
+        } else if (b.mode === "indexedY") {
+          mode3 = "aAby";
+        } else if (b.mode === "indexedX") {
+          w = width2(b);
+          mode3 = w === 1 ? "aDpx" : "aAbx";
+        } else {
+          w = width2(b);
+          mode3 = w === 1 ? "aDp" : "aAbs";
+        }
+        return output(mode3, [{ value, width: w }]);
+      }
+      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
+        if (a.mode === "indirectRegister" && a.register === "x" && b.mode === "indirectRegister" && b.register === "y") {
+          return output("xy");
+        }
+        if (literal(a) && plain(a) && b.mode === "immediate") {
+          write(code("dpImm"));
+          write(numeric(b) & 255);
+          write(prefix(a) & 255);
+          return choose("direct-immediate", 3);
+        }
+        if (literal(a) && literal(b) && (plain(a) && plain(b) || a.mode === "parentheses" && b.mode === "parentheses")) {
+          return output("dpDp", [
+            { value: (b.mode === "parentheses" ? b.part.baseHex : prefix(b)) & 255, width: 1 },
+            { value: (a.mode === "parentheses" ? a.part.baseHex : prefix(a)) & 255, width: 1 }
+          ]);
+        }
+      }
+      if ((op3 === "TSET" || op3 === "TCLR") && reg(b, "a")) {
+        return output("absA", [{ value: prefix(a) & 65535, width: 2 }]);
+      }
+      if (families2(op3, "CMPW ADDW SUBW MOVW") && reg(a, "ya") && b.hex && b.digits <= 2 && plain(b)) {
+        return output("yaDp", [{ value: prefix(b) & 255, width: 1 }]);
+      }
+      if (op3 === "MOVW" && reg(b, "ya") && a.hex && a.digits <= 2 && plain(a)) {
+        return output("dpYa", [{ value: prefix(a) & 255, width: 1 }]);
+      }
+      if (op3 === "MOV") {
+        if (a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
+          return output("dpDp", [
+            { value: b.part.baseHex & 255, width: 1 },
+            { value: a.part.baseHex & 255, width: 1 }
+          ]);
+        }
+        const pair = {
+          "x,a": "regXA",
+          "a,x": "regAX",
+          "x,sp": "regXSP",
+          "sp,x": "regSPX",
+          "a,y": "regAY",
+          "y,a": "regYA2"
+        };
+        if (a.mode === "register" && b.mode === "register" && pair[a.register + "," + b.register]) {
+          return output(pair[a.register + "," + b.register]);
+        }
+        if (a.register === "x" && (a.mode === "post" || a.mode === "indirectRegister") && reg(b, "a")) {
+          return output(a.mode === "post" ? "regPostXA" : "indXA");
+        }
+        if (b.register === "x" && (b.mode === "post" || b.mode === "indirectRegister") && reg(a, "a")) {
+          return output(b.mode === "post" ? "regAPostX" : "regAIndX");
+        }
+        if (reg(a, "a") && b.mode === "immediate") {
+          write(code("aImm"));
+          write(filtered(b) & 255);
+          return choose("immediate", 2);
+        }
+        if (literal(a) && plain(a) && b.mode === "immediate") {
+          write(code("dpImm"));
+          write(filtered(b) & 255);
+          write(prefix(a) & 255);
+          return choose("direct-immediate", 3);
+        }
+        if (literal(a) && literal(b) && plain(a) && plain(b)) {
+          return output("dpDp", [
+            { value: (b.mode === "parentheses" ? b.part.baseHex : prefix(b)) & 255, width: 1 },
+            { value: (a.mode === "parentheses" ? a.part.baseHex : prefix(a)) & 255, width: 1 }
+          ]);
+        }
+        const load = a.mode === "register", memory = load ? b : a, register5 = load ? a : b;
+        if (register5.mode === "register" && families2(register5.register, "a x y")) {
+          const m = memory.mode, r = register5.register;
+          let mode3 = "", w = width2(memory), value = (memory.expanded.generated ? memory.expanded.value : memory.part.baseHex) & 65535;
+          if (m === "indirectX" && r === "a" && memory.hex) {
+            mode3 = load ? "aDpxi" : "dpxiA";
+            w = 1;
+          } else if (m === "indirectY" && r === "a" && memory.hex) {
+            mode3 = load ? "aDpiy" : "dpiyA";
+            w = 1;
+          } else if (m === "indexedX" || m === "indexedY") {
+            if (!(memory.hex && m === "indexedX" && r === "a")) {
+              value = numeric(memory);
+            }
+            w = width2(memory);
+            if (r === "a") {
+              if (m === "indexedY") {
+                mode3 = load ? "aAby" : "abyA";
+              } else {
+                if (load) {
+                  mode3 = w === 1 ? "aDpx" : "aAbx";
+                } else {
+                  mode3 = w === 1 ? "dpxA" : "abxA";
+                }
+              }
+            } else if (r === "x" && m === "indexedY") {
+              mode3 = load ? "xDpy" : "dpyX";
+            } else if (r === "y" && m === "indexedX") {
+              mode3 = load ? "yDpx" : "dpxY";
+            }
+          } else if (plain(memory) && memory.mode !== "register") {
+            if (!memory.hex) {
+              value = numeric(memory, true);
+              w = memory.width;
+            }
+            if (load) {
+              mode3 = r + (w === 1 ? "Dp" : "Abs");
+            } else {
+              mode3 = (w === 1 ? "dp" : "abs") + r.toUpperCase();
+            }
+            if (!load && r === "a" && w === 2) {
+              mode3 = "absRegA";
+            }
+          }
+          if (mode3) {
+            return output(mode3, [{ value, width: w }]);
+          }
+        }
+      }
+    }
+    if (syntax2.bitFamily && families2(syntax2.bitFamily, "OR AND EOR MOV NOT") && n >= 1 && n <= 3) {
+      const family2 = syntax2.bitFamily;
+      let mem, toCarry = true, bit2 = syntax2.bit;
+      if (family2 === "MOV") {
+        if (reg(a, "c")) {
+          mem = b;
+        } else if (reg(b, "c")) {
+          mem = a;
+          toCarry = false;
+        } else if (n === 1) {
+          mem = a;
+        }
+      } else if (family2 === "NOT") {
+        if (n === 1) {
+          mem = a;
+        } else if (reg(a, "c")) {
+          mem = b;
+        } else if (reg(b, "c")) {
+          mem = a;
+        } else {
+          mem = a;
+          bit2 = b?.part.decimalPrefix;
+        }
+      } else if (reg(a, "c")) {
+        mem = b;
+      } else if (reg(b, "c")) {
+        mem = a;
+      }
+      if (mem) {
+        bit2 = mem.part.bit ?? bit2;
+        if (n === 3) {
+          bit2 = parts2[2].part.decimalPrefix;
+        }
+        if (bit2 !== void 0 && Number.isInteger(bit2) && bit2 >= 0 && bit2 <= 7) {
+          let byte = 234;
+          if (family2 === "OR") {
+            byte = mem.part.invert ? 42 : 10;
+          } else if (family2 === "AND") {
+            byte = mem.part.invert ? 106 : 74;
+          } else if (family2 === "EOR") {
+            byte = 138;
+          } else if (family2 === "MOV") {
+            byte = toCarry ? 170 : 202;
+          }
+          const value = mem.part.bitValue ?? (mem.expanded.generated ? mem.expanded.value : numeric(mem, true));
+          write(byte);
+          write(value & 255);
+          write(value >> 8 & 255 | (bit2 & 7) << 5);
+          return choose("memory-bit", 3);
+        }
+      }
+    }
+    if (emit && syntax2.bitFamily === "MOV" && n === 2 && a) {
+      if (frame.bindingFailure?.reason === "other") {
+        throw new Error(frame.bindingFailure.message);
+      }
+      const display = parts2.map(
+        (p) => p.expanded.generated ? (p.part.plan.immediate ? "#$" : "$") + p.expanded.value.toString(16).toUpperCase() : p.part.wholeDisplay
+      ).join(",");
+      let compound = a.part.compound;
+      if (parts2.some((p) => p.expanded.generated)) {
+        const expression2 = compound.expression;
+        if (a.expanded.generated && frame.stageName === "emitProgram") {
+          throw new Error("Invalid number: " + display);
+        }
+        if (expression2.type === "error") {
+          compound = {
+            ...compound,
+            expression: {
+              ...expression2,
+              value: display,
+              message: "Invalid input: " + display.slice(display.indexOf(","))
+            }
+          };
+        }
+      }
+      const value = frame.evaluate(compound, "beforeOpcode").value;
+      write(170);
+      write(value & 255);
+      write(value >> 8 & 255 | (syntax2.bit ?? 0) << 5);
+      return choose("compound-bit", 3);
+    }
+    return choose("unknown", emit ? 0 : 1);
+  }
+  /** Matrix-driven object emission covers all hardware forms without interpreting provisional values. */
+  runModule(frame, context) {
+    const syntax2 = spcSyntax(frame.instruction.operands).spc700;
+    if (syntax2.suffixError || syntax2.width !== void 0 && syntax2.width > 2) {
+      throw frame.error("SPC700 address width must be byte or word.");
+    }
+    const instruction = new RelocatableInstruction(frame, context);
+    const parts2 = syntax2.parts;
+    const op3 = syntax2.mnemonic;
+    if (op3 === "TCALL") {
+      if (parts2.length !== 1) {
+        throw frame.error("TCALL requires one table index.");
+      }
+      const index = frame.constant(parts2[0].scalar, "TCALL table index");
+      if (index < 0 || index > 15) {
+        throw frame.error("TCALL index must be 0..15.");
+      }
+      return instruction.opcode(index << 4 | 1).finish("tableCall");
+    }
+    if (["SET", "CLR", "BBS", "BBC"].includes(syntax2.bitFamily ?? "")) {
+      const family2 = syntax2.bitFamily;
+      const branch = family2 === "BBS" || family2 === "BBC";
+      if (parts2.length !== (branch ? 2 : 1)) {
+        throw frame.error(`${op3} has an invalid operand count.`);
+      }
+      const bit2 = parts2[0].bit ?? syntax2.bit;
+      if (bit2 === void 0 || bit2 < 0 || bit2 > 7) {
+        throw frame.error("Direct bit index must be 0..7.");
+      }
+      let opcode = family2 === "SET" ? 2 : 18;
+      if (branch) {
+        opcode = family2 === "BBS" ? 3 : 19;
+      }
+      instruction.opcode(opcode | bit2 << 5).field(parts2[0].scalar, { width: 1, kind: "directPage", addressWidth: 16 });
+      if (branch) {
+        instruction.field(parts2[1].wholeScalar, {
+          width: 1,
+          kind: "relative",
+          signed: true,
+          addressWidth: 16,
+          wrapWidth: 16
+        });
+      }
+      return instruction.finish(branch ? "directBitRelative" : "directBit");
+    }
+    const candidates = modulePatterns.filter(
+      (pattern2) => pattern2.specification.mnemonic === op3 && pattern2.parts.length === parts2.length && pattern2.parts.every((part, index) => moduleOperandsMatch(part, parts2[index]))
+    );
+    const widthScore = (pattern2) => {
+      let score = 0;
+      for (let index = 0; index < parts2.length; index++) {
+        const expected = pattern2.parts[index];
+        if (expected.shape?.kind !== "memory" || "kind" in expected.shape.address || expected.shape.bit) {
+          continue;
+        }
+        const name4 = expected.shape.address.expression;
+        if (name4.type !== "identifier" || name4.name !== "dp" && name4.name !== "addr") {
+          continue;
+        }
+        const preferred = syntax2.width ?? parts2[index].scalar.width.literalBytes ?? 2;
+        const width2 = name4.name === "dp" ? 1 : 2;
+        if (preferred === width2) {
+          score++;
+        } else if (syntax2.width !== void 0) {
+          return -1;
+        }
+      }
+      return score;
+    };
+    const pattern = candidates.filter((candidate) => widthScore(candidate) >= 0).toSorted((a, b) => widthScore(b) - widthScore(a)).at(0);
+    if (!pattern) {
+      throw frame.error(`${op3} has no matching relocatable SPC700 operand form.`);
+    }
+    const spec = pattern.specification;
+    instruction.opcode(spec.opcode[0]);
+    let fields2 = parts2.map((part, index) => ({ part, expected: pattern.parts[index] })).filter(
+      ({ part }) => part.shape?.kind === "immediate" || part.shape?.kind === "memory" && !("kind" in part.shape.address)
+    );
+    if (spec.mode === spc700Modes.dpDp.id || spec.mode === spc700Modes.dpImm.id) {
+      fields2 = fields2.toReversed();
+    }
+    for (const { part, expected } of fields2) {
+      const shape = part.shape;
+      if (shape?.kind === "memory" && shape.bit) {
+        const address3 = frame.compileLink(part.scalar);
+        const bit2 = frame.constant(shape.bit.selector, "Memory bit index");
+        if (bit2 < 0 || bit2 > 7) {
+          throw frame.error("Memory bit index must be 0..7.");
+        }
+        const packed = linkBinary(
+          "|",
+          linkBinary("&", address3, linkConstant(8191)),
+          linkConstant(bit2 << 13)
+        );
+        instruction.field(packed, {
+          width: 2,
+          minimum: 0,
+          checks: [{ expression: address3, minimum: 0, maximum: 8191 }]
+        });
+        continue;
+      }
+      const expectedShape = expected.shape;
+      let name4 = "const";
+      if (expectedShape?.kind === "memory" && !("kind" in expectedShape.address) && expectedShape.address.expression.type === "identifier") {
+        name4 = expectedShape.address.expression.name;
+      }
+      const width2 = name4 === "addr" ? 2 : 1;
+      let kind = "absolute";
+      if (name4 === "label") {
+        kind = "relative";
+      }
+      if (name4 === "dp") {
+        kind = "directPage";
+      }
+      if (name4 === "upage") {
+        kind = "upperPage";
+      }
+      instruction.field(part.scalar, {
+        width: width2,
+        kind,
+        signed: name4 === "label",
+        addressWidth: 16,
+        wrapWidth: 16
+      });
+    }
+    const size = instruction.finish(spec.mode);
+    if (size !== spec.minimumSize) {
+      throw frame.error(`Relocatable ${op3} disagrees with the shared opcode size.`);
+    }
+    return size;
+  }
+};
+function moduleOperandsMatch(expected, actual) {
+  const a = actual.shape;
+  const e = expected.shape;
+  if (!a || !e || a.kind !== e.kind) {
+    return false;
+  }
+  if (a.kind === "register" && e.kind === "register") {
+    return moduleRegister(a.name) === moduleRegister(e.name);
+  }
+  if (a.kind === "immediate") {
+    return true;
+  }
+  if (a.kind !== "memory" || e.kind !== "memory") {
+    return false;
+  }
+  if (a.delimiter !== e.delimiter || a.index?.register !== e.index?.register || a.index?.position !== e.index?.position || !!a.postIncrement !== !!e.postIncrement || !!a.bit !== !!e.bit) {
+    return false;
+  }
+  if (a.bit && e.bit && a.bit.inverted !== e.bit.inverted) {
+    return false;
+  }
+  if ("kind" in a.address || "kind" in e.address) {
+    return "kind" in a.address && "kind" in e.address && a.address.name === e.address.name;
+  }
+  return true;
+}
+
+// packages/plugin-snes/src/asar/compatibility.ts
+var ASAR_COMPAT_NO_OP_DIRECTIVES = [
+  "fastrom",
+  "dpbase",
+  "warnings",
+  "print",
+  "warn",
+  "autoclean",
+  "autoclear",
+  "includefrom",
+  "asar",
+  "reset",
+  "{",
+  "}"
+];
+var assertMapperAvailable = (inSpcblock) => {
+  if (inSpcblock) {
+    throw new Error("Mapper directives are unavailable inside spcblock.");
+  }
+};
+var applyMapperSelection = (state, mapper) => {
+  state.mapper = mapper;
+  if (mapper === "norom") {
+    state.checksumEnabled = false;
+  }
+};
+var isFreespaceAvailable = (mapper) => mapper !== "norom";
+var encodeSuperFxMoveShortAddress = (addrVal, mode3 = "hardware") => {
+  if (mode3 === "asar") {
+    return addrVal & 255;
+  }
+  return addrVal >> 1 & 255;
+};
+var getChecksumHeaderOffset = (mapper) => {
+  if (["lorom", "sfxrom", "sa1rom", "bigsa1rom"].includes(mapper)) {
+    return 32704;
+  }
+  return 65472;
+};
+var calculateHeaderChecksum = (romdata, mode3) => {
+  const romLength = romdata.length;
+  if (romLength === 0) {
+    return 0;
+  }
+  let checksum = 0;
+  if (mode3 === "simple" || (romLength & romLength - 1) === 0) {
+    for (let i = 0; i < romLength; i++) {
+      checksum += romdata[i] & 255;
+    }
+    return checksum & 65535;
+  }
+  let bitround = 1;
+  while (bitround < romLength) {
+    bitround <<= 1;
+  }
+  const firstPart = bitround >> 1;
+  const secondPart = romLength - firstPart;
+  const repeatCount = Math.floor(firstPart / secondPart);
+  let secondPartSum = 0;
+  for (let i = 0; i < firstPart; i++) {
+    checksum += romdata[i] & 255;
+  }
+  for (let i = firstPart; i < romLength; i++) {
+    secondPartSum += romdata[i] & 255;
+  }
+  return checksum + secondPartSum * repeatCount & 65535;
+};
+var shouldRedirectOrgToSpcblock = (spcInlineCompatMode) => spcInlineCompatMode;
+var shouldEnableSpcInlineCompat = (architecture) => architecture === "spc700-inline";
+var shouldUseNoromAddressing = (architecture) => architecture === "spc700-raw";
+var shouldAutoCloseSpcblock = (spcInlineCompatMode, inSpcblock) => spcInlineCompatMode && inSpcblock;
+var shouldEndifCloseInnermostWhile = (currentLoopType, currentLoopStartLine, currentIfStartLine) => currentLoopType === "while" && (currentIfStartLine === void 0 || (currentLoopStartLine ?? -1) >= currentIfStartLine);
+
+// packages/plugin-snes/src/architectures/superfx-encodings.ts
+var hasOwn = (obj, key3) => Object.hasOwn(obj, key3);
+var ALT1 = 61;
+var ALT2 = 62;
+var ALT3 = 63;
+var IMPLIED_OPCODES = {
+  STOP: 0,
+  NOP: 1,
+  CACHE: 2,
+  LSR: 3,
+  ROL: 4,
+  LOOP: 60,
+  ALT1,
+  ALT2,
+  ALT3,
+  PLOT: 76,
+  SWAP: 77,
+  COLOR: 78,
+  NOT: 79,
+  MERGE: 112,
+  SBK: 144,
+  SEX: 149,
+  ASR: 150,
+  ROR: 151,
+  LOB: 158,
+  FMULT: 159,
+  HIB: 192,
+  GETC: 223,
+  GETB: 239
+};
+var PREFIXED_OPCODES = {
+  RPIX: { prefix: ALT1, opcode: 76 },
+  CMODE: { prefix: ALT1, opcode: 78 },
+  DIV2: { prefix: ALT1, opcode: 150 },
+  LMULT: { prefix: ALT1, opcode: 159 },
+  GETBH: { prefix: ALT1, opcode: 239 },
+  RAMB: { prefix: ALT2, opcode: 223 },
+  GETBL: { prefix: ALT2, opcode: 239 },
+  ROMB: { prefix: ALT3, opcode: 223 },
+  GETBS: { prefix: ALT3, opcode: 239 }
+};
+var SHORT_BRANCH_OPCODES = {
+  BRA: 5,
+  BGE: 6,
+  BLT: 7,
+  BNE: 8,
+  BEQ: 9,
+  BPL: 10,
+  BMI: 11,
+  BCC: 12,
+  BCS: 13,
+  BVC: 14,
+  BVS: 15
+};
+var REGISTER_OPS = {
+  TO: { base: 16 },
+  WITH: { base: 32 },
+  ADD: { base: 80 },
+  SUB: { base: 96 },
+  AND: { base: 112, min: 1, max: 15 },
+  MULT: { base: 128 },
+  JMP: { base: 144, min: 8, max: 13 },
+  FROM: { base: 176 },
+  OR: { base: 192, min: 1, max: 15 },
+  INC: { base: 208, min: 0, max: 14 },
+  DEC: { base: 224, min: 0, max: 14 },
+  ADC: { prefix: ALT1, base: 80 },
+  SBC: { prefix: ALT1, base: 96 },
+  BIC: { prefix: ALT1, base: 112, min: 1, max: 15 },
+  UMULT: { prefix: ALT1, base: 128 },
+  LJMP: { prefix: ALT1, base: 144, min: 8, max: 13 },
+  XOR: { prefix: ALT1, base: 192, min: 1, max: 15 },
+  CMP: { prefix: ALT3, base: 96 }
+};
+var IMMEDIATE_OPS = {
+  LINK: { base: 144, min: 1, max: 4 },
+  ADD: { prefix: ALT2, base: 80 },
+  SUB: { prefix: ALT2, base: 96 },
+  AND: { prefix: ALT2, base: 112, min: 1, max: 15 },
+  MULT: { prefix: ALT2, base: 128 },
+  OR: { prefix: ALT2, base: 192, min: 1, max: 15 },
+  ADC: { prefix: ALT3, base: 80 },
+  BIC: { prefix: ALT3, base: 112, min: 1, max: 15 },
+  UMULT: { prefix: ALT3, base: 128 },
+  XOR: { prefix: ALT3, base: 192, min: 1, max: 15 }
+};
+var INDIRECT_OPS = {
+  STW: { base: 48, min: 0, max: 11 },
+  LDW: { base: 64, min: 0, max: 11 },
+  STB: { prefix: ALT1, base: 48, min: 0, max: 11 },
+  LDB: { prefix: ALT1, base: 64, min: 0, max: 11 }
+};
+
+// packages/plugin-snes/src/architectures/typed-superfx.ts
+var shortRam = (value) => (value & 1) === 0 && value < 512;
+var signedByte2 = (value) => (value & 65535) < 128 || (value & 65535) >= 65408;
+var TypedSuperFx = class {
+  /**
+   * Creates a Super FX encoder with optional Asar short-RAM MOVE dialect.
+   * @param asarMoveShortAddress When true, auto-MOVE stores the raw RAM byte instead of `addr >> 1`.
+   */
+  constructor(asarMoveShortAddress = () => false) {
+    this.asarMoveShortAddress = asarMoveShortAddress;
+  }
+  asarMoveShortAddress;
+  /** Relocatable object emission covers automatic MOVE and branch forms. */
+  supportsRelocatable = true;
+  /** Operand binding failures surface at the final read, not during width collection. */
+  deferOperandBindingErrors = true;
+  /**
+   * Records per-part width observations before whole-operand classification.
+   * @param frame Active resolution frame for the occurrence.
+   */
+  prepare(frame) {
+    if (frame.isRelocatable) {
+      frame.choose("superfx-module-preparation", 0);
+      return;
+    }
+    const syntax2 = superFxSyntax(frame.instruction.operands).superfx;
+    if (syntax2.parts.length === 0) {
+      frame.choose("superfx-preparation", 0);
+      return;
+    }
+    const parts2 = syntax2.parts.map((part) => expandOperandPlan(part.expansion, frame));
+    if (parts2.length !== 1 || !syntax2.parts[0].expansion.native) {
+      expandOperandPlan(syntax2.whole, frame);
+    }
+    chooseOperandPreparation(frame, "superfx-preparation", parts2);
+  }
+  /**
+   * Returns the byte size chosen for the current instruction form.
+   * @param frame Active resolution frame for the occurrence.
+   * @returns Encoded instruction length in bytes.
+   */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /**
+   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
+   * @param frame Active resolution frame for the occurrence.
+   * @param context Emission sink and diagnostics for the emit pass.
+   * @returns True when a recognized form produced bytes.
+   */
+  encode(frame, context) {
+    return this.run(frame, context) > 0;
+  }
+  /** The same ordered form selection drives sizing and emission; speculative reads occur only for auto forms. */
+  run(frame, context) {
+    if (frame.isRelocatable) {
+      return this.runModule(frame, context);
+    }
+    const syntax2 = superFxSyntax(frame.instruction.operands).superfx;
+    const { mnemonic: op3, parts: parts2 } = syntax2;
+    const emit = !!context;
+    if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
+      if (emit && parts2.length !== 0) {
+        throw frame.error(`${op3} does not take operands`);
+      }
+      let size = 1, form = "implied";
+      if (hasOwn(IMPLIED_OPCODES, op3)) {
+        context?.emission.write1(IMPLIED_OPCODES[op3]);
+      } else {
+        context?.emission.write1(PREFIXED_OPCODES[op3].prefix);
+        context?.emission.write1(PREFIXED_OPCODES[op3].opcode);
+        size = 2;
+        form = "prefixed";
+      }
+      frame.choose(form, size);
+      return size;
+    }
+    const write = (value, width2 = 1) => {
+      if (width2 === 2) {
+        context?.emission.write2(value);
+      } else {
+        context?.emission.write1(value);
+      }
+    };
+    const choose = (form, size) => {
+      frame.choose(form, size);
+      return size;
+    };
+    const range2 = (min, value, max) => {
+      if (emit && (value < min || value > max)) {
+        throw frame.error(`Register out of valid range ${min}-${max}: ${value}`);
+      }
+    };
+    const read = (part, branch = false) => {
+      if (part.expansion.unbound && frame.bindingFailure?.reason === "other") {
+        throw new Error(frame.bindingFailure.message);
+      }
+      const index = parts2.indexOf(part);
+      const state = preparedParts(frame);
+      const expansion = state?.[index];
+      if (expansion?.generated) {
+        const value = frame.stageName !== "emitProgram" && (expansion.value < 0 || !Number.isInteger(expansion.value)) ? 0 : generatedValue(expansion.value);
+        frame.observe(
+          part.scalar,
+          value,
+          emit ? "beforeOpcode" : "sizing",
+          "$" + value.toString(16).toUpperCase()
+        );
+        return value;
+      }
+      let scalar3 = part.scalar;
+      let display = part.display;
+      if (branch) {
+        scalar3 = part.expansion.scalar;
+        display = part.expansion.display;
+      } else if (part.indirectRegister !== null) {
+        scalar3 = {
+          ...scalar3,
+          expression: { type: "identifier", name: "R" + part.indirectRegister }
+        };
+        display = "R" + part.indirectRegister;
+      }
+      try {
+        return frame.evaluate(
+          scalar3,
+          emit ? "beforeOpcode" : "sizing",
+          false,
+          branch ? "math" : "numeric",
+          display
+        ).value;
+      } catch (cause) {
+        if (branch && (part.indirect || scalar3.expression.type === "relativeReference") && frame.stageName !== "emitProgram") {
+          return 0;
+        }
+        throw cause;
+      }
+    };
+    const probe = (part) => {
+      try {
+        return read(part);
+      } catch (cause) {
+        if (emit) {
+          throw cause;
+        }
+        return void 0;
+      }
+    };
+    const registerOp = (encoding, reg) => {
+      range2(encoding.min ?? 0, reg, encoding.max ?? 15);
+      if (encoding.prefix !== void 0) {
+        write(encoding.prefix);
+      }
+      write(encoding.base + reg);
+      return choose("register", encoding.prefix === void 0 ? 1 : 2);
+    };
+    const left = parts2.at(0), right = parts2.at(1);
+    if (parts2.length <= 1 && hasOwn(SHORT_BRANCH_OPCODES, op3)) {
+      if (emit && left) {
+        const value = read(left, true);
+        let offset = value;
+        if (!left.rawOffset) {
+          offset = value - (frame.currentAddress() & 16777215) - 2;
+          if (frame.stageName === "emitProgram" && (offset < -128 || offset > 127)) {
+            throw frame.error(`Branch target out of range (${offset})`);
+          }
+        }
+        write(SHORT_BRANCH_OPCODES[op3]);
+        write(offset & 255);
+      }
+      if (!left && emit) {
+        return choose("unknown", 0);
+      }
+      return choose("branch", 2);
+    }
+    if (parts2.length <= 1) {
+      if (left?.register !== null && left?.register !== void 0 && hasOwn(REGISTER_OPS, op3)) {
+        return registerOp(REGISTER_OPS[op3], left.register);
+      }
+      if (left?.immediate) {
+        const value = read(left);
+        if (value >= 0 && value <= 15 && hasOwn(IMMEDIATE_OPS, op3)) {
+          return registerOp(IMMEDIATE_OPS[op3], value);
+        }
+      }
+      if (left?.indirectRegister !== null && left?.indirectRegister !== void 0 && hasOwn(INDIRECT_OPS, op3)) {
+        return registerOp(INDIRECT_OPS[op3], left.indirectRegister);
+      }
+      return choose("unknown", emit ? 0 : 1);
+    }
+    if (parts2.length !== 2 || !left || !right) {
+      return choose("unknown", emit ? 0 : 1);
+    }
+    const l = left.register, r = right.register, li = left.indirectRegister, ri = right.indirectRegister;
+    if (l !== null && r !== null && (op3 === "MOVE" || op3 === "MOVES")) {
+      if (op3 === "MOVE") {
+        write(32 + r);
+        write(16 + l);
+      } else {
+        write(32 + l);
+        write(176 + r);
+      }
+      return choose("register-pair", 2);
+    }
+    if (l !== null && right.immediate) {
+      let value;
+      if (emit || op3 === "MOVE") {
+        value = probe(right);
+      }
+      if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
+        const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
+        const number3 = value ?? 0;
+        write((short ? 160 : 240) + l);
+        write(number3 & 255);
+        if (!short) {
+          write(number3 >> 8 & 255);
+        }
+        return choose(short ? "ibt" : "iwt", short ? 2 : 3);
+      }
+    }
+    if (li !== null && r !== null || l !== null && ri !== null) {
+      if (op3 === "MOVEB" || op3 === "MOVEW") {
+        const store2 = li !== null;
+        const data = store2 ? li : l;
+        const pointer = store2 ? r : ri;
+        range2(0, pointer, 11);
+        if (data !== 0) {
+          write((store2 ? 176 : 16) + data);
+        }
+        if (op3 === "MOVEB") {
+          write(61);
+        }
+        write((store2 ? 48 : 64) + pointer);
+        return choose("register-memory", (data === 0 ? 0 : 1) + (op3 === "MOVEB" ? 2 : 1));
+      }
+    }
+    const store = r !== null && li === null && left.indirect;
+    if (l !== null || store) {
+      const operand = l !== null ? right : left;
+      const reg = l ?? r;
+      let value;
+      if (emit || op3 === "MOVE") {
+        value = probe(operand);
+      }
+      const load = l !== null;
+      const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
+      if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
+        const number3 = value ?? 0;
+        const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
+        if (emit && op3 === shortOp && (number3 % 2 !== 0 || number3 < 0 || number3 > 510)) {
+          throw frame.error(`Invalid short address ${number3}. Must be even and in range 0..0x1FE`);
+        }
+        if (op3 !== "LEA") {
+          write(load ? 61 : 62);
+        }
+        write((short ? 160 : 240) + reg);
+        if (short) {
+          let byte = number3 >> 1;
+          if (op3 === "MOVE") {
+            byte = encodeSuperFxMoveShortAddress(
+              number3,
+              this.asarMoveShortAddress() ? "asar" : "hardware"
+            );
+          }
+          write(byte);
+        } else {
+          write(number3, 2);
+        }
+        let size = short ? 3 : 4;
+        if (op3 === "LEA") {
+          size = 3;
+        }
+        return choose(short ? "ram-short" : "ram-long", size);
+      }
+    }
+    return choose("unknown", emit ? 0 : 1);
+  }
+  /** Registers are fixed opcode fields; relocatable automatic MOVE forms consistently use long operands. */
+  runModule(frame, context) {
+    const { mnemonic: op3, parts: parts2 } = superFxSyntax(frame.instruction.operands).superfx;
+    const instruction = new RelocatableInstruction(frame, context);
+    const finish = (form) => instruction.finish(form);
+    if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
+      if (parts2.length) {
+        throw frame.error(`${op3} does not take operands.`);
+      }
+      if (hasOwn(IMPLIED_OPCODES, op3)) {
+        instruction.opcode(IMPLIED_OPCODES[op3]);
+      } else {
+        instruction.opcode(PREFIXED_OPCODES[op3].prefix, PREFIXED_OPCODES[op3].opcode);
+      }
+      return finish("implied");
+    }
+    const [left, right] = parts2;
+    if (parts2.length === 1 && hasOwn(SHORT_BRANCH_OPCODES, op3)) {
+      instruction.opcode(SHORT_BRANCH_OPCODES[op3]).field(left.scalar, {
+        width: 1,
+        kind: left.rawOffset ? "absolute" : "relative",
+        signed: true,
+        addressWidth: 24,
+        wrapWidth: 16,
+        minimum: -128,
+        maximum: 127
+      });
+      return finish("branch");
+    }
+    const registerOp = (encoding, reg) => {
+      if (reg < (encoding.min ?? 0) || reg > (encoding.max ?? 15)) {
+        throw frame.error(`Register ${reg} is outside the instruction range.`);
+      }
+      if (encoding.prefix !== void 0) {
+        instruction.opcode(encoding.prefix);
+      }
+      instruction.opcode(encoding.base + reg);
+      return finish("register");
+    };
+    if (parts2.length === 1) {
+      if (left.register !== null && hasOwn(REGISTER_OPS, op3)) {
+        return registerOp(REGISTER_OPS[op3], left.register);
+      }
+      if (left.indirectRegister !== null && hasOwn(INDIRECT_OPS, op3)) {
+        return registerOp(INDIRECT_OPS[op3], left.indirectRegister);
+      }
+      if (left.immediate && hasOwn(IMMEDIATE_OPS, op3)) {
+        return registerOp(
+          IMMEDIATE_OPS[op3],
+          frame.constant(left.scalar, "Opcode-embedded immediate")
+        );
+      }
+    }
+    if (parts2.length !== 2) {
+      throw frame.error(`Unsupported relocatable ${String(op3)} operand tuple.`);
+    }
+    const l = left.register, r = right.register, li = left.indirectRegister, ri = right.indirectRegister;
+    if (l !== null && r !== null && (op3 === "MOVE" || op3 === "MOVES")) {
+      if (op3 === "MOVE") {
+        instruction.opcode(32 + r, 16 + l);
+      } else {
+        instruction.opcode(32 + l, 176 + r);
+      }
+      return finish("register-pair");
+    }
+    if (l !== null && right.immediate && ["MOVE", "IBT", "IWT"].includes(op3)) {
+      const width2 = op3 === "IBT" ? 1 : 2;
+      instruction.opcode((width2 === 1 ? 160 : 240) + l).field(right.scalar, { width: width2, signed: true });
+      return finish(width2 === 1 ? "ibt" : "iwt");
+    }
+    if ((li !== null && r !== null || l !== null && ri !== null) && (op3 === "MOVEB" || op3 === "MOVEW")) {
+      const store2 = li !== null;
+      const data = store2 ? li : l;
+      const pointer = store2 ? r : ri;
+      if (pointer > 11) {
+        throw frame.error("Indirect pointer register must be R0..R11.");
+      }
+      if (data !== 0) {
+        instruction.opcode((store2 ? 176 : 16) + data);
+      }
+      if (op3 === "MOVEB") {
+        instruction.opcode(61);
+      }
+      instruction.opcode((store2 ? 48 : 64) + pointer);
+      return finish("register-memory");
+    }
+    const load = l !== null;
+    const store = r !== null && li === null && left.indirect;
+    if (load || store) {
+      const operand = load ? right : left;
+      const reg = l ?? r;
+      const shortOp = load ? "LMS" : "SMS";
+      const longOp = load ? "LM" : "SM";
+      if (op3 === shortOp || op3 === longOp || op3 === "MOVE" || load && op3 === "LEA") {
+        if (op3 !== "LEA") {
+          instruction.opcode(load ? 61 : 62);
+        }
+        const short = op3 === shortOp;
+        instruction.opcode((short ? 160 : 240) + reg);
+        if (short) {
+          const address3 = frame.compileLink(operand.scalar);
+          instruction.field(linkBinary(">>", address3, linkConstant(1)), {
+            width: 1,
+            minimum: 0,
+            checks: [{ expression: address3, minimum: 0, maximum: 510, alignment: 2 }]
+          });
+        } else {
+          instruction.field(operand.scalar, { width: 2, minimum: 0 });
+        }
+        return finish(short ? "ram-short" : "ram-long");
+      }
+    }
+    throw frame.error(`Unsupported relocatable ${String(op3)} operand tuple.`);
+  }
+};
+
+// packages/assets/src/data-scalar.ts
+function encodeScalarArray(values, options) {
+  const bits = options.width * 8;
+  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
+  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
+  const bytes3 = new Uint8Array(values.length * options.width);
+  values.forEach((value, index) => {
+    let unsigned3 = integer2(value, `Scalar ${index}`, minimum, maximum);
+    if (unsigned3 < 0) {
+      unsigned3 += 2 ** bits;
+    }
+    for (let byte = 0; byte < options.width; byte++) {
+      const position = options.endian === "little" ? byte : options.width - 1 - byte;
+      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
+    }
+  });
+  return bytes3;
+}
+
+// packages/assets/src/data-tagged.ts
+function isRecord21(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function object(value, label) {
+  invariant(isRecord21(value), `${label} must be an object.`);
+  return value;
+}
+function array(value, label) {
+  invariant(Array.isArray(value), `${label} must be an array.`);
+  return value;
+}
+function number(value, label) {
+  invariant(typeof value === "number", `${label} requires a number.`);
+  return value;
+}
+function scalarFormat(value, label) {
+  const options = object(value, label);
+  const width2 = number(options.width, `${label} width`);
+  const { endian, signed: signed2 } = options;
+  invariant(
+    width2 === 1 || width2 === 2 || width2 === 3 || width2 === 4,
+    `${label} width must be 1..4 bytes.`
+  );
+  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
+  invariant(
+    signed2 === void 0 || typeof signed2 === "boolean",
+    `${label} has invalid signedness.`
+  );
+  return { width: width2, endian, signed: signed2 };
+}
+function validatedInteger(value, format2, label) {
+  const bits = format2.width * 8;
+  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
+  return integer2(number(value, label), label, format2.signed ? -max : 0, max - 1);
+}
+function validateRanges(input2, format2, label) {
+  const ranges = Array.from(array(input2, label), (value) => {
+    const range2 = object(value, label);
+    const first = validatedInteger(range2.first, format2, `${label} range start`);
+    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
+    return { first, last };
+  });
+  invariant(ranges.length > 0, `${label} requires at least one range.`);
+  assertDisjoint(ranges, label);
+  return ranges;
+}
+function assertDisjoint(ranges, label) {
+  let previousEnd = -Infinity;
+  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
+    invariant(
+      first <= last && first > previousEnd,
+      `${label} contains an inverted or overlapping range.`
+    );
+    previousEnd = last;
+  }
+}
+function validateLayout(value) {
+  const layout2 = object(value, "Tagged record layout");
+  const tag = scalarFormat(layout2.tag, "Tag");
+  invariant(tag.signed === void 0, "Tags are unsigned.");
+  const variants = array(layout2.variants, "Variants");
+  invariant(variants.length > 0, "Tagged records require variants.");
+  const names = /* @__PURE__ */ new Set();
+  const tags = [];
+  for (const entry of variants) {
+    const variant = object(entry, "Variant");
+    invariant(
+      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
+      "Duplicate or empty variant name."
+    );
+    names.add(variant.name);
+    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
+      tags.push(range2);
+    }
+    const members = /* @__PURE__ */ new Set();
+    const earlierScalars = /* @__PURE__ */ new Map();
+    for (const member of array(variant.fields, `${variant.name} fields`)) {
+      const field = object(member, `${variant.name} field`);
+      invariant(
+        typeof field.name === "string" && field.name.length && !members.has(field.name),
+        `Duplicate or empty field in '${variant.name}'.`
+      );
+      const label = `${variant.name}.${field.name}`;
+      members.add(field.name);
+      const format2 = scalarFormat(field.scalar, label);
+      if (field.when !== void 0) {
+        const when = object(field.when, `${label} condition`);
+        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
+        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
+        validateRanges(when.ranges, selector, label);
+      }
+      switch (field.kind) {
+        case "scalar":
+          if (field.when === void 0) {
+            earlierScalars.set(field.name, format2);
+          }
+          break;
+        case "fixed":
+          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
+          break;
+        case "counted": {
+          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
+          invariant(
+            count2 && !count2.signed,
+            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
+          );
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          break;
+        }
+        case "terminated":
+          integer2(
+            number(field.maxCount, label),
+            `${label} maximum count`,
+            0,
+            ASSET_LIMITS.decodedBytes
+          );
+          validatedInteger(field.terminator, format2, `${label} terminator`);
+          break;
+        default:
+          throw new Error(`Unknown field shape '${label}'.`);
+      }
+    }
+  }
+  assertDisjoint(tags, "Discriminator");
+}
+function includesValue(ranges, value) {
+  return ranges.some(({ first, last = first }) => first <= value && value <= last);
+}
+function isActive(field, values) {
+  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
+}
+function selectVariant(layout2, tag) {
+  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
+}
+function validateRecords(records) {
+  const ids = /* @__PURE__ */ new Set();
+  for (const entry of array(records, "Tagged records")) {
+    const record7 = object(entry, "Tagged record");
+    if (record7.id !== void 0) {
+      invariant(
+        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
+        "Duplicate or invalid tagged record ID."
+      );
+      ids.add(record7.id);
+    }
+    number(record7.tag, "Tag");
+    for (const [name4, field] of Object.entries(object(record7.fields, "Tagged record fields"))) {
+      if (typeof field !== "number") {
+        for (const value of array(field, name4)) {
+          number(value, name4);
+        }
+      }
+    }
+  }
+}
+function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
+  validateLayout(layout2);
+  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+  validateRecords(records);
+  invariant(
+    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
+    "Opaque tail exceeds the owner extent."
+  );
+  const bytes3 = new Uint8Array(byteLength);
+  const end = byteLength - opaqueTail.length;
+  let cursor = 0;
+  const write = (values, scalar3) => {
+    invariant(
+      values.length * scalar3.width <= end - cursor,
+      "Tagged records exceed the owner extent."
+    );
+    for (const value of values) {
+      invariant(typeof value === "number", "Tagged fields require integer elements.");
+    }
+    const packed = encodeScalarArray(values, scalar3);
+    bytes3.set(packed, cursor);
+    cursor += packed.length;
+  };
+  for (const [index, record7] of records.entries()) {
+    const start = cursor;
+    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
+    const variant = selectVariant(layout2, tag);
+    invariant(variant, `Unknown tag ${tag}.`);
+    const active = /* @__PURE__ */ new Map();
+    const local = record7.id ?? `[${index}]`;
+    const recordName = owner ? `${owner}.${local}` : local;
+    if (metadata) {
+      metadata.fields.push({
+        reference: `${recordName}.tag`,
+        offset: cursor,
+        size: layout2.tag.width,
+        expression: String(tag)
+      });
+    }
+    write([tag], layout2.tag);
+    for (const field of variant.fields) {
+      if (!isActive(field, active)) {
+        continue;
+      }
+      const label = `${variant.name}.${field.name}`;
+      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
+      const value = record7.fields[field.name];
+      const offset = cursor;
+      if (field.kind === "scalar") {
+        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
+        write([value], field.scalar);
+      } else {
+        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
+        if (field.kind === "fixed") {
+          invariant(
+            value.length === field.count,
+            `Field '${label}' requires ${field.count} elements.`
+          );
+        } else {
+          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
+          if (field.kind === "counted") {
+            invariant(
+              value.length === active.get(field.countField),
+              `Field '${label}' does not match its count.`
+            );
+          } else {
+            invariant(
+              !value.includes(field.terminator),
+              `Field '${label}' contains its terminator.`
+            );
+          }
+        }
+        write(value, field.scalar);
+        if (field.kind === "terminated") {
+          write([field.terminator], field.scalar);
+        }
+      }
+      if (metadata && cursor > offset) {
+        const sizesLayout = variant.fields.some(
+          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
+        );
+        metadata.fields.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: cursor - offset,
+          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
+          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
+        });
+      }
+      if (metadata && record7.id && cursor === offset) {
+        metadata.regions.push({
+          reference: `${recordName}.fields.${field.name}`,
+          offset,
+          size: 0
+        });
+      }
+      active.set(field.name, value);
+    }
+    for (const key3 of Object.keys(record7.fields)) {
+      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
+    }
+    if (metadata && record7.id) {
+      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
+    }
+  }
+  invariant(
+    cursor === end,
+    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
+  );
+  bytes3.set(opaqueTail, end);
+  return bytes3;
+}
+var taggedRecordEncoder = {
+  id: "uttori.data.tagged-records",
+  version: "1.0.0",
+  inputKinds: ["tagged-records"],
+  primaryOutput: "data",
+  encode(document2, options, resources2) {
+    invariant(
+      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
+      "Unknown tagged record option."
+    );
+    const { layout: layoutPath, byteLength } = options;
+    invariant(
+      typeof layoutPath === "string" && layoutPath.length > 0,
+      "Tagged records require a layout path."
+    );
+    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
+    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
+    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
+    invariant(
+      resource && resource.mediaType === "application/json",
+      "Tagged layout must be a JSON resource."
+    );
+    const definition = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
+    );
+    const layout2 = object(definition, "Tagged layout");
+    invariant(
+      layout2.kind === "tagged-record-layout" && layout2.version === 1,
+      "Expected a version 1 tagged record layout."
+    );
+    validateLayout(layout2);
+    const data = object(document2.value, "Tagged record instance");
+    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
+    const tail = array(data.opaqueTail ?? [], "Opaque tail");
+    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
+    const opaque = Uint8Array.from(
+      tail,
+      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
+    );
+    validateRecords(data.records);
+    const owner = data.id;
+    invariant(
+      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
+      "Invalid tagged record owner ID."
+    );
+    const metadata = {
+      fields: [],
+      regions: []
+    };
+    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
+    return {
+      outputs: {
+        data: {
+          bytes: bytes3,
+          mediaType: "application/octet-stream",
+          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
+        }
+      },
+      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
+      normalizedOptions: { layout: layoutPath, byteLength }
+    };
+  }
+};
+
+// packages/assets/src/data.ts
+var rawImporter = Object.freeze({
+  id: "uttori.import.raw",
+  version: "1.0.0",
+  mediaTypes: ["application/octet-stream"],
+  import: (input2) => ({
+    kind: "raw",
+    value: input2.bytes.slice()
+  })
+});
+var rawEncoder = Object.freeze({
+  id: "uttori.data.raw",
+  version: "1.0.0",
+  inputKinds: ["raw"],
+  primaryOutput: "data",
+  encode: (document2, options) => {
+    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
+      throw new Error("Raw encoding accepts only the anchors option.");
+    }
+    if (!(document2.value instanceof Uint8Array)) {
+      throw new Error("Raw document requires bytes.");
+    }
+    const regions = byteAnchorRegions(options.anchors, document2.value.length);
+    return {
+      outputs: {
+        data: {
+          bytes: document2.value.slice(),
+          mediaType: "application/octet-stream",
+          ...regions.length ? { regions } : {}
+        }
+      },
+      fidelity: { kind: "exact", verification: "byte equality" },
+      normalizedOptions: options
+    };
+  }
+});
+var jsonImporter = Object.freeze({
+  id: "uttori.import.json",
+  version: "1.0.0",
+  mediaTypes: ["application/json"],
+  import: (input2) => {
+    const value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
+    );
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
+      throw new Error("Asset JSON requires an object with a kind string.");
+    }
+    return { kind: value.kind, value };
+  }
+});
 
 // packages/assets/node_modules/pako/dist/pako.mjs
 var Z_FIXED2 = 4;
@@ -52924,7 +57586,7 @@ var Inflate2 = class {
 };
 
 // packages/assets/src/aseprite-binary.ts
-var ATLAS_FILE_LIMIT2 = ASSET_LIMITS.asepriteBytes;
+var ATLAS_FILE_LIMIT = ASSET_LIMITS.asepriteBytes;
 var decoder = new TextDecoder("utf-8", { fatal: true });
 var Cursor = class {
   constructor(bytes3) {
@@ -52989,7 +57651,7 @@ var Fields = class {
   length = 0;
   /** Append raw bytes after checking the combined output size limit. */
   raw(bytes3) {
-    this.length = boundedSum(this.length, bytes3.length, ATLAS_FILE_LIMIT2, "Aseprite output size");
+    this.length = boundedSum(this.length, bytes3.length, ATLAS_FILE_LIMIT, "Aseprite output size");
     this.parts.push(bytes3);
     return this;
   }
@@ -53361,8 +58023,8 @@ function* parseAsepriteDocument(bytes3, signal) {
     throw new Error("Invalid Aseprite header/length.");
   }
   const frameCount = integer2(header.u16(), "Aseprite frames", 1, ASSET_LIMITS.frames);
-  const width = header.u16(), height = header.u16();
-  rasterArea(width, height, "Aseprite", ASSET_LIMITS.interchangeSide);
+  const width2 = header.u16(), height2 = header.u16();
+  rasterArea(width2, height2, "Aseprite", ASSET_LIMITS.interchangeSide);
   if (header.u16() !== 8) {
     throw new Error("Aseprite interchange requires indexed color mode.");
   }
@@ -53713,8 +58375,8 @@ function* parseAsepriteDocument(bytes3, signal) {
   file.finish();
   signal?.throwIfAborted();
   const document2 = {
-    width,
-    height,
+    width: width2,
+    height: height2,
     palette,
     transparentIndex,
     exportId,
@@ -53983,9 +58645,83 @@ async function decodeAsepriteDocument(bytes3, signal) {
   return step.value;
 }
 
+// packages/assets/src/atlas-interchange.ts
+var ATLAS_FILE_LIMIT2 = ASSET_LIMITS.asepriteBytes;
+function validateAtlasDocument(document2) {
+  validateIndexedPixels(document2);
+  rasterArea(document2.width, document2.height, "Atlas", ASSET_LIMITS.interchangeSide);
+  indexedPalette(document2.palette);
+  integer2(document2.transparentIndex, "Atlas transparent slot", 0, document2.palette.length - 1);
+  if (document2.indexes.some((index) => index >= document2.palette.length)) {
+    throw new Error("Atlas pixel references a missing palette slot.");
+  }
+  if (document2.exportId !== void 0 && !/^[\da-f-]{36}$/.test(document2.exportId)) {
+    throw new Error("Invalid atlas export identity.");
+  }
+}
+function indexedAtlasDocument(value, transparentIndex) {
+  if (!value || typeof value !== "object" || !("kind" in value) || value.kind !== "indexed-image") {
+    throw new Error("Atlas interchange requires indexed artwork; RGB mapping is not supported.");
+  }
+  if (!("width" in value) || typeof value.width !== "number" || !("height" in value) || typeof value.height !== "number" || !("indexes" in value) || !(value.indexes instanceof Uint8Array) || !("palette" in value) || !Array.isArray(value.palette)) {
+    throw new Error("Invalid indexed atlas value.");
+  }
+  const palette = indexedPalette(value.palette);
+  const document2 = {
+    width: value.width,
+    height: value.height,
+    indexes: Uint8Array.from(value.indexes),
+    palette,
+    transparentIndex
+  };
+  validateAtlasDocument(document2);
+  return document2;
+}
+function inspectAtlasChanges(before, after, policy) {
+  validateAtlasDocument(before);
+  validateAtlasDocument(after);
+  if (before.width !== after.width || before.height !== after.height || before.transparentIndex !== after.transparentIndex || before.palette.length !== after.palette.length) {
+    throw new Error("Atlas canvas, transparency or palette inventory changed.");
+  }
+  if (before.exportId !== void 0 && after.exportId !== void 0 && before.exportId !== after.exportId) {
+    throw new Error("Atlas document belongs to a different export.");
+  }
+  const colors = indexedPaletteChanges(before.palette, after.palette, policy.editablePaletteSlots);
+  const claimed = new Uint8Array(before.indexes.length);
+  const ids = /* @__PURE__ */ new Set();
+  const pixels2 = [];
+  for (const owner of policy.owners) {
+    if (!owner.id || ids.has(owner.id)) {
+      throw new Error("Missing or duplicate atlas owner.");
+    }
+    ids.add(owner.id);
+    const oldPixels = extractIndexedRegion(before, owner);
+    const newPixels = extractIndexedRegion(after, owner);
+    for (let y = owner.y; y < owner.y + owner.height; y++) {
+      for (let x = owner.x; x < owner.x + owner.width; x++) {
+        const offset = y * before.width + x;
+        if (claimed[offset]) {
+          throw new Error("Overlapping atlas pixel authorities require reconciliation.");
+        }
+        if (before.indexes[offset] !== after.indexes[offset] && owner.indexMap && owner.indexMap[before.indexes[offset]] === owner.indexMap[after.indexes[offset]]) {
+          throw new Error("Changed atlas slot aliases require an explicit canonical mapping.");
+        }
+        claimed[offset] = 1;
+      }
+    }
+    if (newPixels.indexes.some((index, i) => index !== oldPixels.indexes[i])) {
+      pixels2.push({ owner: owner.id, indexes: newPixels.indexes });
+    }
+  }
+  if (after.indexes.some((index, i) => index !== before.indexes[i] && !claimed[i])) {
+    throw new Error("Atlas padding or derived preview pixels changed.");
+  }
+  return { pixels: pixels2, colors };
+}
+
 // packages/assets/src/indexed-ownership.ts
 var isObject2 = (input2) => !!input2 && typeof input2 === "object" && !Array.isArray(input2);
-var object = (input2) => {
+var object2 = (input2) => {
   if (!isObject2(input2)) {
     throw new Error("Invalid ownership record.");
   }
@@ -53998,13 +58734,13 @@ var pixels = (input2) => {
   return { id: input2.id, width: input2.width, height: input2.height, indexes: input2.indexes };
 };
 function readIndexedOwnership(value) {
-  const input2 = object(value);
+  const input2 = object2(value);
   const slotMaps = /* @__PURE__ */ new WeakMap();
   if (!Array.isArray(input2.owners) || !Array.isArray(input2.views) || input2.owners.length > ASSET_LIMITS.owners || input2.views.length > ASSET_LIMITS.owners) {
     throw new Error("Invalid ownership inventory.");
   }
   const owners = input2.owners.map((item) => {
-    const entry = object(item);
+    const entry = object2(item);
     if (!Array.isArray(entry.allowedIndexes) || entry.allowedIndexes.length > 256 || entry.editable !== void 0 && typeof entry.editable !== "boolean") {
       throw new Error("Invalid allowed slots.");
     }
@@ -54014,11 +58750,11 @@ function readIndexedOwnership(value) {
       }
       return slot;
     });
-    const { id: id2, width, height, indexes } = pixels(entry);
-    return { id: id2, width, height, indexes, allowedIndexes, editable: entry.editable };
+    const { id: id2, width: width2, height: height2, indexes } = pixels(entry);
+    return { id: id2, width: width2, height: height2, indexes, allowedIndexes, editable: entry.editable };
   });
   const views = input2.views.map((item) => {
-    const entry = object(item);
+    const entry = object2(item);
     if (typeof entry.owner !== "string" || !Array.isArray(entry.indexMap) || entry.indexMap.length > 256 || entry.flipX !== void 0 && typeof entry.flipX !== "boolean" || entry.flipY !== void 0 && typeof entry.flipY !== "boolean") {
       throw new Error("Invalid ownership view.");
     }
@@ -54032,11 +58768,11 @@ function readIndexedOwnership(value) {
       });
       slotMaps.set(entry.indexMap, indexMap);
     }
-    const { id: id2, width, height, indexes } = pixels(entry);
+    const { id: id2, width: width2, height: height2, indexes } = pixels(entry);
     return {
       id: id2,
-      width,
-      height,
+      width: width2,
+      height: height2,
       indexes,
       owner: entry.owner,
       indexMap,
@@ -54199,309 +58935,6 @@ function reconcileIndexedViews(snapshot, candidates) {
   });
 }
 
-// packages/assets/src/interchange.ts
-var VIEW = "uttori-view:";
-var ROLE = "uttori-role:";
-var SET = "uttori-tileset:";
-var TAG = "uttori-timeline:";
-function interchangeCapabilities(...profiles) {
-  if (!profiles.length) {
-    throw new Error("Interchange requires explicit capability profiles.");
-  }
-  return {
-    pixelEdits: profiles.every((profile) => profile.pixelEdits),
-    paletteEdits: profiles.every((profile) => profile.paletteEdits),
-    tileReferences: profiles.every((profile) => profile.tileReferences),
-    previewTimeline: profiles.every((profile) => profile.previewTimeline)
-  };
-}
-var interchangeIdentity = Object.freeze({
-  view: (identity3) => VIEW + identity3,
-  role: (identity3) => ROLE + identity3,
-  tileset: (identity3) => SET + identity3,
-  timeline: (identity3) => TAG + identity3
-});
-function id(value, prefix) {
-  if (!value?.startsWith(prefix) || value.length <= prefix.length || value.length > 1024 + prefix.length) {
-    throw new Error(`Missing or invalid interchange identity ${prefix}.`);
-  }
-  return value.slice(prefix.length);
-}
-function inventory(document2) {
-  const sets = /* @__PURE__ */ new Map(), setIds = /* @__PURE__ */ new Map(), views = /* @__PURE__ */ new Map(), tileIds = /* @__PURE__ */ new Map();
-  const seenSets = /* @__PURE__ */ new Set();
-  let bytes3 = 0;
-  for (const set of document2.tilesets) {
-    const setId = id(set.userData, SET);
-    if (seenSets.has(setId)) {
-      throw new Error(`Duplicate tileset identity ${setId}.`);
-    }
-    seenSets.add(setId);
-    sets.set(set.id, set);
-    setIds.set(set.id, setId);
-    const ids = [], area = set.tileWidth * set.tileHeight;
-    for (let tile = 0; tile < set.tileCount; tile++) {
-      if (set.flags & 4 && tile === 0) {
-        if (set.tileData[tile]?.startsWith(VIEW) || set.indexes.subarray(0, area).some((slot) => slot !== document2.transparentIndex)) {
-          throw new Error("Interchange empty tile acquired native identity or artwork.");
-        }
-        ids.push(null);
-        continue;
-      }
-      const viewId = id(set.tileData[tile], VIEW);
-      if (views.has(viewId)) {
-        throw new Error(`Duplicate view identity ${viewId}.`);
-      }
-      ids.push(viewId);
-      bytes3 = boundedSum(bytes3, area, ASSET_LIMITS.decodedBytes, "Interchange view pixels");
-      views.set(viewId, {
-        id: viewId,
-        width: set.tileWidth,
-        height: set.tileHeight,
-        indexes: set.indexes.slice(tile * area, (tile + 1) * area)
-      });
-    }
-    tileIds.set(set.id, ids);
-  }
-  return { sets, setIds, views, tileIds };
-}
-function roles(document2) {
-  const result = /* @__PURE__ */ new Map();
-  document2.layers.forEach((layer, index) => {
-    const role = id(layer.userData, ROLE);
-    if (result.has(role)) {
-      throw new Error(`Duplicate role identity ${role}.`);
-    }
-    result.set(role, index);
-  });
-  return result;
-}
-function cellValue(payload, set, ids, offset, transforms) {
-  const word2 = payload.cells[offset];
-  if (!(set.flags & 4) && word2 === 4294967295) {
-    return null;
-  }
-  const view = ids.at((word2 & payload.idMask) >>> 0);
-  if (view === null) {
-    return null;
-  }
-  if (view === void 0) {
-    throw new Error("Interchange occurrence has no known view.");
-  }
-  for (const [name4, mask] of [
-    ["flipX", payload.flipXMask],
-    ["flipY", payload.flipYMask],
-    ["diagonal", payload.diagonalMask]
-  ]) {
-    if (word2 & mask && !transforms.includes(name4)) {
-      throw new Error(`View ${view}: unsupported native transform ${name4}.`);
-    }
-  }
-  return JSON.stringify([
-    view,
-    !!(word2 & payload.flipXMask),
-    !!(word2 & payload.flipYMask),
-    !!(word2 & payload.diagonalMask)
-  ]);
-}
-function compareTilemap(beforeCel, before, oldSet, oldIds, afterCel, after, newSet, newIds, transforms) {
-  if (oldSet.tileWidth !== newSet.tileWidth || oldSet.tileHeight !== newSet.tileHeight || before && before.kind !== "tilemap" || after && after.kind !== "tilemap") {
-    throw new Error("Interchange tile dimensions or occurrence kind changed.");
-  }
-  const oldMap = before?.kind === "tilemap" ? before : void 0, newMap = after?.kind === "tilemap" ? after : void 0;
-  const at = (cel, map, set, ids, x, y) => {
-    if (!cel || !map) {
-      return null;
-    }
-    const column = (x - cel.x) / set.tileWidth, row = (y - cel.y) / set.tileHeight;
-    if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= map.columns || row >= map.rows) {
-      return null;
-    }
-    return cellValue(map, set, ids, row * map.columns + column, transforms);
-  };
-  const compare = (cel, map, set, ids, otherCel, otherMap, otherSet, otherIds) => {
-    if (!cel || !map) {
-      return;
-    }
-    for (let offset = 0; offset < map.cells.length; offset++) {
-      const value = cellValue(map, set, ids, offset, transforms);
-      if (value === null) {
-        continue;
-      }
-      const x = cel.x + offset % map.columns * set.tileWidth, y = cel.y + Math.floor(offset / map.columns) * set.tileHeight;
-      if (value !== at(otherCel, otherMap, otherSet, otherIds, x, y)) {
-        throw new Error("Read-only interchange tile references, offsets or flips changed.");
-      }
-    }
-  };
-  compare(beforeCel, oldMap, oldSet, oldIds, afterCel, newMap, newSet, newIds);
-  compare(afterCel, newMap, newSet, newIds, beforeCel, oldMap, oldSet, oldIds);
-}
-function compareRaster(beforeCel, before, afterCel, after, transparent) {
-  if (before && before.kind !== "raster" || after && after.kind !== "raster") {
-    throw new Error("Read-only raster occurrence kind changed.");
-  }
-  const oldRaster = before?.kind === "raster" ? before : void 0, newRaster = after?.kind === "raster" ? after : void 0;
-  const compare = (cel, image, otherCel, other) => {
-    if (!cel || !image) {
-      return;
-    }
-    for (let offset = 0; offset < image.indexes.length; offset++) {
-      const slot = image.indexes[offset];
-      if (slot === transparent) {
-        continue;
-      }
-      const x = cel.x + offset % image.width, y = cel.y + Math.floor(offset / image.width);
-      const ox = x - (otherCel?.x ?? 0), oy = y - (otherCel?.y ?? 0);
-      if (!other || !otherCel || ox < 0 || oy < 0 || ox >= other.width || oy >= other.height || other.indexes[oy * other.width + ox] !== slot) {
-        throw new Error("Read-only derived raster preview pixels or geometry changed.");
-      }
-    }
-  };
-  compare(beforeCel, oldRaster, afterCel, newRaster);
-  compare(afterCel, newRaster, beforeCel, oldRaster);
-}
-var timelineTags = (document2) => document2.tags.map(
-  (tag) => JSON.stringify([id(tag.userData, TAG), tag.from, tag.to, tag.direction, tag.repeat])
-).toSorted();
-function inspectTilemapInterchange(baseline, after) {
-  const before = baseline.document;
-  validateAsepriteDocument(before);
-  validateAsepriteDocument(after);
-  validateIndexedOwnership(baseline.ownership);
-  if (before.width !== after.width || before.height !== after.height || before.transparentIndex !== after.transparentIndex || before.frames.length !== after.frames.length || before.exportId !== after.exportId) {
-    throw new Error("Interchange canvas, transparency, timeline or export identity changed.");
-  }
-  const oldInventory = inventory(before), newInventory = inventory(after), oldRoles = roles(before), newRoles = roles(after);
-  if (oldInventory.views.size !== baseline.ownership.views.length || newInventory.views.size !== oldInventory.views.size || newInventory.sets.size !== oldInventory.sets.size || oldRoles.size !== newRoles.size) {
-    throw new Error("Interchange owner, view, tileset or role inventory changed.");
-  }
-  for (const view of baseline.ownership.views) {
-    const exported = oldInventory.views.get(view.id);
-    if (!exported || exported.width !== view.width || exported.height !== view.height || exported.indexes.some((slot, i) => slot !== view.indexes[i]) || !newInventory.views.has(view.id)) {
-      throw new Error(`Inconsistent private export or missing view ${view.id}.`);
-    }
-  }
-  const oldResolved = resolveAsepriteCels(before), newResolved = resolveAsepriteCels(after);
-  for (let frame = 0; frame < before.frames.length; frame++) {
-    if (before.frames[frame].durationMs !== after.frames[frame].durationMs) {
-      throw new Error("Read-only preview timing changed.");
-    }
-    const oldCels = new Map(before.frames[frame].cels.map((cel) => [cel.layer, cel])), newCels = new Map(after.frames[frame].cels.map((cel) => [cel.layer, cel]));
-    for (const [role, oldIndex] of oldRoles) {
-      const newIndex = newRoles.get(role);
-      if (newIndex === void 0) {
-        throw new Error(`Missing interchange role ${role}.`);
-      }
-      const oldLayer = before.layers[oldIndex], newLayer = after.layers[newIndex];
-      const oldCel = oldCels.get(oldIndex), newCel = newCels.get(newIndex);
-      if (oldLayer.kind !== newLayer.kind) {
-        throw new Error(`Read-only role ${role} kind changed.`);
-      }
-      if (oldLayer.kind === "tilemap" && newLayer.kind === "tilemap") {
-        if (oldInventory.setIds.get(oldLayer.tileset) !== newInventory.setIds.get(newLayer.tileset)) {
-          throw new Error(`Role ${role}: tileset binding changed.`);
-        }
-        compareTilemap(
-          oldCel,
-          oldCel && oldResolved.get(oldCel),
-          oldInventory.sets.get(oldLayer.tileset),
-          oldInventory.tileIds.get(oldLayer.tileset),
-          newCel,
-          newCel && newResolved.get(newCel),
-          newInventory.sets.get(newLayer.tileset),
-          newInventory.tileIds.get(newLayer.tileset),
-          baseline.nativeTransforms
-        );
-      } else {
-        compareRaster(
-          oldCel,
-          oldCel && oldResolved.get(oldCel),
-          newCel,
-          newCel && newResolved.get(newCel),
-          before.transparentIndex
-        );
-      }
-    }
-    const order = (document2, resolved) => document2.frames[frame].cels.filter((cel) => {
-      const payload = resolved.get(cel);
-      if (payload.kind === "raster") {
-        return payload.indexes.some((slot) => slot !== document2.transparentIndex);
-      }
-      const layer = document2.layers[cel.layer];
-      if (layer.kind !== "tilemap") {
-        throw new Error("Invalid tilemap layer binding.");
-      }
-      const source2 = document2 === before ? oldInventory : newInventory;
-      const set = source2.sets.get(layer.tileset), ids = source2.tileIds.get(layer.tileset);
-      return payload.cells.some(
-        (_, offset) => cellValue(payload, set, ids, offset, baseline.nativeTransforms) !== null
-      );
-    }).toSorted((a, b) => a.layer + a.zIndex - (b.layer + b.zIndex) || a.zIndex - b.zIndex).map((cel) => id(document2.layers[cel.layer].userData, ROLE));
-    if (JSON.stringify(order(before, oldResolved)) !== JSON.stringify(order(after, newResolved))) {
-      throw new Error("Read-only interchange stacking changed.");
-    }
-  }
-  if (JSON.stringify(timelineTags(before)) !== JSON.stringify(timelineTags(after))) {
-    throw new Error("Read-only interchange timeline membership changed.");
-  }
-  const pixels2 = reconcileIndexedViews(baseline.ownership, [...newInventory.views.values()]);
-  const colors = indexedPaletteChanges(
-    before.palette,
-    after.palette,
-    baseline.editablePaletteSlots
-  );
-  if (!baseline.capabilities.pixelEdits && pixels2.length || !baseline.capabilities.paletteEdits && colors.length) {
-    throw new Error("Interchange edit exceeds exported capabilities.");
-  }
-  return { pixels: pixels2, colors };
-}
-
-// packages/assets/src/source-binding.ts
-function sourceResourcePath(value) {
-  if (typeof value !== "string" || !value || value.length > 1024 || /[\0:\\]/.test(value) || value.startsWith("/")) {
-    throw new Error("Source binding requires a portable relative resource path.");
-  }
-  return value;
-}
-function isSourceBinding(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Invalid asset source binding.");
-  }
-  const binding = value;
-  if (binding.format !== "uttori-asset-source" || binding.version !== 1 || typeof binding.id !== "string" || !/^[\da-f-]{36}$/.test(binding.id) || typeof binding.adapter !== "string" || !binding.adapter || !binding.source || typeof binding.source.representation !== "string" || !binding.resources || typeof binding.resources !== "object" || Array.isArray(binding.resources) || !Array.isArray(binding.native) || !binding.native.length || binding.native.length > 1024) {
-    throw new Error("Unsupported or incomplete asset source binding.");
-  }
-  sourceResourcePath(binding.source.path);
-  for (const resource of Object.values(binding.resources)) {
-    sourceResourcePath(resource);
-  }
-  const declarations = binding.native;
-  for (const declaration of declarations) {
-    if (!declaration || typeof declaration !== "object" || Array.isArray(declaration)) {
-      throw new Error("Invalid native declaration in asset source binding.");
-    }
-    const native = Object.fromEntries(Object.entries(declaration));
-    if (typeof native.format !== "string" || !native.format || !native.options || typeof native.options !== "object" || Array.isArray(native.options)) {
-      throw new Error("Invalid native declaration in asset source binding.");
-    }
-  }
-  return true;
-}
-function readAssetSourceBinding(bytes3) {
-  if (bytes3.length > ASSET_LIMITS.metadataBytes) {
-    throw new Error("Asset source binding exceeds its metadata budget.");
-  }
-  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes3));
-  if (!isSourceBinding(value)) {
-    throw new Error("Invalid asset source binding.");
-  }
-  return value;
-}
-function bindingResourceKey(binding, resource) {
-  return `${binding}#${resource}`;
-}
-
 // packages/assets/src/presentation-layout.ts
 function planIndexedPresentation(nativeWidth, nativeHeight, tileWidth, tileHeight, views) {
   rasterArea(nativeWidth, nativeHeight, "Native presentation", ASSET_LIMITS.interchangeSide);
@@ -54519,24 +58952,24 @@ function planIndexedPresentation(nativeWidth, nativeHeight, tileWidth, tileHeigh
     ASSET_LIMITS.interchangeSide,
     Math.floor(ASSET_LIMITS.rasterPixels / Math.max(nativeHeight, tileHeight))
   );
-  const width = Math.max(nativeWidth, Math.min(desiredColumns * tileWidth, maximumWidth)), columns2 = Math.floor(width / tileWidth);
+  const width2 = Math.max(nativeWidth, Math.min(desiredColumns * tileWidth, maximumWidth)), columns2 = Math.floor(width2 / tileWidth);
   const maximumHeight = Math.min(
     ASSET_LIMITS.interchangeSide,
-    Math.floor(ASSET_LIMITS.rasterPixels / width)
+    Math.floor(ASSET_LIMITS.rasterPixels / width2)
   );
-  const height = Math.max(
+  const height2 = Math.max(
     nativeHeight,
     Math.min(Math.ceil(pageTiles / columns2) * tileHeight, maximumHeight)
   );
-  rasterArea(width, height, "Indexed presentation", ASSET_LIMITS.interchangeSide);
-  const rows2 = Math.floor(height / tileHeight);
+  rasterArea(width2, height2, "Indexed presentation", ASSET_LIMITS.interchangeSide);
+  const rows2 = Math.floor(height2 / tileHeight);
   const capacity2 = boundedProduct(columns2, rows2, ASSET_LIMITS.references, "Inventory page cells");
   if (!capacity2) {
     throw new Error("Native presentation leaves no complete inventory tile capacity.");
   }
   const pages = Math.ceil(views / capacity2);
   integer2(pages, "Inventory pages", 1, ASSET_LIMITS.frames);
-  return { width, height, columns: columns2, rows: rows2, capacity: capacity2, pages };
+  return { width: width2, height: height2, columns: columns2, rows: rows2, capacity: capacity2, pages };
 }
 
 // packages/assets/src/raster-interchange.ts
@@ -54823,7722 +59256,15 @@ var asepriteRasterImporter = {
   }
 };
 
-// packages/assets/src/secret-of-mana/som-palette-edit.ts
-function useKey(palette, atlas2, role, segments) {
-  return JSON.stringify([palette, atlas2, role, [...segments].toSorted()]);
-}
-function inspectSpritePaletteUsers(catalog, atlases) {
-  const actual = /* @__PURE__ */ new Set();
-  const declared = /* @__PURE__ */ new Set();
-  const errors = [];
-  const atlasIds = /* @__PURE__ */ new Set();
-  for (const { id: id2, layout: layout2 } of atlases) {
-    if (atlasIds.has(id2)) {
-      errors.push(`Duplicate atlas ${id2}.`);
-    }
-    atlasIds.add(id2);
-    for (const [group, palette] of layout2.paletteRefs.entries()) {
-      const segments = Object.keys(layout2.segments).filter(
-        (name4) => layout2.segments[name4].palette === group
-      );
-      const displayed = /* @__PURE__ */ new Set();
-      let displayReferenced = false;
-      for (const frame of layout2.frames ?? []) {
-        for (const placement of validateFrameComposition(layout2, frame) ?? []) {
-          if ((placement.paletteGroup ?? frame.paletteGroup) === group) {
-            displayReferenced = true;
-            if (placement.segment && !segments.includes(placement.segment)) {
-              displayed.add(placement.segment);
-            }
-          }
-        }
-      }
-      if (!segments.length && !displayReferenced) {
-        errors.push(`${id2}: palette group ${group} has no segment.`);
-      }
-      if (segments.length) {
-        actual.add(useKey(palette, id2, "primary", segments));
-      }
-      if (displayed.size || !segments.length && displayReferenced) {
-        actual.add(useKey(palette, id2, "runtime-variant", [...displayed]));
-      }
-    }
-    for (const variant of layout2.paletteVariants ?? []) {
-      const segments = Object.keys(layout2.segments).filter(
-        (name4) => layout2.segments[name4].palette === variant.group
-      );
-      if (!segments.length) {
-        errors.push(`${id2}: runtime variant has no segment.`);
-      }
-      actual.add(useKey(variant.palette, id2, "runtime-variant", segments));
-    }
-  }
-  for (const [id2, palette] of Object.entries(catalog.palettes)) {
-    try {
-      spritePaletteBytes(catalog, id2);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
-    if (!Array.isArray(palette.users)) {
-      errors.push(`${id2}: users must be an array.`);
-      continue;
-    }
-    for (const user of palette.users) {
-      if (typeof user.atlas !== "string" || !Array.isArray(user.segments) || user.segments.some((s) => typeof s !== "string") || !["primary", "runtime-variant"].includes(user.role)) {
-        errors.push(`${id2}: invalid palette user.`);
-        continue;
-      }
-      const key3 = useKey(id2, user.atlas, user.role, user.segments);
-      if (declared.has(key3)) {
-        errors.push(`Duplicate palette use: ${key3}.`);
-      }
-      declared.add(key3);
-    }
-  }
-  for (const use of actual) {
-    if (!declared.has(use)) {
-      errors.push(`Unlisted atlas palette use: ${use}.`);
-    }
-  }
-  for (const use of declared) {
-    if (!actual.has(use)) {
-      errors.push(`Stale catalogue palette use: ${use}.`);
-    }
-  }
-  return { errors, uses: actual.size };
-}
-function nativeBytes(atlas2, source2, catalog, segment) {
-  const options = atlas2.nativeOptions?.[segment];
-  if (!options) {
-    return void 0;
-  }
-  const layoutName = typeof options.layout === "string" ? options.layout : "layout.json";
-  const paletteName = typeof options.palettes === "string" ? options.palettes : "palettes.json";
-  const result = convertBossImage(
-    source2,
-    { ...options, segment, layout: layoutName, palettes: paletteName },
-    {
-      ...atlas2.resources,
-      [layoutName]: {
-        bytes: new TextEncoder().encode(JSON.stringify(atlas2.layout)),
-        mediaType: "application/json"
-      },
-      [paletteName]: {
-        bytes: new TextEncoder().encode(JSON.stringify(catalog)),
-        mediaType: "application/json"
-      }
-    }
-  );
-  return result.outputs.graphics.bytes;
-}
-function frameAtlasPreservedChunks(atlas2, catalog) {
-  const bytes3 = atlas2.source.bytes;
-  inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
-  const image = readAssetPng(bytes3);
-  const names = [];
-  for (const { type: name4 } of image.chunks) {
-    if (/^soM[A-Z]$/.test(name4)) {
-      const segment = Object.keys(atlas2.layout.segments)[name4.charCodeAt(3) - 65];
-      if (!segment || !atlas2.nativeOptions?.[segment]) {
-        throw new Error(`Missing native storage declaration for ${atlas2.id}/${name4}.`);
-      }
-      nativeBytes(atlas2, atlas2.source, catalog, segment);
-      names.push(name4);
-    }
-  }
-  return names;
-}
-function planSpritePaletteWords(catalog, edits) {
-  validateSpritePaletteAliases(catalog);
-  const next = structuredClone(catalog);
-  const changed = /* @__PURE__ */ new Set();
-  const slots = /* @__PURE__ */ new Set();
-  for (const edit of edits) {
-    spritePaletteBytes(catalog, edit.palette);
-    const record7 = next.palettes[edit.palette];
-    const offset = edit.index - record7.firstIndex;
-    if (!Number.isSafeInteger(edit.index) || offset < 0 || offset >= record7.words.length || !Array.isArray(edit.rgb) || edit.rgb.length !== 3) {
-      throw new Error(`Invalid palette slot ${edit.palette}:${edit.index}.`);
-    }
-    const address3 = Number.parseInt(record7.romAddress, 16) + offset * 2;
-    if (slots.has(address3)) {
-      throw new Error(`Duplicate palette edit ${edit.palette}:${edit.index}.`);
-    }
-    slots.add(address3);
-    const channels = edit.rgb.map((color) => {
-      if (!Number.isInteger(color) || color < 0 || color > 255) {
-        throw new Error("Palette edits require RGB8.");
-      }
-      const value = color >>> 3;
-      if ((value << 3 | value >>> 2) !== color) {
-        throw new Error(`RGB channel ${color} is not exactly BGR555 representable.`);
-      }
-      return value;
-    });
-    const highBit = Number.parseInt(record7.words[offset], 16) & 32768;
-    const word2 = (highBit + channels[0] + (channels[1] << 5) + (channels[2] << 10)).toString(16).toUpperCase().padStart(4, "0");
-    if (record7.words[offset].toUpperCase() !== word2) {
-      for (const [id2, alias] of Object.entries(next.palettes)) {
-        const index = (address3 - Number.parseInt(alias.romAddress, 16)) / 2;
-        if (Number.isInteger(index) && index >= 0 && index < alias.words.length) {
-          alias.words[index] = word2;
-          changed.add(id2);
-        }
-      }
-    }
-  }
-  return { catalog: next, palettes: [...changed] };
-}
-
-// packages/assets/src/secret-of-mana/som-frame-edit.ts
-function renderStableFrameAtlas(tiles, layout2) {
-  const sources = /* @__PURE__ */ new Map();
-  const placements = [];
-  for (const [name4, segment] of Object.entries(layout2.segments)) {
-    const native = tiles.get(name4);
-    if (native?.length !== segment.tiles.length) {
-      throw new Error(`Missing native tiles: ${name4}.`);
-    }
-    native.forEach((tile, index) => {
-      const source2 = JSON.stringify([name4, index]);
-      const tileSlot = index >= 0 && index < segment.tiles.length ? segment.tiles[index] : void 0;
-      if (!tileSlot) {
-        throw new Error(`Missing native tiles: ${name4}.`);
-      }
-      sources.set(source2, tile);
-      placements.push({
-        id: `strip:${source2}`,
-        source: source2,
-        ...tileSlot,
-        transparentIndex: null,
-        indexMap: Array.from({ length: 16 }, (_, i) => i === 0 ? 0 : segment.palette * 16 + i)
-      });
-    });
-  }
-  for (const frame of layout2.frames ?? []) {
-    const native = validateFrameComposition(layout2, frame) ?? [];
-    const origin = frame.origin;
-    if (!origin) {
-      throw new Error(`Retained composition required: ${frame.id}.`);
-    }
-    for (const p of native) {
-      if (p.external) {
-        continue;
-      }
-      const segment = typeof p.segment === "string" && Object.hasOwn(layout2.segments, p.segment) ? layout2.segments[p.segment] : void 0;
-      if (!segment) {
-        throw new Error(`Unknown tile reference in ${frame.id}:${p.id}.`);
-      }
-      placements.push({
-        id: JSON.stringify([frame.id, p.id]),
-        source: JSON.stringify([p.segment, p.tile]),
-        x: origin[0] + p.x,
-        y: origin[1] + p.y,
-        flipX: p.flipX,
-        flipY: p.flipY,
-        // Display colors can vary without changing the one native tile source.
-        indexMap: Array.from(
-          { length: 16 },
-          (_, i) => (p.paletteGroup ?? frame.paletteGroup ?? segment.palette) * 16 + i
-        )
-      });
-    }
-  }
-  return renderIndexedPlacements(sources, placements, {
-    x: 0,
-    y: 0,
-    width: layout2.width,
-    height: layout2.height
-  });
-}
-
-// packages/assets/src/secret-of-mana/som-atlas-interchange.ts
-function ownerId(segment, tile) {
-  return JSON.stringify([segment, tile]);
-}
-function createSomAtlasExport(atlas2, catalog, exportId) {
-  if (atlas2.layout.tileSources !== "native-strip") {
-    throw new Error("Atlas interchange requires explicitly declared native-strip pixel ownership.");
-  }
-  const inspected = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
-  const document2 = { ...inspected.image, transparentIndex: 0, exportId };
-  const owners = Object.entries(atlas2.layout.segments).flatMap(([name4, segment]) => {
-    const indexMap = Array.from({ length: 256 }, () => null);
-    for (let slot = 0; slot < 16; slot++) {
-      indexMap[segment.palette * 16 + slot] = slot;
-    }
-    indexMap[0] = 0;
-    return segment.tiles.map((tile, index) => ({
-      ...tile,
-      id: ownerId(name4, index),
-      width: 8,
-      height: 8,
-      indexMap
-    }));
-  });
-  const editablePaletteSlots = atlas2.layout.paletteRefs.flatMap((id2, bank) => {
-    const stored = catalog.palettes[id2];
-    return stored.words.flatMap((_, index) => {
-      const slot = stored.firstIndex + index;
-      return slot > 0 && slot < 16 ? [bank * 16 + slot] : [];
-    });
-  });
-  const policy = { owners, editablePaletteSlots };
-  inspectAtlasChanges(document2, document2, policy);
-  return { document: document2, policy };
-}
-function planSomAtlasImport(atlas2, catalog, changes) {
-  const before = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
-  const definitions = createSomAtlasExport(atlas2, catalog, "00000000-0000-0000-0000-000000000000");
-  const tiles = new Map(
-    [...before.tiles].map(([name4, values]) => [
-      name4,
-      values.map((tile) => ({ ...tile, indexes: tile.indexes.slice() }))
-    ])
-  );
-  const seen = /* @__PURE__ */ new Set();
-  for (const change of changes.pixels) {
-    if (seen.has(change.owner)) {
-      throw new Error("Duplicate SoM tile delta.");
-    }
-    seen.add(change.owner);
-    const owner = definitions.policy.owners.find((entry) => entry.id === change.owner);
-    if (!owner || change.indexes.length !== 64 || change.indexes.some((index) => index > 15)) {
-      throw new Error("Invalid SoM native tile delta.");
-    }
-    for (const [name4, values] of tiles) {
-      const tile = values.findIndex((_, index) => ownerId(name4, index) === change.owner);
-      if (tile !== -1) {
-        values[tile] = { ...values[tile], indexes: change.indexes.slice() };
-      }
-    }
-  }
-  const palettePlan = planSpritePaletteWords(
-    catalog,
-    changes.colors.map(({ index, color }) => {
-      if (!definitions.policy.editablePaletteSlots.includes(index)) {
-        throw new Error("Unsupported SoM palette slot delta.");
-      }
-      return {
-        palette: atlas2.layout.paletteRefs[Math.floor(index / 16)],
-        index: index % 16,
-        rgb: color.slice(0, 3)
-      };
-    })
-  );
-  const changed = changes.pixels.length > 0 || palettePlan.palettes.length > 0;
-  let layout2 = structuredClone(atlas2.layout);
-  let png = Uint8Array.from(atlas2.source.bytes);
-  if (changed) {
-    layout2 = bindFrameAtlasPalette(atlas2.source, atlas2.layout, catalog);
-  }
-  if (changes.pixels.length) {
-    const oldRender = renderStableFrameAtlas(before.tiles, layout2);
-    const newRender = renderStableFrameAtlas(tiles, layout2);
-    const indexes = before.image.indexes.slice();
-    for (let index = 0; index < indexes.length; index++) {
-      if (oldRender.indexes[index] !== newRender.indexes[index]) {
-        indexes[index] = newRender.indexes[index];
-      }
-    }
-    png = rewriteIndexedPng(atlas2.source.bytes, {
-      indexes,
-      preserveChunks: frameAtlasPreservedChunks(atlas2, catalog)
-    });
-  }
-  inspectFrameAtlas({ bytes: png, mediaType: "image/png" }, layout2, palettePlan.catalog, {
-    whole: true
-  });
-  const palette = layout2.paletteRefs.flatMap((id2) => spritePaletteColors(palettePlan.catalog, id2));
-  return { png, layout: layout2, catalog: palettePlan.catalog, palettes: palettePlan.palettes, palette };
-}
-
-// packages/assets/src/tilemap-presentation.ts
-function tilemapPresentationCel(layer, x, y, columns2, rows2, cells) {
-  return {
-    kind: "tilemap",
-    layer,
-    x,
-    y,
-    zIndex: 0,
-    columns: columns2,
-    rows: rows2,
-    cells,
-    bits: 32,
-    idMask: 536870911,
-    flipXMask: 2147483648,
-    flipYMask: 1073741824,
-    diagonalMask: 536870912
-  };
-}
-function createTilemapInventory(ownership, nativeWidth, nativeHeight, name4) {
-  validateIndexedOwnership(ownership);
-  const { views } = ownership, first = views.at(0);
-  if (!first || views.some((view) => view.width !== first.width || view.height !== first.height)) {
-    throw new Error("A shared tileset inventory requires uniform view geometry.");
-  }
-  const area = first.width * first.height, layout2 = planIndexedPresentation(
-    nativeWidth,
-    nativeHeight,
-    first.width,
-    first.height,
-    views.length
-  ), strip = new Uint8Array(
-    boundedProduct(views.length + 1, area, ASSET_LIMITS.decodedBytes, "Inventory tile pixels")
-  ), owners = new Map(ownership.owners.map((owner) => [owner.id, owner])), readonlyViews = views.map((view) => owners.get(view.owner)?.editable === false);
-  views.forEach((view, index) => strip.set(view.indexes, (index + 1) * area));
-  const layers = [
-    {
-      kind: "tilemap",
-      flags: 3,
-      tileset: 0,
-      name: "Tiles \u2014 edit pixels in Manual mode",
-      userData: interchangeIdentity.role("inventory")
-    }
-  ];
-  if (readonlyViews.some(Boolean)) {
-    layers.push({
-      kind: "tilemap",
-      flags: 1,
-      tileset: 0,
-      name: "Tiles (read-only: native inverse unproven)",
-      userData: interchangeIdentity.role("inventory-readonly")
-    });
-  }
-  const frames = [], tags = [];
-  for (let page = 0; page < layout2.pages; page++) {
-    const count2 = Math.min(layout2.capacity, views.length - page * layout2.capacity), rows2 = Math.ceil(count2 / layout2.columns), cels = [];
-    for (let layer = 0; layer < layers.length; layer++) {
-      const cells = new Uint32Array(layout2.columns * rows2);
-      for (let index = 0; index < count2; index++) {
-        const view = page * layout2.capacity + index;
-        if (readonlyViews[view] === (layer === 1)) {
-          cells[index] = view + 1;
-        }
-      }
-      cels.push(tilemapPresentationCel(layer, 0, 0, layout2.columns, rows2, cells));
-    }
-    frames.push({ durationMs: 100, cels });
-    tags.push({
-      name: `Tiles ${page + 1} (presentation)`,
-      from: page,
-      to: page,
-      direction: 0,
-      repeat: 1,
-      userData: interchangeIdentity.timeline(`inventory:${page}`)
-    });
-  }
-  return {
-    width: layout2.width,
-    height: layout2.height,
-    layers,
-    frames,
-    tags,
-    tileset: {
-      id: 0,
-      flags: 30,
-      name: name4,
-      baseIndex: 0,
-      tileWidth: first.width,
-      tileHeight: first.height,
-      tileCount: views.length + 1,
-      indexes: strip,
-      userData: interchangeIdentity.tileset("native-views"),
-      tileData: [void 0, ...views.map((view) => interchangeIdentity.view(view.id))]
-    }
-  };
-}
-
-// packages/assets/src/secret-of-mana/som-sprite-interchange.ts
-var X = 2147483648;
-var Y = 1073741824;
-function createSomSpriteInterchange(atlas2, catalog, exportId, runs = []) {
-  if (atlas2.layout.tileSources !== "native-strip") {
-    throw new Error("Sprite interchange requires declared native-strip ownership.");
-  }
-  const inspected = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
-  const paletteIds = [
-    .../* @__PURE__ */ new Set([
-      ...atlas2.layout.paletteRefs,
-      ...(atlas2.layout.paletteVariants ?? []).map((variant) => variant.palette)
-    ])
-  ];
-  if (paletteIds.length > 16) {
-    throw new Error("Sprite palette views exceed indexed document slots.");
-  }
-  const palette = paletteIds.flatMap((name4) => spritePaletteColors(catalog, name4));
-  const paletteSlots = paletteIds.flatMap(
-    (name4) => Array.from({ length: 16 }, (_, index) => ({ palette: name4, index }))
-  );
-  const editablePaletteSlots = paletteSlots.flatMap((slot, index) => {
-    const stored = catalog.palettes[slot.palette];
-    return slot.index > 0 && slot.index >= stored.firstIndex && slot.index < stored.firstIndex + stored.words.length ? [index] : [];
-  });
-  const owners = [], views = [], references = /* @__PURE__ */ new Map();
-  const nativeSlots = Array.from({ length: 16 }, (_, slot) => slot), maps = /* @__PURE__ */ new Map();
-  for (const [segmentName, tiles] of inspected.tiles) {
-    const segment = atlas2.layout.segments[segmentName], primary = atlas2.layout.paletteRefs[segment.palette];
-    const variants = [
-      .../* @__PURE__ */ new Set([
-        primary,
-        ...(atlas2.layout.paletteVariants ?? []).filter((variant) => variant.group === segment.palette).map((variant) => variant.palette)
-      ])
-    ];
-    tiles.forEach((tile, index) => {
-      const owner = JSON.stringify([segmentName, index]);
-      owners.push({
-        ...tile,
-        indexes: Uint8Array.from(tile.indexes),
-        id: owner,
-        allowedIndexes: nativeSlots
-      });
-      for (const name4 of variants) {
-        const bank = paletteIds.indexOf(name4), id2 = JSON.stringify([owner, name4]), cached = maps.get(bank);
-        let indexMap = cached;
-        if (!indexMap) {
-          const slots = Array(256).fill(null);
-          for (let slot = 1; slot < 16; slot++) {
-            slots[bank * 16 + slot] = slot;
-          }
-          slots[0] = 0;
-          maps.set(bank, slots);
-          indexMap = slots;
-        }
-        views.push({
-          id: id2,
-          owner,
-          width: 8,
-          height: 8,
-          indexes: Uint8Array.from(tile.indexes, (slot) => slot === 0 ? 0 : bank * 16 + slot),
-          indexMap
-        });
-        if (name4 === primary) {
-          references.set(owner, views.length);
-        }
-      }
-    });
-  }
-  boundedSum(0, owners.length, ASSET_LIMITS.owners, "Sprite native owners");
-  const poses = (atlas2.layout.frames ?? []).map((frame) => {
-    const placements = validateFrameComposition(atlas2.layout, frame);
-    if (!placements) {
-      throw new Error(`Pose ${frame.id}: retained native composition is required.`);
-    }
-    return { frame, placements };
-  });
-  let minX = 0, minY = 0, maxX = 8, maxY = 8, blocks = 0;
-  for (const pose of poses) {
-    blocks = Math.max(blocks, pose.frame.blocks?.length ?? 0);
-    for (const placement of pose.placements) {
-      minX = Math.min(minX, placement.x);
-      minY = Math.min(minY, placement.y);
-      maxX = Math.max(maxX, placement.x + 8);
-      maxY = Math.max(maxY, placement.y + 8);
-    }
-  }
-  for (const run of runs) {
-    for (const observed of run.frames) {
-      const pose = poses.find((entry) => String(entry.frame.id) === observed.pose);
-      if (!pose) {
-        throw new Error(`Sequence ${run.sequence}: unknown pose ${observed.pose}.`);
-      }
-      for (const placement of pose.placements) {
-        minX = Math.min(minX, placement.x + run.pivot.x);
-        minY = Math.min(minY, placement.y + run.pivot.y);
-        maxX = Math.max(maxX, placement.x + run.pivot.x + 8);
-        maxY = Math.max(maxY, placement.y + run.pivot.y + 8);
-      }
-    }
-  }
-  const displayOrigin = { x: -minX, y: -minY };
-  const inventory2 = createTilemapInventory(
-    { owners, views },
-    maxX - minX,
-    maxY - minY,
-    `${atlas2.id} native views`
-  );
-  const { width, height, layers, frames, tags } = inventory2;
-  rasterArea(width, height, "Sprite presentation", ASSET_LIMITS.interchangeSide);
-  for (let index = 0; index < blocks; index++) {
-    layers.push({
-      kind: "tilemap",
-      flags: 3,
-      name: `Part ${index + 1}`,
-      tileset: 0,
-      userData: interchangeIdentity.role(`part-${index}`)
-    });
-  }
-  const poseFrames = /* @__PURE__ */ new Map();
-  for (const { frame, placements } of poses) {
-    const key3 = String(frame.id);
-    if (poseFrames.has(key3)) {
-      throw new Error(`Duplicate sprite pose ${key3}.`);
-    }
-    const cels = [];
-    (frame.blocks ?? []).forEach((block, index2) => {
-      const members = placements.filter((placement) => placement.block === block.id), columns2 = block.size / 8;
-      const values = new Uint32Array(columns2 * columns2);
-      for (const placement of members) {
-        if (placement.external) {
-          continue;
-        }
-        const reference2 = references.get(JSON.stringify([placement.segment, placement.tile]));
-        if (!reference2) {
-          throw new Error(`Pose ${key3}: unknown native view ${placement.id}.`);
-        }
-        const x = (placement.x - block.x) / 8, y = (placement.y - block.y) / 8;
-        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= columns2 || y >= columns2) {
-          throw new Error(`Pose ${key3}: block grid phase changed.`);
-        }
-        values[y * columns2 + x] = (reference2 | (placement.flipX ? X : 0) | (placement.flipY ? Y : 0)) >>> 0;
-      }
-      cels.push(
-        tilemapPresentationCel(
-          index2 + 1,
-          block.x + displayOrigin.x,
-          block.y + displayOrigin.y,
-          columns2,
-          columns2,
-          values
-        )
-      );
-    });
-    const index = frames.length;
-    poseFrames.set(key3, index);
-    frames.push({ durationMs: 100, cels });
-    tags.push({
-      name: `Pose ${key3} (presentation)`,
-      from: index,
-      to: index,
-      direction: 0,
-      repeat: 1,
-      userData: interchangeIdentity.timeline(`pose:${key3}`)
-    });
-  }
-  for (const run of runs) {
-    const start = frames.length;
-    for (const observed of run.frames) {
-      const target = poseFrames.get(observed.pose);
-      if (target === void 0) {
-        throw new Error(`Sequence ${run.sequence}: unknown pose ${observed.pose}.`);
-      }
-      const cels = frames[target].cels.map((cel) => ({
-        kind: "linked",
-        layer: cel.layer,
-        x: cel.x + run.pivot.x,
-        y: cel.y + run.pivot.y,
-        zIndex: cel.zIndex,
-        frame: target
-      }));
-      frames.push({ durationMs: observed.durationMs, cels });
-    }
-    if (frames.length === start) {
-      continue;
-    }
-    tags.push({
-      name: `${run.sequence} (${run.provenance.kind})`,
-      from: start,
-      to: frames.length - 1,
-      direction: 0,
-      repeat: 1,
-      userData: interchangeIdentity.timeline(run.id)
-    });
-  }
-  const baseline = {
-    kind: "tilemap",
-    ownership: { owners, views },
-    editablePaletteSlots,
-    nativeTransforms: ["flipX", "flipY"],
-    capabilities: {
-      pixelEdits: true,
-      paletteEdits: true,
-      tileReferences: true,
-      previewTimeline: true
-    },
-    document: {
-      width,
-      height,
-      palette,
-      transparentIndex: 0,
-      exportId,
-      layers,
-      frames,
-      tags,
-      tilesets: [inventory2.tileset]
-    }
-  };
-  inspectTilemapInterchange(baseline, baseline.document);
-  return { baseline, paletteSlots, displayOrigin };
-}
-
-// packages/assets/src/secret-of-mana/som-source.ts
-function isSourceNames(value) {
-  return Array.isArray(value) && value.every((name4) => typeof name4 === "string" && !!name4);
-}
-function bindingNames(options) {
-  const result = [];
-  if (options.sourceBinding !== void 0) {
-    if (typeof options.sourceBinding !== "string" || !options.sourceBinding) {
-      throw new Error("sourceBinding must name an authoring sidecar.");
-    }
-    result.push(options.sourceBinding);
-  }
-  if (options.paletteSources !== void 0) {
-    if (!isSourceNames(options.paletteSources)) {
-      throw new Error("paletteSources must be an array of authoring sidecar paths.");
-    }
-    result.push(...options.paletteSources);
-  }
-  return [...new Set(result)];
-}
-function somSourceDependencies(_source, options, resources2, codecs = indexedSourceCodecs()) {
-  return bindingNames(options).flatMap((name4) => {
-    const requests = [{ key: name4, path: name4 }];
-    if (!Object.hasOwn(resources2, name4)) {
-      return requests;
-    }
-    const binding = readAssetSourceBinding(resources2[name4].bytes);
-    for (const [key3, path71] of Object.entries(binding.resources)) {
-      requests.push({ key: bindingResourceKey(name4, key3), path: path71, relativeTo: name4 });
-    }
-    if (name4 !== options.sourceBinding) {
-      requests.push({
-        key: bindingResourceKey(name4, "source"),
-        path: binding.source.path,
-        relativeTo: name4,
-        mediaType: codecs.get(binding.source.representation).mediaType
-      });
-    }
-    return requests;
-  });
-}
-function input(resources2, key3) {
-  if (!Object.hasOwn(resources2, key3)) {
-    throw new Error(`Missing authoring resource '${key3}'.`);
-  }
-  return resources2[key3];
-}
-function somPngPaletteViews(atlas2, catalog) {
-  const raster = createSomAtlasExport(atlas2, catalog, atlas2.id);
-  const primarySlots = atlas2.layout.paletteRefs.flatMap(
-    (palette2) => Array.from({ length: 16 }, (_, index) => ({ palette: palette2, index }))
-  );
-  const slots = [...primarySlots];
-  while (slots.length < raster.document.palette.length) {
-    slots.push(null);
-  }
-  const palette = [...raster.document.palette];
-  const editable = [...raster.policy.editablePaletteSlots];
-  const variants = [
-    ...new Set((atlas2.layout.paletteVariants ?? []).map((variant) => variant.palette))
-  ].filter((id2) => !atlas2.layout.paletteRefs.includes(id2));
-  for (const id2 of variants) {
-    const first = palette.length;
-    palette.push(...spritePaletteColors(catalog, id2));
-    const record7 = catalog.palettes[id2];
-    for (let index = 0; index < 16; index++) {
-      slots.push({ palette: id2, index });
-      if (index > 0 && index >= record7.firstIndex && index < record7.firstIndex + record7.words.length) {
-        editable.push(first + index);
-      }
-    }
-  }
-  if (palette.length > 256) {
-    throw new Error(
-      "PNG source requires more than 256 declared palette slots; choose a representation with sufficient palette capacity."
-    );
-  }
-  return {
-    document: { ...raster.document, palette },
-    policy: { ...raster.policy, editablePaletteSlots: editable },
-    slots
-  };
-}
-function inspectBoundSourceUncached(name4, source2, resources2, codecs) {
-  const binding = readAssetSourceBinding(input(resources2, name4).bytes);
-  if (binding.adapter !== "som.sprite.native") {
-    throw new Error(`Unsupported source adapter '${binding.adapter}'.`);
-  }
-  const reference2 = input(resources2, bindingResourceKey(name4, "reference"));
-  const layoutInput = input(resources2, bindingResourceKey(name4, "layout"));
-  const catalog = parseSpritePaletteCatalog(
-    input(resources2, bindingResourceKey(name4, "palettes")).bytes
-  );
-  const layout2 = readFrameLayout({ layout: "layout.json" }, { "layout.json": layoutInput });
-  const nativeOptions = Object.fromEntries(
-    binding.native.flatMap((entry) => {
-      if (entry.format !== "som.boss.graphics") {
-        return [];
-      }
-      const segment = entry.options.segment;
-      if (typeof segment !== "string" || !Object.hasOwn(layout2.segments, segment)) {
-        throw new Error("Source binding has an unknown native segment.");
-      }
-      return [[segment, entry.options]];
-    })
-  );
-  const nativeResources = {};
-  for (const entry of binding.native) {
-    if (typeof entry.options.native === "string" && Object.hasOwn(binding.resources, entry.options.native)) {
-      nativeResources[entry.options.native] = input(
-        resources2,
-        bindingResourceKey(name4, entry.options.native)
-      );
-    }
-  }
-  const atlas2 = {
-    id: binding.id,
-    source: reference2,
-    layout: layout2,
-    nativeOptions,
-    resources: nativeResources
-  };
-  const presentation = createSomSpriteInterchange(atlas2, catalog, binding.id);
-  const codec = codecs.identify(source2.bytes, { mediaType: source2.mediaType });
-  if (codec.id !== binding.source.representation) {
-    throw new Error(`Source ${binding.source.path}: representation disagrees with its binding.`);
-  }
-  const document2 = codec.decode(source2.bytes, presentation.baseline.document);
-  let changes;
-  let slots = presentation.paletteSlots;
-  if (document2.tilesets.length) {
-    changes = inspectTilemapInterchange(presentation.baseline, document2);
-  } else {
-    const raster = somPngPaletteViews(atlas2, catalog);
-    const image = indexedAtlasDocument(pngImporter.import(source2).value, 0);
-    if (codec.id !== "indexed-png") {
-      throw new Error("Sprite authoring requires its complete identified tilemap inventory.");
-    }
-    const owned = new Uint8Array(image.indexes.length);
-    for (const owner of raster.policy.owners) {
-      for (let y = 0; y < owner.height; y++) {
-        owned.fill(
-          1,
-          (owner.y + y) * image.width + owner.x,
-          (owner.y + y) * image.width + owner.x + owner.width
-        );
-      }
-    }
-    const nativeIndexes = image.indexes.map(
-      (slot, index) => owned[index] ? slot : raster.document.indexes[index]
-    );
-    changes = inspectAtlasChanges(
-      raster.document,
-      { ...image, indexes: nativeIndexes, exportId: binding.id },
-      raster.policy
-    );
-    const canonical2 = planSomAtlasImport(atlas2, catalog, { pixels: changes.pixels, colors: [] });
-    const expected = indexedAtlasDocument(
-      pngImporter.import({ bytes: canonical2.png, mediaType: "image/png" }).value,
-      0
-    );
-    if (image.indexes.some(
-      (slot, index) => !owned[index] && slot !== raster.document.indexes[index] && slot !== expected.indexes[index]
-    )) {
-      throw new Error(
-        "Read-only PNG guides or composition pixels changed outside native ownership."
-      );
-    }
-    slots = raster.slots;
-  }
-  return { binding, atlas: atlas2, catalog, changes, slots };
-}
-var inspectionCaches = /* @__PURE__ */ new WeakMap();
-function inspectBoundSource(name4, source2, resources2, codecs) {
-  const bindingBytes = input(resources2, name4).bytes;
-  const binding = readAssetSourceBinding(bindingBytes);
-  const snapshots2 = [
-    bindingBytes,
-    source2.bytes,
-    ...Object.keys(binding.resources).toSorted().map((key3) => input(resources2, bindingResourceKey(name4, key3)).bytes)
-  ];
-  const cache = inspectionCaches.get(codecs) ?? [];
-  const found = cache.find(
-    (entry) => entry.revision === codecs.revision && entry.mediaType === source2.mediaType && entry.snapshots.length === snapshots2.length && entry.snapshots.every(
-      (before, index) => before.length === snapshots2[index].length && before.every((byte, offset) => byte === snapshots2[index][offset])
-    )
-  );
-  if (found) {
-    return found.value;
-  }
-  let value;
-  try {
-    value = inspectBoundSourceUncached(name4, source2, resources2, codecs);
-  } catch (error) {
-    throw new Error(
-      `Source '${binding.source.path}': ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error }
-    );
-  }
-  const bytes3 = snapshots2.reduce((total, item) => total + item.length, 0);
-  if (bytes3 <= 8 * 1024 * 1024) {
-    cache.unshift({
-      snapshots: snapshots2.map((item) => item.slice()),
-      mediaType: source2.mediaType,
-      revision: codecs.revision,
-      value
-    });
-    cache.splice(4);
-    inspectionCaches.set(codecs, cache);
-  }
-  return value;
-}
-function effectiveSomSourcePalette(catalog, options, resources2, ownSource, codecs = indexedSourceCodecs()) {
-  const edits = /* @__PURE__ */ new Map();
-  for (const name4 of bindingNames(options)) {
-    let source2;
-    if (name4 === options.sourceBinding && ownSource) {
-      source2 = ownSource;
-    } else {
-      source2 = input(resources2, bindingResourceKey(name4, "source"));
-    }
-    const inspected = inspectBoundSource(name4, source2, resources2, codecs);
-    for (const change of inspected.changes.colors) {
-      const slot = inspected.slots[change.index];
-      if (!slot) {
-        throw new Error(
-          `Source ${inspected.binding.source.path}: read-only palette guide changed.`
-        );
-      }
-      if (!Object.hasOwn(catalog.palettes, slot.palette)) {
-        throw new Error(`Source ${inspected.binding.id}: missing palette owner ${slot.palette}.`);
-      }
-      const record7 = catalog.palettes[slot.palette];
-      const address3 = Number.parseInt(record7.romAddress, 16) + (slot.index - record7.firstIndex) * 2;
-      const rgb = change.color.slice(0, 3);
-      const previous = edits.get(address3);
-      if (previous && previous.rgb.some((channel, index) => channel !== rgb[index])) {
-        throw new Error(
-          `Conflicting authored palette values at $${address3.toString(16)} (${slot.palette}:${slot.index}).`
-        );
-      }
-      edits.set(address3, { ...slot, rgb });
-    }
-  }
-  return planSpritePaletteWords(catalog, [...edits.values()]).catalog;
-}
-function normalizeSomSource(source2, options, resources2, catalog, codecs = indexedSourceCodecs()) {
-  const effective = effectiveSomSourcePalette(catalog, options, resources2, source2, codecs);
-  if (typeof options.sourceBinding !== "string") {
-    if (source2.mediaType !== "image/png") {
-      throw new Error(
-        "Composed sprite sources require an explicit sourceBinding created by source conversion."
-      );
-    }
-    const layout3 = bindFrameAtlasPalette(source2, readFrameLayout(options, resources2), catalog);
-    return { source: source2, layout: layout3, catalog: effective };
-  }
-  const inspected = inspectBoundSource(options.sourceBinding, source2, resources2, codecs);
-  const reconstructed = planSomAtlasImport(inspected.atlas, inspected.catalog, {
-    pixels: inspected.changes.pixels,
-    colors: []
-  });
-  const layout2 = bindFrameAtlasPalette(
-    inspected.atlas.source,
-    reconstructed.layout,
-    inspected.catalog
-  );
-  return {
-    source: { bytes: reconstructed.png, mediaType: "image/png" },
-    layout: layout2,
-    catalog: effective
-  };
-}
-
-// packages/assets/src/secret-of-mana/som-world-rle.ts
-function decodeWorldRow(bytes3, size = 512) {
-  if (!Number.isSafeInteger(size) || size < 1 || size > 65536) {
-    throw new Error("World row size must be 1..65536 tiles.");
-  }
-  const data = new Uint8Array(size);
-  let input2 = 0, output = 0;
-  while (output < size) {
-    if (input2 >= bytes3.length) {
-      throw new Error("Truncated world row token.");
-    }
-    const token = bytes3[input2++];
-    let count2 = 1, tile = token;
-    if (token >= 192) {
-      count2 = (token & 63) + 1;
-      if (input2 >= bytes3.length) {
-        throw new Error("Truncated world row run.");
-      }
-      tile = bytes3[input2++];
-    }
-    if (output + count2 > size) {
-      throw new Error("World row run crosses its output boundary.");
-    }
-    data.fill(tile, output, output + count2);
-    output += count2;
-  }
-  return { data, consumed: input2 };
-}
-function encodeWorldRow(bytes3) {
-  if (bytes3.length < 1 || bytes3.length > 65536) {
-    throw new Error("World row size must be 1..65536 tiles.");
-  }
-  const output = new Uint8Array(bytes3.length * 2);
-  let written = 0;
-  for (let index = 0; index < bytes3.length; ) {
-    const tile = bytes3[index];
-    let count2 = 1;
-    while (count2 < 64 && index + count2 < bytes3.length && bytes3[index + count2] === tile) {
-      count2++;
-    }
-    if (count2 >= 3 || tile >= 192) {
-      output[written++] = 191 + count2;
-      output[written++] = tile;
-    } else {
-      for (let i = 0; i < count2; i++) {
-        output[written++] = tile;
-      }
-    }
-    index += count2;
-  }
-  return output.slice(0, written);
-}
-
-// packages/assets/src/data-scalar.ts
-function encodeScalarArray(values, options) {
-  const bits = options.width * 8;
-  const minimum = options.signed ? -(2 ** (bits - 1)) : 0;
-  const maximum = options.signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1;
-  const bytes3 = new Uint8Array(values.length * options.width);
-  values.forEach((value, index) => {
-    let unsigned3 = integer2(value, `Scalar ${index}`, minimum, maximum);
-    if (unsigned3 < 0) {
-      unsigned3 += 2 ** bits;
-    }
-    for (let byte = 0; byte < options.width; byte++) {
-      const position = options.endian === "little" ? byte : options.width - 1 - byte;
-      bytes3[index * options.width + position] = Math.floor(unsigned3 / 2 ** (8 * byte)) & 255;
-    }
-  });
-  return bytes3;
-}
-
-// packages/assets/src/data-tagged.ts
-function isRecord23(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function object2(value, label) {
-  invariant(isRecord23(value), `${label} must be an object.`);
-  return value;
-}
-function array(value, label) {
-  invariant(Array.isArray(value), `${label} must be an array.`);
-  return value;
-}
-function number(value, label) {
-  invariant(typeof value === "number", `${label} requires a number.`);
-  return value;
-}
-function scalarFormat(value, label) {
-  const options = object2(value, label);
-  const width = number(options.width, `${label} width`);
-  const { endian, signed: signed2 } = options;
-  invariant(
-    width === 1 || width === 2 || width === 3 || width === 4,
-    `${label} width must be 1..4 bytes.`
-  );
-  invariant(endian === "little" || endian === "big", `${label} requires an explicit byte order.`);
-  invariant(
-    signed2 === void 0 || typeof signed2 === "boolean",
-    `${label} has invalid signedness.`
-  );
-  return { width, endian, signed: signed2 };
-}
-function validatedInteger(value, format2, label) {
-  const bits = format2.width * 8;
-  const max = format2.signed ? 2 ** (bits - 1) : 2 ** bits;
-  return integer2(number(value, label), label, format2.signed ? -max : 0, max - 1);
-}
-function validateRanges(input2, format2, label) {
-  const ranges = Array.from(array(input2, label), (value) => {
-    const range2 = object2(value, label);
-    const first = validatedInteger(range2.first, format2, `${label} range start`);
-    const last = range2.last === void 0 ? first : validatedInteger(range2.last, format2, `${label} range end`);
-    return { first, last };
-  });
-  invariant(ranges.length > 0, `${label} requires at least one range.`);
-  assertDisjoint(ranges, label);
-  return ranges;
-}
-function assertDisjoint(ranges, label) {
-  let previousEnd = -Infinity;
-  for (const { first, last = first } of ranges.toSorted((a, b) => a.first - b.first)) {
-    invariant(
-      first <= last && first > previousEnd,
-      `${label} contains an inverted or overlapping range.`
-    );
-    previousEnd = last;
-  }
-}
-function validateLayout(value) {
-  const layout2 = object2(value, "Tagged record layout");
-  const tag = scalarFormat(layout2.tag, "Tag");
-  invariant(tag.signed === void 0, "Tags are unsigned.");
-  const variants = array(layout2.variants, "Variants");
-  invariant(variants.length > 0, "Tagged records require variants.");
-  const names = /* @__PURE__ */ new Set();
-  const tags = [];
-  for (const entry of variants) {
-    const variant = object2(entry, "Variant");
-    invariant(
-      typeof variant.name === "string" && variant.name.length && !names.has(variant.name),
-      "Duplicate or empty variant name."
-    );
-    names.add(variant.name);
-    for (const range2 of validateRanges(variant.tags, tag, variant.name)) {
-      tags.push(range2);
-    }
-    const members = /* @__PURE__ */ new Set();
-    const earlierScalars = /* @__PURE__ */ new Map();
-    for (const member of array(variant.fields, `${variant.name} fields`)) {
-      const field = object2(member, `${variant.name} field`);
-      invariant(
-        typeof field.name === "string" && field.name.length && !members.has(field.name),
-        `Duplicate or empty field in '${variant.name}'.`
-      );
-      const label = `${variant.name}.${field.name}`;
-      members.add(field.name);
-      const format2 = scalarFormat(field.scalar, label);
-      if (field.when !== void 0) {
-        const when = object2(field.when, `${label} condition`);
-        const selector = typeof when.field === "string" && earlierScalars.get(when.field);
-        invariant(selector, `Condition for '${label}' requires an earlier unconditional scalar.`);
-        validateRanges(when.ranges, selector, label);
-      }
-      switch (field.kind) {
-        case "scalar":
-          if (field.when === void 0) {
-            earlierScalars.set(field.name, format2);
-          }
-          break;
-        case "fixed":
-          integer2(number(field.count, label), `${label} count`, 0, ASSET_LIMITS.decodedBytes);
-          break;
-        case "counted": {
-          const count2 = typeof field.countField === "string" && earlierScalars.get(field.countField);
-          invariant(
-            count2 && !count2.signed,
-            `Count for '${label}' requires an earlier unsigned unconditional scalar.`
-          );
-          integer2(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          break;
-        }
-        case "terminated":
-          integer2(
-            number(field.maxCount, label),
-            `${label} maximum count`,
-            0,
-            ASSET_LIMITS.decodedBytes
-          );
-          validatedInteger(field.terminator, format2, `${label} terminator`);
-          break;
-        default:
-          throw new Error(`Unknown field shape '${label}'.`);
-      }
-    }
-  }
-  assertDisjoint(tags, "Discriminator");
-}
-function includesValue(ranges, value) {
-  return ranges.some(({ first, last = first }) => first <= value && value <= last);
-}
-function isActive(field, values) {
-  return !field.when || includesValue(field.when.ranges, number(values.get(field.when.field), field.when.field));
-}
-function selectVariant(layout2, tag) {
-  return layout2.variants.find((variant) => includesValue(variant.tags, tag));
-}
-function validateRecords(records) {
-  const ids = /* @__PURE__ */ new Set();
-  for (const entry of array(records, "Tagged records")) {
-    const record7 = object2(entry, "Tagged record");
-    if (record7.id !== void 0) {
-      invariant(
-        typeof record7.id === "string" && /^[A-Z_a-z]\w*$/.test(record7.id) && !ids.has(record7.id),
-        "Duplicate or invalid tagged record ID."
-      );
-      ids.add(record7.id);
-    }
-    number(record7.tag, "Tag");
-    for (const [name4, field] of Object.entries(object2(record7.fields, "Tagged record fields"))) {
-      if (typeof field !== "number") {
-        for (const value of array(field, name4)) {
-          number(value, name4);
-        }
-      }
-    }
-  }
-}
-function encodeTaggedStorage(records, layout2, byteLength, opaqueTail, metadata, owner) {
-  validateLayout(layout2);
-  integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-  validateRecords(records);
-  invariant(
-    opaqueTail instanceof Uint8Array && opaqueTail.length <= byteLength,
-    "Opaque tail exceeds the owner extent."
-  );
-  const bytes3 = new Uint8Array(byteLength);
-  const end = byteLength - opaqueTail.length;
-  let cursor = 0;
-  const write = (values, scalar3) => {
-    invariant(
-      values.length * scalar3.width <= end - cursor,
-      "Tagged records exceed the owner extent."
-    );
-    for (const value of values) {
-      invariant(typeof value === "number", "Tagged fields require integer elements.");
-    }
-    const packed = encodeScalarArray(values, scalar3);
-    bytes3.set(packed, cursor);
-    cursor += packed.length;
-  };
-  for (const [index, record7] of records.entries()) {
-    const start = cursor;
-    const tag = validatedInteger(record7.tag, layout2.tag, "Tag");
-    const variant = selectVariant(layout2, tag);
-    invariant(variant, `Unknown tag ${tag}.`);
-    const active = /* @__PURE__ */ new Map();
-    const local = record7.id ?? `[${index}]`;
-    const recordName = owner ? `${owner}.${local}` : local;
-    if (metadata) {
-      metadata.fields.push({
-        reference: `${recordName}.tag`,
-        offset: cursor,
-        size: layout2.tag.width,
-        expression: String(tag)
-      });
-    }
-    write([tag], layout2.tag);
-    for (const field of variant.fields) {
-      if (!isActive(field, active)) {
-        continue;
-      }
-      const label = `${variant.name}.${field.name}`;
-      invariant(Object.hasOwn(record7.fields, field.name), `Missing field '${label}'.`);
-      const value = record7.fields[field.name];
-      const offset = cursor;
-      if (field.kind === "scalar") {
-        invariant(typeof value === "number", `Field '${label}' requires an integer.`);
-        write([value], field.scalar);
-      } else {
-        invariant(Array.isArray(value), `Field '${label}' requires an array.`);
-        if (field.kind === "fixed") {
-          invariant(
-            value.length === field.count,
-            `Field '${label}' requires ${field.count} elements.`
-          );
-        } else {
-          invariant(value.length <= field.maxCount, `Field '${label}' exceeds its count limit.`);
-          if (field.kind === "counted") {
-            invariant(
-              value.length === active.get(field.countField),
-              `Field '${label}' does not match its count.`
-            );
-          } else {
-            invariant(
-              !value.includes(field.terminator),
-              `Field '${label}' contains its terminator.`
-            );
-          }
-        }
-        write(value, field.scalar);
-        if (field.kind === "terminated") {
-          write([field.terminator], field.scalar);
-        }
-      }
-      if (metadata && cursor > offset) {
-        const sizesLayout = variant.fields.some(
-          (other) => other.when?.field === field.name || other.kind === "counted" && other.countField === field.name
-        );
-        metadata.fields.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: cursor - offset,
-          expression: typeof value === "number" ? String(value) : `[${value.length} elements]`,
-          ...field.kind === "scalar" && !sizesLayout ? { scalar: field.scalar } : {}
-        });
-      }
-      if (metadata && record7.id && cursor === offset) {
-        metadata.regions.push({
-          reference: `${recordName}.fields.${field.name}`,
-          offset,
-          size: 0
-        });
-      }
-      active.set(field.name, value);
-    }
-    for (const key3 of Object.keys(record7.fields)) {
-      invariant(active.has(key3), `Extra or inactive field '${variant.name}.${key3}'.`);
-    }
-    if (metadata && record7.id) {
-      metadata.regions.push({ reference: recordName, offset: start, size: cursor - start });
-    }
-  }
-  invariant(
-    cursor === end,
-    `Tagged records and opaque tail must occupy exactly ${byteLength} bytes.`
-  );
-  bytes3.set(opaqueTail, end);
-  return bytes3;
-}
-var taggedRecordEncoder = {
-  id: "uttori.data.tagged-records",
-  version: "1.0.0",
-  inputKinds: ["tagged-records"],
-  primaryOutput: "data",
-  encode(document2, options, resources2) {
-    invariant(
-      Object.keys(options).every((key3) => key3 === "layout" || key3 === "byteLength"),
-      "Unknown tagged record option."
-    );
-    const { layout: layoutPath, byteLength } = options;
-    invariant(
-      typeof layoutPath === "string" && layoutPath.length > 0,
-      "Tagged records require a layout path."
-    );
-    invariant(typeof byteLength === "number", "Tagged records require a byteLength budget.");
-    integer2(byteLength, "Tagged record byte length", 0, ASSET_LIMITS.decodedBytes);
-    const resource = Object.hasOwn(resources2, layoutPath) && resources2[layoutPath];
-    invariant(
-      resource && resource.mediaType === "application/json",
-      "Tagged layout must be a JSON resource."
-    );
-    const definition = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(resource.bytes)
-    );
-    const layout2 = object2(definition, "Tagged layout");
-    invariant(
-      layout2.kind === "tagged-record-layout" && layout2.version === 1,
-      "Expected a version 1 tagged record layout."
-    );
-    validateLayout(layout2);
-    const data = object2(document2.value, "Tagged record instance");
-    invariant(data.version === 1, "Expected a version 1 tagged record instance.");
-    const tail = array(data.opaqueTail ?? [], "Opaque tail");
-    invariant(tail.length <= byteLength, "Opaque tail exceeds the owner extent.");
-    const opaque = Uint8Array.from(
-      tail,
-      (byte) => integer2(number(byte, "Opaque tail byte"), "Opaque tail byte", 0, 255)
-    );
-    validateRecords(data.records);
-    const owner = data.id;
-    invariant(
-      owner === void 0 || typeof owner === "string" && /^[A-Z_a-z]\w*$/.test(owner),
-      "Invalid tagged record owner ID."
-    );
-    const metadata = {
-      fields: [],
-      regions: []
-    };
-    const bytes3 = encodeTaggedStorage(data.records, layout2, byteLength, opaque, metadata, owner);
-    return {
-      outputs: {
-        data: {
-          bytes: bytes3,
-          mediaType: "application/octet-stream",
-          metadata: { taggedFields: metadata.fields, taggedRegions: metadata.regions }
-        }
-      },
-      fidelity: { kind: "exact", verification: "declared tag layout and byte length" },
-      normalizedOptions: { layout: layoutPath, byteLength }
-    };
-  }
-};
-
-// packages/assets/src/data.ts
-var rawImporter = Object.freeze({
-  id: "uttori.import.raw",
-  version: "1.0.0",
-  mediaTypes: ["application/octet-stream"],
-  import: (input2) => ({
-    kind: "raw",
-    value: input2.bytes.slice()
-  })
-});
-var rawEncoder = Object.freeze({
-  id: "uttori.data.raw",
-  version: "1.0.0",
-  inputKinds: ["raw"],
-  primaryOutput: "data",
-  encode: (document2, options) => {
-    if (Object.keys(options).some((key3) => key3 !== "anchors")) {
-      throw new Error("Raw encoding accepts only the anchors option.");
-    }
-    if (!(document2.value instanceof Uint8Array)) {
-      throw new Error("Raw document requires bytes.");
-    }
-    const regions = byteAnchorRegions(options.anchors, document2.value.length);
-    return {
-      outputs: {
-        data: {
-          bytes: document2.value.slice(),
-          mediaType: "application/octet-stream",
-          ...regions.length ? { regions } : {}
-        }
-      },
-      fidelity: { kind: "exact", verification: "byte equality" },
-      normalizedOptions: options
-    };
-  }
-});
-var jsonImporter = Object.freeze({
-  id: "uttori.import.json",
-  version: "1.0.0",
-  mediaTypes: ["application/json"],
-  import: (input2) => {
-    const value = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes)
-    );
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value) || typeof value.kind !== "string") {
-      throw new Error("Asset JSON requires an object with a kind string.");
-    }
-    return { kind: value.kind, value };
-  }
-});
-
-// packages/game-secret-of-mana/src/wave.ts
-var layouts = {
-  motion: {
-    count: 257,
-    width: 2,
-    minimum: 0,
-    maximum: 256,
-    caption: "Motion quarter-wave \xB7 257 Q8 magnitudes, one quarter turn"
-  },
-  boss: {
-    count: 246,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    caption: "Boss quarter-wave \xB7 246 byte magnitudes before the runtime peak"
-  },
-  reveal: {
-    count: 73,
-    width: 2,
-    minimum: -256,
-    maximum: 256,
-    caption: "Mode 7 reveal \xB7 signed Q8 sine every five degrees, 0\xB0\u2013360\xB0"
-  },
-  ring: {
-    count: 256,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    caption: "Ring projection and boss quarter-wave \xB7 256 stored byte magnitudes"
-  },
-  sprite: {
-    count: 65,
-    width: 2,
-    minimum: 0,
-    maximum: 256,
-    caption: "Sprite effects \xB7 65 Q8 factors over one quarter turn"
-  },
-  "flight-offset": {
-    count: 16,
-    width: 1,
-    minimum: -128,
-    maximum: 127,
-    fitSamples: true,
-    caption: "World flight \xB7 signed displacement in pixels by phase"
-  },
-  "flight-frame": {
-    count: 16,
-    width: 1,
-    minimum: 0,
-    maximum: 2,
-    caption: "World flight \xB7 frame selector by phase"
-  },
-  "globe-angle": {
-    count: 64,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    caption: "World-map globe \xB7 quarter-turn angle index by row"
-  },
-  "globe-distance": {
-    count: 64,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    caption: "World-map globe \xB7 projected distance by column sample"
-  },
-  "lich-palette": {
-    count: 4,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    fitSamples: true,
-    caption: "Dark Lich \xB7 palette ID by cycle step"
-  },
-  "slime-palette": {
-    count: 6,
-    width: 1,
-    minimum: 0,
-    maximum: 255,
-    fitSamples: true,
-    caption: "Slime ambient pulse \xB7 palette ID by cycle step"
-  }
-};
-function convertSomWave(source2, options) {
-  const table = options.table;
-  if (typeof table !== "string" || !Object.hasOwn(layouts, table)) {
-    throw new Error(`som.wave requires a table layout from ${Object.keys(layouts).join(", ")}.`);
-  }
-  if (source2.mediaType !== "application/json") {
-    throw new Error("som.wave requires a JSON sample array.");
-  }
-  const { count: count2, width, minimum, maximum, caption, fitSamples } = layouts[table];
-  const decoded2 = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(source2.bytes)
-  );
-  if (!Array.isArray(decoded2) || decoded2.length !== count2) {
-    throw new Error(`Wave table ${table} requires exactly ${count2} samples.`);
-  }
-  const samples = decoded2.map((value, i) => {
-    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
-      throw new Error(`Wave sample ${i} must be an integer in ${minimum}..${maximum}.`);
-    }
-    return value;
-  });
-  const bytes3 = encodeScalarArray(samples, {
-    width,
-    endian: "little",
-    signed: minimum < 0
-  });
-  const plotMinimum = fitSamples ? Math.min(Math.min(...samples), maximum - 1) : minimum;
-  const plotMaximum = fitSamples ? Math.max(Math.max(...samples), plotMinimum + 1) : maximum;
-  const regions = byteAnchorRegions(options.anchors, bytes3.length);
-  return {
-    primaryOutput: "table",
-    outputs: { table: { bytes: bytes3, regions } },
-    samples,
-    minimum: plotMinimum,
-    maximum: plotMaximum,
-    caption
-  };
-}
-
-// packages/game-secret-of-mana/src/world-overview.ts
-var WORLD_TILE_SIDE = 512;
-var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
-var WORLD_OVERVIEW_COLOR_COUNT = 192;
-var PALETTE_COLUMNS = 16;
-var toByte = (value) => value << 3 | value >> 2;
-function worldOverviewRgba(pixels2) {
-  const rgba = new Uint8Array(pixels2.length * 4);
-  for (let i = 0; i < pixels2.length; i++) {
-    const color = pixels2[i];
-    rgba.set(
-      [toByte((color & 7) << 2), toByte((color & 56) >>> 1), toByte((color & 192) >>> 3), 255],
-      i * 4
-    );
-  }
-  return rgba;
-}
-function convertWorldOverviewColors(source2) {
-  if (source2.mediaType !== "image/png") {
-    throw new Error("Flammie overview colors require a PNG.");
-  }
-  const image = readAssetPng(source2.bytes).toRGBA({ copy: false });
-  if (image.width !== PALETTE_COLUMNS || image.height !== WORLD_OVERVIEW_COLOR_COUNT / PALETTE_COLUMNS) {
-    throw new Error("Flammie overview colors require 16 \xD7 12 opaque swatches.");
-  }
-  const colors = new Uint8Array(WORLD_OVERVIEW_COLOR_COUNT);
-  for (let id2 = 0; id2 < colors.length; id2++) {
-    const [r, g, b, a] = image.rgba.subarray(id2 * 4, id2 * 4 + 4);
-    colors[id2] = r >>> 5 | g >>> 5 << 3 | b >>> 6 << 6;
-    const [nativeR, nativeG, nativeB] = worldOverviewRgba(colors.subarray(id2, id2 + 1));
-    if (a !== 255 || r !== nativeR || g !== nativeG || b !== nativeB) {
-      throw new Error(`Flammie overview swatch ${id2} is outside the native direct-color gamut.`);
-    }
-  }
-  return { primaryOutput: "colors", outputs: { colors: { bytes: colors } } };
-}
-
-// packages/game-secret-of-mana/src/assembly.ts
-var registry2 = new AssetRegistry().registerImporter(pngImporter);
-for (const encoder of withImageEncoders(snesNativeEncoders)) {
-  registry2.registerEncoder(encoder);
-}
-var audioRegistry = new AssetRegistry().registerImporter(waveImporter);
-for (const encoder of withAudioEncoder(snesNativeEncoders)) {
-  audioRegistry.registerEncoder(encoder);
-}
-function convertBossImage2(source2, options, resources2 = {}, sourceCodecs = indexedSourceCodecs()) {
-  if (options.layout && (options.sourceBinding || options.paletteSources)) {
-    const normalized = normalizeSomSource(
-      source2,
-      options,
-      resources2,
-      readSpritePaletteCatalog(options, resources2),
-      sourceCodecs
-    );
-    return convertBossImage(normalized.source, options, resources2, normalized);
-  }
-  return convertBossImage(source2, options, resources2);
-}
-function readBrrWave(source2) {
-  const document2 = waveImporter.import(source2);
-  const audio = readPcmAudio(document2.value);
-  const bytes3 = source2.bytes;
-  if (bytes3.length < 12 || String.fromCharCode(...bytes3.subarray(0, 4)) !== "RIFF" || String.fromCharCode(...bytes3.subarray(8, 12)) !== "WAVE") {
-    throw new Error("SoM BRR asset requires a RIFF/WAVE file.");
-  }
-  const view = new DataView(bytes3.buffer, bytes3.byteOffset, bytes3.byteLength);
-  if (view.getUint32(4, true) + 8 !== bytes3.length) {
-    throw new Error("SoM BRR WAVE has an invalid RIFF length.");
-  }
-  let native;
-  for (let offset = 12; offset < bytes3.length; ) {
-    if (offset + 8 > bytes3.length) {
-      throw new Error("Truncated SoM BRR WAVE chunk.");
-    }
-    const length = view.getUint32(offset + 4, true);
-    const end = offset + 8 + length;
-    if (end + (length & 1) > bytes3.length) {
-      throw new Error("Truncated SoM BRR WAVE data.");
-    }
-    const id2 = String.fromCharCode(...bytes3.subarray(offset, offset + 4));
-    if (id2 === "sBRR") {
-      if (native) {
-        throw new Error("Duplicate native BRR chunk in SoM WAVE.");
-      }
-      native = bytes3.slice(offset + 8, end);
-    }
-    offset = end + (length & 1);
-  }
-  return { audio, native };
-}
-function convertBrrWave(source2, options = {}) {
-  const { audio, native } = readBrrWave(source2);
-  const decoded2 = native ? decodeBrrPcm(native) : void 0;
-  const unchanged = decoded2?.length === audio.samples.length && decoded2.every((sample, index) => sample === audio.samples[index]);
-  let loop;
-  if (options.loop !== void 0) {
-    loop = resolveBrrAudioOptions({ loop: options.loop, padding: options.padding }, audio).loop;
-  }
-  const nativeLoop = native ? Boolean(native[native.length - 9] & 2) : false;
-  let output;
-  if (native && unchanged && (loop === void 0 || Boolean(loop) === nativeLoop)) {
-    output = {
-      bytes: native,
-      mediaType: "application/octet-stream",
-      metadata: {
-        nativePreserved: true,
-        sourceSamples: audio.samples.length,
-        sampleRate: audio.sampleRate
-      }
-    };
-  } else {
-    if (options.loop === void 0) {
-      throw new Error(
-        "SoM WAVE PCM no longer matches native BRR (or its chunk was removed). Declare loop: false, 'source', or { start, end } in sample frames to review re-encoding."
-      );
-    }
-    const result = convertAsset(audioRegistry, {
-      source: source2,
-      format: "snes.brr",
-      options: { loop: options.loop, padding: options.padding }
-    });
-    output = {
-      ...result.outputs.brr,
-      metadata: {
-        ...result.outputs.brr.metadata,
-        nativePreserved: false,
-        fidelity: result.fidelity.kind
-      }
-    };
-  }
-  if (options.startByte !== void 0) {
-    const fullByteLength = options.fullByteLength ?? native?.length;
-    if (!Number.isSafeInteger(fullByteLength) || output.bytes.length !== fullByteLength) {
-      throw new Error(
-        "Split BRR editing requires the exact fullByteLength; resize the complete stream and repair both bank slices before changing its length."
-      );
-    }
-  }
-  return { primaryOutput: "brr", outputs: { brr: output } };
-}
-function sliceBrrSegment(brr, options) {
-  const { startByte, byteLength } = options;
-  if (typeof startByte !== "number" || !Number.isSafeInteger(startByte) || startByte < 0) {
-    throw new Error("BRR segment startByte must be a non-negative integer.");
-  }
-  if (typeof byteLength !== "number" || !Number.isSafeInteger(byteLength) || byteLength < 1) {
-    throw new Error("BRR segment byteLength must be a positive integer.");
-  }
-  if (startByte + byteLength > brr.length) {
-    throw new Error("BRR segment extends beyond the authored block stream.");
-  }
-  return brr.slice(startByte, startByte + byteLength);
-}
-function encodeActor3bpp(planar, group) {
-  if (!Number.isInteger(group) || group < 0 || group > 2) {
-    throw new Error("actor group must be 0..2.");
-  }
-  const tiles = decodePlanarTiles(planar, 4);
-  const native = tiles.map(
-    (tile, tileIndex) => tile.map(
-      (row, y) => row.map((pixel, x) => {
-        if (pixel !== 0 && (pixel < group * 5 + 1 || pixel > group * 5 + 5)) {
-          throw new Error(
-            `Actor tile ${tileIndex} pixel ${x},${y}: palette index ${pixel} is outside group ${group}.`
-          );
-        }
-        return pixel === 0 ? 0 : pixel - group * 5;
-      })
-    )
-  );
-  return encodeActor3bppNative(native);
-}
-function decodeActor3bppNative(bytes3) {
-  if (!(bytes3 instanceof Uint8Array) || bytes3.length % 24) {
-    throw new Error("Actor stream requires complete 24-byte tiles.");
-  }
-  return Array.from(
-    { length: bytes3.length / 24 },
-    (_, tileIndex) => Array.from(
-      { length: 8 },
-      (_row, y) => Array.from({ length: 8 }, (_column, x) => {
-        const offset = tileIndex * 24 + y * 3;
-        const bit2 = 7 - x;
-        return bytes3[offset] >>> bit2 & 1 | (bytes3[offset + 1] >>> bit2 & 1) << 1 | (bytes3[offset + 2] >>> bit2 & 1) << 2;
-      })
-    )
-  );
-}
-function encodeActor3bppNative(tiles) {
-  const bytes3 = new Uint8Array(tiles.length * 24);
-  tiles.forEach((tile, tileIndex) => {
-    if (tile.length !== 8) {
-      throw new Error(`Actor tile ${tileIndex} needs eight rows.`);
-    }
-    tile.forEach((row, y) => {
-      if (row.length !== 8) {
-        throw new Error(`Actor tile ${tileIndex} row ${y} needs eight pixels.`);
-      }
-      row.forEach((color, x) => {
-        if (!Number.isInteger(color) || color < 0 || color > 7) {
-          throw new Error(`Actor tile ${tileIndex} pixel ${x},${y} needs a 3bpp index.`);
-        }
-        for (let plane = 0; plane < 3; plane++) {
-          bytes3[tileIndex * 24 + y * 3 + plane] |= (color >>> plane & 1) << 7 - x;
-        }
-      });
-    });
-  });
-  return bytes3;
-}
-var SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
-function convertSomPacked3bpp(source2, expectedTiles) {
-  const png = readAssetPng(source2.bytes);
-  if (png.colorType !== 3) {
-    throw new Error("Packed 3bpp tiles require an indexed PNG.");
-  }
-  const image = png.toIndexed({ copy: false });
-  const { width, height, indexes } = image;
-  if (width % 8 || height % 8) {
-    throw new Error("Packed 3bpp images require complete 8\xD78 tiles.");
-  }
-  const tileCount = width * height / 64;
-  if (tileCount !== expectedTiles) {
-    throw new Error(
-      `Packed 3bpp image has ${tileCount} tiles. Set tiles to the allocated count and keep the canvas within it.`
-    );
-  }
-  const columns2 = width / 8;
-  const tiles = Array.from({ length: tileCount }, (_, tile) => {
-    const first = Math.floor(tile / columns2) * 8 * width + tile % columns2 * 8;
-    return Array.from({ length: 8 }, (_value, row) => {
-      const start = first + row * width;
-      return Array.from(indexes.subarray(start, start + 8));
-    });
-  });
-  return { image, bytes: encodeActor3bppNative(tiles) };
-}
-function decodeActor3bpp(bytes3, group) {
-  if (!Number.isInteger(group) || group < 0 || group > 2) {
-    throw new Error("actor group must be 0..2.");
-  }
-  const tiles = decodeActor3bppNative(bytes3).map(
-    (tile) => tile.map(
-      (row) => row.map((color) => {
-        if (color >= 6) {
-          throw new Error("Actor source color 6/7 has no unique 4bpp inverse.");
-        }
-        return color === 0 ? 0 : color + group * 5;
-      })
-    )
-  );
-  return encodePlanarTiles(tiles, 4);
-}
-var somTitleLayout = Object.freeze({
-  tileOrder: "blocks",
-  blockSize: [2, 2],
-  blockOrder: "row-major",
-  blockRows: "bottom-to-top",
-  withinBlock: "tl-bl-br-tr"
-});
-var imageOptions = (options) => {
-  const { group, ...rest } = options;
-  if (typeof group !== "number" || !Number.isInteger(group) || group < 0 || group > 2) {
-    throw new Error("actor group must be 0..2.");
-  }
-  return rest;
-};
-function bodyFrameValidator(borrowedCollision) {
-  return {
-    id: borrowedCollision ? "som.body-frame.borrowed-collision" : "som.body-frame",
-    validate(bytes3, fields2) {
-      const input2 = borrowedCollision ? new Uint8Array(bytes3.length + 2) : bytes3;
-      if (borrowedCollision) {
-        input2.set(bytes3);
-      }
-      const frame = decodeBodyFrame(input2);
-      const tiles = fields2.get("tile_words") ?? fields2.get("tile_offsets");
-      const blocks = fields2.get("block_offsets");
-      const collision = fields2.get("collision_bytes");
-      const blockStart = frame.coordinateOffsets[0].y;
-      if (fields2.get("header")?.offset !== 0 || fields2.get("header")?.size !== 1 || tiles?.offset !== 1 || tiles.size !== blockStart - 1) {
-        throw new Error(
-          "Stored tile words must end exactly where the native reader finishes the last block's tiles."
-        );
-      }
-      if (blocks?.offset !== blockStart || blocks.size !== frame.groups * 2) {
-        throw new Error("Block coordinates must supply one Y/X pair per header group.");
-      }
-      const tail = frame.collisionBytes.length;
-      if (borrowedCollision) {
-        if (tail !== 2 || collision || blockStart + blocks.size !== bytes3.length) {
-          throw new Error("Expected two collision bytes owned by the following frame.");
-        }
-      } else if (tail === 0 ? collision !== void 0 : collision?.size !== tail || collision.offset !== bytes3.length - tail) {
-        throw new Error("Collision field must match the presence and width in the frame header.");
-      }
-    }
-  };
-}
-function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
-  return definePlugin({
-    manifest: {
-      id: "som.assets",
-      name: "Secret of Mana assets",
-      version: "1.0.0",
-      apiVersion: PLUGIN_API_VERSION,
-      requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }]
-    },
-    activate(context) {
-      context.registerDataTypeValidator(bodyFrameValidator(false));
-      context.registerDataTypeValidator(bodyFrameValidator(true));
-      context.registerAssetFormat({
-        id: "som.wave",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        optionSchema: {
-          table: {
-            summary: "Game lookup table layout, selecting sample count, units and encoding."
-          },
-          anchors: { summary: "Named byte offsets for labels inside the selected table." }
-        },
-        convert: convertSomWave
-      });
-      context.registerAssetFormat({
-        id: "som.dialogue.script",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        resourcePaths: (options) => typeof options.layout === "string" ? [options.layout] : [],
-        convert: convertSomDialogueScript
-      });
-      context.registerAssetFormat({
-        id: "som.room",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        resourcePaths: (options) => typeof options.preview === "string" ? [options.preview] : [],
-        convert: convertRoomAsset
-      });
-      context.registerAssetFormat({
-        id: "som.world.overview-colors",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        optionSchema: {
-          tiles: { summary: "Extracted indexed 512 \xD7 512 world tile grid for preview." }
-        },
-        resourcePaths: (options) => typeof options.tiles === "string" ? [options.tiles] : [],
-        convert: convertWorldOverviewColors
-      });
-      context.registerAssetFormat({
-        id: "som.palette.bgr555",
-        version: "1.1.0",
-        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
-        targets: ["snes.sfc"],
-        convert(source2, options, resources2) {
-          if (source2.mediaType !== "application/json" || typeof options.palette !== "string") {
-            throw new Error("SoM palette asset requires a JSON catalogue and palette address.");
-          }
-          for (const name4 of ["wordOffset", "wordCount"]) {
-            if (options[name4] !== void 0 && typeof options[name4] !== "number") {
-              throw new Error(`SoM palette ${name4} must be a number.`);
-            }
-          }
-          const bytes3 = spritePaletteBytes(
-            effectiveSomSourcePalette(
-              parseSpritePaletteCatalog(source2.bytes),
-              options,
-              resources2,
-              void 0,
-              sourceCodecs
-            ),
-            options.palette,
-            {
-              wordOffset: typeof options.wordOffset === "number" ? options.wordOffset : void 0,
-              wordCount: typeof options.wordCount === "number" ? options.wordCount : void 0
-            }
-          );
-          return { primaryOutput: "palette", outputs: { palette: { bytes: bytes3 } } };
-        }
-      });
-      context.registerAssetFormat({
-        id: "som.boss.graphics",
-        version: "1.2.0",
-        sourceRepresentations: sourceCodecs.representations(),
-        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
-        targets: ["snes.sfc"],
-        resourcePaths: (options) => [options.layout, options.palettes, options.native].filter(
-          (path71) => typeof path71 === "string"
-        ),
-        convert: (source2, options, resources2) => convertBossImage2(source2, options, resources2, sourceCodecs)
-      });
-      context.registerAssetFormat({
-        id: "som.sprite.frames",
-        version: "1.2.0",
-        sourceRepresentations: sourceCodecs.representations(),
-        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
-        targets: ["snes.sfc"],
-        resourcePaths: (options) => [options.layout, options.palettes].filter((path71) => typeof path71 === "string"),
-        convert(source2, options, resources2) {
-          const catalog = readSpritePaletteCatalog(options, resources2);
-          const normalized = options.sourceBinding !== void 0 || options.paletteSources !== void 0 ? normalizeSomSource(source2, options, resources2, catalog, sourceCodecs) : { source: source2, layout: readFrameLayout(options, resources2), catalog };
-          const tiles = encodeFrameAtlas(
-            normalized.source,
-            normalized.layout,
-            readFrameAtlasSelection(options),
-            normalized.catalog
-          );
-          return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
-        }
-      });
-      context.registerAssetFormat({
-        id: SOM_PACKED_3BPP_FORMAT,
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        convert(source2, options) {
-          const { bytes: bytes3 } = convertSomPacked3bpp(source2, options.tiles);
-          return { primaryOutput: "tiles", outputs: { tiles: { bytes: bytes3 } } };
-        }
-      });
-      context.registerAssetFormat({
-        id: "som.tile.actor3bpp",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        resourcePaths: (options) => {
-          const palette = options.palette;
-          return typeof palette === "string" && palette !== "embedded" && palette !== "auto" ? [palette] : [];
-        },
-        convert(source2, options, resources2) {
-          const converted = convertAsset(registry2, {
-            source: source2,
-            format: "snes.tile.4bpp",
-            options: imageOptions(options),
-            resources: resources2
-          });
-          const native = converted.outputs.tiles.bytes;
-          const group = options.group;
-          if (typeof group !== "number") {
-            throw new Error("actor group must be 0..2.");
-          }
-          const packed = encodeActor3bpp(native, group);
-          const decoded2 = decodeActor3bpp(packed, group);
-          if (decoded2.length !== native.length || decoded2.some((byte, index) => byte !== native[index])) {
-            throw new Error("Actor conversion failed exact inverse verification.");
-          }
-          return {
-            primaryOutput: "tiles",
-            outputs: {
-              tiles: { bytes: packed },
-              tilemap: { bytes: converted.outputs.tilemap.bytes },
-              palette: { bytes: converted.outputs.palette.bytes }
-            }
-          };
-        }
-      });
-      context.registerAssetFormat({
-        id: "som.brr.pcm",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        convert: convertBrrWave
-      });
-      context.registerAssetFormat({
-        id: "som.brr.segment",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        convert(source2, options) {
-          const brr = convertBrrWave(source2, options).outputs.brr;
-          return {
-            primaryOutput: "brr",
-            outputs: { brr: { ...brr, bytes: sliceBrrSegment(brr.bytes, options) } }
-          };
-        }
-      });
-      context.registerAssetTransform({
-        id: "som.boss.tilemap",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        optionSchema: {
-          size: { type: "integer", minimum: 1, maximum: 65535 },
-          tag: { type: "integer", minimum: 0, maximum: 255 }
-        },
-        encode: (bytes3, options) => {
-          if (bytes3.length !== options.size) {
-            throw new Error("Boss tilemap size mismatch.");
-          }
-          return encodeBossTilemap(bytes3, options.tag === void 0 ? 1 : Number(options.tag));
-        },
-        decode: (bytes3, options, maxOutputBytes) => {
-          const size = Number(options.size);
-          if (size > maxOutputBytes) {
-            throw new Error("Boss tilemap exceeds output limit.");
-          }
-          const result = decodeBossTilemap(bytes3, size);
-          if (result.consumed !== bytes3.length) {
-            throw new Error("Trailing bytes after boss tilemap.");
-          }
-          return result.data;
-        }
-      });
-      context.registerAssetTransform({
-        id: "som.world.rle",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        optionSchema: { size: { type: "integer", minimum: 1, maximum: 65536 } },
-        encode: (bytes3, options) => {
-          const size = typeof options.size === "number" ? options.size : 512;
-          if (bytes3.length !== size) {
-            throw new Error("World row size mismatch.");
-          }
-          return encodeWorldRow(bytes3);
-        },
-        decode: (bytes3, options, maxOutputBytes) => {
-          const size = typeof options.size === "number" ? options.size : 512;
-          if (size > maxOutputBytes) {
-            throw new Error("World row exceeds output limit.");
-          }
-          const result = decodeWorldRow(bytes3, size);
-          if (result.consumed !== bytes3.length) {
-            throw new Error("Trailing bytes after world row.");
-          }
-          return result.data;
-        }
-      });
-      context.registerAssetTransform({
-        id: "som.lz",
-        version: "1.0.0",
-        targets: ["snes.sfc"],
-        optionSchema: {
-          mode: { type: "enum", enum: ["auto", 0, 1, 2, 3, 4, 5] },
-          unusedHeaderByte: { type: "integer", minimum: 0, maximum: 255 }
-        },
-        validateOptions: (options) => {
-          compressSomLz(new Uint8Array(), options);
-        },
-        encode: (bytes3, options) => compressSomLz(bytes3, options),
-        decode: (bytes3, _options, maxOutputBytes) => {
-          const result = decompressSomLz(bytes3, 0, maxOutputBytes);
-          if (result.compressedBytes !== bytes3.length) {
-            throw new Error("Trailing bytes after SoM LZ stream.");
-          }
-          return result.data;
-        }
-      });
-    }
-  });
-}
-var assembly_default = createSomAssetPlugin();
-
-// packages/plugin-loader-node/src/configuration.ts
-import { existsSync as existsSync2, promises as fs12 } from "node:fs";
-import path15 from "node:path";
-var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
-var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
-  "$schema",
-  "plugins",
-  "target",
-  "architecture",
-  "includePaths",
-  "entryPoints",
-  "buildOutput",
-  "linkProject",
-  "baseImage"
-]);
-var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord24 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var configurationError = (message, cause) => new PluginError(message, {
-  code: "PLUGIN_CONFIGURATION_INVALID",
-  cause
-});
-var optionalText = (value, field) => {
-  if (value === void 0) {
-    return void 0;
-  }
-  if (typeof value !== "string" || value.trim() === "") {
-    throw configurationError(`Configuration field '${field}' must be a non-empty string.`);
-  }
-  return value;
-};
-var isNonEmptyStringArray2 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
-var optionalStringArray = (value, field) => {
-  if (value === void 0) {
-    return void 0;
-  }
-  if (!isNonEmptyStringArray2(value)) {
-    throw configurationError(`Configuration field '${field}' must be an array of strings.`);
-  }
-  return value;
-};
-var validatePluginEntry = (value, index) => {
-  const entry = `plugins[${index}]`;
-  if (!isRecord24(value)) {
-    throw configurationError(`Configuration entry '${entry}' must be an object.`);
-  }
-  const unknown2 = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
-  if (unknown2.length > 0) {
-    throw configurationError(
-      `Configuration entry '${entry}' has unknown field(s): ${unknown2.join(", ")}.`
-    );
-  }
-  if (typeof value.module !== "string" || value.module.trim() === "") {
-    throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
-  }
-  if (value.options !== void 0 && !isRecord24(value.options)) {
-    throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
-  }
-  return {
-    module: value.module,
-    ...value.options === void 0 ? {} : { options: value.options }
-  };
-};
-var validateProjectConfiguration = (value) => {
-  if (!isRecord24(value)) {
-    throw configurationError("Project configuration must be a JSON object.");
-  }
-  const unknown2 = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
-  if (unknown2.length > 0) {
-    throw configurationError(`Project configuration has unknown field(s): ${unknown2.join(", ")}.`);
-  }
-  if (value.plugins !== void 0 && !Array.isArray(value.plugins)) {
-    throw configurationError("Configuration field 'plugins' must be an array.");
-  }
-  const schema2 = optionalText(value.$schema, "$schema");
-  const target = optionalText(value.target, "target");
-  const architecture = optionalText(value.architecture, "architecture");
-  const includePaths = optionalStringArray(value.includePaths, "includePaths");
-  const entryPoints = optionalStringArray(value.entryPoints, "entryPoints");
-  const buildOutput = optionalText(value.buildOutput, "buildOutput");
-  const linkProject = optionalText(value.linkProject, "linkProject");
-  const baseImage = optionalText(value.baseImage, "baseImage");
-  return {
-    ...schema2 === void 0 ? {} : { $schema: schema2 },
-    ...value.plugins === void 0 ? {} : { plugins: value.plugins.map((entry, index) => validatePluginEntry(entry, index)) },
-    ...target === void 0 ? {} : { target },
-    ...architecture === void 0 ? {} : { architecture },
-    ...includePaths === void 0 ? {} : { includePaths },
-    ...entryPoints === void 0 ? {} : { entryPoints },
-    ...buildOutput === void 0 ? {} : { buildOutput },
-    ...linkProject === void 0 ? {} : { linkProject },
-    ...baseImage === void 0 ? {} : { baseImage }
-  };
-};
-var discoverProjectConfigurationPath = (cwd, configuredPath) => {
-  if (configuredPath) {
-    return path15.resolve(cwd, configuredPath);
-  }
-  const candidate = path15.resolve(cwd, PROJECT_CONFIG_FILENAME);
-  return existsSync2(candidate) ? candidate : void 0;
-};
-var readProjectConfiguration = async (cwd, configuredPath) => {
-  const explicit = configuredPath !== void 0;
-  const candidates = explicit ? [path15.resolve(cwd, configuredPath)] : [path15.resolve(cwd, PROJECT_CONFIG_FILENAME)];
-  let lastError;
-  for (const configPath of candidates) {
-    let source2;
-    try {
-      source2 = await fs12.readFile(configPath, "utf8");
-    } catch (error) {
-      const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
-      if (code === "ENOENT") {
-        lastError = error;
-        continue;
-      }
-      throw configurationError(`Unable to read project configuration '${configPath}'.`, error);
-    }
-    let parsed;
-    try {
-      parsed = JSON.parse(source2);
-    } catch (error) {
-      throw configurationError(`Project configuration '${configPath}' is not valid JSON.`, error);
-    }
-    return {
-      path: configPath,
-      directory: path15.dirname(configPath),
-      configuration: validateProjectConfiguration(parsed)
-    };
-  }
-  if (!explicit) {
-    return { directory: path15.resolve(cwd), configuration: {} };
-  }
-  throw configurationError(`Unable to read project configuration '${candidates[0]}'.`, lastError);
-};
-
-// packages/plugin-loader-node/src/loader.ts
-import { realpath } from "node:fs/promises";
-import { createRequire, registerHooks } from "node:module";
-import path16 from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord25 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var toOptionsRecord = (value, entry) => {
-  if (value === void 0) {
-    return {};
-  }
-  if (!isRecord25(value)) {
-    throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
-      code: "PLUGIN_CONFIGURATION_INVALID"
-    });
-  }
-  return { ...value };
-};
-var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord25(namespace) || !isRecord25(namespace.default) || !isRecord25(namespace.default.manifest)) {
-    return void 0;
-  }
-  return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
-};
-var stableValue = (value) => {
-  if (Array.isArray(value)) {
-    return value.map(stableValue);
-  }
-  if (isRecord25(value)) {
-    return Object.fromEntries(
-      Object.keys(value).toSorted().map((key3) => [key3, stableValue(value[key3])])
-    );
-  }
-  return value;
-};
-var normalizeFileUrl = async (url) => {
-  try {
-    return pathToFileURL(await realpath(fileURLToPath(url))).href;
-  } catch {
-    return url.href;
-  }
-};
-var moduleLoadError = (request, message, resolvedModule, cause) => new PluginError(
-  `Configuration entry '${request.configEntry}' (${request.module})${resolvedModule ? ` resolved to '${resolvedModule}'` : ""}: ${message}`,
-  {
-    code: "PLUGIN_MODULE_NOT_FOUND",
-    pluginModule: resolvedModule ?? request.module,
-    cause
-  }
-);
-var resolveExternalModule = async (request) => {
-  try {
-    if (request.module.startsWith("file:")) {
-      return await normalizeFileUrl(new URL(request.module));
-    }
-    if (path16.isAbsolute(request.module) || request.module.startsWith("./") || request.module.startsWith("../")) {
-      return await normalizeFileUrl(
-        pathToFileURL(path16.resolve(request.baseDirectory, request.module))
-      );
-    }
-    const parent = pathToFileURL(path16.join(request.baseDirectory, PROJECT_CONFIG_FILENAME));
-    const marker = "uttori:resolve-project-plugin";
-    const hooks = registerHooks({
-      resolve(specifier, context, nextResolve) {
-        if (specifier === marker) {
-          return nextResolve(request.module, {
-            ...context,
-            parentURL: parent.href,
-            conditions: context.conditions.map(
-              (condition2) => condition2 === "require" ? "import" : condition2
-            )
-          });
-        }
-        return nextResolve(specifier, context);
-      }
-    });
-    let resolved;
-    try {
-      resolved = createRequire(parent).resolve(marker);
-    } finally {
-      hooks.deregister();
-    }
-    return await normalizeFileUrl(pathToFileURL(resolved));
-  } catch (error) {
-    throw moduleLoadError(request, "module could not be resolved", void 0, error);
-  }
-};
-var wrapActivationError = (error, modules) => {
-  if (!(error instanceof PluginError)) {
-    return new PluginError("Plugin activation failed.", {
-      code: "PLUGIN_ACTIVATION_FAILED",
-      cause: error
-    });
-  }
-  const entry = modules.find(
-    (item) => item.resolvedModule === error.pluginModule || error.pluginId !== void 0 && item.pluginId === error.pluginId
-  );
-  if (!entry) {
-    return error;
-  }
-  return new PluginError(
-    `Configuration entry '${entry.configEntry}' resolved to '${entry.resolvedModule}': ${error.message}`,
-    {
-      code: error.code,
-      pluginId: error.pluginId ?? entry.pluginId,
-      pluginModule: error.pluginModule ?? entry.resolvedModule,
-      contributionId: error.contributionId,
-      targetId: error.targetId,
-      cause: error.cause ?? error
-    }
-  );
-};
-var NodePluginLoader = class {
-  #current;
-  /**
-   * Read, resolve, import, and activate plugins, then select a target and architecture.
-   * An unchanged normalized configuration reuses the current handle. Changed configuration
-   * disposes the old environment before activation. Activation failure leaves no replacement.
-   * Module contents, logger identity, and bundled plugin object identity are not cache keys.
-   * Node's module cache is retained. Failures reject with PluginError or cleanup AggregateError.
-   * @param options Project location, trusted plugins, and host precedence settings.
-   * @returns A borrowed handle owned by this loader until disposal or replacement.
-   */
-  async loadProjectEnvironment(options) {
-    const cwd = path16.resolve(options.cwd);
-    const loadedConfig = options.allowProjectConfiguration === false ? { directory: cwd, configuration: {} } : await readProjectConfiguration(cwd, options.configFile);
-    const configPlugins = loadedConfig.configuration.plugins ?? [];
-    const defaultPlugins = configPlugins.length === 0 ? options.defaults?.plugins ?? [] : [];
-    const requests = [
-      ...configPlugins.map(
-        (request, index) => Object.assign({}, request, {
-          baseDirectory: loadedConfig.directory,
-          source: "configuration",
-          configEntry: `plugins[${index}]`
-        })
-      ),
-      ...defaultPlugins.map(
-        (request, index) => Object.assign({}, request, {
-          baseDirectory: cwd,
-          source: "host-default",
-          configEntry: `hostDefaults.plugins[${index}]`
-        })
-      ),
-      ...(options.pluginModules ?? []).map(
-        (request, index) => Object.assign({}, request, {
-          baseDirectory: cwd,
-          source: "override",
-          configEntry: `pluginModules[${index}]`
-        })
-      )
-    ];
-    if (options.activateBundledPlugins && options.bundledPlugins) {
-      const requested = new Set(requests.map((request) => request.module));
-      for (const module of options.bundledPlugins.keys()) {
-        if (requested.has(module)) {
-          continue;
-        }
-        requested.add(module);
-        requests.push({
-          module,
-          baseDirectory: cwd,
-          source: "bundled",
-          configEntry: `bundledPlugins[${module}]`
-        });
-      }
-    }
-    const modules = [];
-    for (const request of requests) {
-      modules.push(await this.#resolveAndImport(request, options));
-    }
-    const duplicates = /* @__PURE__ */ new Map();
-    for (const item of modules) {
-      const previous = duplicates.get(item.resolvedModule);
-      if (previous) {
-        throw new PluginError(
-          `Configuration entries '${previous.configEntry}' and '${item.configEntry}' resolve to the same module '${item.resolvedModule}'.`,
-          {
-            code: "PLUGIN_CONFIGURATION_INVALID",
-            pluginId: item.pluginId || void 0,
-            pluginModule: item.resolvedModule
-          }
-        );
-      }
-      duplicates.set(item.resolvedModule, item);
-    }
-    this.#assertAllPluginOptionOverridesMatched(options, modules);
-    const targetInput = options.overrides?.target ?? loadedConfig.configuration.target ?? options.defaults?.target;
-    const architectureInput = options.overrides?.architecture ?? loadedConfig.configuration.architecture ?? options.defaults?.architecture;
-    const configuredIncludePaths = options.overrides?.includePaths ?? loadedConfig.configuration.includePaths ?? options.defaults?.includePaths ?? ["./"];
-    let includeBase = cwd;
-    if (options.overrides?.includePaths === void 0 && loadedConfig.configuration.includePaths !== void 0) {
-      includeBase = loadedConfig.directory;
-    }
-    const includePaths = [
-      ...new Set(configuredIncludePaths.map((entry) => path16.resolve(includeBase, entry)))
-    ];
-    const preliminarySnapshot = JSON.stringify(
-      stableValue({
-        configFile: loadedConfig.path,
-        modules: modules.map((item) => ({
-          module: item.module,
-          resolvedModule: item.resolvedModule,
-          pluginId: item.pluginId,
-          options: item.normalizedOptions,
-          source: item.source
-        })),
-        targetInput,
-        architectureInput,
-        includePaths
-      })
-    );
-    if (this.#current?.snapshot === preliminarySnapshot && !this.#current.disposed) {
-      return this.#current.loaded;
-    }
-    await this.#disposeCurrent();
-    const manager = new PluginManager({ logger: options.logger });
-    try {
-      const activationRequests = modules.map((item) => ({
-        module: item.namespace,
-        options: item.normalizedOptions,
-        pluginModule: item.resolvedModule
-      }));
-      await manager.activateModules(activationRequests);
-      const environment = manager.freeze();
-      const targets = environment.getTargetSummaries();
-      const targetCandidate = targetInput ?? (targets.length === 1 ? targets[0]?.id : void 0);
-      if (!targetCandidate) {
-        throw new PluginError(
-          targets.length === 0 ? "No target is configured and the active plugins provide no targets." : `No target is configured. Choose one of: ${targets.map((target2) => target2.id).join(", ")}.`,
-          { code: "PLUGIN_TARGET_INVALID" }
-        );
-      }
-      const target = environment.resolveTargetId(targetCandidate);
-      if (!target) {
-        throw new PluginError(`Unknown configured target '${targetCandidate}'.`, {
-          code: "PLUGIN_TARGET_INVALID",
-          targetId: targetCandidate
-        });
-      }
-      const targetContribution = environment.getTarget(target);
-      const architectureCandidate = architectureInput ?? targetContribution.defaultArchitecture;
-      const architecture = environment.resolveArchitectureId(target, architectureCandidate);
-      if (!architecture) {
-        throw new PluginError(
-          `Architecture '${architectureCandidate}' is not available for target '${target}'.`,
-          {
-            code: "PLUGIN_TARGET_INVALID",
-            targetId: target,
-            contributionId: architectureCandidate
-          }
-        );
-      }
-      const targetOwner = environment.getContributionOwner(target);
-      const configuredTargetOptions = modules.find((item) => item.pluginId === targetOwner)?.normalizedOptions ?? {};
-      const targetOptions2 = Object.freeze({
-        ...targetContribution.createOptions ? configuredTargetOptions : {}
-      });
-      const normalizedPlugins = Object.freeze(
-        modules.map(
-          (item) => Object.freeze({
-            module: item.module,
-            resolvedModule: item.resolvedModule,
-            pluginId: item.pluginId,
-            options: item.normalizedOptions,
-            source: item.source,
-            configEntry: item.configEntry,
-            bundled: item.bundled
-          })
-        )
-      );
-      const configuration = Object.freeze({
-        ...loadedConfig.path === void 0 ? {} : { configFile: loadedConfig.path },
-        projectRoot: loadedConfig.directory,
-        plugins: normalizedPlugins,
-        target,
-        architecture,
-        targetOptions: targetOptions2,
-        includePaths: Object.freeze(includePaths)
-      });
-      let current;
-      const loaded = Object.freeze({
-        environment,
-        target,
-        architecture,
-        targetOptions: targetOptions2,
-        includePaths: configuration.includePaths,
-        configuration,
-        diagnostics: Object.freeze([]),
-        dispose: async () => {
-          if (current === void 0) {
-            return;
-          }
-          if (this.#current === current) {
-            this.#current = void 0;
-          }
-          await this.#disposeEntry(current);
-        }
-      });
-      current = {
-        snapshot: preliminarySnapshot,
-        manager,
-        loaded,
-        disposed: false
-      };
-      this.#current = current;
-      return loaded;
-    } catch (error) {
-      await manager.dispose();
-      throw wrapActivationError(error, modules);
-    }
-  }
-  /** Dispose the current environment, if any. This loader may be used again afterward. */
-  async dispose() {
-    await this.#disposeCurrent();
-  }
-  async #resolveAndImport(request, options) {
-    const bundled = options.bundledPlugins?.get(request.module);
-    let resolvedModule;
-    let namespace;
-    if (bundled) {
-      resolvedModule = `bundled:${request.module}`;
-      namespace = { default: bundled };
-    } else {
-      resolvedModule = await resolveExternalModule(request);
-      try {
-        namespace = await import(resolvedModule);
-      } catch (error) {
-        throw moduleLoadError(request, "module could not be imported", resolvedModule, error);
-      }
-    }
-    const pluginId = pluginIdFromNamespace(namespace) ?? "";
-    const configuredOptions = toOptionsRecord(request.options, request.configEntry);
-    const moduleOverride = options.overrides?.pluginOptions?.[request.module] ?? {};
-    const idOverride = pluginId ? options.overrides?.pluginOptions?.[pluginId] ?? {} : {};
-    return {
-      ...request,
-      resolvedModule,
-      bundled: bundled !== void 0,
-      namespace,
-      pluginId,
-      normalizedOptions: Object.freeze({ ...configuredOptions, ...moduleOverride, ...idOverride })
-    };
-  }
-  #assertAllPluginOptionOverridesMatched(options, modules) {
-    for (const key3 of Object.keys(options.overrides?.pluginOptions ?? {})) {
-      if (!modules.some((item) => item.module === key3 || item.pluginId === key3)) {
-        throw new PluginError(`Plugin option override '${key3}' does not match a loaded plugin.`, {
-          code: "PLUGIN_CONFIGURATION_INVALID",
-          pluginId: key3
-        });
-      }
-    }
-  }
-  async #disposeCurrent() {
-    const current = this.#current;
-    this.#current = void 0;
-    if (current) {
-      await this.#disposeEntry(current);
-    }
-  }
-  async #disposeEntry(current) {
-    if (current.disposed) {
-      return;
-    }
-    current.disposed = true;
-    await current.manager.dispose();
-  }
-};
-var defaultLoaders = /* @__PURE__ */ new Map();
-var defaultEnvironments = /* @__PURE__ */ new Map();
-var loadProjectEnvironment = async (options) => {
-  const key3 = path16.resolve(options.cwd);
-  let loader = defaultLoaders.get(key3);
-  if (!loader) {
-    loader = new NodePluginLoader();
-    defaultLoaders.set(key3, loader);
-  }
-  const loaded = await loader.loadProjectEnvironment(options);
-  defaultEnvironments.set(key3, loaded);
-  const dispose = loaded.dispose.bind(loaded);
-  return Object.freeze({
-    ...loaded,
-    dispose: async () => {
-      try {
-        await dispose();
-      } finally {
-        if (defaultLoaders.get(key3) === loader && defaultEnvironments.get(key3) === loaded) {
-          defaultLoaders.delete(key3);
-          defaultEnvironments.delete(key3);
-        }
-      }
-    }
-  });
-};
-
-// packages/plugin-loader-node/src/toolchain.ts
-import { createHash as createHash14 } from "node:crypto";
-import fs13 from "node:fs";
-import { createRequire as createRequire2 } from "node:module";
-import path17 from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
-function isRecord26(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function dependencyMap(value, root) {
-  if (value === void 0) {
-    return {};
-  }
-  if (!isRecord26(value)) {
-    throw new Error(`Tool package dependency map is invalid: ${root}`);
-  }
-  return value;
-}
-function packageRoot(file) {
-  let directory = path17.dirname(file);
-  while (!fs13.existsSync(path17.join(directory, "package.json"))) {
-    const parent = path17.dirname(directory);
-    if (parent === directory) {
-      throw new Error(`Tool module has no package identity: ${file}`);
-    }
-    directory = parent;
-  }
-  return fs13.realpathSync(directory);
-}
-var hash = (bytes3) => createHash14("sha256").update(bytes3).digest("hex");
-function fingerprintNodeToolchain(moduleFiles, bundles = []) {
-  const seen = /* @__PURE__ */ new Set();
-  const packages = [];
-  let totalBytes = 0, totalFiles = 0;
-  const visitPackage = (root) => {
-    if (seen.has(root)) {
-      return;
-    }
-    seen.add(root);
-    const packageFile = path17.join(root, "package.json");
-    const parsed = JSON.parse(fs13.readFileSync(packageFile, "utf8"));
-    if (!isRecord26(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
-      throw new Error(`Tool package needs a name and version: ${root}`);
-    }
-    const dependencies = dependencyMap(parsed.dependencies, root);
-    const optionalDependencies = dependencyMap(parsed.optionalDependencies, root);
-    const files = [];
-    const visit2 = (directory) => {
-      for (const entry of fs13.readdirSync(directory, { withFileTypes: true }).toSorted((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
-        if ([".DS_Store", "Thumbs.db", "desktop.ini"].includes(entry.name)) {
-          continue;
-        }
-        if ([
-          "node_modules",
-          ".git",
-          ".tokensave",
-          "coverage",
-          "tests",
-          "test",
-          "fixtures",
-          "docs"
-        ].includes(entry.name)) {
-          continue;
-        }
-        const file = path17.join(directory, entry.name);
-        if (entry.isDirectory()) {
-          visit2(file);
-        } else if (entry.isFile()) {
-          totalBytes += fs13.statSync(file).size;
-          if (++totalFiles > 5e4 || totalBytes > 512 * 1024 * 1024) {
-            throw new Error("Toolchain fingerprint exceeds its package budget.");
-          }
-          files.push({
-            path: path17.relative(root, file).split(path17.sep).join("/"),
-            sha256: hash(fs13.readFileSync(file))
-          });
-        } else if (entry.isSymbolicLink()) {
-          throw new Error(`Tool packages must contain regular files: ${file}`);
-        }
-      }
-    };
-    visit2(root);
-    packages.push({
-      name: parsed.name,
-      version: parsed.version,
-      sha256: hash(canonicalJson(files))
-    });
-    const resolve = createRequire2(packageFile).resolve;
-    for (const dependency of Object.keys({
-      ...dependencies,
-      ...optionalDependencies
-    }).toSorted()) {
-      const directory = resolve.paths(dependency)?.map((base) => path17.join(base, dependency)).find((candidate) => fs13.existsSync(path17.join(candidate, "package.json")));
-      if (directory) {
-        visitPackage(fs13.realpathSync(directory));
-        continue;
-      }
-      let entry;
-      try {
-        entry = resolve(dependency);
-      } catch (error) {
-        if (Object.hasOwn(optionalDependencies, dependency)) {
-          continue;
-        }
-        throw new Error(`Cannot fingerprint runtime dependency ${dependency} of ${parsed.name}.`, {
-          cause: error
-        });
-      }
-      visitPackage(packageRoot(entry));
-    }
-  };
-  for (const file of moduleFiles) {
-    visitPackage(packageRoot(file.startsWith("file:") ? fileURLToPath2(file) : path17.resolve(file)));
-  }
-  for (const file of bundles) {
-    const resolved = file.startsWith("file:") ? fileURLToPath2(file) : path17.resolve(file);
-    const stat3 = fs13.lstatSync(resolved);
-    if (!stat3.isFile() || stat3.size > 512 * 1024 * 1024) {
-      throw new Error("Invalid toolchain bundle.");
-    }
-    packages.push({
-      name: `bundle:${path17.basename(resolved)}`,
-      version: "content",
-      sha256: hash(fs13.readFileSync(resolved))
-    });
-  }
-  packages.sort(
-    (a, b) => Buffer.compare(
-      Buffer.from(`${a.name}@${a.version}:${a.sha256}`),
-      Buffer.from(`${b.name}@${b.version}:${b.sha256}`)
-    )
-  );
-  const identity3 = { node: process.version, packages };
-  return { ...identity3, sha256: hash(canonicalJson(identity3)) };
-}
-
-// packages/plugin-snes/src/architectures/65816-spec.ts
-var mode = (id2, syntax2, minimumSize, maximumSize = minimumSize, widthFlag) => ({
-  id: id2,
-  syntax: syntax2,
-  minimumSize,
-  maximumSize,
-  ...widthFlag ? { widthFlag } : {}
-});
-var cpu65816Modes = Object.freeze({
-  imp: mode("implied", "", 1),
-  acc: mode("accumulator", "", 1),
-  sig: mode("signature", "#const", 2),
-  immM: mode("immediate", "#const", 2, 3, "m"),
-  immX: mode("immediate", "#const", 2, 3, "x"),
-  imm16: mode("immediate16", "addr", 3),
-  dp: mode("direct", "dp", 2),
-  dpx: mode("directIndexedX", "dp,x", 2),
-  dpy: mode("directIndexedY", "dp,y", 2),
-  dpi: mode("directIndirect", "(dp)", 2),
-  dil: mode("directIndirectLong", "[dp]", 2),
-  dix: mode("directIndexedXIndirect", "(dp,x)", 2),
-  diy: mode("directIndirectIndexedY", "(dp),y", 2),
-  dily: mode("directIndirectLongIndexedY", "[dp],y", 2),
-  sr: mode("stackRelative", "sr,s", 2),
-  sriy: mode("stackRelativeIndirectIndexedY", "(sr,s),y", 2),
-  abs: mode("absolute", "addr", 3),
-  abx: mode("absoluteIndexedX", "addr,x", 3),
-  aby: mode("absoluteIndexedY", "addr,y", 3),
-  long: mode("absoluteLong", "long", 4),
-  longx: mode("absoluteLongIndexedX", "long,x", 4),
-  rel8: mode("relative", "label", 2),
-  rel16: mode("relativeLong", "label", 3),
-  ind: mode("absoluteIndirect", "(addr)", 3),
-  indx: mode("absoluteIndexedXIndirect", "(addr,x)", 3),
-  indlong: mode("absoluteIndirectLong", "[addr]", 3),
-  block: mode("blockMove", "srcBank,destBank", 3)
-});
-function isCpu65816ModeKey(value) {
-  return Object.hasOwn(cpu65816Modes, value);
-}
-var opcodeRows = [
-  "BRK:sig ORA:dix COP:sig ORA:sr TSB:dp ORA:dp ASL:dp ORA:dil PHP:imp ORA:immM ASL:acc PHD:imp TSB:abs ORA:abs ASL:abs ORA:long",
-  "BPL:rel8 ORA:diy ORA:dpi ORA:sriy TRB:dp ORA:dpx ASL:dpx ORA:dily CLC:imp ORA:aby INC:acc TCS:imp TRB:abs ORA:abx ASL:abx ORA:longx",
-  "JSR:abs AND:dix JSL:long AND:sr BIT:dp AND:dp ROL:dp AND:dil PLP:imp AND:immM ROL:acc PLD:imp BIT:abs AND:abs ROL:abs AND:long",
-  "BMI:rel8 AND:diy AND:dpi AND:sriy BIT:dpx AND:dpx ROL:dpx AND:dily SEC:imp AND:aby DEC:acc TSC:imp BIT:abx AND:abx ROL:abx AND:longx",
-  "RTI:imp EOR:dix WDM:sig EOR:sr MVP:block EOR:dp LSR:dp EOR:dil PHA:imp EOR:immM LSR:acc PHK:imp JMP:abs EOR:abs LSR:abs EOR:long",
-  "BVC:rel8 EOR:diy EOR:dpi EOR:sriy MVN:block EOR:dpx LSR:dpx EOR:dily CLI:imp EOR:aby PHY:imp TCD:imp JML:long EOR:abx LSR:abx EOR:longx",
-  "RTS:imp ADC:dix PER:rel16 ADC:sr STZ:dp ADC:dp ROR:dp ADC:dil PLA:imp ADC:immM ROR:acc RTL:imp JMP:ind ADC:abs ROR:abs ADC:long",
-  "BVS:rel8 ADC:diy ADC:dpi ADC:sriy STZ:dpx ADC:dpx ROR:dpx ADC:dily SEI:imp ADC:aby PLY:imp TDC:imp JMP:indx ADC:abx ROR:abx ADC:longx",
-  "BRA:rel8 STA:dix BRL:rel16 STA:sr STY:dp STA:dp STX:dp STA:dil DEY:imp BIT:immM TXA:imp PHB:imp STY:abs STA:abs STX:abs STA:long",
-  "BCC:rel8 STA:diy STA:dpi STA:sriy STY:dpx STA:dpx STX:dpy STA:dily TYA:imp STA:aby TXS:imp TXY:imp STZ:abs STA:abx STZ:abx STA:longx",
-  "LDY:immX LDA:dix LDX:immX LDA:sr LDY:dp LDA:dp LDX:dp LDA:dil TAY:imp LDA:immM TAX:imp PLB:imp LDY:abs LDA:abs LDX:abs LDA:long",
-  "BCS:rel8 LDA:diy LDA:dpi LDA:sriy LDY:dpx LDA:dpx LDX:dpy LDA:dily CLV:imp LDA:aby TSX:imp TYX:imp LDY:abx LDA:abx LDX:aby LDA:longx",
-  "CPY:immX CMP:dix REP:sig CMP:sr CPY:dp CMP:dp DEC:dp CMP:dil INY:imp CMP:immM DEX:imp WAI:imp CPY:abs CMP:abs DEC:abs CMP:long",
-  "BNE:rel8 CMP:diy CMP:dpi CMP:sriy PEI:dpi CMP:dpx DEC:dpx CMP:dily CLD:imp CMP:aby PHX:imp STP:imp JML:indlong CMP:abx DEC:abx CMP:longx",
-  "CPX:immX SBC:dix SEP:sig SBC:sr CPX:dp SBC:dp INC:dp SBC:dil INX:imp SBC:immM NOP:imp XBA:imp CPX:abs SBC:abs INC:abs SBC:long",
-  "BEQ:rel8 SBC:diy SBC:dpi SBC:sriy PEA:imm16 SBC:dpx INC:dpx SBC:dily SED:imp SBC:aby PLX:imp XCE:imp JSR:indx SBC:abx INC:abx SBC:longx"
-];
-var summaries = {
-  ADC: "Add with carry to the accumulator.",
-  AND: "Bitwise AND with the accumulator.",
-  ASL: "Arithmetic shift left.",
-  BCC: "Branch if carry clear.",
-  BCS: "Branch if carry set.",
-  BEQ: "Branch if equal (zero set).",
-  BIT: "Test bits against the accumulator.",
-  BMI: "Branch if minus (negative set).",
-  BNE: "Branch if not equal (zero clear).",
-  BPL: "Branch if plus (negative clear).",
-  BRA: "Branch always.",
-  BRK: "Software break / interrupt.",
-  BRL: "Branch always long (16-bit relative).",
-  BVC: "Branch if overflow clear.",
-  BVS: "Branch if overflow set.",
-  CLC: "Clear carry flag.",
-  CLD: "Clear decimal flag.",
-  CLI: "Clear interrupt-disable flag.",
-  CLV: "Clear overflow flag.",
-  CMP: "Compare with the accumulator.",
-  COP: "Coprocessor enable interrupt.",
-  CPX: "Compare with the X register.",
-  CPY: "Compare with the Y register.",
-  DEC: "Decrement memory or the accumulator.",
-  DEX: "Decrement the X register.",
-  DEY: "Decrement the Y register.",
-  EOR: "Bitwise exclusive-OR with the accumulator.",
-  INC: "Increment memory or the accumulator.",
-  INX: "Increment the X register.",
-  INY: "Increment the Y register.",
-  JML: "Jump long (24-bit).",
-  JMP: "Jump.",
-  JSL: "Jump to subroutine long.",
-  JSR: "Jump to subroutine.",
-  LDA: "Load the accumulator.",
-  LDX: "Load the X register.",
-  LDY: "Load the Y register.",
-  LSR: "Logical shift right.",
-  MVN: "Block move next (ascending).",
-  MVP: "Block move previous (descending).",
-  NOP: "No operation.",
-  ORA: "Bitwise OR with the accumulator.",
-  PEA: "Push effective absolute address.",
-  PEI: "Push effective indirect address.",
-  PER: "Push effective PC-relative address.",
-  PHA: "Push the accumulator.",
-  PHB: "Push the data bank register.",
-  PHD: "Push the direct page register.",
-  PHK: "Push the program bank register.",
-  PHP: "Push the processor status register.",
-  PHX: "Push the X register.",
-  PHY: "Push the Y register.",
-  PLA: "Pull the accumulator.",
-  PLB: "Pull the data bank register.",
-  PLD: "Pull the direct page register.",
-  PLP: "Pull the processor status register.",
-  PLX: "Pull the X register.",
-  PLY: "Pull the Y register.",
-  REP: "Reset status bits.",
-  ROL: "Rotate left through carry.",
-  ROR: "Rotate right through carry.",
-  RTI: "Return from interrupt.",
-  RTL: "Return from subroutine long.",
-  RTS: "Return from subroutine.",
-  SBC: "Subtract with borrow from the accumulator.",
-  SEC: "Set carry flag.",
-  SED: "Set decimal flag.",
-  SEI: "Set interrupt-disable flag.",
-  SEP: "Set status bits.",
-  STA: "Store the accumulator.",
-  STP: "Stop the processor.",
-  STX: "Store the X register.",
-  STY: "Store the Y register.",
-  STZ: "Store zero to memory.",
-  TAX: "Transfer accumulator to X.",
-  TAY: "Transfer accumulator to Y.",
-  TCD: "Transfer accumulator to direct page register.",
-  TCS: "Transfer accumulator to stack pointer.",
-  TDC: "Transfer direct page register to accumulator.",
-  TRB: "Test and reset bits.",
-  TSB: "Test and set bits.",
-  TSC: "Transfer stack pointer to accumulator.",
-  TSX: "Transfer stack pointer to X.",
-  TXA: "Transfer X to accumulator.",
-  TXS: "Transfer X to stack pointer.",
-  TXY: "Transfer X to Y.",
-  TYA: "Transfer Y to accumulator.",
-  TYX: "Transfer Y to X.",
-  WAI: "Wait for interrupt.",
-  WDM: "Reserved (William D. Mensch) opcode.",
-  XBA: "Exchange the bytes of the accumulator.",
-  XCE: "Exchange carry and emulation flags."
-};
-var conditionalBranches = /* @__PURE__ */ new Set([
-  "BCC",
-  "BCS",
-  "BEQ",
-  "BMI",
-  "BNE",
-  "BPL",
-  "BVC",
-  "BVS"
-]);
-var flowFor = (mnemonic, addressingMode) => {
-  if (conditionalBranches.has(mnemonic)) {
-    return { kind: "conditionalBranch", fallthrough: true };
-  }
-  if (mnemonic === "BRA" || mnemonic === "BRL") {
-    return { kind: "jump", fallthrough: false };
-  }
-  if (mnemonic === "JMP" || mnemonic === "JML") {
-    return {
-      kind: "jump",
-      fallthrough: false,
-      ...addressingMode.includes("Indirect") ? { indirect: true } : {}
-    };
-  }
-  if (mnemonic === "JSR" || mnemonic === "JSL") {
-    return {
-      kind: "call",
-      fallthrough: true,
-      ...addressingMode.includes("Indirect") ? { indirect: true } : {}
-    };
-  }
-  if (mnemonic === "RTI" || mnemonic === "RTL" || mnemonic === "RTS") {
-    return { kind: "return", fallthrough: false };
-  }
-  if (mnemonic === "BRK" || mnemonic === "COP") {
-    return { kind: "interrupt", fallthrough: false };
-  }
-  if (mnemonic === "WAI") {
-    return { kind: "wait", fallthrough: false };
-  }
-  if (mnemonic === "STP") {
-    return { kind: "stop", fallthrough: false };
-  }
-  return { kind: "fallthrough", fallthrough: true };
-};
-var effects = {
-  CLC: [{ kind: "clearBits", target: "p", mask: 1 }],
-  SEC: [{ kind: "setBits", target: "p", mask: 1 }],
-  CLI: [{ kind: "clearBits", target: "p", mask: 4 }],
-  SEI: [{ kind: "setBits", target: "p", mask: 4 }],
-  CLD: [{ kind: "clearBits", target: "p", mask: 8 }],
-  SED: [{ kind: "setBits", target: "p", mask: 8 }],
-  CLV: [{ kind: "clearBits", target: "p", mask: 64 }],
-  PHA: [{ kind: "push", source: "a" }],
-  PHB: [{ kind: "push", source: "dbr" }],
-  PHD: [{ kind: "push", source: "d" }],
-  PHK: [{ kind: "push", source: "pbr" }],
-  PHP: [{ kind: "push", source: "p" }],
-  PHX: [{ kind: "push", source: "x" }],
-  PHY: [{ kind: "push", source: "y" }],
-  PLA: [{ kind: "pull", target: "a" }],
-  PLB: [{ kind: "pull", target: "dbr" }],
-  PLD: [{ kind: "pull", target: "d" }],
-  PLP: [{ kind: "pull", target: "p" }],
-  PLX: [{ kind: "pull", target: "x" }],
-  PLY: [{ kind: "pull", target: "y" }],
-  TAX: [{ kind: "copy", from: "a", to: "x" }],
-  TAY: [{ kind: "copy", from: "a", to: "y" }],
-  TCD: [{ kind: "copy", from: "a", to: "d" }],
-  TCS: [{ kind: "copy", from: "a", to: "s" }],
-  TDC: [{ kind: "copy", from: "d", to: "a" }],
-  TSC: [{ kind: "copy", from: "s", to: "a" }],
-  TSX: [{ kind: "copy", from: "s", to: "x" }],
-  TXA: [{ kind: "copy", from: "x", to: "a" }],
-  TXS: [{ kind: "copy", from: "x", to: "s" }],
-  TXY: [{ kind: "copy", from: "x", to: "y" }],
-  TYA: [{ kind: "copy", from: "y", to: "a" }],
-  TYX: [{ kind: "copy", from: "y", to: "x" }],
-  XBA: [{ kind: "custom", name: "exchange-accumulator-bytes" }],
-  XCE: [
-    { kind: "exchange", left: "c", right: "e" },
-    { kind: "custom", name: "normalize-emulation-widths" }
-  ],
-  RTI: [
-    { kind: "pull", target: "p" },
-    { kind: "pull", target: "pc" },
-    { kind: "pull", target: "pbr" }
-  ],
-  RTS: [{ kind: "pull", target: "pc" }],
-  RTL: [
-    { kind: "pull", target: "pc" },
-    { kind: "pull", target: "pbr" }
-  ]
-};
-var entries = opcodeRows.flatMap((row) => row.split(" "));
-if (entries.length !== 256) {
-  throw new Error(`65816 opcode table has ${entries.length} entries.`);
-}
-var cpu65816Specifications = Object.freeze(
-  entries.map((entry, opcode) => {
-    const [mnemonic, modeKeyText] = entry.split(":");
-    if (!mnemonic || !isCpu65816ModeKey(modeKeyText)) {
-      throw new Error(`Invalid 65816 opcode entry '${entry}'.`);
-    }
-    const definition = cpu65816Modes[modeKeyText];
-    let operandStatusEffect;
-    if (mnemonic === "REP") {
-      operandStatusEffect = "clearBits";
-    } else if (mnemonic === "SEP") {
-      operandStatusEffect = "setBits";
-    }
-    return Object.freeze({
-      id: `snes.65816.${opcode.toString(16).padStart(2, "0")}`,
-      architecture: "snes.65816",
-      opcode: [opcode],
-      mnemonic,
-      mode: definition.id,
-      syntax: mnemonic === "PEI" ? "dp" : definition.syntax,
-      minimumSize: definition.minimumSize,
-      maximumSize: definition.maximumSize,
-      summary: summaries[mnemonic] ?? `${mnemonic} instruction.`,
-      flow: flowFor(mnemonic, definition.id),
-      effects: effects[mnemonic] ?? [],
-      ...definition.widthFlag ? { widthFlag: definition.widthFlag } : {},
-      ...operandStatusEffect ? { operandStatusEffect } : {}
-    });
-  })
-);
-function buildCpu65816Catalog() {
-  const grouped = /* @__PURE__ */ new Map();
-  for (const specification2 of cpu65816Specifications) {
-    const addressingMode = {
-      mode: specification2.mode,
-      syntax: specification2.syntax,
-      opcode: specification2.opcode[0],
-      ...specification2.minimumSize === specification2.maximumSize ? { size: specification2.minimumSize } : {}
-    };
-    const descriptor3 = grouped.get(specification2.mnemonic);
-    if (descriptor3) {
-      descriptor3.modes.push(addressingMode);
-    } else {
-      grouped.set(specification2.mnemonic, {
-        mnemonic: specification2.mnemonic,
-        summary: specification2.summary,
-        modes: [addressingMode]
-      });
-    }
-  }
-  return [...grouped.values()].toSorted(
-    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
-  );
-}
-
-// packages/plugin-snes/src/architectures/65816-decoder.ts
-var flagValue = (value) => {
-  if (value === true || value === 1) {
-    return 1;
-  }
-  if (value === false || value === 0) {
-    return 0;
-  }
-  return "unknown";
-};
-var resolvedWidthFlag = (state, flag) => {
-  const emulation = flagValue(state.e);
-  if (emulation === 1) {
-    return 1;
-  }
-  const width = flagValue(state[flag]);
-  if (width === 1) {
-    return 1;
-  }
-  if (width === 0 && emulation === 0) {
-    return 0;
-  }
-  return "unknown";
-};
-var readLittleEndian = (bytes3, offset, width) => {
-  let value = 0;
-  for (let index = 0; index < width; index++) {
-    value |= (bytes3[offset + index] ?? 0) << index * 8;
-  }
-  return value >>> 0;
-};
-function byteAt(bytes3, index) {
-  return index >= 0 && index < bytes3.length ? bytes3[index] : void 0;
-}
-var signed = (value, width) => {
-  const signBit = 1 << width * 8 - 1;
-  const modulus = 2 ** (width * 8);
-  return value & signBit ? value - modulus : value;
-};
-var bankLocalTarget = (logicalAddress, size, displacement) => logicalAddress & 16711680 | logicalAddress + size + displacement & 65535;
-var addressOperand = (value, width) => ({
-  kind: "address",
-  value,
-  width
-});
-var operandsFor = (specification2, bytes3, logicalAddress) => {
-  const firstOperandByte = byteAt(bytes3, 1);
-  const value8 = firstOperandByte ?? 0;
-  const value16 = readLittleEndian(bytes3, 1, 2);
-  const value24 = readLittleEndian(bytes3, 1, 3);
-  switch (specification2.mode) {
-    case "implied":
-      return [];
-    case "accumulator":
-      return [{ kind: "accumulator", register: "a" }];
-    case "signature":
-      return [{ kind: "signature", value: value8, width: 1 }];
-    case "immediate":
-      return [
-        {
-          kind: "immediate",
-          value: bytes3.length === 2 ? value8 : value16,
-          width: bytes3.length - 1
-        }
-      ];
-    case "immediate16":
-      return [{ kind: "immediate", value: value16, width: 2 }];
-    case "direct":
-    case "directIndexedX":
-    case "directIndexedY":
-    case "directIndirect":
-    case "directIndirectLong":
-    case "directIndexedXIndirect":
-    case "directIndirectIndexedY":
-    case "directIndirectLongIndexedY":
-    case "stackRelative":
-    case "stackRelativeIndirectIndexedY":
-      return [addressOperand(value8, 1)];
-    case "absolute":
-    case "absoluteIndexedX":
-    case "absoluteIndexedY":
-    case "absoluteIndirect":
-    case "absoluteIndexedXIndirect":
-    case "absoluteIndirectLong":
-      return [addressOperand(value16, 2)];
-    case "absoluteLong":
-    case "absoluteLongIndexedX":
-      return [addressOperand(value24, 3)];
-    case "relative": {
-      const displacement = signed(value8, 1);
-      return [
-        {
-          kind: "displacement",
-          value: displacement,
-          width: 1,
-          signed: true,
-          targetAddress: bankLocalTarget(logicalAddress, bytes3.length, displacement)
-        }
-      ];
-    }
-    case "relativeLong": {
-      const displacement = signed(value16, 2);
-      return [
-        {
-          kind: "displacement",
-          value: displacement,
-          width: 2,
-          signed: true,
-          targetAddress: bankLocalTarget(logicalAddress, bytes3.length, displacement)
-        }
-      ];
-    }
-    case "blockMove":
-      return [
-        { kind: "bank", value: value8, width: 1 },
-        { kind: "bank", value: byteAt(bytes3, 2) ?? 0, width: 1 }
-      ];
-    default:
-      return [];
-  }
-};
-var targetFor = (specification2, operands2, state, logicalAddress) => {
-  const operand = operands2.length > 0 ? operands2[0] : void 0;
-  if (!operand) {
-    return void 0;
-  }
-  if (operand.targetAddress !== void 0) {
-    return operand.targetAddress;
-  }
-  if (operand.value === void 0) {
-    return void 0;
-  }
-  if (specification2.mode === "absoluteLong") {
-    return operand.value;
-  }
-  if (specification2.mode === "absolute") {
-    const bank = (state.programBank ?? logicalAddress >>> 16) & 255;
-    return bank << 16 | operand.value;
-  }
-  return void 0;
-};
-var referencesFor = (specification2, operands2, state, logicalAddress) => {
-  const { mnemonic, mode: mode3 } = specification2;
-  const isBranch = conditionalBranches.has(mnemonic) || mnemonic === "BRA" || mnemonic === "BRL";
-  const isCall = mnemonic === "JSR" || mnemonic === "JSL";
-  const isJump = mnemonic === "JMP" || mnemonic === "JML";
-  if (isBranch || isCall || isJump) {
-    const target = targetFor(specification2, operands2, state, logicalAddress);
-    let kind = "jump";
-    if (isBranch) {
-      kind = "branch";
-    } else if (isCall) {
-      kind = "call";
-    }
-    return [
-      {
-        kind,
-        operandIndex: 0,
-        ...target === void 0 ? {} : { address: target },
-        ...mode3.includes("Indirect") ? { indirect: true } : {}
-      }
-    ];
-  }
-  if (mode3.includes("Indirect")) {
-    const value = operands2[0]?.value;
-    return [
-      {
-        kind: "pointer",
-        operandIndex: 0,
-        ...value === void 0 ? {} : { address: value },
-        indirect: true
-      }
-    ];
-  }
-  const memoryMode = mode3.startsWith("direct") || mode3.startsWith("absolute") || mode3.startsWith("stackRelative");
-  if (!memoryMode || operands2[0]?.value === void 0) {
-    return [];
-  }
-  if (mode3.startsWith("direct")) {
-    return [
-      {
-        kind: "data",
-        operandIndex: 0,
-        ...state.directPage === void 0 ? {} : { address: state.directPage + operands2[0].value & 65535 }
-      }
-    ];
-  }
-  if (!mode3.startsWith("absoluteLong") && mode3.startsWith("absolute")) {
-    return [
-      {
-        kind: "data",
-        operandIndex: 0,
-        ...state.dataBank === void 0 ? {} : { address: (state.dataBank & 255) << 16 | operands2[0].value }
-      }
-    ];
-  }
-  return [{ kind: "data", operandIndex: 0, address: operands2[0].value }];
-};
-var effectsFor = (specification2, operands2) => {
-  const mask = operands2[0]?.value;
-  if (specification2.operandStatusEffect && mask !== void 0) {
-    return [{ kind: specification2.operandStatusEffect, target: "p", mask }];
-  }
-  return specification2.effects;
-};
-var buildInstruction = (specification2, bytes3, context, state) => {
-  const operands2 = operandsFor(specification2, bytes3, context.logicalAddress);
-  return {
-    architecture: "snes.65816",
-    specificationId: specification2.id,
-    opcode: specification2.opcode[0],
-    mnemonic: specification2.mnemonic,
-    mode: specification2.mode,
-    offset: context.offset,
-    logicalAddress: context.logicalAddress & 16777215,
-    bytes: bytes3,
-    size: bytes3.length,
-    operands: operands2,
-    references: referencesFor(specification2, operands2, state, context.logicalAddress),
-    flow: specification2.flow,
-    effects: effectsFor(specification2, operands2)
-  };
-};
-var Cpu65816Decoder = class {
-  /**
-   * Decodes a 65816 instruction.
-   * @param context The decode context.
-   * @returns The decode result.
-   */
-  decode(context) {
-    const availableBytes = Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
-    const opcode = context.source.readByte(context.offset);
-    if (opcode === void 0) {
-      return {
-        kind: "error",
-        code: "outOfBounds",
-        message: `Cannot read a 65816 opcode at offset ${context.offset}.`,
-        offset: context.offset,
-        requiredBytes: 1,
-        availableBytes
-      };
-    }
-    const specification2 = opcode >= 0 && opcode < cpu65816Specifications.length ? cpu65816Specifications[opcode] : void 0;
-    if (!specification2) {
-      return {
-        kind: "error",
-        code: "invalidOpcode",
-        message: `Unknown 65816 opcode $${opcode.toString(16).padStart(2, "0")}.`,
-        offset: context.offset
-      };
-    }
-    const state = context.state ?? {};
-    let sizes = [specification2.minimumSize];
-    if (specification2.widthFlag) {
-      const width = resolvedWidthFlag(state, specification2.widthFlag);
-      sizes = width === "unknown" ? [2, 3] : [width === 1 ? 2 : 3];
-    }
-    const minimumSize = Math.min(...sizes);
-    const maximumSize = Math.max(...sizes);
-    if (availableBytes < minimumSize) {
-      return {
-        kind: "error",
-        code: "truncated",
-        message: `Truncated ${specification2.mnemonic}: requires at least ${minimumSize} byte(s), ${availableBytes} available.`,
-        offset: context.offset,
-        requiredBytes: minimumSize,
-        availableBytes
-      };
-    }
-    if (sizes.length === 1 && availableBytes < maximumSize) {
-      return {
-        kind: "error",
-        code: "truncated",
-        message: `Truncated ${specification2.mnemonic}: requires ${maximumSize} byte(s), ${availableBytes} available.`,
-        offset: context.offset,
-        requiredBytes: maximumSize,
-        availableBytes
-      };
-    }
-    const availableSizes = sizes.filter((size) => size <= availableBytes);
-    const alternatives = availableSizes.map((size) => {
-      const bytes3 = context.source.readBytes(context.offset, size);
-      if (!bytes3) {
-        throw new Error("Decoder byte source violated its bounds contract.");
-      }
-      return buildInstruction(specification2, bytes3, context, state);
-    });
-    if (sizes.length === 2) {
-      return {
-        kind: "ambiguous",
-        reason: `The 65816 ${specification2.widthFlag?.toUpperCase()} flag is unknown.`,
-        requiredState: [specification2.widthFlag ?? "m"],
-        alternatives,
-        ...availableSizes.length === sizes.length ? {} : {
-          unavailableAlternatives: sizes.filter((size) => size > availableBytes).map((size) => ({ code: "truncated", size, availableBytes }))
-        },
-        minimumSize: 2,
-        maximumSize: 3
-      };
-    }
-    return { kind: "instruction", instruction: alternatives[0] };
-  }
-};
-var hex3 = (value, width) => `$${(value >>> 0).toString(16).toUpperCase().padStart(width * 2, "0").slice(-width * 2)}`;
-function formatCpu65816Instruction(instruction) {
-  if (instruction.architecture !== "snes.65816") {
-    throw new Error(`Cannot format architecture '${instruction.architecture}' as 65816.`);
-  }
-  const operand = instruction.operands.length > 0 ? instruction.operands[0] : void 0;
-  const value = operand?.value ?? 0;
-  let text4 = "";
-  switch (instruction.mode) {
-    case "implied":
-      break;
-    // The project encoder's native accumulator spelling omits the operand.
-    case "accumulator":
-      break;
-    case "signature":
-      text4 = `#${hex3(value, 1)}`;
-      break;
-    case "immediate":
-      text4 = `#${hex3(value, operand?.width ?? 1)}`;
-      break;
-    case "immediate16":
-      text4 = hex3(value, 2);
-      break;
-    case "direct":
-      text4 = hex3(value, 1);
-      break;
-    case "directIndexedX":
-      text4 = `${hex3(value, 1)},x`;
-      break;
-    case "directIndexedY":
-      text4 = `${hex3(value, 1)},y`;
-      break;
-    case "directIndirect":
-      text4 = instruction.mnemonic === "PEI" ? hex3(value, 1) : `(${hex3(value, 1)})`;
-      break;
-    case "directIndirectLong":
-      text4 = `[${hex3(value, 1)}]`;
-      break;
-    case "directIndexedXIndirect":
-      text4 = `(${hex3(value, 1)},x)`;
-      break;
-    case "directIndirectIndexedY":
-      text4 = `(${hex3(value, 1)}),y`;
-      break;
-    case "directIndirectLongIndexedY":
-      text4 = `[${hex3(value, 1)}],y`;
-      break;
-    case "stackRelative":
-      text4 = `${hex3(value, 1)},s`;
-      break;
-    case "stackRelativeIndirectIndexedY":
-      text4 = `(${hex3(value, 1)},s),y`;
-      break;
-    case "absolute":
-      text4 = hex3(value, 2);
-      break;
-    case "absoluteIndexedX":
-      text4 = `${hex3(value, 2)},x`;
-      break;
-    case "absoluteIndexedY":
-      text4 = `${hex3(value, 2)},y`;
-      break;
-    case "absoluteLong":
-      text4 = hex3(value, 3);
-      break;
-    case "absoluteLongIndexedX":
-      text4 = `${hex3(value, 3)},x`;
-      break;
-    case "absoluteIndirect":
-      text4 = `(${hex3(value, 2)})`;
-      break;
-    case "absoluteIndexedXIndirect":
-      text4 = `(${hex3(value, 2)},x)`;
-      break;
-    case "absoluteIndirectLong":
-      text4 = `[${hex3(value, 2)}]`;
-      break;
-    case "relative":
-      text4 = hex3(operand?.targetAddress ?? 0, 3);
-      break;
-    case "relativeLong":
-      text4 = instruction.mnemonic === "PER" ? hex3(value, 2) : hex3(operand?.targetAddress ?? 0, 3);
-      break;
-    case "blockMove":
-      text4 = `${hex3(instruction.operands[0]?.value ?? 0, 1)},${hex3(instruction.operands[1]?.value ?? 0, 1)}`;
-      break;
-    default:
-      throw new Error(`Unsupported 65816 formatter mode '${instruction.mode}'.`);
-  }
-  return text4 ? `${instruction.mnemonic} ${text4}` : instruction.mnemonic;
-}
-
-// packages/plugin-snes/src/architectures/operand-plans.ts
-function operandParts2(text4) {
-  const result = [];
-  let depth = 0;
-  let quote = "";
-  let start = 0;
-  const append3 = (end) => {
-    const raw = text4.slice(start, end);
-    const trimmed = raw.trim();
-    if (trimmed) {
-      result.push({ text: trimmed, start: start + raw.length - raw.trimStart().length });
-    }
-  };
-  for (let i = 0; i < text4.length; i++) {
-    const ch = text4[i];
-    if (quote) {
-      if (ch === "\\") {
-        i++;
-      } else if (ch === quote) {
-        quote = "";
-      }
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
-    } else if (ch === "(" || ch === "[") {
-      depth++;
-    } else if (ch === ")" || ch === "]") {
-      depth--;
-    } else if (ch === "," && depth === 0) {
-      append3(i);
-      start = i + 1;
-    }
-  }
-  append3(text4.length);
-  return result;
-}
-function containsCall(node) {
-  if (node.type === "call") {
-    return true;
-  }
-  if (node.type === "binary") {
-    return containsCall(node.left) || containsCall(node.right);
-  }
-  if (node.type === "unary") {
-    return containsCall(node.argument);
-  }
-  if (node.type === "index") {
-    return containsCall(node.object) || containsCall(node.index);
-  }
-  if (node.type === "member") {
-    return containsCall(node.object);
-  }
-  return false;
-}
-function operandScalarSyntax(text4, start, force) {
-  const expression2 = parseExpressionNode(text4);
-  let spelling = "expression";
-  let literalBytes;
-  if (expression2.type === "literal" && !expression2.parenthesized) {
-    if (text4.startsWith("$")) {
-      spelling = "hex";
-      literalBytes = Math.max(1, Math.ceil((text4.length - 1) / 2));
-    } else if (text4.startsWith("%")) {
-      spelling = "binary";
-      literalBytes = Math.max(1, Math.ceil((text4.length - 1) / 8));
-    } else if (!text4.startsWith("0x")) {
-      spelling = "decimal";
-    }
-  } else if (isReferenceExpressionNode(expression2)) {
-    spelling = "symbol";
-  }
-  return {
-    expression: expression2,
-    span: { start, end: start + text4.length },
-    width: {
-      spelling,
-      grouped: expression2.parenthesized === true,
-      ...literalBytes ? { literalBytes } : {},
-      ...force ? { forcedBytes: force } : {}
-    }
-  };
-}
-function expansionPlan(input2, start) {
-  let text4 = input2.trim();
-  const prefix = /^([afz]):\s*/i.exec(text4);
-  let force;
-  if (prefix) {
-    if (prefix[1].toLowerCase() === "z") {
-      force = 1;
-    } else if (prefix[1].toLowerCase() === "a") {
-      force = 2;
-    } else {
-      force = 3;
-    }
-    text4 = text4.slice(prefix[0].length);
-    start += prefix[0].length;
-  }
-  text4 = text4.replace(/^(#?)(-?\d+|\$[\da-f]+|%[01]+)\.base(\s*,\s*[sxy])?$/i, "$1$2$3");
-  const immediate3 = text4.startsWith("#");
-  const body = immediate3 ? text4.slice(1).trim() : text4;
-  const suffix = !immediate3 ? /^(.*),\s*([sxy])$/i.exec(body) : null;
-  const expressionText = suffix ? suffix[1].trim() : body;
-  const numeric = operandScalarSyntax(expressionText, start + text4.indexOf(expressionText), force);
-  const mathematicalScalar = numeric;
-  const relative5 = /^(?:\?[+-]|:?\++|:?-+)$/.test(text4);
-  const mathematical = /^[A-Z_a-z]\w*\s*\(/.test(body) || /[&*+/^|-]|<<|>>/.test(body);
-  let probeText = body;
-  if (text4.startsWith("[") && text4.endsWith("]")) {
-    probeText = text4.slice(1, -1).trim();
-  } else if (!immediate3 && text4.includes(",")) {
-    probeText = text4.slice(0, text4.lastIndexOf(",")).trim();
-  }
-  let probe;
-  if (!/^[\d$%(]/.test(probeText) && !probeText.includes(",")) {
-    const candidate = operandScalarSyntax(probeText, start + text4.indexOf(probeText));
-    if (isReferenceExpressionNode(candidate.expression) && candidate.expression.type !== "relativeReference") {
-      probe = candidate;
-    }
-  }
-  let hexWidth;
-  if (body.startsWith("$")) {
-    const atom = body.slice(1).split(",")[0];
-    hexWidth = Math.max(1, Math.ceil(atom.length / 2));
-  }
-  const groupedAtom = numeric.expression.parenthesized && (isReferenceExpressionNode(numeric.expression) || numeric.expression.type === "literal" && numeric.expression.value.includes("."));
-  const native = !relative5 && !/^[([]/.test(text4) && !/^[aq]$/i.test(text4) && numeric.expression.type !== "error" && numeric.expression.type !== "range" && numeric.expression.type !== "template" && !containsCall(numeric.expression) && !groupedAtom;
-  let numericScalar = numeric;
-  if (groupedAtom && expressionText.includes(".") && !mathematical) {
-    numericScalar = { ...numeric, expression: { type: "identifier", name: expressionText } };
-  }
-  return {
-    scalar: numericScalar,
-    unbound: /![\w{]|<[^>]+>|\\[A-Z_a-z]/.test(input2),
-    display: expressionText,
-    ...suffix ? { index: suffix[2].toLowerCase() } : {},
-    immediate: immediate3,
-    relative: relative5,
-    directHex: body.startsWith("$"),
-    native,
-    ...force ? { force } : {},
-    ...hexWidth ? { hexWidth } : {},
-    ...probe ? { probe } : {},
-    ...mathematical && !relative5 ? { math: mathematicalScalar } : {}
-  };
-}
-function cachedOperandGrammar(parse4) {
-  const cache = /* @__PURE__ */ new Map();
-  return (mnemonic, text4) => {
-    const key3 = JSON.stringify([mnemonic, text4]);
-    const existing = cache.get(key3);
-    if (existing) {
-      return existing;
-    }
-    const syntax2 = parse4(mnemonic, text4);
-    freeze(syntax2);
-    if (cache.size === 256) {
-      cache.delete(cache.keys().next().value);
-    }
-    cache.set(key3, syntax2);
-    return syntax2;
-  };
-}
-function freeze(value) {
-  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
-    return;
-  }
-  Object.freeze(value);
-  for (const child of Object.values(value)) {
-    freeze(child);
-  }
-}
-
-// packages/plugin-snes/src/architectures/65816-syntax.ts
-function parse65816Operands(mnemonic, text4) {
-  const grammar2 = {
-    registers: ["a", "x", "y", "s"],
-    indexRegisters: ["x", "y", "s"],
-    commaIndex: true
-  };
-  const common = parseInstructionOperands(mnemonic, text4, grammar2);
-  const first = common.operands.at(0);
-  const structural = first?.kind === "template" ? first.structure : common;
-  const whole = expansionPlan(text4, 0), shape = structural.operands.at(0);
-  let scalar3 = whole.scalar;
-  if (shape?.kind === "immediate") {
-    scalar3 = shape.value;
-  }
-  if (shape?.kind === "memory" && !("kind" in shape.address)) {
-    scalar3 = shape.address;
-  }
-  let op3 = mnemonic.toUpperCase(), width, suffixError;
-  if (op3.includes(".")) {
-    const at = op3.indexOf("."), suffix = op3.slice(at + 1);
-    op3 = op3.slice(0, at);
-    width = { B: 1, W: 2, L: 3, D: 4 }[suffix];
-    if (width === void 0) {
-      suffixError = `Error: Invalid opcode length in '${mnemonic.toUpperCase()}'.`;
-    }
-  }
-  const body = text4.trim().replace(/^#/, "").trim();
-  const base = body.replace(/,\s*[sxy]$/i, "").trim();
-  const hex15 = /^\$([\da-f]+)$/i.exec(base);
-  const hinted = /^_([\da-f]{2})[\da-f]{4}/i.exec(text4.trim());
-  let wholeScalar = operandScalarSyntax(body, text4.indexOf(body));
-  if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
-    wholeScalar = { ...wholeScalar, expression: { type: "identifier", name: body } };
-  }
-  const repeat2 = Number.parseInt(body.replace(/^\$/, ""), 10);
-  return {
-    ...common,
-    cpu65816: {
-      kind: "cpu65816-v2",
-      mnemonic: op3,
-      ...width ? { width } : {},
-      ...suffixError ? { suffixError } : {},
-      whole,
-      parts: operandParts2(text4).map((p) => expansionPlan(p.text, p.start)),
-      scalar: scalar3,
-      wholeScalar,
-      display: text4.slice(scalar3.span.start, scalar3.span.end),
-      original: text4.trim(),
-      innerDisplay: base,
-      ...shape ? { shape } : {},
-      hasOperand: !!text4.trim(),
-      stateImmediate: /[&()*+/<>^|-]/.test(body) || /^[A-Z_a-z]\w*$/.test(body),
-      numericSpelling: /^[\d!#$%]/.test(text4.trim()),
-      // The optional suffix is separated from a bounded six-digit literal by a comma.
-      // oxlint-disable-next-line security/detect-unsafe-regex -- Bounded literal and mandatory separator.
-      explicitLong: /^\$[\da-f]{5,6}(?:\s*,\s*[xy])?$/i.test(text4.trim()),
-      bankWord: text4.includes("<:") || text4.includes("bank(") || text4.includes("bankbyte("),
-      indexedLabel: /,\s*x$/i.test(text4) && !/^[\d!#$%([]/.test(text4.trim()),
-      ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
-      ...hex15 ? { hexDigits: hex15[1].length } : {},
-      ...Number.isNaN(repeat2) ? {} : { impliedRepeat: repeat2 }
-    }
-  };
-}
-function syntax65816(value) {
-  if (!hasPolicy(value)) {
-    throw new Error("65816 encoder requires its registered operand grammar.");
-  }
-  return value;
-}
-function hasPolicy(value) {
-  return "cpu65816" in value && typeof value.cpu65816 === "object" && value.cpu65816 !== null && "kind" in value.cpu65816 && value.cpu65816.kind === "cpu65816-v2";
-}
-
-// packages/plugin-snes/src/architectures/spc700-spec.ts
-var mode2 = (id2, syntax2, size) => ({
-  id: id2,
-  syntax: syntax2,
-  size
-});
-var spc700Modes = Object.freeze({
-  imp: mode2("implied", "", 1),
-  tc: mode2("tableCall", "n", 1),
-  dpBit: mode2("directBit", "dp", 2),
-  dpBitRel: mode2("directBitRelative", "dp,label", 3),
-  aDp: mode2("accumulatorDirect", "A,dp", 2),
-  aAbs: mode2("accumulatorAbsolute", "A,addr", 3),
-  aIndX: mode2("accumulatorIndirectX", "A,(X)", 1),
-  aDpxi: mode2("accumulatorDirectIndexedXIndirect", "A,(dp+X)", 2),
-  aImm: mode2("accumulatorImmediate", "A,#const", 2),
-  dpDp: mode2("directDirect", "dp,dp", 3),
-  cBit: mode2("carryMemoryBit", "C,addr.bit", 3),
-  cBitInv: mode2("carryInvertedMemoryBit", "C,/addr.bit", 3),
-  bitC: mode2("memoryBitCarry", "addr.bit,C", 3),
-  bit: mode2("memoryBit", "addr.bit", 3),
-  dp: mode2("direct", "dp", 2),
-  dpx: mode2("directIndexedX", "dp+X", 2),
-  abs: mode2("absolute", "addr", 3),
-  rel: mode2("relative", "label", 2),
-  absA: mode2("absoluteAccumulator", "addr,A", 3),
-  aDpx: mode2("accumulatorDirectIndexedX", "A,dp+X", 2),
-  aAbx: mode2("accumulatorAbsoluteIndexedX", "A,addr+X", 3),
-  aAby: mode2("accumulatorAbsoluteIndexedY", "A,addr+Y", 3),
-  aDpiy: mode2("accumulatorDirectIndirectIndexedY", "A,(dp)+Y", 2),
-  dpImm: mode2("directImmediate", "dp,#const", 3),
-  xy: mode2("indirectXY", "(X),(Y)", 1),
-  dpWord: mode2("directWord", "dp", 2),
-  regA: mode2("registerA", "A", 1),
-  regX: mode2("registerX", "X", 1),
-  regY: mode2("registerY", "Y", 1),
-  regP: mode2("registerP", "P", 1),
-  regYA: mode2("registerYA", "YA", 1),
-  regYAX: mode2("registerYAX", "YA,X", 1),
-  regXA: mode2("registerXA", "X,A", 1),
-  regAX: mode2("registerAX", "A,X", 1),
-  regXSP: mode2("registerXSP", "X,SP", 1),
-  regSPX: mode2("registerSPX", "SP,X", 1),
-  regAY: mode2("registerAY", "A,Y", 1),
-  regYA2: mode2("registerYA2", "Y,A", 1),
-  regPostXA: mode2("registerPostIncrementXA", "(X+),A", 1),
-  regAPostX: mode2("registerAPostIncrementX", "A,(X+)", 1),
-  regIndXA: mode2("registerIndirectXA", "(X),A", 1),
-  regAIndX: mode2("registerAIndirectX", "A,(X)", 1),
-  xAbs: mode2("registerXAbsolute", "X,addr", 3),
-  xDp: mode2("registerXDirect", "X,dp", 2),
-  xDpy: mode2("registerXDirectIndexedY", "X,dp+Y", 2),
-  yAbs: mode2("registerYAbsolute", "Y,addr", 3),
-  yDp: mode2("registerYDirect", "Y,dp", 2),
-  yDpx: mode2("registerYDirectIndexedX", "Y,dp+X", 2),
-  xImm: mode2("registerXImmediate", "X,#const", 2),
-  yImm: mode2("registerYImmediate", "Y,#const", 2),
-  jmpAbx: mode2("absoluteIndexedXIndirect", "(addr+X)", 3),
-  dpRel: mode2("directRelative", "dp,label", 3),
-  dpxRel: mode2("directIndexedXRelative", "dp+X,label", 3),
-  yRel: mode2("registerYRelative", "Y,label", 2),
-  yaDp: mode2("registerYADirect", "YA,dp", 2),
-  dpYa: mode2("directRegisterYA", "dp,YA", 2),
-  pcall: mode2("upperPageCall", "upage", 2),
-  dpA: mode2("directRegisterA", "dp,A", 2),
-  absRegA: mode2("absoluteRegisterA", "addr,A", 3),
-  indXA: mode2("indirectXRegisterA", "(X),A", 1),
-  dpxiA: mode2("directIndexedXIndirectRegisterA", "(dp+X),A", 2),
-  dpxA: mode2("directIndexedXRegisterA", "dp+X,A", 2),
-  abxA: mode2("absoluteIndexedXRegisterA", "addr+X,A", 3),
-  abyA: mode2("absoluteIndexedYRegisterA", "addr+Y,A", 3),
-  dpiyA: mode2("directIndirectIndexedYRegisterA", "(dp)+Y,A", 2),
-  dpX: mode2("directRegisterX", "dp,X", 2),
-  dpyX: mode2("directIndexedYRegisterX", "dp+Y,X", 2),
-  absX: mode2("absoluteRegisterX", "addr,X", 3),
-  dpY: mode2("directRegisterY", "dp,Y", 2),
-  dpxY: mode2("directIndexedXRegisterY", "dp+X,Y", 2),
-  absY: mode2("absoluteRegisterY", "addr,Y", 3)
-});
-function isSpc700ModeKey(value) {
-  return Object.hasOwn(spc700Modes, value);
-}
-var opcodeRows2 = [
-  "NOP:imp TCALL:tc SET0:dpBit BBS0:dpBitRel OR:aDp OR:aAbs OR:aIndX OR:aDpxi OR:aImm OR:dpDp OR1:cBit ASL:dp ASL:abs PUSH:regP TSET:absA BRK:imp",
-  "BPL:rel TCALL:tc CLR0:dpBit BBC0:dpBitRel OR:aDpx OR:aAbx OR:aAby OR:aDpiy OR:dpImm OR:xy DECW:dpWord ASL:dpx ASL:regA DEC:regX CMP:xAbs JMP:jmpAbx",
-  "CLRP:imp TCALL:tc SET1:dpBit BBS1:dpBitRel AND:aDp AND:aAbs AND:aIndX AND:aDpxi AND:aImm AND:dpDp OR1:cBitInv ROL:dp ROL:abs PUSH:regA CBNE:dpRel BRA:rel",
-  "BMI:rel TCALL:tc CLR1:dpBit BBC1:dpBitRel AND:aDpx AND:aAbx AND:aAby AND:aDpiy AND:dpImm AND:xy INCW:dpWord ROL:dpx ROL:regA INC:regX CMP:xDp CALL:abs",
-  "SETP:imp TCALL:tc SET2:dpBit BBS2:dpBitRel EOR:aDp EOR:aAbs EOR:aIndX EOR:aDpxi EOR:aImm EOR:dpDp AND1:cBit LSR:dp LSR:abs PUSH:regX TCLR:absA PCALL:pcall",
-  "BVC:rel TCALL:tc CLR2:dpBit BBC2:dpBitRel EOR:aDpx EOR:aAbx EOR:aAby EOR:aDpiy EOR:dpImm EOR:xy CMPW:yaDp LSR:dpx LSR:regA MOV:regXA CMP:yAbs JMP:abs",
-  "CLRC:imp TCALL:tc SET3:dpBit BBS3:dpBitRel CMP:aDp CMP:aAbs CMP:aIndX CMP:aDpxi CMP:aImm CMP:dpDp AND1:cBitInv ROR:dp ROR:abs PUSH:regY DBNZ:dpRel RET:imp",
-  "BVS:rel TCALL:tc CLR3:dpBit BBC3:dpBitRel CMP:aDpx CMP:aAbx CMP:aAby CMP:aDpiy CMP:dpImm CMP:xy ADDW:yaDp ROR:dpx ROR:regA MOV:regAX CMP:yDp RETI:imp",
-  "SETC:imp TCALL:tc SET4:dpBit BBS4:dpBitRel ADC:aDp ADC:aAbs ADC:aIndX ADC:aDpxi ADC:aImm ADC:dpDp EOR1:cBit DEC:dp DEC:abs MOV:yImm POP:regP MOV:dpImm",
-  "BCC:rel TCALL:tc CLR4:dpBit BBC4:dpBitRel ADC:aDpx ADC:aAbx ADC:aAby ADC:aDpiy ADC:dpImm ADC:xy SUBW:yaDp DEC:dpx DEC:regA MOV:regXSP DIV:regYAX XCN:regA",
-  "EI:imp TCALL:tc SET5:dpBit BBS5:dpBitRel SBC:aDp SBC:aAbs SBC:aIndX SBC:aDpxi SBC:aImm SBC:dpDp MOV1:cBit INC:dp INC:abs CMP:yImm POP:regA MOV:regPostXA",
-  "BCS:rel TCALL:tc CLR5:dpBit BBC5:dpBitRel SBC:aDpx SBC:aAbx SBC:aAby SBC:aDpiy SBC:dpImm SBC:xy MOVW:yaDp INC:dpx INC:regA MOV:regSPX DAS:regA MOV:regAPostX",
-  "DI:imp TCALL:tc SET6:dpBit BBS6:dpBitRel MOV:dpA MOV:absRegA MOV:indXA MOV:dpxiA CMP:xImm MOV:absX MOV1:bitC MOV:dpY MOV:absY MOV:xImm POP:regX MUL:regYA",
-  "BNE:rel TCALL:tc CLR6:dpBit BBC6:dpBitRel MOV:dpxA MOV:abxA MOV:abyA MOV:dpiyA MOV:dpX MOV:dpyX MOVW:dpYa MOV:dpxY DEC:regY MOV:regAY CBNE:dpxRel DAA:regA",
-  "CLRV:imp TCALL:tc SET7:dpBit BBS7:dpBitRel MOV:aDp MOV:aAbs MOV:regAIndX MOV:aDpxi MOV:aImm MOV:xAbs NOT1:bit MOV:yDp MOV:yAbs NOTC:imp POP:regY SLEEP:imp",
-  "BEQ:rel TCALL:tc CLR7:dpBit BBC7:dpBitRel MOV:aDpx MOV:aAbx MOV:aAby MOV:aDpiy MOV:xDp MOV:xDpy MOV:dpDp MOV:yDpx INC:regY MOV:regYA2 DBNZ:yRel STOP:imp"
-];
-var summaries2 = {
-  ADC: "Add with carry.",
-  ADDW: "Add a direct-page word to YA.",
-  AND: "Bitwise AND.",
-  AND1: "AND carry with a memory bit.",
-  ASL: "Arithmetic shift left.",
-  BBC0: "Branch if direct-page bit 0 is clear.",
-  BBS0: "Branch if direct-page bit 0 is set.",
-  BRA: "Branch always.",
-  BRK: "Software interrupt.",
-  CALL: "Call an absolute subroutine.",
-  CBNE: "Compare accumulator and branch if not equal.",
-  CLR0: "Clear direct-page bit 0.",
-  CLRC: "Clear carry.",
-  CLRP: "Select direct page zero.",
-  CLRV: "Clear overflow and half-carry.",
-  CMP: "Compare values.",
-  CMPW: "Compare YA with a direct-page word.",
-  DAA: "Decimal-adjust accumulator after addition.",
-  DAS: "Decimal-adjust accumulator after subtraction.",
-  DBNZ: "Decrement and branch if not zero.",
-  DEC: "Decrement.",
-  DECW: "Decrement a direct-page word.",
-  DI: "Disable interrupts.",
-  DIV: "Divide YA by X.",
-  EI: "Enable interrupts.",
-  EOR: "Bitwise exclusive OR.",
-  EOR1: "Exclusive-OR carry with a memory bit.",
-  INC: "Increment.",
-  INCW: "Increment a direct-page word.",
-  JMP: "Jump.",
-  LSR: "Logical shift right.",
-  MOV: "Move data between registers and memory.",
-  MOV1: "Move a memory bit to or from carry.",
-  MOVW: "Move a direct-page word to or from YA.",
-  MUL: "Multiply Y by A into YA.",
-  NOP: "No operation.",
-  NOT1: "Invert a memory bit.",
-  NOTC: "Invert carry.",
-  OR: "Bitwise OR.",
-  OR1: "OR carry with a memory bit.",
-  PCALL: "Call within the upper page.",
-  POP: "Pop a register from the stack.",
-  PUSH: "Push a register onto the stack.",
-  RET: "Return from subroutine.",
-  RETI: "Return from interrupt.",
-  ROL: "Rotate left through carry.",
-  ROR: "Rotate right through carry.",
-  SBC: "Subtract with borrow.",
-  SET0: "Set direct-page bit 0.",
-  SETC: "Set carry.",
-  SETP: "Select direct page one.",
-  SLEEP: "Wait for an interrupt.",
-  STOP: "Stop the processor.",
-  SUBW: "Subtract a direct-page word from YA.",
-  TCALL: "Call through a fixed vector table entry.",
-  TCLR: "Test and clear accumulator bits in memory.",
-  TSET: "Test and set accumulator bits in memory.",
-  XCN: "Exchange accumulator nibbles."
-};
-var spc700ConditionalBranches = /* @__PURE__ */ new Set([
-  "BCC",
-  "BCS",
-  "BEQ",
-  "BMI",
-  "BNE",
-  "BPL",
-  "BVC",
-  "BVS",
-  "CBNE",
-  "DBNZ"
-]);
-var flowFor2 = (mnemonic, addressingMode) => {
-  if (spc700ConditionalBranches.has(mnemonic) || mnemonic.startsWith("BBS") || mnemonic.startsWith("BBC")) {
-    return { kind: "conditionalBranch", fallthrough: true };
-  }
-  if (mnemonic === "BRA") {
-    return { kind: "jump", fallthrough: false };
-  }
-  if (mnemonic === "JMP") {
-    return {
-      kind: "jump",
-      fallthrough: false,
-      ...addressingMode === "absoluteIndexedXIndirect" ? { indirect: true } : {}
-    };
-  }
-  if (mnemonic === "CALL" || mnemonic === "PCALL" || mnemonic === "TCALL") {
-    return {
-      kind: "call",
-      fallthrough: true,
-      ...mnemonic === "TCALL" ? { indirect: true } : {}
-    };
-  }
-  if (mnemonic === "RET" || mnemonic === "RETI") {
-    return { kind: "return", fallthrough: false };
-  }
-  if (mnemonic === "BRK") {
-    return { kind: "interrupt", fallthrough: false };
-  }
-  if (mnemonic === "SLEEP") {
-    return { kind: "wait", fallthrough: false };
-  }
-  if (mnemonic === "STOP") {
-    return { kind: "stop", fallthrough: false };
-  }
-  return { kind: "fallthrough", fallthrough: true };
-};
-var effects2 = {
-  CLRC: [{ kind: "clearBits", target: "p", mask: 1 }],
-  SETC: [{ kind: "setBits", target: "p", mask: 1 }],
-  DI: [{ kind: "clearBits", target: "p", mask: 4 }],
-  EI: [{ kind: "setBits", target: "p", mask: 4 }],
-  CLRP: [{ kind: "clearBits", target: "p", mask: 32 }],
-  SETP: [{ kind: "setBits", target: "p", mask: 32 }],
-  CLRV: [{ kind: "clearBits", target: "p", mask: 72 }],
-  NOTC: [{ kind: "custom", name: "invert-status-bit", details: { target: "p", mask: 1 } }],
-  PUSH: [{ kind: "push", source: "operand-register" }],
-  POP: [{ kind: "pull", target: "operand-register" }],
-  RET: [{ kind: "pull", target: "pc" }],
-  RETI: [
-    { kind: "pull", target: "p" },
-    { kind: "pull", target: "pc" }
-  ]
-};
-var entries2 = opcodeRows2.flatMap((row) => row.split(" "));
-if (entries2.length !== 256) {
-  throw new Error(`SPC700 opcode table has ${entries2.length} entries.`);
-}
-var spc700Specifications = Object.freeze(
-  entries2.map((entry, opcode) => {
-    const [mnemonic, modeKeyText] = entry.split(":");
-    if (!mnemonic || !isSpc700ModeKey(modeKeyText)) {
-      throw new Error(`Invalid SPC700 opcode entry '${entry}'.`);
-    }
-    const definition = spc700Modes[modeKeyText];
-    const summaryKey = mnemonic.replace(/[0-7]$/, "0");
-    return Object.freeze({
-      id: `snes.spc700.${opcode.toString(16).padStart(2, "0")}`,
-      architecture: "snes.spc700",
-      opcode: [opcode],
-      mnemonic,
-      mode: definition.id,
-      syntax: definition.syntax,
-      minimumSize: definition.size,
-      maximumSize: definition.size,
-      summary: summaries2[mnemonic] ?? summaries2[summaryKey] ?? `${mnemonic} instruction.`,
-      flow: flowFor2(mnemonic, definition.id),
-      effects: effects2[mnemonic] ?? []
-    });
-  })
-);
-function buildSpc700Catalog() {
-  const grouped = /* @__PURE__ */ new Map();
-  for (const specification2 of spc700Specifications) {
-    const addressingMode = {
-      mode: specification2.mode,
-      syntax: specification2.syntax,
-      opcode: specification2.opcode[0],
-      size: specification2.minimumSize
-    };
-    const descriptor3 = grouped.get(specification2.mnemonic);
-    if (descriptor3) {
-      descriptor3.modes.push(addressingMode);
-    } else {
-      grouped.set(specification2.mnemonic, {
-        mnemonic: specification2.mnemonic,
-        summary: specification2.summary,
-        modes: [addressingMode]
-      });
-    }
-  }
-  return [...grouped.values()].toSorted(
-    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
-  );
-}
-
-// packages/plugin-snes/src/architectures/spc700-decoder.ts
-var readLittleEndian2 = (bytes3, offset, width) => {
-  let value = 0;
-  for (let index = 0; index < width; index++) {
-    value |= (bytes3[offset + index] ?? 0) << index * 8;
-  }
-  return value >>> 0;
-};
-function byteAt2(bytes3, index) {
-  return index >= 0 && index < bytes3.length ? bytes3[index] : void 0;
-}
-var signedByte = (value) => value & 128 ? value - 256 : value;
-var register = (name4) => ({ kind: "register", register: name4 });
-var address = (value, width) => ({
-  kind: "address",
-  value,
-  width
-});
-var immediate = (value) => ({ kind: "immediate", value, width: 1 });
-var bit = (value) => ({ kind: "bit", value, width: 1 });
-var relative = (value, logicalAddress, size) => ({
-  kind: "displacement",
-  value: signedByte(value),
-  width: 1,
-  signed: true,
-  targetAddress: logicalAddress + size + signedByte(value) & 65535
-});
-var bitAddress = (bytes3) => {
-  const encoded = readLittleEndian2(bytes3, 1, 2);
-  return [address(encoded & 8191, 2), bit(encoded >>> 13)];
-};
-var fixedRegisters = {
-  registerA: ["A"],
-  registerX: ["X"],
-  registerY: ["Y"],
-  registerP: ["P"],
-  registerYA: ["YA"],
-  registerYAX: ["YA", "X"],
-  registerXA: ["X", "A"],
-  registerAX: ["A", "X"],
-  registerXSP: ["X", "SP"],
-  registerSPX: ["SP", "X"],
-  registerAY: ["A", "Y"],
-  registerYA2: ["Y", "A"],
-  registerPostIncrementXA: ["X", "A"],
-  registerAPostIncrementX: ["A", "X"],
-  registerIndirectXA: ["X", "A"],
-  registerAIndirectX: ["A", "X"],
-  indirectXY: ["X", "Y"]
-};
-var operandsFor2 = (specification2, bytes3, logicalAddress) => {
-  const firstOperandByte = byteAt2(bytes3, 1);
-  const byte = firstOperandByte ?? 0;
-  const word2 = readLittleEndian2(bytes3, 1, 2);
-  const fixed = fixedRegisters[specification2.mode];
-  if (fixed) {
-    return fixed.map(register);
-  }
-  switch (specification2.mode) {
-    case "implied":
-      return [];
-    case "tableCall":
-      return [immediate(specification2.opcode[0] >>> 4)];
-    case "directBit":
-      return [address(byte, 1), bit(Number(specification2.mnemonic.at(-1)))];
-    case "directBitRelative":
-      return [
-        address(byte, 1),
-        bit(Number(specification2.mnemonic.at(-1))),
-        relative(byteAt2(bytes3, 2) ?? 0, logicalAddress, bytes3.length)
-      ];
-    case "accumulatorDirect":
-    case "accumulatorDirectIndexedX":
-    case "accumulatorDirectIndexedXIndirect":
-    case "accumulatorDirectIndirectIndexedY":
-      return [register("A"), address(byte, 1)];
-    case "accumulatorAbsolute":
-    case "accumulatorAbsoluteIndexedX":
-    case "accumulatorAbsoluteIndexedY":
-      return [register("A"), address(word2, 2)];
-    case "accumulatorIndirectX":
-      return [register("A"), register("X")];
-    case "accumulatorImmediate":
-      return [register("A"), immediate(byte)];
-    case "directDirect":
-      return [address(byteAt2(bytes3, 2) ?? 0, 1), address(byte, 1)];
-    case "carryMemoryBit":
-    case "carryInvertedMemoryBit": {
-      const [memory, bitOperand] = bitAddress(bytes3);
-      return [register("C"), memory, bitOperand];
-    }
-    case "memoryBitCarry": {
-      const [memory, bitOperand] = bitAddress(bytes3);
-      return [memory, bitOperand, register("C")];
-    }
-    case "memoryBit":
-      return bitAddress(bytes3);
-    case "direct":
-    case "directIndexedX":
-    case "directWord":
-      return [address(byte, 1)];
-    case "absolute":
-    case "absoluteIndexedXIndirect":
-      return [address(word2, 2)];
-    case "relative":
-      return [relative(byte, logicalAddress, bytes3.length)];
-    case "absoluteAccumulator":
-      return [address(word2, 2), register("A")];
-    case "directImmediate":
-      return [address(byteAt2(bytes3, 2) ?? 0, 1), immediate(byte)];
-    case "registerXAbsolute":
-      return [register("X"), address(word2, 2)];
-    case "registerXDirect":
-    case "registerXDirectIndexedY":
-      return [register("X"), address(byte, 1)];
-    case "registerYAbsolute":
-      return [register("Y"), address(word2, 2)];
-    case "registerYDirect":
-    case "registerYDirectIndexedX":
-      return [register("Y"), address(byte, 1)];
-    case "registerXImmediate":
-      return [register("X"), immediate(byte)];
-    case "registerYImmediate":
-      return [register("Y"), immediate(byte)];
-    case "directRelative":
-    case "directIndexedXRelative":
-      return [address(byte, 1), relative(byteAt2(bytes3, 2) ?? 0, logicalAddress, bytes3.length)];
-    case "registerYRelative":
-      return [register("Y"), relative(byte, logicalAddress, bytes3.length)];
-    case "registerYADirect":
-      return [register("YA"), address(byte, 1)];
-    case "directRegisterYA":
-      return [address(byte, 1), register("YA")];
-    case "upperPageCall":
-      return [address(65280 | byte, 2)];
-    case "directRegisterA":
-    case "directIndexedXRegisterA":
-    case "directIndirectIndexedYRegisterA":
-    case "directIndexedXIndirectRegisterA":
-      return [address(byte, 1), register("A")];
-    case "absoluteRegisterA":
-    case "absoluteIndexedXRegisterA":
-    case "absoluteIndexedYRegisterA":
-      return [address(word2, 2), register("A")];
-    case "indirectXRegisterA":
-      return [register("X"), register("A")];
-    case "directRegisterX":
-    case "directIndexedYRegisterX":
-      return [address(byte, 1), register("X")];
-    case "absoluteRegisterX":
-      return [address(word2, 2), register("X")];
-    case "directRegisterY":
-    case "directIndexedXRegisterY":
-      return [address(byte, 1), register("Y")];
-    case "absoluteRegisterY":
-      return [address(word2, 2), register("Y")];
-    default:
-      throw new Error(`Unhandled SPC700 decode mode '${specification2.mode}'.`);
-  }
-};
-var referencesFor2 = (specification2, operands2, state) => {
-  const references = [];
-  const branchIndex = operands2.findIndex((operand) => operand.targetAddress !== void 0);
-  if (branchIndex >= 0) {
-    references.push({
-      kind: "branch",
-      operandIndex: branchIndex,
-      address: operands2[branchIndex].targetAddress
-    });
-  } else if (specification2.mnemonic === "TCALL") {
-    const vector = 65502 - (specification2.opcode[0] >>> 4) * 2;
-    references.push({ kind: "call", operandIndex: 0, indirect: true });
-    references.push({ kind: "pointer", operandIndex: 0, address: vector, indirect: true });
-  } else if (specification2.mnemonic === "PCALL") {
-    references.push({ kind: "call", operandIndex: 0, address: operands2[0]?.value });
-  } else if (specification2.mnemonic === "CALL" || specification2.mnemonic === "JMP") {
-    if (specification2.flow.indirect) {
-      references.push({ kind: "jump", operandIndex: 0, indirect: true });
-      references.push({
-        kind: "pointer",
-        operandIndex: 0,
-        address: operands2[0]?.value,
-        indirect: true
-      });
-    } else {
-      references.push({
-        kind: specification2.mnemonic === "CALL" ? "call" : "jump",
-        operandIndex: 0,
-        address: operands2[0]?.value
-      });
-    }
-  }
-  for (let index = 0; index < operands2.length; index++) {
-    const operand = operands2[index];
-    if (operand.kind !== "address" || operand.value === void 0) {
-      continue;
-    }
-    if (references.some((reference2) => reference2.operandIndex === index)) {
-      continue;
-    }
-    const isDirect = operand.width === 1;
-    let resolved = operand.value;
-    if (isDirect) {
-      resolved = state.directPage === void 0 || state.directPage === "unknown" ? void 0 : state.directPage + operand.value & 65535;
-    }
-    references.push({
-      kind: specification2.mode.includes("Indirect") ? "pointer" : "data",
-      operandIndex: index,
-      ...resolved === void 0 ? {} : { address: resolved },
-      ...specification2.mode.includes("Indirect") ? { indirect: true } : {}
-    });
-  }
-  return references;
-};
-var buildInstruction2 = (specification2, bytes3, context) => {
-  const operands2 = operandsFor2(specification2, bytes3, context.logicalAddress);
-  return {
-    architecture: "snes.spc700",
-    specificationId: specification2.id,
-    opcode: specification2.opcode[0],
-    mnemonic: specification2.mnemonic,
-    mode: specification2.mode,
-    offset: context.offset,
-    logicalAddress: context.logicalAddress & 65535,
-    bytes: bytes3,
-    size: bytes3.length,
-    operands: operands2,
-    references: referencesFor2(specification2, operands2, context.state ?? {}),
-    flow: specification2.flow,
-    effects: specification2.effects
-  };
-};
-var Spc700Decoder = class {
-  /**
-   * Decodes one SPC700 instruction using the fixed 256-entry opcode matrix.
-   * @param context Byte source, offset, and optional direct-page decode state.
-   * @returns A decoded instruction or a bounds/opcode error.
-   */
-  decode(context) {
-    const availableBytes = Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
-    const opcode = context.source.readByte(context.offset);
-    if (opcode === void 0) {
-      return {
-        kind: "error",
-        code: "outOfBounds",
-        message: `Cannot read an SPC700 opcode at offset ${context.offset}.`,
-        offset: context.offset,
-        requiredBytes: 1,
-        availableBytes
-      };
-    }
-    const specification2 = opcode >= 0 && opcode < spc700Specifications.length ? spc700Specifications[opcode] : void 0;
-    if (!specification2) {
-      return {
-        kind: "error",
-        code: "invalidOpcode",
-        message: `Unknown SPC700 opcode $${opcode.toString(16).padStart(2, "0")}.`,
-        offset: context.offset
-      };
-    }
-    const size = specification2.minimumSize;
-    if (availableBytes < size) {
-      return {
-        kind: "error",
-        code: "truncated",
-        message: `Truncated ${specification2.mnemonic}: requires ${size} byte(s), ${availableBytes} available.`,
-        offset: context.offset,
-        requiredBytes: size,
-        availableBytes
-      };
-    }
-    const bytes3 = context.source.readBytes(context.offset, size);
-    if (!bytes3) {
-      throw new Error("Decoder byte source violated its bounds contract.");
-    }
-    return { kind: "instruction", instruction: buildInstruction2(specification2, bytes3, context) };
-  }
-};
-
-// packages/plugin-snes/src/architectures/spc700-syntax.ts
-function parseSpcOperands(mnemonic, text4) {
-  const grammar2 = {
-    registers: ["a", "x", "y", "ya", "sp", "p", "psw", "c"],
-    indexRegisters: ["x", "y"],
-    commaIndex: false,
-    plusIndex: true,
-    bitSelectors: true
-  };
-  const common = parseInstructionOperands(mnemonic, text4, grammar2);
-  const first = common.operands.at(0);
-  const structural = first?.kind === "template" ? first.structure : common;
-  const parts2 = [];
-  for (const [i, part] of operandParts2(text4).entries()) {
-    const shape = structural.operands.at(i);
-    let body = part.text, scalar3 = operandScalarSyntax(body, part.start);
-    if (shape?.kind === "immediate") {
-      scalar3 = shape.value;
-    }
-    if (shape?.kind === "memory" && !("kind" in shape.address)) {
-      scalar3 = shape.address;
-    }
-    const display = text4.slice(scalar3.span.start, scalar3.span.end);
-    let bitBody = part.text, invert = false;
-    if (/^[!/]/.test(bitBody)) {
-      invert = true;
-      bitBody = bitBody.slice(1).trim();
-    }
-    const dotted = /^(.*)\.([0-7])$/.exec(bitBody);
-    if (dotted) {
-      bitBody = dotted[1].trim();
-    }
-    const bitHex = /^\$([\da-f]+)$/i.exec(bitBody);
-    const hex15 = /^\$([\da-f]+)$/i.exec(display);
-    const reg = /^(a|x|y|ya|sp|p|psw|c)$/i.exec(part.text);
-    parts2.push({
-      ...shape ? { shape } : {},
-      scalar: scalar3,
-      wholeScalar: part.text.startsWith("!$") ? {
-        ...operandScalarSyntax(part.text, part.start),
-        expression: { type: "identifier", name: part.text }
-      } : operandScalarSyntax(part.text.replace(/^#/, ""), part.start),
-      plan: expansionPlan(part.text, part.start),
-      display,
-      wholeDisplay: part.text,
-      register: reg?.[1].toLowerCase() ?? "",
-      hexDigits: hex15?.[1].length ?? 0,
-      bareHex: !reg && /^[\d$a-f]+$/i.test(part.text),
-      hexPrefix: Number.parseInt(part.text.replace(/\$/g, ""), 16) || 0,
-      filteredHex: Number.parseInt(part.text.replace(/[^\da-f]/gi, ""), 16) || 0,
-      ...Number.isNaN(Number.parseInt(part.text, 10)) ? {} : { decimalPrefix: Number.parseInt(part.text, 10) },
-      containsDollar: part.text.includes("$"),
-      parenthesizedHex: /\(\s*\$/.test(part.text),
-      leadingHexDigits: /^\$([\da-f]+)/i.exec(part.text)?.[1].length ?? 0,
-      baseHex: Number.parseInt(display.replace(/\$/g, ""), 16) || 0,
-      compound: operandScalarSyntax(text4, 0),
-      ...dotted ? { bit: Number(dotted[2]) } : {},
-      invert,
-      ...bitHex ? { bitValue: Number.parseInt(bitHex[1], 16) } : {}
-    });
-  }
-  const op3 = mnemonic.toUpperCase(), dot = op3.indexOf(".");
-  const name4 = dot < 0 ? op3 : op3.slice(0, dot);
-  const width = dot < 0 ? void 0 : { B: 1, W: 2, L: 3, D: 4 }[op3[dot + 1]];
-  const numbered = /^(OR|AND|EOR|MOV|NOT)([0-7])$/.exec(name4), branch = /^(BBS|BBC|SET|CLR)([0-7])?$/.exec(name4);
-  const bitFamily = numbered?.[1] ?? branch?.[1], bitText = numbered?.[2] ?? branch?.[2];
-  return {
-    ...common,
-    spc700: {
-      kind: "spc700-v2",
-      mnemonic: name4,
-      ...width ? { width } : {},
-      suffixError: dot >= 0 && width === void 0,
-      ...bitFamily ? { bitFamily } : {},
-      ...bitText ? { bit: Number(bitText) } : {},
-      parts: parts2,
-      whole: expansionPlan(text4, 0)
-    }
-  };
-}
-function spcSyntax(value) {
-  if (!hasPolicy2(value)) {
-    throw new Error("SPC700 encoder requires its registered operand grammar.");
-  }
-  return value;
-}
-function hasPolicy2(value) {
-  return "spc700" in value && typeof value.spc700 === "object" && value.spc700 !== null && "kind" in value.spc700 && value.spc700.kind === "spc700-v2";
-}
-
-// packages/plugin-snes/src/architectures/superfx-spec.ts
-function isSuperFxAltState(value) {
-  return value === 0 || value === 1 || value === 2 || value === 3;
-}
-var syntaxFor = (encoding) => {
-  switch (encoding) {
-    case "implied":
-      return "";
-    case "relative":
-      return "label";
-    case "register":
-      return "Rn";
-    case "registerIndirect":
-      return "(Rn)";
-    case "immediateNibble":
-      return "#n";
-    case "registerImmediate8":
-    case "registerImmediate16":
-      return "Rn,#imm";
-    case "registerRamShort":
-      return "Rn,(addr)";
-    case "ramShortRegister":
-      return "(addr),Rn";
-    case "registerRamAbsolute":
-      return "Rn,(addr)";
-    case "ramAbsoluteRegister":
-      return "(addr),Rn";
-  }
-  throw new Error("Unsupported SuperFX operand encoding.");
-};
-var implied = (mnemonic, writesDestination = false) => ({
-  mnemonic,
-  encoding: "implied",
-  size: 1,
-  ...writesDestination ? { writesDestination: true } : {}
-});
-var register2 = (mnemonic, value, writesDestination = false) => ({
-  mnemonic,
-  encoding: "register",
-  size: 1,
-  register: value,
-  ...writesDestination ? { writesDestination: true } : {}
-});
-var registerIndirect = (mnemonic, value, writesDestination = false) => ({
-  mnemonic,
-  encoding: "registerIndirect",
-  size: 1,
-  register: value,
-  ...writesDestination ? { writesDestination: true } : {}
-});
-var nibble = (mnemonic, value, writesDestination = false) => ({
-  mnemonic,
-  encoding: "immediateNibble",
-  size: 1,
-  register: value,
-  ...writesDestination ? { writesDestination: true } : {}
-});
-var baseDefinition = (opcode) => {
-  if (opcode === 0) {
-    return implied("STOP");
-  }
-  if (opcode === 1) {
-    return implied("NOP");
-  }
-  if (opcode === 2) {
-    return implied("CACHE");
-  }
-  if (opcode === 3) {
-    return implied("LSR", true);
-  }
-  if (opcode === 4) {
-    return implied("ROL", true);
-  }
-  const branches = ["BRA", "BGE", "BLT", "BNE", "BEQ", "BPL", "BMI", "BCC", "BCS", "BVC", "BVS"];
-  if (opcode >= 5 && opcode <= 15) {
-    return { mnemonic: branches[opcode - 5], encoding: "relative", size: 2 };
-  }
-  if (opcode >= 16 && opcode <= 31) {
-    return register2("TO", opcode & 15);
-  }
-  if (opcode >= 32 && opcode <= 47) {
-    return register2("WITH", opcode & 15);
-  }
-  if (opcode >= 48 && opcode <= 59) {
-    return registerIndirect("STW", opcode & 15);
-  }
-  if (opcode === 60) {
-    return implied("LOOP");
-  }
-  if (opcode === 61) {
-    return implied("ALT1");
-  }
-  if (opcode === 62) {
-    return implied("ALT2");
-  }
-  if (opcode === 63) {
-    return implied("ALT3");
-  }
-  if (opcode >= 64 && opcode <= 75) {
-    return registerIndirect("LDW", opcode & 15, true);
-  }
-  if (opcode === 76) {
-    return implied("PLOT");
-  }
-  if (opcode === 77) {
-    return implied("SWAP", true);
-  }
-  if (opcode === 78) {
-    return implied("COLOR");
-  }
-  if (opcode === 79) {
-    return implied("NOT", true);
-  }
-  if (opcode >= 80 && opcode <= 95) {
-    return register2("ADD", opcode & 15, true);
-  }
-  if (opcode >= 96 && opcode <= 111) {
-    return register2("SUB", opcode & 15, true);
-  }
-  if (opcode === 112) {
-    return implied("MERGE", true);
-  }
-  if (opcode >= 113 && opcode <= 127) {
-    return register2("AND", opcode & 15, true);
-  }
-  if (opcode >= 128 && opcode <= 143) {
-    return register2("MULT", opcode & 15, true);
-  }
-  if (opcode === 144) {
-    return implied("SBK");
-  }
-  if (opcode >= 145 && opcode <= 148) {
-    return nibble("LINK", opcode & 15);
-  }
-  if (opcode === 149) {
-    return implied("SEX", true);
-  }
-  if (opcode === 150) {
-    return implied("ASR", true);
-  }
-  if (opcode === 151) {
-    return implied("ROR", true);
-  }
-  if (opcode >= 152 && opcode <= 157) {
-    return register2("JMP", opcode & 15);
-  }
-  if (opcode === 158) {
-    return implied("LOB", true);
-  }
-  if (opcode === 159) {
-    return implied("FMULT", true);
-  }
-  if (opcode >= 160 && opcode <= 175) {
-    return {
-      mnemonic: "IBT",
-      encoding: "registerImmediate8",
-      size: 2,
-      register: opcode & 15
-    };
-  }
-  if (opcode >= 176 && opcode <= 191) {
-    return register2("FROM", opcode & 15);
-  }
-  if (opcode === 192) {
-    return implied("HIB", true);
-  }
-  if (opcode >= 193 && opcode <= 207) {
-    return register2("OR", opcode & 15, true);
-  }
-  if (opcode >= 208 && opcode <= 222) {
-    return register2("INC", opcode & 15);
-  }
-  if (opcode === 223) {
-    return implied("GETC");
-  }
-  if (opcode >= 224 && opcode <= 238) {
-    return register2("DEC", opcode & 15);
-  }
-  if (opcode === 239) {
-    return implied("GETB", true);
-  }
-  return {
-    mnemonic: "IWT",
-    encoding: "registerImmediate16",
-    size: 3,
-    register: opcode & 15
-  };
-};
-var altDefinition = (alt, opcode) => {
-  if (alt === 0) {
-    return baseDefinition(opcode);
-  }
-  const low = opcode & 15;
-  if (alt === 1) {
-    if (opcode >= 48 && opcode <= 59) {
-      return registerIndirect("STB", low);
-    }
-    if (opcode >= 64 && opcode <= 75) {
-      return registerIndirect("LDB", low, true);
-    }
-    if (opcode === 76) {
-      return implied("RPIX", true);
-    }
-    if (opcode === 78) {
-      return implied("CMODE");
-    }
-    if (opcode >= 80 && opcode <= 95) {
-      return register2("ADC", low, true);
-    }
-    if (opcode >= 96 && opcode <= 111) {
-      return register2("SBC", low, true);
-    }
-    if (opcode >= 113 && opcode <= 127) {
-      return register2("BIC", low, true);
-    }
-    if (opcode >= 128 && opcode <= 143) {
-      return register2("UMULT", low, true);
-    }
-    if (opcode === 150) {
-      return implied("DIV2", true);
-    }
-    if (opcode >= 152 && opcode <= 157) {
-      return register2("LJMP", low);
-    }
-    if (opcode === 159) {
-      return implied("LMULT", true);
-    }
-    if (opcode >= 160 && opcode <= 175) {
-      return {
-        mnemonic: "LMS",
-        encoding: "registerRamShort",
-        size: 2,
-        register: low
-      };
-    }
-    if (opcode >= 193 && opcode <= 207) {
-      return register2("XOR", low, true);
-    }
-    if (opcode === 239) {
-      return implied("GETBH", true);
-    }
-    if (opcode >= 240) {
-      return {
-        mnemonic: "LM",
-        encoding: "registerRamAbsolute",
-        size: 3,
-        register: low
-      };
-    }
-  }
-  if (alt === 2) {
-    if (opcode >= 80 && opcode <= 95) {
-      return nibble("ADD", low, true);
-    }
-    if (opcode >= 96 && opcode <= 111) {
-      return nibble("SUB", low, true);
-    }
-    if (opcode >= 113 && opcode <= 127) {
-      return nibble("AND", low, true);
-    }
-    if (opcode >= 128 && opcode <= 143) {
-      return nibble("MULT", low, true);
-    }
-    if (opcode >= 160 && opcode <= 175) {
-      return {
-        mnemonic: "SMS",
-        encoding: "ramShortRegister",
-        size: 2,
-        register: low
-      };
-    }
-    if (opcode >= 193 && opcode <= 207) {
-      return nibble("OR", low, true);
-    }
-    if (opcode === 223) {
-      return implied("RAMB");
-    }
-    if (opcode === 239) {
-      return implied("GETBL", true);
-    }
-    if (opcode >= 240) {
-      return {
-        mnemonic: "SM",
-        encoding: "ramAbsoluteRegister",
-        size: 3,
-        register: low
-      };
-    }
-  }
-  if (alt === 3) {
-    if (opcode >= 80 && opcode <= 95) {
-      return nibble("ADC", low, true);
-    }
-    if (opcode >= 96 && opcode <= 111) {
-      return register2("CMP", low);
-    }
-    if (opcode >= 113 && opcode <= 127) {
-      return nibble("BIC", low, true);
-    }
-    if (opcode >= 128 && opcode <= 143) {
-      return nibble("UMULT", low, true);
-    }
-    if (opcode >= 193 && opcode <= 207) {
-      return nibble("XOR", low, true);
-    }
-    if (opcode === 223) {
-      return implied("ROMB");
-    }
-    if (opcode === 239) {
-      return implied("GETBS", true);
-    }
-  }
-  return baseDefinition(opcode);
-};
-var flowFor3 = (definition, opcode) => {
-  if (definition.mnemonic === "STOP") {
-    return { kind: "stop", fallthrough: false };
-  }
-  if (definition.mnemonic === "BRA") {
-    return { kind: "jump", fallthrough: false };
-  }
-  if (opcode >= 6 && opcode <= 15) {
-    return { kind: "conditionalBranch", fallthrough: true };
-  }
-  if (definition.mnemonic === "LOOP") {
-    return { kind: "conditionalBranch", fallthrough: true, indirect: true };
-  }
-  if (definition.mnemonic === "JMP" || definition.mnemonic === "LJMP") {
-    return { kind: "jump", fallthrough: false, indirect: true };
-  }
-  return { kind: "fallthrough", fallthrough: true };
-};
-var effectsFor2 = (definition) => {
-  if (definition.mnemonic === "ALT1" || definition.mnemonic === "ALT2" || definition.mnemonic === "ALT3") {
-    return [
-      {
-        kind: "custom",
-        name: "set-superfx-alt",
-        details: { alt: Number(definition.mnemonic.at(-1)) }
-      }
-    ];
-  }
-  if (definition.mnemonic === "TO") {
-    return [
-      {
-        kind: "custom",
-        name: "select-superfx-destination",
-        details: { register: definition.register }
-      }
-    ];
-  }
-  if (definition.mnemonic === "WITH") {
-    return [
-      {
-        kind: "custom",
-        name: "select-superfx-source-destination",
-        details: { register: definition.register }
-      }
-    ];
-  }
-  if (definition.mnemonic === "FROM") {
-    return [
-      { kind: "custom", name: "select-superfx-source", details: { register: definition.register } }
-    ];
-  }
-  return [];
-};
-var summaryFor = (mnemonic) => {
-  const summaries4 = {
-    STOP: "Stop the GSU.",
-    NOP: "No operation.",
-    CACHE: "Set the cache base register.",
-    BRA: "Branch always.",
-    BGE: "Branch if greater or equal.",
-    BLT: "Branch if less than.",
-    BNE: "Branch if not equal.",
-    BEQ: "Branch if equal.",
-    BPL: "Branch if plus.",
-    BMI: "Branch if minus.",
-    BCC: "Branch if carry clear.",
-    BCS: "Branch if carry set.",
-    BVC: "Branch if overflow clear.",
-    BVS: "Branch if overflow set.",
-    JMP: "Jump through a register.",
-    LJMP: "Long jump through a register.",
-    IWT: "Load a register with a word.",
-    IBT: "Load a register with a signed byte.",
-    LM: "Load a register from RAM.",
-    LMS: "Load a register from short RAM.",
-    SM: "Store a register to RAM.",
-    SMS: "Store a register to short RAM."
-  };
-  return summaries4[mnemonic] ?? `${mnemonic} instruction.`;
-};
-var specification = (alt, opcode) => {
-  const definition = altDefinition(alt, opcode);
-  const base = baseDefinition(opcode);
-  const alteredByAlt = alt !== 0 && (definition.mnemonic !== base.mnemonic || definition.encoding !== base.encoding);
-  return Object.freeze({
-    id: `snes.superfx.alt${alt}.${opcode.toString(16).padStart(2, "0")}`,
-    architecture: "snes.superfx",
-    opcode: [opcode],
-    mnemonic: definition.mnemonic,
-    mode: definition.encoding,
-    syntax: syntaxFor(definition.encoding),
-    operandEncoding: definition.encoding,
-    minimumSize: definition.size,
-    maximumSize: definition.size,
-    alt,
-    ...definition.register === void 0 ? {} : { register: definition.register },
-    summary: summaryFor(definition.mnemonic),
-    flow: flowFor3(definition, opcode),
-    effects: effectsFor2(definition),
-    ...definition.writesDestination ? { writesDestination: true } : {},
-    alteredByAlt
-  });
-};
-var superFxOpcodeMatrix = Object.freeze(
-  [0, 1, 2, 3].map(
-    (alt) => Object.freeze(Array.from({ length: 256 }, (_, opcode) => specification(alt, opcode)))
-  )
-);
-var superFxBaseSpecifications = superFxOpcodeMatrix[0];
-var superFxSpecifications = Object.freeze([
-  ...superFxBaseSpecifications,
-  ...superFxOpcodeMatrix.slice(1).flatMap((row) => row.filter((entry) => entry.alteredByAlt))
-]);
-var fusedFlow = (destinationRegister) => destinationRegister === 15 ? { kind: "jump", fallthrough: false, indirect: true } : { kind: "fallthrough", fallthrough: true };
-var fusedSyntax = (mode3) => {
-  if (mode3 === "registerRegister") {
-    return "Rn,Rm";
-  }
-  if (mode3 === "registerRegisterIndirect") {
-    return "Rn,(Rm)";
-  }
-  return "(Rn),Rm";
-};
-var fused = (mnemonic, opcode, mode3, destinationRegister, sourceRegister, pointerRegister) => Object.freeze({
-  id: `snes.superfx.fused.${opcode.map((value) => value.toString(16).padStart(2, "0")).join("-")}`,
-  architecture: "snes.superfx",
-  opcode,
-  mnemonic,
-  mode: mode3,
-  syntax: fusedSyntax(mode3),
-  minimumSize: opcode.length,
-  maximumSize: opcode.length,
-  destinationRegister,
-  ...sourceRegister === void 0 ? {} : { sourceRegister },
-  ...pointerRegister === void 0 ? {} : { pointerRegister },
-  summary: `${mnemonic} fused selector form.`,
-  flow: fusedFlow(destinationRegister),
-  effects: []
-});
-var superFxFusedSpecifications = Object.freeze([
-  ...Array.from(
-    { length: 16 },
-    (_, source2) => Array.from(
-      { length: 16 },
-      (_item, destination) => fused("MOVE", [32 + source2, 16 + destination], "registerRegister", destination, source2)
-    )
-  ).flat(),
-  ...Array.from(
-    { length: 16 },
-    (_, destination) => Array.from(
-      { length: 16 },
-      (_item, source2) => fused(
-        "MOVES",
-        [32 + destination, 176 + source2],
-        "registerRegister",
-        destination,
-        source2
-      )
-    )
-  ).flat(),
-  ...Array.from({ length: 15 }, (_, index) => index + 1).flatMap(
-    (destination) => Array.from({ length: 12 }, (_, pointer) => [
-      fused(
-        "MOVEW",
-        [16 + destination, 64 + pointer],
-        "registerRegisterIndirect",
-        destination,
-        void 0,
-        pointer
-      ),
-      fused(
-        "MOVEB",
-        [16 + destination, 61, 64 + pointer],
-        "registerRegisterIndirect",
-        destination,
-        void 0,
-        pointer
-      )
-    ]).flat()
-  ),
-  ...Array.from({ length: 15 }, (_, index) => index + 1).flatMap(
-    (source2) => Array.from({ length: 12 }, (_, pointer) => [
-      fused(
-        "MOVEW",
-        [176 + source2, 48 + pointer],
-        "registerIndirectRegister",
-        0,
-        source2,
-        pointer
-      ),
-      fused(
-        "MOVEB",
-        [176 + source2, 61, 48 + pointer],
-        "registerIndirectRegister",
-        0,
-        source2,
-        pointer
-      )
-    ]).flat()
-  )
-]);
-function buildSuperFxCatalog() {
-  const grouped = /* @__PURE__ */ new Map();
-  for (const entry of superFxSpecifications) {
-    const mode3 = {
-      mode: entry.mode,
-      syntax: entry.syntax,
-      opcode: entry.opcode[0],
-      size: entry.minimumSize + (entry.alt === 0 ? 0 : 1)
-    };
-    const existing = grouped.get(entry.mnemonic);
-    if (existing) {
-      if (!existing.modes.some((value) => JSON.stringify(value) === JSON.stringify(mode3))) {
-        existing.modes.push(mode3);
-      }
-    } else {
-      grouped.set(entry.mnemonic, {
-        mnemonic: entry.mnemonic,
-        summary: entry.summary ?? `${entry.mnemonic} instruction.`,
-        modes: [mode3]
-      });
-    }
-  }
-  const conveniences = [
-    {
-      mnemonic: "LEA",
-      summary: "Load a register with an effective address.",
-      modes: [{ mode: "registerAbsolute", syntax: "Rn,addr", size: 3 }]
-    },
-    {
-      mnemonic: "MOVE",
-      summary: "Move register, immediate, or RAM data.",
-      modes: [
-        { mode: "registerRegister", syntax: "Rn,Rm", size: 2 },
-        { mode: "registerImmediate", syntax: "Rn,#imm" },
-        { mode: "registerRam", syntax: "Rn,(addr)" },
-        { mode: "ramRegister", syntax: "(addr),Rn" }
-      ]
-    },
-    {
-      mnemonic: "MOVES",
-      summary: "Move a register and update flags.",
-      modes: [{ mode: "registerRegister", syntax: "Rn,Rm", size: 2 }]
-    },
-    {
-      mnemonic: "MOVEB",
-      summary: "Move a byte through a register pointer.",
-      modes: [
-        { mode: "registerIndirect", syntax: "Rn,(Rm)" },
-        { mode: "indirectRegister", syntax: "(Rn),Rm" }
-      ]
-    },
-    {
-      mnemonic: "MOVEW",
-      summary: "Move a word through a register pointer.",
-      modes: [
-        { mode: "registerIndirect", syntax: "Rn,(Rm)" },
-        { mode: "indirectRegister", syntax: "(Rn),Rm" }
-      ]
-    }
-  ];
-  for (const entry of conveniences) {
-    grouped.set(entry.mnemonic, entry);
-  }
-  return [...grouped.values()].toSorted(
-    (left, right) => left.mnemonic.localeCompare(right.mnemonic)
-  );
-}
-
-// packages/plugin-snes/src/architectures/superfx-decoder.ts
-var word = (bytes3, offset) => (bytes3[offset] ?? 0) | (bytes3[offset + 1] ?? 0) << 8;
-var register3 = (value) => ({ kind: "register", register: `R${value}` });
-var immediate2 = (value, width, signed2 = false) => ({
-  kind: "immediate",
-  value,
-  width,
-  ...signed2 ? { signed: true } : {}
-});
-var address2 = (value, width) => ({
-  kind: "address",
-  value,
-  width
-});
-var operandsFor3 = (specification2, bytes3, prefixLength, logicalAddress) => {
-  const operandOffset = prefixLength + 1;
-  const registerNumber = specification2.register ?? 0;
-  switch (specification2.operandEncoding) {
-    case "implied":
-      return [];
-    case "relative": {
-      const raw = bytes3[operandOffset] ?? 0;
-      const displacement = raw & 128 ? raw - 256 : raw;
-      return [
-        {
-          kind: "displacement",
-          value: displacement,
-          width: 1,
-          signed: true,
-          targetAddress: logicalAddress & 16711680 | logicalAddress + bytes3.length + displacement & 65535
-        }
-      ];
-    }
-    case "register":
-    case "registerIndirect":
-      return [register3(registerNumber)];
-    case "immediateNibble":
-      return [immediate2(registerNumber, 1)];
-    case "registerImmediate8":
-      return [register3(registerNumber), immediate2(bytes3[operandOffset] ?? 0, 1, true)];
-    case "registerImmediate16":
-      return [register3(registerNumber), immediate2(word(bytes3, operandOffset), 2)];
-    case "registerRamShort":
-      return [register3(registerNumber), address2((bytes3[operandOffset] ?? 0) << 1, 2)];
-    case "ramShortRegister":
-      return [address2((bytes3[operandOffset] ?? 0) << 1, 2), register3(registerNumber)];
-    case "registerRamAbsolute":
-      return [register3(registerNumber), address2(word(bytes3, operandOffset), 2)];
-    case "ramAbsoluteRegister":
-      return [address2(word(bytes3, operandOffset), 2), register3(registerNumber)];
-  }
-  throw new Error("Unsupported SuperFX operand encoding.");
-};
-var r15Target = (specification2, operands2, state, logicalAddress) => {
-  if (specification2.register === 15) {
-    if (specification2.mnemonic === "IWT") {
-      return (((state.programBank === "unknown" ? logicalAddress >>> 16 : state.programBank) ?? logicalAddress >>> 16) & 255) << 16 | (operands2[1]?.value ?? 0);
-    }
-    if (specification2.mnemonic === "IBT") {
-      const raw = operands2[1]?.value ?? 0;
-      const target = raw & 128 ? 65280 | raw : raw;
-      const bank = state.programBank === "unknown" || state.programBank === void 0 ? logicalAddress >>> 16 : state.programBank;
-      return (bank & 255) << 16 | target;
-    }
-    if (specification2.mnemonic === "LM" || specification2.mnemonic === "LMS") {
-      return "indirect";
-    }
-  }
-  if (specification2.writesDestination && state.destinationRegister === 15) {
-    return "indirect";
-  }
-  return void 0;
-};
-var controlsFor = (specification2, operands2, state, logicalAddress) => {
-  const r15 = r15Target(specification2, operands2, state, logicalAddress);
-  if (typeof r15 === "number") {
-    return {
-      flow: { kind: "jump", fallthrough: false },
-      references: [{ kind: "jump", operandIndex: 1, address: r15 }]
-    };
-  }
-  if (r15 === "indirect") {
-    return {
-      flow: { kind: "jump", fallthrough: false, indirect: true },
-      references: [{ kind: "jump", indirect: true }]
-    };
-  }
-  if (specification2.mnemonic === "BRA" || specification2.mnemonic.startsWith("B") && specification2.operandEncoding === "relative") {
-    return {
-      flow: specification2.flow,
-      references: [{ kind: "branch", operandIndex: 0, address: operands2[0]?.targetAddress }]
-    };
-  }
-  if (specification2.mnemonic === "LOOP") {
-    return {
-      flow: specification2.flow,
-      references: [{ kind: "branch", indirect: true }]
-    };
-  }
-  if (specification2.mnemonic === "JMP" || specification2.mnemonic === "LJMP") {
-    return {
-      flow: specification2.flow,
-      references: [{ kind: "jump", operandIndex: 0, indirect: true }]
-    };
-  }
-  let memoryIndex;
-  if (specification2.operandEncoding === "registerRamShort" || specification2.operandEncoding === "registerRamAbsolute") {
-    memoryIndex = 1;
-  } else if (specification2.operandEncoding === "ramShortRegister" || specification2.operandEncoding === "ramAbsoluteRegister") {
-    memoryIndex = 0;
-  }
-  if (memoryIndex !== void 0) {
-    return {
-      flow: specification2.flow,
-      references: [
-        { kind: "data", operandIndex: memoryIndex, address: operands2[memoryIndex]?.value }
-      ]
-    };
-  }
-  if (specification2.operandEncoding === "registerIndirect") {
-    return {
-      flow: specification2.flow,
-      references: [{ kind: "pointer", operandIndex: 0, indirect: true }]
-    };
-  }
-  return { flow: specification2.flow, references: [] };
-};
-var buildInstruction3 = (specification2, bytes3, context, state, prefixLength) => {
-  const operands2 = operandsFor3(specification2, bytes3, prefixLength, context.logicalAddress);
-  const controls = controlsFor(specification2, operands2, state, context.logicalAddress);
-  return {
-    architecture: "snes.superfx",
-    specificationId: specification2.id,
-    opcode: specification2.opcode[0],
-    mnemonic: specification2.mnemonic,
-    mode: specification2.mode,
-    offset: context.offset,
-    logicalAddress: context.logicalAddress & 16777215,
-    bytes: bytes3,
-    size: bytes3.length,
-    operands: operands2,
-    references: controls.references,
-    flow: controls.flow,
-    effects: specification2.effects
-  };
-};
-var buildFusedInstruction = (specification2, bytes3, context) => {
-  let operands2;
-  if (specification2.mode === "registerRegister") {
-    operands2 = [
-      register3(specification2.destinationRegister),
-      register3(specification2.sourceRegister ?? 0)
-    ];
-  } else if (specification2.mode === "registerRegisterIndirect") {
-    operands2 = [
-      register3(specification2.destinationRegister),
-      register3(specification2.pointerRegister ?? 0)
-    ];
-  } else {
-    operands2 = [
-      register3(specification2.sourceRegister ?? 0),
-      register3(specification2.pointerRegister ?? 0)
-    ];
-  }
-  return {
-    architecture: "snes.superfx",
-    specificationId: specification2.id,
-    opcode: specification2.opcode.at(-1) ?? specification2.opcode[0],
-    mnemonic: specification2.mnemonic,
-    mode: specification2.mode,
-    offset: context.offset,
-    logicalAddress: context.logicalAddress & 16777215,
-    bytes: bytes3,
-    size: bytes3.length,
-    operands: operands2,
-    references: specification2.flow.kind === "jump" ? [{ kind: "jump", indirect: true }] : [],
-    flow: specification2.flow,
-    effects: specification2.effects
-  };
-};
-var matchFused = (context) => superFxFusedSpecifications.find(
-  (entry) => entry.opcode.every((value, index) => context.source.readByte(context.offset + index) === value)
-);
-var availableAt = (context) => Number.isInteger(context.offset) && context.offset >= 0 ? Math.max(0, context.source.length - context.offset) : 0;
-var truncated = (context, requiredBytes) => ({
-  kind: "error",
-  code: "truncated",
-  message: `SuperFX instruction at offset ${context.offset} needs ${requiredBytes} byte(s).`,
-  offset: context.offset,
-  requiredBytes,
-  availableBytes: availableAt(context)
-});
-var prefixAlt = (opcode) => {
-  const alt = opcode - 60;
-  return opcode >= 61 && opcode <= 63 && isSuperFxAltState(alt) ? alt : void 0;
-};
-var SuperFxDecoder = class {
-  /**
-   * Decodes one GSU instruction, fusing ALT prefixes and macro selector sequences when present.
-   * @param context Byte source, offset, and optional GSU decode state.
-   * @returns A decoded instruction or a bounds/state error.
-   */
-  decode(context) {
-    const opcode = context.source.readByte(context.offset);
-    if (opcode === void 0) {
-      return {
-        kind: "error",
-        code: "outOfBounds",
-        message: `No SuperFX opcode exists at offset ${context.offset}.`,
-        offset: context.offset,
-        availableBytes: availableAt(context)
-      };
-    }
-    const state = context.state ?? {};
-    const requestedAlt = state.alt ?? 0;
-    if (requestedAlt !== "unknown" && ![0, 1, 2, 3].includes(requestedAlt)) {
-      return {
-        kind: "error",
-        code: "invalidState",
-        message: `Invalid SuperFX ALT state '${requestedAlt}'.`,
-        offset: context.offset,
-        availableBytes: availableAt(context)
-      };
-    }
-    if (requestedAlt === 0 && (state.destinationRegister === void 0 || state.destinationRegister === 0) && (state.sourceRegister === void 0 || state.sourceRegister === 0)) {
-      const fused2 = matchFused(context);
-      if (fused2) {
-        const bytes4 = context.source.readBytes(context.offset, fused2.minimumSize);
-        if (!bytes4) {
-          return truncated(context, fused2.minimumSize);
-        }
-        return { kind: "instruction", instruction: buildFusedInstruction(fused2, bytes4, context) };
-      }
-    }
-    const prefix = prefixAlt(opcode);
-    if (prefix !== void 0) {
-      const next = context.source.readByte(context.offset + 1);
-      const canFuse = requestedAlt === 0 || requestedAlt === "unknown";
-      if (next !== void 0 && canFuse && prefixAlt(next) === void 0) {
-        const effective = superFxOpcodeMatrix[prefix][next];
-        if (effective.alteredByAlt) {
-          const required = effective.minimumSize + 1;
-          const bytes5 = context.source.readBytes(context.offset, required);
-          if (!bytes5) {
-            return truncated(context, required);
-          }
-          return {
-            kind: "instruction",
-            instruction: buildInstruction3(effective, bytes5, context, { ...state, alt: prefix }, 1)
-          };
-        }
-      }
-      const specification3 = superFxOpcodeMatrix[0][opcode];
-      const bytes4 = context.source.readBytes(context.offset, 1);
-      return {
-        kind: "instruction",
-        instruction: buildInstruction3(specification3, bytes4, context, state, 0)
-      };
-    }
-    if (requestedAlt === "unknown") {
-      const candidates = [0, 1, 2, 3].map((alt2) => superFxOpcodeMatrix[alt2][opcode]);
-      const unique2 = [
-        ...new Map(candidates.map((entry) => [`${entry.mnemonic}:${entry.mode}`, entry])).values()
-      ];
-      if (unique2.length > 1) {
-        const alternatives = unique2.flatMap((entry) => {
-          const bytes4 = context.source.readBytes(context.offset, entry.minimumSize);
-          return bytes4 ? [buildInstruction3(entry, bytes4, context, { ...state, alt: entry.alt }, 0)] : [];
-        });
-        return {
-          kind: "ambiguous",
-          reason: `SuperFX opcode $${opcode.toString(16).toUpperCase().padStart(2, "0")} depends on ALT state.`,
-          requiredState: ["alt"],
-          alternatives,
-          minimumSize: Math.min(...unique2.map((entry) => entry.minimumSize)),
-          maximumSize: Math.max(...unique2.map((entry) => entry.maximumSize)),
-          ...alternatives.length === unique2.length ? {} : {
-            unavailableAlternatives: unique2.filter(
-              (entry) => context.source.readBytes(context.offset, entry.minimumSize) === void 0
-            ).map((entry) => ({
-              code: "truncated",
-              size: entry.minimumSize,
-              availableBytes: availableAt(context)
-            }))
-          }
-        };
-      }
-    }
-    const alt = requestedAlt === "unknown" ? 0 : requestedAlt;
-    const specification2 = superFxOpcodeMatrix[alt][opcode];
-    const bytes3 = context.source.readBytes(context.offset, specification2.minimumSize);
-    if (!bytes3) {
-      return truncated(context, specification2.minimumSize);
-    }
-    return {
-      kind: "instruction",
-      instruction: buildInstruction3(specification2, bytes3, context, state, 0)
-    };
-  }
-};
-var hex4 = (value, width) => `$${value.toString(16).toUpperCase().padStart(width * 2, "0")}`;
-function formatSuperFxInstruction(instruction) {
-  if (instruction.architecture !== "snes.superfx") {
-    throw new Error(`Cannot format architecture '${instruction.architecture}' as SuperFX.`);
-  }
-  const values = instruction.operands.map((operand) => operand.value ?? 0);
-  const registers = instruction.operands.map((operand) => operand.register ?? "R0");
-  let operands2 = "";
-  switch (instruction.mode) {
-    case "relative":
-      operands2 = hex4(instruction.operands[0]?.targetAddress ?? 0, 3);
-      break;
-    case "register":
-      operands2 = registers[0];
-      break;
-    case "registerIndirect":
-      operands2 = `(${registers[0]})`;
-      break;
-    case "immediateNibble":
-      operands2 = `#${values[0]}`;
-      break;
-    case "registerImmediate8":
-      operands2 = `${registers[0]},#${hex4(values[1], 1)}`;
-      break;
-    case "registerImmediate16":
-      operands2 = `${registers[0]},#${hex4(values[1], 2)}`;
-      break;
-    case "registerRegister":
-      operands2 = `${registers[0]},${registers[1]}`;
-      break;
-    case "registerRegisterIndirect":
-      operands2 = `${registers[0]},(${registers[1]})`;
-      break;
-    case "registerIndirectRegister":
-      operands2 = `(${registers[0]}),${registers[1]}`;
-      break;
-    case "registerRamShort":
-    case "registerRamAbsolute":
-      operands2 = `${registers[0]},(${hex4(values[1], 2)})`;
-      break;
-    case "ramShortRegister":
-    case "ramAbsoluteRegister":
-      operands2 = `(${hex4(values[0], 2)}),${registers[1]}`;
-      break;
-  }
-  return operands2 ? `${instruction.mnemonic} ${operands2}` : instruction.mnemonic;
-}
-
-// packages/plugin-snes/src/architectures/superfx-syntax.ts
-function register4(text4) {
-  const match = /^r(\d{1,2})$/i.exec(text4);
-  if (!match) {
-    return null;
-  }
-  const value = Number(match[1]);
-  return value <= 15 ? value : null;
-}
-function parseSuperFxOperands(mnemonic, text4) {
-  const common = parseInstructionOperands(mnemonic, text4, {
-    registers: Array.from({ length: 16 }, (_, i) => `r${i}`),
-    indexRegisters: [],
-    commaIndex: false
-  });
-  const parts2 = operandParts2(text4).map((part) => {
-    const immediate3 = part.text.startsWith("#");
-    const indirect = part.text.startsWith("(") && part.text.endsWith(")");
-    let body = part.text;
-    if (immediate3) {
-      body = body.slice(1).trim();
-    } else if (indirect) {
-      body = body.slice(1, -1).trim();
-    }
-    return {
-      register: register4(part.text),
-      indirectRegister: indirect ? register4(body) : null,
-      immediate: immediate3,
-      indirect,
-      rawOffset: /^\$[\da-f]{2}$/i.test(part.text),
-      scalar: operandScalarSyntax(body, part.start + part.text.indexOf(body)),
-      display: body,
-      expansion: expansionPlan(part.text, part.start)
-    };
-  });
-  return {
-    ...common,
-    superfx: {
-      kind: "superfx-v2",
-      mnemonic: mnemonic.toUpperCase(),
-      parts: parts2,
-      whole: expansionPlan(text4, 0)
-    }
-  };
-}
-function superFxSyntax(value) {
-  if (!hasPolicy3(value)) {
-    throw new Error("SuperFX encoder requires its registered operand grammar.");
-  }
-  return value;
-}
-function hasPolicy3(value) {
-  return "superfx" in value && typeof value.superfx === "object" && value.superfx !== null && "kind" in value.superfx && value.superfx.kind === "superfx-v2";
-}
-
-// packages/plugin-snes/src/architectures/operand-values.ts
-function valueWidth(value) {
-  if (!Number.isFinite(value)) {
-    return 4;
-  }
-  let integer8 = Math.floor(Math.abs(value));
-  let digits = 1;
-  while (integer8 >= 16) {
-    integer8 = Math.floor(integer8 / 16);
-    digits++;
-  }
-  if (value < 0) {
-    digits++;
-  }
-  let fraction = Math.abs(value) % 1;
-  if (fraction) {
-    digits++;
-    for (let n = 0; fraction && n < 268; n++) {
-      fraction = fraction * 16 % 1;
-      digits++;
-    }
-  }
-  return Math.max(1, Math.ceil(digits / 2));
-}
-function expandOperandPlan(plan2, frame) {
-  let length = plan2.hexWidth ?? 2;
-  let value = 0;
-  let generated = false;
-  let flattened = false;
-  if (plan2.unbound && frame.bindingFailure?.reason === "other") {
-    return { length: plan2.force ?? length, value, flattened, generated };
-  }
-  if (plan2.relative) {
-    return { length: 2, value, generated, flattened };
-  }
-  if (plan2.probe && isReferenceExpressionNode(plan2.probe.expression)) {
-    const result = frame.reference(plan2.probe.expression);
-    if (result.kind === "resolved") {
-      value = result.value;
-      generated = true;
-      length = valueWidth(value);
-    }
-  }
-  if (plan2.immediate && !generated && (plan2.math || !plan2.directHex)) {
-    try {
-      value = frame.evaluate(plan2.scalar, "classification", true).value;
-      generated = true;
-      length = valueWidth(value);
-    } catch {
-    }
-  }
-  if (!generated && plan2.math) {
-    try {
-      const result = frame.evaluate(plan2.math, "classification", true, "math").value;
-      if (!Number.isNaN(result)) {
-        value = result;
-        generated = true;
-        flattened = true;
-        length = valueWidth(value);
-      }
-    } catch {
-    }
-  }
-  if (plan2.force === 1) {
-    length = 1;
-  } else if (plan2.force) {
-    length = Math.max(plan2.force, length);
-  }
-  return { length, value, generated, flattened };
-}
-function generatedValue(value) {
-  if (value < 0 || Number.isNaN(value)) {
-    throw new Error("Invalid number: NaN");
-  }
-  if (!Number.isFinite(value)) {
-    throw new Error("Invalid number: $" + String(value).toUpperCase());
-  }
-  if (!Number.isInteger(value)) {
-    throw new Error("Invalid number: $" + value.toString(16).toUpperCase());
-  }
-  return value;
-}
-function isOperandExpansion(value) {
-  return typeof value === "object" && value !== null && "length" in value && typeof value.length === "number" && "value" in value && typeof value.value === "number" && "generated" in value && typeof value.generated === "boolean" && "flattened" in value && typeof value.flattened === "boolean";
-}
-function chooseOperandPreparation(frame, form, parts2) {
-  const state = [];
-  for (const part of parts2) {
-    state.push(part.length, part.value, part.generated, part.flattened);
-  }
-  frame.chooseScalars(form, 0, ...state);
-}
-function preparedParts(frame) {
-  const state = frame.preparation?.state;
-  if (state === void 0) {
-    return void 0;
-  }
-  if (Array.isArray(state)) {
-    if (state.length % 4 !== 0) {
-      throw new Error("Invalid prepared operand snapshot.");
-    }
-    const parts2 = [];
-    for (let index = 0; index < state.length; index += 4) {
-      const length = state[index];
-      const value = state[index + 1];
-      const generated = state[index + 2];
-      const flattened = state[index + 3];
-      if (typeof length !== "number" || typeof value !== "number" || typeof generated !== "boolean" || typeof flattened !== "boolean") {
-        throw new Error("Invalid prepared operand snapshot.");
-      }
-      parts2.push({ length, value, generated, flattened });
-    }
-    return parts2;
-  }
-  if (typeof state !== "object" || state === null || !("parts" in state) || !Array.isArray(state.parts) || !state.parts.every(isOperandExpansion)) {
-    throw new Error("Invalid prepared operand snapshot.");
-  }
-  return state.parts;
-}
-
-// packages/plugin-snes/src/architectures/65816-resolution.ts
-function classify65816(syntax2, frame) {
-  const p = syntax2.cpu65816, expanded = expandOperandPlan(p.whole, frame);
-  let length = expanded.length;
-  let hexDigits = p.hexDigits ?? 0;
-  if (expanded.generated) {
-    hexDigits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
-  }
-  const numeric = hexDigits > 0;
-  if (p.bankWord) {
-    length = 2;
-  } else if (expanded.generated) {
-    const same = (frame.currentAddress() >>> 16 & 255) === (expanded.value >>> 16 & 255);
-    if (length === 3 && !p.explicitLong && same) {
-      length = 2;
-    }
-    if (p.indexedLabel) {
-      length = same ? 2 : 3;
-    }
-  }
-  let mode3 = "unknown";
-  const s = p.shape;
-  if (s?.kind === "register") {
-    mode3 = "register";
-  } else if (p.whole.immediate) {
-    mode3 = "immediate";
-  } else if (s?.kind === "memory") {
-    const delimiter = expanded.flattened ? "none" : s.delimiter;
-    const index = s.index?.register;
-    if (delimiter === "brackets") {
-      mode3 = index === "y" ? "dily" : "dil";
-    } else if (delimiter === "parentheses") {
-      if (s.innerIndex === "s") {
-        mode3 = "sriy";
-      } else if (s.index?.position === "inside" && index === "x") {
-        mode3 = "dix";
-      } else if (index === "y") {
-        mode3 = "diy";
-      } else {
-        mode3 = "dpi";
-      }
-    } else if (index === "s") {
-      mode3 = "sr";
-    } else if (index === "x") {
-      mode3 = "dpx";
-      if (length === 2) {
-        mode3 = "abx";
-      } else if (length >= 3) {
-        mode3 = "longx";
-      }
-    } else if (index === "y") {
-      mode3 = "aby";
-    } else if (numeric && length >= 3) {
-      mode3 = "long";
-    } else if (numeric && length === 2) {
-      mode3 = "abs";
-    }
-  }
-  return {
-    ...expanded,
-    length,
-    mode: mode3,
-    hexDigits,
-    explicitDp: numeric && hexDigits <= 2 && (p.numericSpelling || !expanded.generated),
-    scalar: p.scalar
-  };
-}
-function prepare65816(syntax2, frame) {
-  const p = syntax2.cpu65816;
-  if (p.parts.length === 1) {
-    const first = classify65816(syntax2, frame);
-    if (p.whole.native && !(first.generated && (first.value < 0 || !Number.isInteger(first.value)))) {
-      return first;
-    }
-  } else {
-    for (const part of p.parts) {
-      expandOperandPlan(part, frame);
-    }
-  }
-  return classify65816(syntax2, frame);
-}
-function read65816(syntax2, resolved, frame, native = false, whole = false) {
-  const p = syntax2.cpu65816;
-  if (p.whole.unbound && frame.bindingFailure?.reason === "other") {
-    throw new Error(frame.bindingFailure.message);
-  }
-  const scalar3 = whole ? p.wholeScalar : resolved.scalar;
-  let display = whole ? p.original : p.display;
-  if (resolved.generated) {
-    display = "$" + resolved.value.toString(16).toUpperCase();
-    if ((whole || native) && p.whole.immediate) {
-      display = "#" + display;
-    }
-  } else if (native && p.whole.immediate) {
-    display = p.original;
-  }
-  if (resolved.generated && !(native && p.whole.native && resolved.value >= 0 && Number.isInteger(resolved.value))) {
-    let value;
-    try {
-      value = generatedValue(resolved.value);
-    } catch (cause) {
-      if (frame.stageName === "emitProgram") {
-        throw cause;
-      }
-      value = 0;
-    }
-    frame.observe(scalar3, value, "operand", display);
-    return value;
-  }
-  try {
-    return frame.evaluate(
-      scalar3,
-      "operand",
-      false,
-      scalar3.expression.parenthesized ? "math" : "numeric",
-      display
-    ).value;
-  } catch (cause) {
-    if (scalar3.expression.parenthesized && frame.stageName !== "emitProgram") {
-      return 0;
-    }
-    throw cause;
-  }
-}
-function prepared65816(frame, scalar3) {
-  const state = frame.preparation?.state;
-  if (state === void 0) {
-    return void 0;
-  }
-  if (Array.isArray(state)) {
-    const tuple = state;
-    const [length, value, generated, flattened, mode3, hexDigits, explicitDp] = tuple;
-    if (state.length !== 7 || typeof length !== "number" || typeof value !== "number" || typeof generated !== "boolean" || typeof flattened !== "boolean" || typeof mode3 !== "string" || typeof hexDigits !== "number" || typeof explicitDp !== "boolean") {
-      throw new Error("Invalid prepared 65816 snapshot.");
-    }
-    return { length, value, generated, flattened, mode: mode3, hexDigits, explicitDp, scalar: scalar3 };
-  }
-  if (!isOperandExpansion(state) || !("mode" in state) || typeof state.mode !== "string" || !("hexDigits" in state) || typeof state.hexDigits !== "number" || !("explicitDp" in state) || typeof state.explicitDp !== "boolean") {
-    throw new Error("Invalid prepared 65816 snapshot.");
-  }
-  return {
-    ...state,
-    mode: state.mode,
-    hexDigits: state.hexDigits,
-    explicitDp: state.explicitDp,
-    scalar: scalar3
-  };
-}
-
-// packages/plugin-snes/src/architectures/typed-65816.ts
-var encodings = /* @__PURE__ */ new Map();
-for (const spec of cpu65816Specifications) {
-  const modes = encodings.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
-  modes.set(spec.mode, spec.opcode[0]);
-  encodings.set(spec.mnemonic, modes);
-}
-var generic = {
-  BRK: 0,
-  COP: 2,
-  PEA: 244,
-  PEI: 212,
-  REP: 194,
-  SEP: 226,
-  WDM: 66
-};
-var families = /* @__PURE__ */ new Map();
-var family = (op3, values) => {
-  let set = families.get(values);
-  if (!set) {
-    set = new Set(values.split(" "));
-    families.set(values, set);
-  }
-  return set.has(op3);
-};
-var modeId = (key3) => cpu65816Modes[key3]?.id ?? key3;
-var Typed65816 = class {
-  /**
-   * Creates a 65816 encoder with optional direct-page width optimization.
-   * @param optimizeDirectPage When true, same-bank labels may encode as DP addresses.
-   */
-  constructor(optimizeDirectPage = () => false) {
-    this.optimizeDirectPage = optimizeDirectPage;
-  }
-  optimizeDirectPage;
-  /** Relocatable object emission covers the shared 65816 opcode matrix. */
-  supportsRelocatable = true;
-  /** Operand binding failures surface at the final read, not during width collection. */
-  deferOperandBindingErrors = true;
-  /** True selects 16-bit expression immediates; lexical widths can override this hint. */
-  m16 = false;
-  /** X/Y immediate-width hint, independent of the accumulator. */
-  x16 = false;
-  /** SEP/REP update hints only while smart tracking is enabled. */
-  smartMode = true;
-  /** Clears M/X width hints at the start of each assembly pass. */
-  beginPass() {
-    this.m16 = false;
-    this.x16 = false;
-  }
-  /**
-   * Sets the accumulator immediate-width hint used when expressions follow M flag state.
-   * @param value True selects 16-bit accumulator immediates.
-   */
-  setAccumulatorWidth(value) {
-    this.m16 = value;
-  }
-  /**
-   * Sets the index immediate-width hint used when expressions follow X flag state.
-   * @param value True selects 16-bit index immediates.
-   */
-  setIndexWidth(value) {
-    this.x16 = value;
-  }
-  /**
-   * Enables or disables REP/SEP smart tracking of M and X flag hints.
-   * @param value When false, width hints ignore SEP/REP operands.
-   */
-  setSmartMode(value) {
-    this.smartMode = value;
-  }
-  /**
-   * Stores the classified operand tuple for reuse during encoding.
-   * @param frame Active resolution frame for the occurrence.
-   */
-  prepare(frame) {
-    if (frame.isRelocatable) {
-      frame.choose("65816-module-preparation", 0);
-      return;
-    }
-    const r = prepare65816(syntax65816(frame.instruction.operands), frame);
-    frame.chooseScalars(
-      "65816-preparation",
-      0,
-      r.length,
-      r.value,
-      r.generated,
-      r.flattened,
-      r.mode,
-      r.hexDigits,
-      r.explicitDp
-    );
-  }
-  /**
-   * Returns the byte size chosen for the current instruction form.
-   * @param frame Active resolution frame for the occurrence.
-   * @returns Encoded instruction length in bytes, or `-1` when unrecognized.
-   */
-  estimate(frame) {
-    return this.run(frame);
-  }
-  /**
-   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
-   * @param frame Active resolution frame for the occurrence.
-   * @param context Emission sink and diagnostics for the emit pass.
-   * @returns True when a recognized form produced bytes.
-   */
-  encode(frame, context) {
-    return this.run(frame, context) >= 0;
-  }
-  /** Shared selection preserves the distinct numeric-read positions of each hardware family. */
-  run(frame, context) {
-    if (frame.isRelocatable) {
-      return this.runModule(frame, context);
-    }
-    return this.runAbsolute(frame, context);
-  }
-  /** Existing numeric selection remains shared with explicit Asar source adaptation. */
-  runAbsolute(frame, context) {
-    const syntax2 = syntax65816(frame.instruction.operands), p = syntax2.cpu65816, op3 = p.mnemonic, emit = !!context;
-    if (p.suffixError) {
-      throw new Error(p.suffixError);
-    }
-    let r = frame.isRelocatable ? void 0 : prepared65816(frame, p.scalar);
-    r ??= prepare65816(syntax2, frame);
-    r = { ...r, scalar: p.scalar };
-    const initial = r;
-    const forced = p.width !== void 0, len = p.width ?? r.length;
-    const memory = family(op3, "ADC LDA SBC STA"), logic = family(op3, "AND ORA EOR CMP CPX CPY"), shift = family(op3, "ASL LSR ROL ROR INC DEC"), load = op3 === "LDX" || op3 === "LDY", store = family(op3, "STX STY STZ"), bit2 = family(op3, "BIT TSB TRB"), jump = family(op3, "JMP JSR JML JSL");
-    const table = encodings.get(op3);
-    const opcode = (mode4) => table?.get(modeId(mode4));
-    const write = (value2, width = 1) => {
-      if (width === 1) {
-        context?.emission.write1(value2);
-      } else if (width === 2) {
-        context?.emission.write2(value2);
-      } else if (width === 3) {
-        context?.emission.write3(value2);
-      }
-    };
-    const select = (mode4, size) => {
-      frame.choose(mode4, size, { m16: this.m16, x16: this.x16, smartMode: this.smartMode });
-      return size;
-    };
-    const display = () => r.generated ? (p.whole.immediate ? "#" : "") + "$" + r.value.toString(16).toUpperCase() : p.original;
-    const invalid = () => new Error(`Error: Invalid operand format for ${op3}: ${display()}`);
-    const read = (native = false, whole = false) => read65816(syntax2, r, frame, native, whole);
-    const output = (mode4, width, after = false, value2) => {
-      const code = opcode(mode4);
-      if (code === void 0) {
-        throw invalid();
-      }
-      if (emit) {
-        if (after) {
-          write(code);
-          write(value2 ?? read(memory), width);
-        } else {
-          const number3 = value2 ?? read(memory);
-          write(code);
-          write(number3, width);
-        }
-      }
-      return select(mode4, width + 1);
-    };
-    if (this.smartMode && (op3 === "REP" || op3 === "SEP")) {
-      try {
-        const value2 = frame.evaluate(
-          p.wholeScalar,
-          "beforeOpcode",
-          false,
-          "numeric",
-          p.original
-        ).value;
-        const set = op3 === "REP";
-        if (value2 & 32) {
-          this.m16 = set;
-        }
-        if (value2 & 16) {
-          this.x16 = set;
-        }
-      } catch {
-      }
-    }
-    const immediateWidth = (expandedOnly = false) => {
-      if (forced) {
-        return len <= 1 ? 1 : 2;
-      }
-      if (p.bankWord) {
-        return 2;
-      }
-      if (!p.stateImmediate || expandedOnly && r.generated) {
-        return len <= 1 ? 1 : 2;
-      }
-      const wide = family(op3, "LDX LDY CPX CPY") ? this.x16 : this.m16;
-      return wide || len > 1 ? 2 : 1;
-    };
-    const implied2 = opcode("imp"), acc = opcode("acc");
-    if (implied2 !== void 0) {
-      let count2 = 1;
-      if (p.whole.immediate) {
-        if (!emit) {
-          try {
-            count2 = Math.max(1, frame.evaluate(p.whole.scalar, "sizing").value);
-          } catch {
-            count2 = 1;
-          }
-        } else if (r.generated) {
-          count2 = decimalHexPrefix(r.value);
-        } else {
-          count2 = p.impliedRepeat ?? NaN;
-        }
-        if (emit && Number.isNaN(count2)) {
-          throw new Error(`Invalid repeat count in pseudo opcode: ${display()}`);
-        }
-      }
-      if (emit) {
-        for (let i = 0; i < count2; i++) {
-          write(implied2);
-        }
-      }
-      return select("implied-repeat", Math.max(0, Math.ceil(count2)));
-    }
-    if (shift && (p.whole.immediate || !p.hasOperand || p.shape?.kind === "register" && p.shape.name === "a")) {
-      let count2 = 1;
-      if (p.whole.immediate) {
-        count2 = emit ? read() : frame.evaluate(p.wholeScalar, "sizing").value;
-        if (emit && (!Number.isInteger(count2) || count2 < 1)) {
-          throw new Error(`Invalid repeat count in pseudo opcode: ${display()}`);
-        }
-      }
-      if (emit) {
-        for (let i = 0; i < count2; i++) {
-          write(acc);
-        }
-      }
-      return select("accumulator-repeat", Math.max(0, Math.ceil(count2)));
-    }
-    if (!emit || logic || jump) {
-      r = classify65816(syntax2, frame);
-    }
-    const mode3 = r.mode;
-    const fixed = family(mode3, "dil dily diy dix sr sriy") || mode3 === "dpi" && len === 1;
-    const index = p.shape?.kind === "memory" ? p.shape.index?.register : void 0;
-    const x = index === "x" && !fixed, y = index === "y" && !fixed;
-    if (!emit) {
-      if (opcode("rel8") !== void 0) {
-        return select("relative", 2);
-      }
-      if (op3 === "BRL" || op3 === "PER" || op3 === "PEA" || op3 === "MVP" || op3 === "MVN") {
-        return select("fixed-word", 3);
-      }
-      if (Object.hasOwn(generic, op3)) {
-        return select("signature", 2);
-      }
-      if (mode3 === "dil" || mode3 === "dily") {
-        return select(mode3, jump ? 3 : 2);
-      }
-      if (op3 === "JSL" || op3 === "JML") {
-        return select("long", 4);
-      }
-      if (jump) {
-        return select("jump", 3);
-      }
-      if (forced) {
-        return select("forced", 1 + len);
-      }
-      if (p.whole.immediate) {
-        return select("immediate", 1 + immediateWidth());
-      }
-      if (fixed || mode3 === "dpi") {
-        return select(mode3, 2);
-      }
-      if (mode3 === "long" || mode3 === "longx") {
-        return select(mode3, 4);
-      }
-      return select(mode3, 1 + initial.length);
-    }
-    if (op3 === "MVP" || op3 === "MVN") {
-      if (p.parts.length !== 2) {
-        throw new Error(`Error: ${op3} requires two parameters (source, destination).`);
-      }
-      if (frame.bindingFailure?.reason === "other") {
-        throw new Error(frame.bindingFailure.message);
-      }
-      const values = p.parts.map(
-        (part) => frame.evaluate(part.scalar, "beforeOpcode", false, "numeric", part.display).value
-      );
-      write(op3 === "MVP" ? 68 : 84);
-      write(values[0]);
-      write(values[1]);
-      return select("block", 3);
-    }
-    if (op3 === "PER") {
-      if (!p.hasOperand) {
-        throw new Error("Error: PER requires an operand.");
-      }
-      return output("rel16", 2, false, read(false, true) & 65535);
-    }
-    if (opcode("rel8") !== void 0 || op3 === "BRL") {
-      const width = op3 === "BRL" ? 2 : 1, end = frame.currentAddress() + width + 1;
-      let target;
-      const expression2 = p.whole.scalar.expression;
-      if (expression2.type === "relativeReference" && isReferenceExpressionNode(expression2)) {
-        const reference2 = frame.reference(expression2, end);
-        if (reference2.kind === "error" && (expression2.direction === -1 || frame.stageName === "emitProgram")) {
-          throw reference2.error;
-        }
-        target = reference2.kind === "resolved" ? reference2.value : 0;
-      } else {
-        target = read(false, true);
-      }
-      let offset = target - end;
-      if (width === 1 && !p.whole.immediate && !index && r.hexDigits > 0 && r.hexDigits <= 2) {
-        offset = target;
-        if (offset > 127) {
-          offset -= 256;
-        }
-      }
-      if (frame.stageName !== "emitProgram") {
-        offset = 0;
-      } else if (Number.isNaN(offset)) {
-        throw frame.error("Error: relativeAddress is NaN.");
-      } else if (width === 2 && (offset < -32768 || offset > 32767)) {
-        throw frame.error(`Error: BRL target out of range (${offset}).`);
-      } else if (width === 1 && (offset < -128 || offset > 127)) {
-        throw frame.error(
-          `Error: Branch target out of range (${offset}) for ${op3} ${display()} at $${frame.currentAddress().toString(16)}.`
-        );
-      }
-      write(opcode(width === 1 ? "rel8" : "rel16"));
-      let value2 = offset;
-      if (width === 1) {
-        value2 = (offset & 255) >>> 0;
-        if (offset < 0) {
-          value2 |= 256;
-        }
-      }
-      write(value2, width);
-      return select("relative", width + 1);
-    }
-    if (jump) {
-      let value2;
-      try {
-        value2 = read();
-      } catch {
-        throw invalid();
-      }
-      if (mode3 === "dil") {
-        write(220);
-        write(value2 & 65535, 2);
-        return select("indlong", 3);
-      }
-      if (mode3 === "dix") {
-        write(op3 === "JSR" ? 252 : 124);
-        write(value2 & 65535, 2);
-        return select("indx", 3);
-      }
-      if (mode3 === "dpi") {
-        write(108);
-        write(value2 & 65535, 2);
-        return select("ind", 3);
-      }
-      let long = op3 === "JML" || op3 === "JSL";
-      if (value2 > 65535 && !long) {
-        const bank = frame.currentAddress() >>> 16 & 255;
-        long = (value2 >>> 16 & 255) !== bank && p.hintedBank !== bank;
-      }
-      let code = op3 === "JSR" ? 32 : 76;
-      if (long) {
-        code = op3 === "JSR" || op3 === "JSL" ? 34 : 92;
-      }
-      write(code);
-      write(value2, long ? 3 : 2);
-      return select("jump", long ? 4 : 3);
-    }
-    if (memory || logic) {
-      if (memory && !p.hasOperand) {
-        throw new Error(`Error: ${op3} requires an operand.`);
-      }
-      if (p.whole.immediate) {
-        if (op3 === "STA") {
-          throw new Error("Error: STA does not support immediate mode.");
-        }
-        return output(family(op3, "CPX CPY") ? "immX" : "immM", immediateWidth(), memory);
-      }
-      let selected2 = mode3, width = 1;
-      if (forced && !fixed) {
-        if (len === 4) {
-          if (memory) {
-            write(void 0);
-          }
-          return select("forced-double", memory ? 1 : 0);
-        }
-        if (x) {
-          selected2 = len === 1 ? "dpx" : "abx";
-        } else if (y) {
-          selected2 = "aby";
-        } else {
-          selected2 = len === 1 ? "dp" : "abs";
-        }
-        if (len === 3 && !y) {
-          selected2 = x ? "longx" : "long";
-        }
-        width = len;
-        if (y && len !== 2 || opcode(selected2) === void 0) {
-          const label = x || y ? "indexed" : "non-indexed";
-          let message = `Opcode ${op3} not supported in forced ${label} mode.`;
-          if (memory) {
-            message = `Error: Opcode ${op3} not supported in forced ${y ? "indexed-Y" : label} mode.`;
-          }
-          throw new Error(message);
-        }
-        return output(selected2, width, true);
-      }
-      if (mode3 === "abx" || mode3 === "aby" || mode3 === "abs") {
-        width = 2;
-      } else if (mode3 === "long" || mode3 === "longx") {
-        width = 3;
-      } else if (mode3 === "unknown" || mode3 === "register") {
-        selected2 = "abs";
-        width = 2;
-        if (memory && (this.optimizeDirectPage() || r.explicitDp)) {
-          selected2 = "dp";
-          width = 1;
-        }
-        if (logic && r.hexDigits === 2) {
-          selected2 = "dp";
-          width = 1;
-        } else if (logic) {
-          throw invalid();
-        }
-      } else if (mode3 === "dpx" && memory && !this.optimizeDirectPage() && !r.explicitDp) {
-        selected2 = "abx";
-        width = 2;
-      }
-      if (logic && opcode(selected2) === void 0) {
-        if (family(selected2, "dpx abx aby sr sriy longx")) {
-          throw invalid();
-        }
-        read();
-        throw new Error(`Error: Invalid operand format for ${op3}: ${display()} => undefined`);
-      }
-      return output(selected2, width, memory);
-    }
-    if (shift) {
-      let selected2 = "dp", width = 1;
-      if (forced) {
-        selected2 = x ? "dpx" : "dp";
-        if (len === 2) {
-          selected2 = x ? "abx" : "abs";
-        }
-        width = len;
-      } else if (mode3 === "dpx") {
-        selected2 = "dpx";
-      } else if (mode3 === "abx") {
-        selected2 = "abx";
-        width = 2;
-      } else if (mode3 === "abs") {
-        selected2 = "abs";
-        width = 2;
-      }
-      if (forced && len > 2) {
-        write(void 0);
-        throw new Error("Forced length for arithmetic operations must be 1 or 2 bytes.");
-      }
-      write(opcode(selected2));
-      write(read(false, !x), width);
-      return select(selected2, width + 1);
-    }
-    if (load) {
-      if (!p.hasOperand) {
-        throw new Error(`Error: ${op3} requires an operand.`);
-      }
-      if (p.whole.immediate) {
-        return output("immX", immediateWidth(true), false);
-      }
-      const indexed = op3 === "LDX" ? y : x;
-      const value2 = read(false, !indexed);
-      let width = 1;
-      if (forced) {
-        width = len;
-      } else if (r.hexDigits > 2 && r.hexDigits <= 4 || !r.hexDigits && (r.length === 2 || len === 2) || value2 > 255) {
-        width = 2;
-      }
-      let selected2 = width === 1 ? "dp" : "abs";
-      if (indexed) {
-        if (op3 === "LDX") {
-          selected2 = width === 1 ? "dpy" : "aby";
-        } else {
-          selected2 = width === 1 ? "dpx" : "abx";
-        }
-      }
-      if (forced && len > 2) {
-        write(opcode(selected2));
-        throw new Error(`Forced length ${len} not supported for ${op3}`);
-      }
-      return output(selected2, width, false, value2);
-    }
-    if (store) {
-      const indexed = op3 === "STX" ? y : x;
-      if (!forced && (p.whole.immediate || index && !indexed || fixed)) {
-        throw invalid();
-      }
-      let width = 1, selected2 = "dp";
-      if (forced) {
-        width = len;
-        if (len !== 1) {
-          selected2 = "abs";
-        }
-      } else if (r.hexDigits >= 3 && r.hexDigits <= 4 || mode3 === "abs" && !indexed) {
-        width = 2;
-        selected2 = "abs";
-      } else if (!indexed && r.hexDigits !== 2) {
-        throw invalid();
-      }
-      if (indexed) {
-        if (op3 === "STZ") {
-          selected2 = width === 1 ? "dpx" : "abx";
-        } else if (width === 1 || forced) {
-          selected2 = op3 === "STX" ? "dpy" : "dpx";
-        }
-      }
-      if (forced) {
-        write(opcode(selected2));
-        const value2 = read(false, !indexed);
-        if (len > 2) {
-          throw new Error(`Forced length ${len} not supported for ${op3}`);
-        }
-        write(value2, width);
-        return select(selected2, width + 1);
-      }
-      if (indexed && (op3 === "STX" || r.hexDigits === 2 || op3 === "STZ" && mode3 === "abx")) {
-        read();
-      }
-      return output(selected2, width, false, read(false, !indexed));
-    }
-    if (bit2) {
-      const value2 = read(false, !x && !p.whole.immediate);
-      if (!forced && !p.whole.immediate && (index && !x || r.generated && (r.value < 0 || !Number.isInteger(r.value)))) {
-        throw invalid();
-      }
-      if (p.whole.immediate) {
-        if (op3 !== "BIT") {
-          throw new Error(`Opcode ${op3} does not support immediate mode.`);
-        }
-        const width2 = len <= 1 ? 1 : 2;
-        return output("immM", width2, false, value2);
-      }
-      let width = 1;
-      if (forced) {
-        width = len === 1 ? 1 : 2;
-      } else if (r.hexDigits === 4) {
-        width = 2;
-      } else if (!r.hexDigits || r.hexDigits > 2) {
-        throw invalid();
-      }
-      if (forced && x && op3 !== "BIT") {
-        throw new Error(`Opcode ${op3} does not support indexed addressing in forced mode.`);
-      }
-      let selected2 = width === 1 ? "dp" : "abs";
-      if (x && op3 === "BIT") {
-        selected2 = width === 1 ? "dpx" : "abx";
-      }
-      return output(selected2, width, false, value2);
-    }
-    const value = p.hasOperand ? read(false, true) : 0;
-    if (Object.hasOwn(generic, op3)) {
-      if ((op3 === "REP" || op3 === "SEP") && (len !== 1 || value < 0 || value > 255)) {
-        throw new Error("Error: invalid_number");
-      }
-      write(generic[op3]);
-      write(value, op3 === "PEA" ? 2 : 1);
-      return select("signature", op3 === "PEA" ? 3 : 2);
-    }
-    frame.choose("unknown", 0);
-    return -1;
-  }
-  /** Module forms are determined from syntax/state; final symbol addresses cannot shrink instructions. */
-  runModule(frame, context) {
-    const p = syntax65816(frame.instruction.operands).cpu65816;
-    if (p.suffixError) {
-      throw frame.error(p.suffixError);
-    }
-    const op3 = p.mnemonic;
-    let compatibility;
-    if (frame.sourceAdapter === "asar" && (!p.hasOperand || frame.previewSource(p.scalar) !== void 0)) {
-      compatibility = frame.withSourcePreview((advance) => {
-        this.runAbsolute(frame, {
-          emission: {
-            write1: () => advance(1),
-            write2: () => advance(2),
-            write3: () => advance(3),
-            writeByte: () => advance(1),
-            writeBytes: (bytes3) => advance(bytes3.length),
-            writeValue: (_value, width2) => advance(width2)
-          },
-          diagnostics: { error: (message) => frame.error(message) }
-        });
-        return frame.snapshot();
-      });
-    }
-    const instruction = new RelocatableInstruction(frame, context);
-    const table = encodings.get(op3);
-    const code = (mode4) => {
-      const value = table?.get(modeId(mode4));
-      if (value === void 0) {
-        throw frame.error(`${op3} does not support relocatable form '${mode4}'.`);
-      }
-      return value;
-    };
-    const finish = (mode4) => instruction.finish(mode4, { m16: this.m16, x16: this.x16, smartMode: this.smartMode });
-    if (table?.has(modeId("imp"))) {
-      let count2 = 1;
-      if (p.whole.immediate) {
-        count2 = compatibility?.size ?? frame.constant(p.wholeScalar, "Instruction repeat count");
-      }
-      if (!Number.isInteger(count2) || count2 < 1 || count2 > 16777216) {
-        throw frame.error("Invalid instruction repeat count.");
-      }
-      for (let index = 0; index < count2; index++) {
-        instruction.opcode(code("imp"));
-      }
-      return finish("implied-repeat");
-    }
-    if (p.shape?.kind === "register" && p.shape.name === "a" || !p.hasOperand && table?.has(modeId("acc"))) {
-      instruction.opcode(code("acc"));
-      return finish("accumulator");
-    }
-    if (family(op3, "ASL LSR ROL ROR INC DEC") && p.whole.immediate) {
-      const count2 = compatibility?.size ?? frame.constant(p.wholeScalar, "Accumulator repeat count");
-      if (count2 < 1 || count2 > 16777216) {
-        throw frame.error("Invalid accumulator repeat count.");
-      }
-      for (let index = 0; index < count2; index++) {
-        instruction.opcode(code("acc"));
-      }
-      return finish("accumulator-repeat");
-    }
-    if (family(op3, "MVP MVN")) {
-      if (p.parts.length !== 2) {
-        throw frame.error(`${op3} requires source and destination banks.`);
-      }
-      instruction.opcode(code("block"));
-      for (const part of p.parts) {
-        instruction.field(part.scalar, { width: 1, minimum: 0 });
-      }
-      return finish("blockMove");
-    }
-    if (table?.has(modeId("rel8")) || op3 === "BRL" || op3 === "PER") {
-      const width2 = op3 === "BRL" || op3 === "PER" ? 2 : 1;
-      instruction.opcode(code(width2 === 1 ? "rel8" : "rel16"));
-      instruction.field(p.wholeScalar, {
-        width: width2,
-        kind: "relative",
-        signed: true,
-        addressWidth: 24,
-        wrapWidth: 16
-      });
-      return finish("relative");
-    }
-    if (family(op3, "BRK COP WDM REP SEP")) {
-      if (this.smartMode && (op3 === "REP" || op3 === "SEP")) {
-        const mask = frame.constant(p.scalar, `${op3} CPU-width mask`);
-        if (mask & 32) {
-          this.m16 = op3 === "REP";
-        }
-        if (mask & 16) {
-          this.x16 = op3 === "REP";
-        }
-      }
-      instruction.opcode(code("sig")).field(p.hasOperand ? p.scalar : linkConstant(0), { width: 1 });
-      return finish("signature");
-    }
-    if (op3 === "PEA") {
-      instruction.opcode(code("imm16")).field(p.scalar, { width: 2 });
-      return finish("immediate16");
-    }
-    if (p.whole.immediate) {
-      const index = family(op3, "LDX LDY CPX CPY");
-      let width2 = p.width;
-      if (compatibility && compatibility.size > 1) {
-        width2 = compatibility.size - 1;
-      }
-      if (width2 === void 0) {
-        width2 = index ? Number(this.x16) + 1 : Number(this.m16) + 1;
-        if (p.scalar.width.literalBytes !== void 0) {
-          width2 = p.scalar.width.literalBytes;
-        }
-      }
-      if (width2 !== 1 && width2 !== 2) {
-        throw frame.error("65816 immediates require a byte or word width.");
-      }
-      instruction.opcode(code(index ? "immX" : "immM")).field(p.scalar, { width: width2, truncate: frame.sourceAdapter === "asar" });
-      return finish("immediate");
-    }
-    const shape = p.shape;
-    if (!p.hasOperand || shape?.kind !== "memory" || "kind" in shape.address) {
-      throw frame.error(`${op3} requires a scalar address.`);
-    }
-    const jump = family(op3, "JMP JSR JML JSL");
-    const indexed = shape.index?.register;
-    const groupedMath = p.whole.math && shape.index?.position !== "inside" && shape.innerIndex !== "s";
-    let mode3 = "abs";
-    let width = 2;
-    if (shape.delimiter === "brackets") {
-      if (jump) {
-        mode3 = "indlong";
-      } else {
-        mode3 = indexed === "y" ? "dily" : "dil";
-        width = 1;
-      }
-    } else if (shape.delimiter === "parentheses" && !groupedMath) {
-      if (jump) {
-        mode3 = shape.index?.position === "inside" ? "indx" : "ind";
-      } else {
-        width = 1;
-        if (shape.innerIndex === "s") {
-          mode3 = "sriy";
-        } else if (shape.index?.position === "inside") {
-          mode3 = "dix";
-        } else {
-          mode3 = indexed === "y" ? "diy" : "dpi";
-        }
-      }
-    } else if (indexed === "s") {
-      mode3 = "sr";
-      width = 1;
-    } else {
-      const authored = p.width ?? p.scalar.width.literalBytes;
-      if (authored !== void 0) {
-        if (authored !== 1 && authored !== 2 && authored !== 3) {
-          throw frame.error("Address width must be 1..3 bytes.");
-        }
-        width = authored;
-      }
-      if (op3 === "JML" || op3 === "JSL") {
-        width = 3;
-      }
-      if (jump && op3 !== "JML" && op3 !== "JSL") {
-        width = 2;
-      }
-      if (width === 1) {
-        mode3 = "dp";
-        if (indexed === "x") {
-          mode3 = "dpx";
-        } else if (indexed === "y") {
-          mode3 = "dpy";
-        }
-      } else if (width === 2) {
-        mode3 = "abs";
-        if (indexed === "x") {
-          mode3 = "abx";
-        } else if (indexed === "y") {
-          mode3 = "aby";
-        }
-      } else {
-        mode3 = indexed === "x" ? "longx" : "long";
-      }
-    }
-    if (compatibility && compatibility.size >= 2 && compatibility.size <= 4 && table?.has(modeId(compatibility.form))) {
-      mode3 = compatibility.form;
-      const selectedWidth = compatibility.size - 1;
-      if (selectedWidth === 1 || selectedWidth === 2 || selectedWidth === 3) {
-        width = selectedWidth;
-      }
-    }
-    if (op3 === "PEI") {
-      mode3 = "dpi";
-      width = 1;
-    }
-    let kind = "absolute";
-    if (width === 1 && mode3 !== "sr" && mode3 !== "sriy") {
-      kind = "directPage";
-    }
-    if (width === 2 && mode3 !== "ind" && mode3 !== "indlong") {
-      kind = jump ? "programBank" : "dataBank";
-    }
-    const addressWidth = mode3 === "ind" || mode3 === "indlong" ? 16 : 24;
-    let operand = shape.address;
-    if (frame.sourceAdapter === "asar" && kind === "dataBank") {
-      operand = linkBinary("&", frame.compileLink(shape.address), linkConstant(65535));
-      kind = "absolute";
-    }
-    instruction.opcode(code(mode3)).field(operand, { width, kind, addressWidth, minimum: 0 });
-    return finish(mode3);
-  }
-};
-function decimalHexPrefix(value) {
-  if (!Number.isFinite(value) || value < 0) {
-    return NaN;
-  }
-  let remaining = Math.floor(value), digits = [];
-  do {
-    digits.unshift(remaining % 16);
-    remaining = Math.floor(remaining / 16);
-  } while (remaining);
-  let result = 0, count2 = 0;
-  for (const digit of digits) {
-    if (digit > 9) {
-      break;
-    }
-    result = result * 10 + digit;
-    count2++;
-  }
-  return count2 ? result : NaN;
-}
-
-// packages/plugin-snes/src/architectures/typed-spc700.ts
-var moduleRegister = (name4) => name4 === "psw" ? "p" : name4;
-var encodings2 = /* @__PURE__ */ new Map();
-for (const spec of spc700Specifications) {
-  const forms = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
-  forms.set(spec.mode, spec.opcode[0]);
-  encodings2.set(spec.mnemonic, forms);
-}
-var familySets = /* @__PURE__ */ new Map();
-var families2 = (value, list3) => {
-  let set = familySets.get(list3);
-  if (!set) {
-    set = new Set(list3.split(" "));
-    familySets.set(list3, set);
-  }
-  return set.has(value);
-};
-var modulePatterns = spc700Specifications.map((specification2) => ({
-  specification: specification2,
-  parts: parseSpcOperands(
-    specification2.mnemonic,
-    specification2.syntax.replaceAll("addr.bit", "addr.0")
-  ).spc700.parts
-}));
-var TypedSpc700 = class {
-  /** Relocatable object emission covers the full opcode matrix. */
-  supportsRelocatable = true;
-  /** Operand binding failures surface at the final read, not during width collection. */
-  deferOperandBindingErrors = true;
-  /** Preserve per-slot observations before the whole-fragment width probe. */
-  prepare(frame) {
-    if (frame.isRelocatable) {
-      frame.choose("spc700-module-preparation", 0);
-      return;
-    }
-    const syntax2 = spcSyntax(frame.instruction.operands).spc700;
-    const parts2 = syntax2.parts.map((p) => expandOperandPlan(p.plan, frame));
-    expandOperandPlan(syntax2.whole, frame);
-    chooseOperandPreparation(frame, "spc700-preparation", parts2);
-  }
-  /**
-   * Returns the byte size chosen for the current instruction form.
-   * @param frame Active resolution frame for the occurrence.
-   * @returns Encoded instruction length in bytes.
-   */
-  estimate(frame) {
-    return this.run(frame);
-  }
-  /**
-   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
-   * @param frame Active resolution frame for the occurrence.
-   * @param context Emission sink and diagnostics for the emit pass.
-   * @returns True when a recognized form produced bytes.
-   */
-  encode(frame, context) {
-    return this.run(frame, context) > 0;
-  }
-  run(frame, context) {
-    if (frame.isRelocatable) {
-      return this.runModule(frame, context);
-    }
-    const syntax2 = spcSyntax(frame.instruction.operands).spc700, op3 = syntax2.mnemonic, emit = !!context;
-    if (emit && syntax2.suffixError) {
-      throw new Error("Error: Invalid opcode length.");
-    }
-    const state = preparedParts(frame);
-    const parts2 = syntax2.parts.map((part, i) => {
-      const expanded = state?.[i] ?? expandOperandPlan(part.plan, frame);
-      const s = part.shape;
-      let mode3 = "direct", digits = part.hexDigits;
-      if (expanded.generated) {
-        digits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
-      }
-      if (s?.kind === "immediate") {
-        mode3 = "immediate";
-      } else if (s?.kind === "register") {
-        mode3 = "register";
-      } else if (s?.kind === "memory" && !expanded.flattened) {
-        if ("kind" in s.address) {
-          mode3 = s.postIncrement ? "post" : "indirectRegister";
-        } else if (s.index?.position === "inside" && s.index.register === "x") {
-          mode3 = "indirectX";
-        } else if (s.delimiter === "parentheses" && s.index?.register === "y") {
-          mode3 = "indirectY";
-        } else if (s.index?.register === "x") {
-          mode3 = "indexedX";
-        } else if (s.index?.register === "y") {
-          mode3 = "indexedY";
-        } else if (s.delimiter === "parentheses") {
-          mode3 = "parentheses";
-        }
-      }
-      const hex15 = expanded.generated || part.hexDigits > 0;
-      const value = expanded.generated ? expanded.value : part.hexPrefix;
-      let register5 = part.register;
-      if (s?.kind === "memory" && "kind" in s.address) {
-        register5 = s.address.name;
-      }
-      return {
-        part,
-        expanded,
-        register: register5,
-        mode: mode3,
-        digits,
-        hex: hex15,
-        value,
-        width: hex15 && digits <= 2 ? 1 : 2
-      };
-    });
-    const a = parts2.at(0), b = parts2.at(1), n = parts2.length;
-    const write = (value, width2 = 1) => {
-      if (width2 === 2) {
-        context?.emission.write2(value);
-      } else {
-        context?.emission.write1(value);
-      }
-    };
-    const choose = (mode3, size) => {
-      frame.choose(mode3, size);
-      return size;
-    };
-    const code = (mode3) => encodings2.get(op3)?.get(spc700Modes[mode3]?.id ?? mode3);
-    const output = (mode3, values = []) => {
-      const byte = code(mode3);
-      if (byte === void 0) {
-        return choose("unknown", emit ? 0 : 1);
-      }
-      write(byte);
-      let size = 1;
-      for (const value of values) {
-        write(value.value, value.width);
-        size += value.width;
-      }
-      return choose(mode3, size);
-    };
-    const prefix = (p) => p.expanded.generated ? p.expanded.value : p.part.hexPrefix;
-    const filtered = (p) => p.expanded.generated ? p.expanded.value : p.part.filteredHex;
-    const read = (p, whole = false, catchFailure = false) => {
-      try {
-        if (p.part.plan.unbound && frame.bindingFailure?.reason === "other") {
-          throw new Error(frame.bindingFailure.message);
-        }
-        const scalar3 = whole ? p.part.wholeScalar : p.part.scalar;
-        let display = whole ? p.part.wholeDisplay : p.part.display;
-        if (p.expanded.generated) {
-          let value;
-          try {
-            value = generatedValue(p.expanded.value);
-          } catch (cause) {
-            if (frame.stageName === "emitProgram") {
-              throw cause;
-            }
-            value = 0;
-          }
-          display = "$" + p.expanded.value.toString(16).toUpperCase();
-          if (whole && p.part.plan.immediate) {
-            display = "#" + display;
-          }
-          frame.observe(scalar3, value, "operand", display);
-          return value;
-        }
-        return frame.evaluate(scalar3, "operand", false, "numeric", display).value;
-      } catch (cause) {
-        if (catchFailure) {
-          return prefix(p) & 65535;
-        }
-        throw cause;
-      }
-    };
-    const numeric = (p, whole = false, catchFailure = false) => emit ? read(p, whole, catchFailure) : 0;
-    const literal = (p) => p.hex || p.part.bareHex;
-    const plain = (p) => p.mode === "direct" && p.part.bit === void 0;
-    const reg = (p, name4) => p?.mode === "register" && p.register === name4;
-    const width = (p) => {
-      if (syntax2.width === void 0) {
-        return p.width;
-      }
-      return syntax2.width === 1 ? 1 : 2;
-    };
-    const address3 = (p) => {
-      if (p.hex && plain(p)) {
-        return prefix(p) >>> 0;
-      }
-      return numeric(p, false, true) & 65535;
-    };
-    const branchTarget = (p, end) => {
-      const expression2 = p.part.wholeScalar.expression;
-      if (expression2.type === "relativeReference" && isReferenceExpressionNode(expression2)) {
-        const r = frame.reference(expression2, end);
-        if (r.kind === "error" && (expression2.direction === -1 || frame.stageName === "emitProgram")) {
-          throw r.error;
-        }
-        return r.kind === "resolved" ? r.value : 0;
-      }
-      return read(p, true);
-    };
-    const lexicalWidth = (p) => {
-      const digits = p?.expanded.generated ? p.digits : p?.part.leadingHexDigits ?? 0;
-      return digits > 0 && digits <= 2 ? 1 : 2;
-    };
-    const implied2 = code("imp");
-    if (implied2 !== void 0) {
-      write(implied2);
-      return choose("implied", 1);
-    }
-    if (!emit) {
-      if (families2(op3, "TCALL PUSH POP MUL DIV")) {
-        return choose("fixed", 1);
-      }
-      if (code("rel") !== void 0 || families2(syntax2.bitFamily ?? "", "SET CLR")) {
-        return choose("fixed", 2);
-      }
-      if (families2(syntax2.bitFamily ?? "", "BBS BBC OR AND EOR MOV NOT") || families2(op3, "CALL JMP CBNE TSET TCLR")) {
-        return choose("fixed", 3);
-      }
-      if (op3 === "DBNZ") {
-        return choose("branch", reg(a, "y") ? 2 : 3);
-      }
-      if (op3 === "PCALL" || families2(op3, "INCW DECW CMPW ADDW SUBW MOVW")) {
-        return choose("fixed", 2);
-      }
-      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
-        return choose(
-          "shift",
-          a?.mode === "register" && families2(a.register, "a x y") ? 1 : 1 + lexicalWidth(a)
-        );
-      }
-      if (op3 === "MOV") {
-        const pair = a && b && (a.mode === "register" && b.mode === "register" && ["x,a", "a,x", "x,sp", "sp,x", "a,y", "y,a"].includes(a.register + "," + b.register) || a.register === "x" && families2(a.mode, "post indirectRegister") && reg(b, "a") || b.register === "x" && families2(b.mode, "post indirectRegister") && reg(a, "a"));
-        if (pair) {
-          return choose("move", 1);
-        }
-        if (a && b && a.mode === "register" && families2(a.register, "a x y") && b.mode === "immediate") {
-          return choose("move", 2);
-        }
-        if (a && b && literal(a) && literal(b) && plain(a) && plain(b) || a && b && literal(a) && plain(a) && b.mode === "immediate") {
-          return choose("move", 3);
-        }
-        if (a && b && a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
-          return choose("move", 3);
-        }
-        if (a?.part.parenthesizedHex || b?.part.parenthesizedHex) {
-          return choose("move", 2);
-        }
-        const memory = a && (a.expanded.generated || a.part.containsDollar) ? a : b;
-        return choose(
-          "move",
-          memory && (memory.expanded.generated || memory.part.containsDollar) ? 1 + lexicalWidth(memory) : 2
-        );
-      }
-      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
-        if (reg(a, "x") || reg(a, "y")) {
-          return choose("alu", b?.mode === "immediate" ? 2 : 1 + lexicalWidth(b));
-        }
-        if (a?.mode === "indirectRegister" && a.register === "x" && b?.mode === "indirectRegister" && b.register === "y") {
-          return choose("alu", 1);
-        }
-        if (a && b && literal(a) && plain(a) && (b.mode === "immediate" || literal(b) && plain(b))) {
-          return choose("alu", 3);
-        }
-        if (a && b && a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
-          return choose("alu", 3);
-        }
-        if (!reg(a, "a")) {
-          return choose("alu", 2);
-        }
-        if (b?.mode === "indirectRegister" && b.register === "x") {
-          return choose("alu", 1);
-        }
-        if (b && families2(b.mode, "immediate indirectX indirectY")) {
-          return choose("alu", 2);
-        }
-        return choose("alu", b?.mode === "indexedY" ? 3 : 1 + (b?.hex ? b.width : lexicalWidth(b)));
-      }
-    }
-    if (n === 1 && a) {
-      if (code("rel") !== void 0) {
-        write(code("rel"));
-        const target = branchTarget(a, frame.currentAddress() + 1);
-        const offset = target - frame.currentAddress() - 1;
-        write(frame.stageName === "emitProgram" ? offset & 255 : 255);
-        return choose("relative", 2);
-      }
-      if (syntax2.bitFamily === "SET" || syntax2.bitFamily === "CLR") {
-        const bit2 = a.part.bit ?? syntax2.bit;
-        if (bit2 === void 0) {
-          return choose("unknown", 0);
-        }
-        const base = syntax2.bitFamily === "SET" ? 2 : 18;
-        write(bit2 << 5 | base);
-        write((a.part.bitValue ?? prefix(a)) & 255);
-        return choose("direct-bit", 2);
-      }
-      if (op3 === "TCALL") {
-        const value = a.expanded.generated ? NaN : a.part.decimalPrefix ?? NaN;
-        if (!Number.isInteger(value) || value < 0 || value > 15) {
-          return choose("unknown", 0);
-        }
-        write(value << 4 | 1);
-        return choose("tcall", 1);
-      }
-      if (families2(op3, "PUSH POP")) {
-        return output("reg" + a.register.toUpperCase());
-      }
-      if (families2(op3, "CALL PCALL JMP")) {
-        let byte = op3 === "CALL" ? 63 : 79;
-        if (op3 === "JMP") {
-          byte = a.mode === "indirectX" ? 31 : 95;
-        }
-        write(byte);
-        write(numeric(a, op3 !== "JMP" || a.mode !== "indirectX", true), op3 === "PCALL" ? 1 : 2);
-        return choose("call", op3 === "PCALL" ? 2 : 3);
-      }
-      if (families2(op3, "ASL LSR ROL ROR INC DEC")) {
-        if (reg(a, "a") || (op3 === "INC" || op3 === "DEC") && (reg(a, "x") || reg(a, "y"))) {
-          return output("reg" + a.register.toUpperCase());
-        }
-        const valueWidth3 = (prefix(a) & 65535) <= 255 ? 1 : 2;
-        const w = syntax2.width === void 0 ? valueWidth3 : width(a);
-        const indexed = a.mode === "indexedX";
-        let mode3 = w === 1 ? "dp" : "abs";
-        if (indexed && w === 1) {
-          mode3 = "dpx";
-        }
-        return output(mode3, [{ value: prefix(a) & 65535, width: w }]);
-      }
-      if (op3 === "INCW" || op3 === "DECW") {
-        return output("dpWord", [{ value: prefix(a) & 255, width: 1 }]);
-      }
-      if (families2(op3, "DAA DAS XCN") && reg(a, "a")) {
-        return output("regA");
-      }
-      if (op3 === "MUL" && reg(a, "ya")) {
-        return output("regYA");
-      }
-    }
-    if (n === 2 && a && b) {
-      if (syntax2.bitFamily === "BBS" || syntax2.bitFamily === "BBC") {
-        const bit2 = a.part.bit ?? syntax2.bit;
-        if (bit2 === void 0) {
-          return choose("unknown", 0);
-        }
-        write(bit2 << 5 | (syntax2.bitFamily === "BBS" ? 3 : 19));
-        write((a.part.bitValue ?? prefix(a)) & 255);
-        let offset = 255;
-        if (frame.stageName === "emitProgram") {
-          offset = read(b, true) - frame.currentAddress() - 1;
-        }
-        write(offset & 255);
-        return choose("bit-branch", 3);
-      }
-      if (op3 === "DBNZ" || op3 === "CBNE") {
-        const y = op3 === "DBNZ" && reg(a, "y"), size = y ? 2 : 3;
-        const expression2 = b.part.wholeScalar.expression;
-        if (expression2.type === "binary" && (expression2.operator === "+" || expression2.operator === "-") && expression2.left.type === "literal" && !expression2.parenthesized && !expression2.left.parenthesized && isReferenceExpressionNode(expression2.right)) {
-          const reference2 = frame.reference(expression2.right);
-          if (reference2.kind === "error") {
-            throw reference2.error;
-          }
-          if (reference2.kind === "missing" && expression2.right.type === "identifier") {
-            throw new Error(`Error: Label '${expression2.right.name}' not found.`);
-          }
-        }
-        const target = read(b, true), offset = target - frame.currentAddress() - size;
-        if (frame.stageName === "emitProgram" && (offset < -128 || offset > 127)) {
-          throw frame.error(`Branch target out of range (${offset})`);
-        }
-        let byte = op3 === "DBNZ" ? 110 : 46;
-        if (y) {
-          byte = 254;
-        } else if (op3 === "CBNE" && a.mode === "indexedX") {
-          byte = 222;
-        }
-        write(byte);
-        if (!y) {
-          write(prefix(a) & 255);
-        }
-        write(offset & 255);
-        return choose("compare-branch", size);
-      }
-      if (op3 === "DIV" && reg(a, "ya") && reg(b, "x")) {
-        return output("regYAX");
-      }
-      if (op3 === "CMP" && (reg(a, "x") || reg(a, "y"))) {
-        const name4 = a.register;
-        if (b.mode === "immediate") {
-          return output(name4 + "Imm", [{ value: filtered(b) & 255, width: 1 }]);
-        }
-        const w = width(b);
-        return output(name4 + (w === 1 ? "Dp" : "Abs"), [{ value: prefix(b) & 65535, width: w }]);
-      }
-      if (op3 === "MOV" && (reg(a, "x") || reg(a, "y")) && b.mode === "immediate") {
-        write(code(a.register + "Imm"));
-        write(numeric(b) & 255);
-        return choose("register-immediate", 2);
-      }
-      if (families2(op3, "ADC SBC AND OR EOR CMP") && reg(a, "a")) {
-        if (b.mode === "indirectRegister" && b.register === "x") {
-          return output("aIndX");
-        }
-        let mode3 = "aAbs", w = 2;
-        const value = address3(b);
-        if (b.mode === "immediate") {
-          mode3 = "aImm";
-          w = 1;
-        } else if (b.mode === "indirectX") {
-          mode3 = "aDpxi";
-          w = 1;
-        } else if (b.mode === "indirectY") {
-          mode3 = "aDpiy";
-          w = 1;
-        } else if (b.mode === "indexedY") {
-          mode3 = "aAby";
-        } else if (b.mode === "indexedX") {
-          w = width(b);
-          mode3 = w === 1 ? "aDpx" : "aAbx";
-        } else {
-          w = width(b);
-          mode3 = w === 1 ? "aDp" : "aAbs";
-        }
-        return output(mode3, [{ value, width: w }]);
-      }
-      if (families2(op3, "ADC SBC AND OR EOR CMP")) {
-        if (a.mode === "indirectRegister" && a.register === "x" && b.mode === "indirectRegister" && b.register === "y") {
-          return output("xy");
-        }
-        if (literal(a) && plain(a) && b.mode === "immediate") {
-          write(code("dpImm"));
-          write(numeric(b) & 255);
-          write(prefix(a) & 255);
-          return choose("direct-immediate", 3);
-        }
-        if (literal(a) && literal(b) && (plain(a) && plain(b) || a.mode === "parentheses" && b.mode === "parentheses")) {
-          return output("dpDp", [
-            { value: (b.mode === "parentheses" ? b.part.baseHex : prefix(b)) & 255, width: 1 },
-            { value: (a.mode === "parentheses" ? a.part.baseHex : prefix(a)) & 255, width: 1 }
-          ]);
-        }
-      }
-      if ((op3 === "TSET" || op3 === "TCLR") && reg(b, "a")) {
-        return output("absA", [{ value: prefix(a) & 65535, width: 2 }]);
-      }
-      if (families2(op3, "CMPW ADDW SUBW MOVW") && reg(a, "ya") && b.hex && b.digits <= 2 && plain(b)) {
-        return output("yaDp", [{ value: prefix(b) & 255, width: 1 }]);
-      }
-      if (op3 === "MOVW" && reg(b, "ya") && a.hex && a.digits <= 2 && plain(a)) {
-        return output("dpYa", [{ value: prefix(a) & 255, width: 1 }]);
-      }
-      if (op3 === "MOV") {
-        if (a.mode === "parentheses" && b.mode === "parentheses" && a.hex && b.hex) {
-          return output("dpDp", [
-            { value: b.part.baseHex & 255, width: 1 },
-            { value: a.part.baseHex & 255, width: 1 }
-          ]);
-        }
-        const pair = {
-          "x,a": "regXA",
-          "a,x": "regAX",
-          "x,sp": "regXSP",
-          "sp,x": "regSPX",
-          "a,y": "regAY",
-          "y,a": "regYA2"
-        };
-        if (a.mode === "register" && b.mode === "register" && pair[a.register + "," + b.register]) {
-          return output(pair[a.register + "," + b.register]);
-        }
-        if (a.register === "x" && (a.mode === "post" || a.mode === "indirectRegister") && reg(b, "a")) {
-          return output(a.mode === "post" ? "regPostXA" : "indXA");
-        }
-        if (b.register === "x" && (b.mode === "post" || b.mode === "indirectRegister") && reg(a, "a")) {
-          return output(b.mode === "post" ? "regAPostX" : "regAIndX");
-        }
-        if (reg(a, "a") && b.mode === "immediate") {
-          write(code("aImm"));
-          write(filtered(b) & 255);
-          return choose("immediate", 2);
-        }
-        if (literal(a) && plain(a) && b.mode === "immediate") {
-          write(code("dpImm"));
-          write(filtered(b) & 255);
-          write(prefix(a) & 255);
-          return choose("direct-immediate", 3);
-        }
-        if (literal(a) && literal(b) && plain(a) && plain(b)) {
-          return output("dpDp", [
-            { value: (b.mode === "parentheses" ? b.part.baseHex : prefix(b)) & 255, width: 1 },
-            { value: (a.mode === "parentheses" ? a.part.baseHex : prefix(a)) & 255, width: 1 }
-          ]);
-        }
-        const load = a.mode === "register", memory = load ? b : a, register5 = load ? a : b;
-        if (register5.mode === "register" && families2(register5.register, "a x y")) {
-          const m = memory.mode, r = register5.register;
-          let mode3 = "", w = width(memory), value = (memory.expanded.generated ? memory.expanded.value : memory.part.baseHex) & 65535;
-          if (m === "indirectX" && r === "a" && memory.hex) {
-            mode3 = load ? "aDpxi" : "dpxiA";
-            w = 1;
-          } else if (m === "indirectY" && r === "a" && memory.hex) {
-            mode3 = load ? "aDpiy" : "dpiyA";
-            w = 1;
-          } else if (m === "indexedX" || m === "indexedY") {
-            if (!(memory.hex && m === "indexedX" && r === "a")) {
-              value = numeric(memory);
-            }
-            w = width(memory);
-            if (r === "a") {
-              if (m === "indexedY") {
-                mode3 = load ? "aAby" : "abyA";
-              } else {
-                if (load) {
-                  mode3 = w === 1 ? "aDpx" : "aAbx";
-                } else {
-                  mode3 = w === 1 ? "dpxA" : "abxA";
-                }
-              }
-            } else if (r === "x" && m === "indexedY") {
-              mode3 = load ? "xDpy" : "dpyX";
-            } else if (r === "y" && m === "indexedX") {
-              mode3 = load ? "yDpx" : "dpxY";
-            }
-          } else if (plain(memory) && memory.mode !== "register") {
-            if (!memory.hex) {
-              value = numeric(memory, true);
-              w = memory.width;
-            }
-            if (load) {
-              mode3 = r + (w === 1 ? "Dp" : "Abs");
-            } else {
-              mode3 = (w === 1 ? "dp" : "abs") + r.toUpperCase();
-            }
-            if (!load && r === "a" && w === 2) {
-              mode3 = "absRegA";
-            }
-          }
-          if (mode3) {
-            return output(mode3, [{ value, width: w }]);
-          }
-        }
-      }
-    }
-    if (syntax2.bitFamily && families2(syntax2.bitFamily, "OR AND EOR MOV NOT") && n >= 1 && n <= 3) {
-      const family2 = syntax2.bitFamily;
-      let mem, toCarry = true, bit2 = syntax2.bit;
-      if (family2 === "MOV") {
-        if (reg(a, "c")) {
-          mem = b;
-        } else if (reg(b, "c")) {
-          mem = a;
-          toCarry = false;
-        } else if (n === 1) {
-          mem = a;
-        }
-      } else if (family2 === "NOT") {
-        if (n === 1) {
-          mem = a;
-        } else if (reg(a, "c")) {
-          mem = b;
-        } else if (reg(b, "c")) {
-          mem = a;
-        } else {
-          mem = a;
-          bit2 = b?.part.decimalPrefix;
-        }
-      } else if (reg(a, "c")) {
-        mem = b;
-      } else if (reg(b, "c")) {
-        mem = a;
-      }
-      if (mem) {
-        bit2 = mem.part.bit ?? bit2;
-        if (n === 3) {
-          bit2 = parts2[2].part.decimalPrefix;
-        }
-        if (bit2 !== void 0 && Number.isInteger(bit2) && bit2 >= 0 && bit2 <= 7) {
-          let byte = 234;
-          if (family2 === "OR") {
-            byte = mem.part.invert ? 42 : 10;
-          } else if (family2 === "AND") {
-            byte = mem.part.invert ? 106 : 74;
-          } else if (family2 === "EOR") {
-            byte = 138;
-          } else if (family2 === "MOV") {
-            byte = toCarry ? 170 : 202;
-          }
-          const value = mem.part.bitValue ?? (mem.expanded.generated ? mem.expanded.value : numeric(mem, true));
-          write(byte);
-          write(value & 255);
-          write(value >> 8 & 255 | (bit2 & 7) << 5);
-          return choose("memory-bit", 3);
-        }
-      }
-    }
-    if (emit && syntax2.bitFamily === "MOV" && n === 2 && a) {
-      if (frame.bindingFailure?.reason === "other") {
-        throw new Error(frame.bindingFailure.message);
-      }
-      const display = parts2.map(
-        (p) => p.expanded.generated ? (p.part.plan.immediate ? "#$" : "$") + p.expanded.value.toString(16).toUpperCase() : p.part.wholeDisplay
-      ).join(",");
-      let compound = a.part.compound;
-      if (parts2.some((p) => p.expanded.generated)) {
-        const expression2 = compound.expression;
-        if (a.expanded.generated && frame.stageName === "emitProgram") {
-          throw new Error("Invalid number: " + display);
-        }
-        if (expression2.type === "error") {
-          compound = {
-            ...compound,
-            expression: {
-              ...expression2,
-              value: display,
-              message: "Invalid input: " + display.slice(display.indexOf(","))
-            }
-          };
-        }
-      }
-      const value = frame.evaluate(compound, "beforeOpcode").value;
-      write(170);
-      write(value & 255);
-      write(value >> 8 & 255 | (syntax2.bit ?? 0) << 5);
-      return choose("compound-bit", 3);
-    }
-    return choose("unknown", emit ? 0 : 1);
-  }
-  /** Matrix-driven object emission covers all hardware forms without interpreting provisional values. */
-  runModule(frame, context) {
-    const syntax2 = spcSyntax(frame.instruction.operands).spc700;
-    if (syntax2.suffixError || syntax2.width !== void 0 && syntax2.width > 2) {
-      throw frame.error("SPC700 address width must be byte or word.");
-    }
-    const instruction = new RelocatableInstruction(frame, context);
-    const parts2 = syntax2.parts;
-    const op3 = syntax2.mnemonic;
-    if (op3 === "TCALL") {
-      if (parts2.length !== 1) {
-        throw frame.error("TCALL requires one table index.");
-      }
-      const index = frame.constant(parts2[0].scalar, "TCALL table index");
-      if (index < 0 || index > 15) {
-        throw frame.error("TCALL index must be 0..15.");
-      }
-      return instruction.opcode(index << 4 | 1).finish("tableCall");
-    }
-    if (["SET", "CLR", "BBS", "BBC"].includes(syntax2.bitFamily ?? "")) {
-      const family2 = syntax2.bitFamily;
-      const branch = family2 === "BBS" || family2 === "BBC";
-      if (parts2.length !== (branch ? 2 : 1)) {
-        throw frame.error(`${op3} has an invalid operand count.`);
-      }
-      const bit2 = parts2[0].bit ?? syntax2.bit;
-      if (bit2 === void 0 || bit2 < 0 || bit2 > 7) {
-        throw frame.error("Direct bit index must be 0..7.");
-      }
-      let opcode = family2 === "SET" ? 2 : 18;
-      if (branch) {
-        opcode = family2 === "BBS" ? 3 : 19;
-      }
-      instruction.opcode(opcode | bit2 << 5).field(parts2[0].scalar, { width: 1, kind: "directPage", addressWidth: 16 });
-      if (branch) {
-        instruction.field(parts2[1].wholeScalar, {
-          width: 1,
-          kind: "relative",
-          signed: true,
-          addressWidth: 16,
-          wrapWidth: 16
-        });
-      }
-      return instruction.finish(branch ? "directBitRelative" : "directBit");
-    }
-    const candidates = modulePatterns.filter(
-      (pattern2) => pattern2.specification.mnemonic === op3 && pattern2.parts.length === parts2.length && pattern2.parts.every((part, index) => moduleOperandsMatch(part, parts2[index]))
-    );
-    const widthScore = (pattern2) => {
-      let score = 0;
-      for (let index = 0; index < parts2.length; index++) {
-        const expected = pattern2.parts[index];
-        if (expected.shape?.kind !== "memory" || "kind" in expected.shape.address || expected.shape.bit) {
-          continue;
-        }
-        const name4 = expected.shape.address.expression;
-        if (name4.type !== "identifier" || name4.name !== "dp" && name4.name !== "addr") {
-          continue;
-        }
-        const preferred = syntax2.width ?? parts2[index].scalar.width.literalBytes ?? 2;
-        const width = name4.name === "dp" ? 1 : 2;
-        if (preferred === width) {
-          score++;
-        } else if (syntax2.width !== void 0) {
-          return -1;
-        }
-      }
-      return score;
-    };
-    const pattern = candidates.filter((candidate) => widthScore(candidate) >= 0).toSorted((a, b) => widthScore(b) - widthScore(a)).at(0);
-    if (!pattern) {
-      throw frame.error(`${op3} has no matching relocatable SPC700 operand form.`);
-    }
-    const spec = pattern.specification;
-    instruction.opcode(spec.opcode[0]);
-    let fields2 = parts2.map((part, index) => ({ part, expected: pattern.parts[index] })).filter(
-      ({ part }) => part.shape?.kind === "immediate" || part.shape?.kind === "memory" && !("kind" in part.shape.address)
-    );
-    if (spec.mode === spc700Modes.dpDp.id || spec.mode === spc700Modes.dpImm.id) {
-      fields2 = fields2.toReversed();
-    }
-    for (const { part, expected } of fields2) {
-      const shape = part.shape;
-      if (shape?.kind === "memory" && shape.bit) {
-        const address3 = frame.compileLink(part.scalar);
-        const bit2 = frame.constant(shape.bit.selector, "Memory bit index");
-        if (bit2 < 0 || bit2 > 7) {
-          throw frame.error("Memory bit index must be 0..7.");
-        }
-        const packed = linkBinary(
-          "|",
-          linkBinary("&", address3, linkConstant(8191)),
-          linkConstant(bit2 << 13)
-        );
-        instruction.field(packed, {
-          width: 2,
-          minimum: 0,
-          checks: [{ expression: address3, minimum: 0, maximum: 8191 }]
-        });
-        continue;
-      }
-      const expectedShape = expected.shape;
-      let name4 = "const";
-      if (expectedShape?.kind === "memory" && !("kind" in expectedShape.address) && expectedShape.address.expression.type === "identifier") {
-        name4 = expectedShape.address.expression.name;
-      }
-      const width = name4 === "addr" ? 2 : 1;
-      let kind = "absolute";
-      if (name4 === "label") {
-        kind = "relative";
-      }
-      if (name4 === "dp") {
-        kind = "directPage";
-      }
-      if (name4 === "upage") {
-        kind = "upperPage";
-      }
-      instruction.field(part.scalar, {
-        width,
-        kind,
-        signed: name4 === "label",
-        addressWidth: 16,
-        wrapWidth: 16
-      });
-    }
-    const size = instruction.finish(spec.mode);
-    if (size !== spec.minimumSize) {
-      throw frame.error(`Relocatable ${op3} disagrees with the shared opcode size.`);
-    }
-    return size;
-  }
-};
-function moduleOperandsMatch(expected, actual) {
-  const a = actual.shape;
-  const e = expected.shape;
-  if (!a || !e || a.kind !== e.kind) {
-    return false;
-  }
-  if (a.kind === "register" && e.kind === "register") {
-    return moduleRegister(a.name) === moduleRegister(e.name);
-  }
-  if (a.kind === "immediate") {
-    return true;
-  }
-  if (a.kind !== "memory" || e.kind !== "memory") {
-    return false;
-  }
-  if (a.delimiter !== e.delimiter || a.index?.register !== e.index?.register || a.index?.position !== e.index?.position || !!a.postIncrement !== !!e.postIncrement || !!a.bit !== !!e.bit) {
-    return false;
-  }
-  if (a.bit && e.bit && a.bit.inverted !== e.bit.inverted) {
-    return false;
-  }
-  if ("kind" in a.address || "kind" in e.address) {
-    return "kind" in a.address && "kind" in e.address && a.address.name === e.address.name;
-  }
-  return true;
-}
-
-// packages/plugin-snes/src/asar/compatibility.ts
-var ASAR_COMPAT_NO_OP_DIRECTIVES = [
-  "fastrom",
-  "dpbase",
-  "warnings",
-  "print",
-  "warn",
-  "autoclean",
-  "autoclear",
-  "includefrom",
-  "asar",
-  "reset",
-  "{",
-  "}"
-];
-var assertMapperAvailable = (inSpcblock) => {
-  if (inSpcblock) {
-    throw new Error("Mapper directives are unavailable inside spcblock.");
-  }
-};
-var applyMapperSelection = (state, mapper) => {
-  state.mapper = mapper;
-  if (mapper === "norom") {
-    state.checksumEnabled = false;
-  }
-};
-var isFreespaceAvailable = (mapper) => mapper !== "norom";
-var encodeSuperFxMoveShortAddress = (addrVal, mode3 = "hardware") => {
-  if (mode3 === "asar") {
-    return addrVal & 255;
-  }
-  return addrVal >> 1 & 255;
-};
-var getChecksumHeaderOffset = (mapper) => {
-  if (["lorom", "sfxrom", "sa1rom", "bigsa1rom"].includes(mapper)) {
-    return 32704;
-  }
-  return 65472;
-};
-var calculateHeaderChecksum = (romdata, mode3) => {
-  const romLength = romdata.length;
-  if (romLength === 0) {
-    return 0;
-  }
-  let checksum = 0;
-  if (mode3 === "simple" || (romLength & romLength - 1) === 0) {
-    for (let i = 0; i < romLength; i++) {
-      checksum += romdata[i] & 255;
-    }
-    return checksum & 65535;
-  }
-  let bitround = 1;
-  while (bitround < romLength) {
-    bitround <<= 1;
-  }
-  const firstPart = bitround >> 1;
-  const secondPart = romLength - firstPart;
-  const repeatCount = Math.floor(firstPart / secondPart);
-  let secondPartSum = 0;
-  for (let i = 0; i < firstPart; i++) {
-    checksum += romdata[i] & 255;
-  }
-  for (let i = firstPart; i < romLength; i++) {
-    secondPartSum += romdata[i] & 255;
-  }
-  return checksum + secondPartSum * repeatCount & 65535;
-};
-var shouldRedirectOrgToSpcblock = (spcInlineCompatMode) => spcInlineCompatMode;
-var shouldEnableSpcInlineCompat = (architecture) => architecture === "spc700-inline";
-var shouldUseNoromAddressing = (architecture) => architecture === "spc700-raw";
-var shouldAutoCloseSpcblock = (spcInlineCompatMode, inSpcblock) => spcInlineCompatMode && inSpcblock;
-var shouldEndifCloseInnermostWhile = (currentLoopType, currentLoopStartLine, currentIfStartLine) => currentLoopType === "while" && (currentIfStartLine === void 0 || (currentLoopStartLine ?? -1) >= currentIfStartLine);
-
-// packages/plugin-snes/src/architectures/superfx-encodings.ts
-var hasOwn = (obj, key3) => Object.hasOwn(obj, key3);
-var ALT1 = 61;
-var ALT2 = 62;
-var ALT3 = 63;
-var IMPLIED_OPCODES = {
-  STOP: 0,
-  NOP: 1,
-  CACHE: 2,
-  LSR: 3,
-  ROL: 4,
-  LOOP: 60,
-  ALT1,
-  ALT2,
-  ALT3,
-  PLOT: 76,
-  SWAP: 77,
-  COLOR: 78,
-  NOT: 79,
-  MERGE: 112,
-  SBK: 144,
-  SEX: 149,
-  ASR: 150,
-  ROR: 151,
-  LOB: 158,
-  FMULT: 159,
-  HIB: 192,
-  GETC: 223,
-  GETB: 239
-};
-var PREFIXED_OPCODES = {
-  RPIX: { prefix: ALT1, opcode: 76 },
-  CMODE: { prefix: ALT1, opcode: 78 },
-  DIV2: { prefix: ALT1, opcode: 150 },
-  LMULT: { prefix: ALT1, opcode: 159 },
-  GETBH: { prefix: ALT1, opcode: 239 },
-  RAMB: { prefix: ALT2, opcode: 223 },
-  GETBL: { prefix: ALT2, opcode: 239 },
-  ROMB: { prefix: ALT3, opcode: 223 },
-  GETBS: { prefix: ALT3, opcode: 239 }
-};
-var SHORT_BRANCH_OPCODES = {
-  BRA: 5,
-  BGE: 6,
-  BLT: 7,
-  BNE: 8,
-  BEQ: 9,
-  BPL: 10,
-  BMI: 11,
-  BCC: 12,
-  BCS: 13,
-  BVC: 14,
-  BVS: 15
-};
-var REGISTER_OPS = {
-  TO: { base: 16 },
-  WITH: { base: 32 },
-  ADD: { base: 80 },
-  SUB: { base: 96 },
-  AND: { base: 112, min: 1, max: 15 },
-  MULT: { base: 128 },
-  JMP: { base: 144, min: 8, max: 13 },
-  FROM: { base: 176 },
-  OR: { base: 192, min: 1, max: 15 },
-  INC: { base: 208, min: 0, max: 14 },
-  DEC: { base: 224, min: 0, max: 14 },
-  ADC: { prefix: ALT1, base: 80 },
-  SBC: { prefix: ALT1, base: 96 },
-  BIC: { prefix: ALT1, base: 112, min: 1, max: 15 },
-  UMULT: { prefix: ALT1, base: 128 },
-  LJMP: { prefix: ALT1, base: 144, min: 8, max: 13 },
-  XOR: { prefix: ALT1, base: 192, min: 1, max: 15 },
-  CMP: { prefix: ALT3, base: 96 }
-};
-var IMMEDIATE_OPS = {
-  LINK: { base: 144, min: 1, max: 4 },
-  ADD: { prefix: ALT2, base: 80 },
-  SUB: { prefix: ALT2, base: 96 },
-  AND: { prefix: ALT2, base: 112, min: 1, max: 15 },
-  MULT: { prefix: ALT2, base: 128 },
-  OR: { prefix: ALT2, base: 192, min: 1, max: 15 },
-  ADC: { prefix: ALT3, base: 80 },
-  BIC: { prefix: ALT3, base: 112, min: 1, max: 15 },
-  UMULT: { prefix: ALT3, base: 128 },
-  XOR: { prefix: ALT3, base: 192, min: 1, max: 15 }
-};
-var INDIRECT_OPS = {
-  STW: { base: 48, min: 0, max: 11 },
-  LDW: { base: 64, min: 0, max: 11 },
-  STB: { prefix: ALT1, base: 48, min: 0, max: 11 },
-  LDB: { prefix: ALT1, base: 64, min: 0, max: 11 }
-};
-
-// packages/plugin-snes/src/architectures/typed-superfx.ts
-var shortRam = (value) => (value & 1) === 0 && value < 512;
-var signedByte2 = (value) => (value & 65535) < 128 || (value & 65535) >= 65408;
-var TypedSuperFx = class {
-  /**
-   * Creates a Super FX encoder with optional Asar short-RAM MOVE dialect.
-   * @param asarMoveShortAddress When true, auto-MOVE stores the raw RAM byte instead of `addr >> 1`.
-   */
-  constructor(asarMoveShortAddress = () => false) {
-    this.asarMoveShortAddress = asarMoveShortAddress;
-  }
-  asarMoveShortAddress;
-  /** Relocatable object emission covers automatic MOVE and branch forms. */
-  supportsRelocatable = true;
-  /** Operand binding failures surface at the final read, not during width collection. */
-  deferOperandBindingErrors = true;
-  /**
-   * Records per-part width observations before whole-operand classification.
-   * @param frame Active resolution frame for the occurrence.
-   */
-  prepare(frame) {
-    if (frame.isRelocatable) {
-      frame.choose("superfx-module-preparation", 0);
-      return;
-    }
-    const syntax2 = superFxSyntax(frame.instruction.operands).superfx;
-    if (syntax2.parts.length === 0) {
-      frame.choose("superfx-preparation", 0);
-      return;
-    }
-    const parts2 = syntax2.parts.map((part) => expandOperandPlan(part.expansion, frame));
-    if (parts2.length !== 1 || !syntax2.parts[0].expansion.native) {
-      expandOperandPlan(syntax2.whole, frame);
-    }
-    chooseOperandPreparation(frame, "superfx-preparation", parts2);
-  }
-  /**
-   * Returns the byte size chosen for the current instruction form.
-   * @param frame Active resolution frame for the occurrence.
-   * @returns Encoded instruction length in bytes.
-   */
-  estimate(frame) {
-    return this.run(frame);
-  }
-  /**
-   * Emits opcode bytes when `context` is supplied; otherwise sizes only.
-   * @param frame Active resolution frame for the occurrence.
-   * @param context Emission sink and diagnostics for the emit pass.
-   * @returns True when a recognized form produced bytes.
-   */
-  encode(frame, context) {
-    return this.run(frame, context) > 0;
-  }
-  /** The same ordered form selection drives sizing and emission; speculative reads occur only for auto forms. */
-  run(frame, context) {
-    if (frame.isRelocatable) {
-      return this.runModule(frame, context);
-    }
-    const syntax2 = superFxSyntax(frame.instruction.operands).superfx;
-    const { mnemonic: op3, parts: parts2 } = syntax2;
-    const emit = !!context;
-    if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
-      if (emit && parts2.length !== 0) {
-        throw frame.error(`${op3} does not take operands`);
-      }
-      let size = 1, form = "implied";
-      if (hasOwn(IMPLIED_OPCODES, op3)) {
-        context?.emission.write1(IMPLIED_OPCODES[op3]);
-      } else {
-        context?.emission.write1(PREFIXED_OPCODES[op3].prefix);
-        context?.emission.write1(PREFIXED_OPCODES[op3].opcode);
-        size = 2;
-        form = "prefixed";
-      }
-      frame.choose(form, size);
-      return size;
-    }
-    const write = (value, width = 1) => {
-      if (width === 2) {
-        context?.emission.write2(value);
-      } else {
-        context?.emission.write1(value);
-      }
-    };
-    const choose = (form, size) => {
-      frame.choose(form, size);
-      return size;
-    };
-    const range2 = (min, value, max) => {
-      if (emit && (value < min || value > max)) {
-        throw frame.error(`Register out of valid range ${min}-${max}: ${value}`);
-      }
-    };
-    const read = (part, branch = false) => {
-      if (part.expansion.unbound && frame.bindingFailure?.reason === "other") {
-        throw new Error(frame.bindingFailure.message);
-      }
-      const index = parts2.indexOf(part);
-      const state = preparedParts(frame);
-      const expansion = state?.[index];
-      if (expansion?.generated) {
-        const value = frame.stageName !== "emitProgram" && (expansion.value < 0 || !Number.isInteger(expansion.value)) ? 0 : generatedValue(expansion.value);
-        frame.observe(
-          part.scalar,
-          value,
-          emit ? "beforeOpcode" : "sizing",
-          "$" + value.toString(16).toUpperCase()
-        );
-        return value;
-      }
-      let scalar3 = part.scalar;
-      let display = part.display;
-      if (branch) {
-        scalar3 = part.expansion.scalar;
-        display = part.expansion.display;
-      } else if (part.indirectRegister !== null) {
-        scalar3 = {
-          ...scalar3,
-          expression: { type: "identifier", name: "R" + part.indirectRegister }
-        };
-        display = "R" + part.indirectRegister;
-      }
-      try {
-        return frame.evaluate(
-          scalar3,
-          emit ? "beforeOpcode" : "sizing",
-          false,
-          branch ? "math" : "numeric",
-          display
-        ).value;
-      } catch (cause) {
-        if (branch && (part.indirect || scalar3.expression.type === "relativeReference") && frame.stageName !== "emitProgram") {
-          return 0;
-        }
-        throw cause;
-      }
-    };
-    const probe = (part) => {
-      try {
-        return read(part);
-      } catch (cause) {
-        if (emit) {
-          throw cause;
-        }
-        return void 0;
-      }
-    };
-    const registerOp = (encoding, reg) => {
-      range2(encoding.min ?? 0, reg, encoding.max ?? 15);
-      if (encoding.prefix !== void 0) {
-        write(encoding.prefix);
-      }
-      write(encoding.base + reg);
-      return choose("register", encoding.prefix === void 0 ? 1 : 2);
-    };
-    const left = parts2.at(0), right = parts2.at(1);
-    if (parts2.length <= 1 && hasOwn(SHORT_BRANCH_OPCODES, op3)) {
-      if (emit && left) {
-        const value = read(left, true);
-        let offset = value;
-        if (!left.rawOffset) {
-          offset = value - (frame.currentAddress() & 16777215) - 2;
-          if (frame.stageName === "emitProgram" && (offset < -128 || offset > 127)) {
-            throw frame.error(`Branch target out of range (${offset})`);
-          }
-        }
-        write(SHORT_BRANCH_OPCODES[op3]);
-        write(offset & 255);
-      }
-      if (!left && emit) {
-        return choose("unknown", 0);
-      }
-      return choose("branch", 2);
-    }
-    if (parts2.length <= 1) {
-      if (left?.register !== null && left?.register !== void 0 && hasOwn(REGISTER_OPS, op3)) {
-        return registerOp(REGISTER_OPS[op3], left.register);
-      }
-      if (left?.immediate) {
-        const value = read(left);
-        if (value >= 0 && value <= 15 && hasOwn(IMMEDIATE_OPS, op3)) {
-          return registerOp(IMMEDIATE_OPS[op3], value);
-        }
-      }
-      if (left?.indirectRegister !== null && left?.indirectRegister !== void 0 && hasOwn(INDIRECT_OPS, op3)) {
-        return registerOp(INDIRECT_OPS[op3], left.indirectRegister);
-      }
-      return choose("unknown", emit ? 0 : 1);
-    }
-    if (parts2.length !== 2 || !left || !right) {
-      return choose("unknown", emit ? 0 : 1);
-    }
-    const l = left.register, r = right.register, li = left.indirectRegister, ri = right.indirectRegister;
-    if (l !== null && r !== null && (op3 === "MOVE" || op3 === "MOVES")) {
-      if (op3 === "MOVE") {
-        write(32 + r);
-        write(16 + l);
-      } else {
-        write(32 + l);
-        write(176 + r);
-      }
-      return choose("register-pair", 2);
-    }
-    if (l !== null && right.immediate) {
-      let value;
-      if (emit || op3 === "MOVE") {
-        value = probe(right);
-      }
-      if (op3 === "IBT" || op3 === "IWT" || op3 === "MOVE") {
-        const short = op3 === "IBT" || op3 === "MOVE" && value !== void 0 && signedByte2(value);
-        const number3 = value ?? 0;
-        write((short ? 160 : 240) + l);
-        write(number3 & 255);
-        if (!short) {
-          write(number3 >> 8 & 255);
-        }
-        return choose(short ? "ibt" : "iwt", short ? 2 : 3);
-      }
-    }
-    if (li !== null && r !== null || l !== null && ri !== null) {
-      if (op3 === "MOVEB" || op3 === "MOVEW") {
-        const store2 = li !== null;
-        const data = store2 ? li : l;
-        const pointer = store2 ? r : ri;
-        range2(0, pointer, 11);
-        if (data !== 0) {
-          write((store2 ? 176 : 16) + data);
-        }
-        if (op3 === "MOVEB") {
-          write(61);
-        }
-        write((store2 ? 48 : 64) + pointer);
-        return choose("register-memory", (data === 0 ? 0 : 1) + (op3 === "MOVEB" ? 2 : 1));
-      }
-    }
-    const store = r !== null && li === null && left.indirect;
-    if (l !== null || store) {
-      const operand = l !== null ? right : left;
-      const reg = l ?? r;
-      let value;
-      if (emit || op3 === "MOVE") {
-        value = probe(operand);
-      }
-      const load = l !== null;
-      const longOp = load ? "LM" : "SM", shortOp = load ? "LMS" : "SMS";
-      if (op3 === longOp || op3 === shortOp || op3 === "MOVE" || load && op3 === "LEA") {
-        const number3 = value ?? 0;
-        const short = op3 === shortOp || op3 === "MOVE" && value !== void 0 && shortRam(value);
-        if (emit && op3 === shortOp && (number3 % 2 !== 0 || number3 < 0 || number3 > 510)) {
-          throw frame.error(`Invalid short address ${number3}. Must be even and in range 0..0x1FE`);
-        }
-        if (op3 !== "LEA") {
-          write(load ? 61 : 62);
-        }
-        write((short ? 160 : 240) + reg);
-        if (short) {
-          let byte = number3 >> 1;
-          if (op3 === "MOVE") {
-            byte = encodeSuperFxMoveShortAddress(
-              number3,
-              this.asarMoveShortAddress() ? "asar" : "hardware"
-            );
-          }
-          write(byte);
-        } else {
-          write(number3, 2);
-        }
-        let size = short ? 3 : 4;
-        if (op3 === "LEA") {
-          size = 3;
-        }
-        return choose(short ? "ram-short" : "ram-long", size);
-      }
-    }
-    return choose("unknown", emit ? 0 : 1);
-  }
-  /** Registers are fixed opcode fields; relocatable automatic MOVE forms consistently use long operands. */
-  runModule(frame, context) {
-    const { mnemonic: op3, parts: parts2 } = superFxSyntax(frame.instruction.operands).superfx;
-    const instruction = new RelocatableInstruction(frame, context);
-    const finish = (form) => instruction.finish(form);
-    if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
-      if (parts2.length) {
-        throw frame.error(`${op3} does not take operands.`);
-      }
-      if (hasOwn(IMPLIED_OPCODES, op3)) {
-        instruction.opcode(IMPLIED_OPCODES[op3]);
-      } else {
-        instruction.opcode(PREFIXED_OPCODES[op3].prefix, PREFIXED_OPCODES[op3].opcode);
-      }
-      return finish("implied");
-    }
-    const [left, right] = parts2;
-    if (parts2.length === 1 && hasOwn(SHORT_BRANCH_OPCODES, op3)) {
-      instruction.opcode(SHORT_BRANCH_OPCODES[op3]).field(left.scalar, {
-        width: 1,
-        kind: left.rawOffset ? "absolute" : "relative",
-        signed: true,
-        addressWidth: 24,
-        wrapWidth: 16,
-        minimum: -128,
-        maximum: 127
-      });
-      return finish("branch");
-    }
-    const registerOp = (encoding, reg) => {
-      if (reg < (encoding.min ?? 0) || reg > (encoding.max ?? 15)) {
-        throw frame.error(`Register ${reg} is outside the instruction range.`);
-      }
-      if (encoding.prefix !== void 0) {
-        instruction.opcode(encoding.prefix);
-      }
-      instruction.opcode(encoding.base + reg);
-      return finish("register");
-    };
-    if (parts2.length === 1) {
-      if (left.register !== null && hasOwn(REGISTER_OPS, op3)) {
-        return registerOp(REGISTER_OPS[op3], left.register);
-      }
-      if (left.indirectRegister !== null && hasOwn(INDIRECT_OPS, op3)) {
-        return registerOp(INDIRECT_OPS[op3], left.indirectRegister);
-      }
-      if (left.immediate && hasOwn(IMMEDIATE_OPS, op3)) {
-        return registerOp(
-          IMMEDIATE_OPS[op3],
-          frame.constant(left.scalar, "Opcode-embedded immediate")
-        );
-      }
-    }
-    if (parts2.length !== 2) {
-      throw frame.error(`Unsupported relocatable ${String(op3)} operand tuple.`);
-    }
-    const l = left.register, r = right.register, li = left.indirectRegister, ri = right.indirectRegister;
-    if (l !== null && r !== null && (op3 === "MOVE" || op3 === "MOVES")) {
-      if (op3 === "MOVE") {
-        instruction.opcode(32 + r, 16 + l);
-      } else {
-        instruction.opcode(32 + l, 176 + r);
-      }
-      return finish("register-pair");
-    }
-    if (l !== null && right.immediate && ["MOVE", "IBT", "IWT"].includes(op3)) {
-      const width = op3 === "IBT" ? 1 : 2;
-      instruction.opcode((width === 1 ? 160 : 240) + l).field(right.scalar, { width, signed: true });
-      return finish(width === 1 ? "ibt" : "iwt");
-    }
-    if ((li !== null && r !== null || l !== null && ri !== null) && (op3 === "MOVEB" || op3 === "MOVEW")) {
-      const store2 = li !== null;
-      const data = store2 ? li : l;
-      const pointer = store2 ? r : ri;
-      if (pointer > 11) {
-        throw frame.error("Indirect pointer register must be R0..R11.");
-      }
-      if (data !== 0) {
-        instruction.opcode((store2 ? 176 : 16) + data);
-      }
-      if (op3 === "MOVEB") {
-        instruction.opcode(61);
-      }
-      instruction.opcode((store2 ? 48 : 64) + pointer);
-      return finish("register-memory");
-    }
-    const load = l !== null;
-    const store = r !== null && li === null && left.indirect;
-    if (load || store) {
-      const operand = load ? right : left;
-      const reg = l ?? r;
-      const shortOp = load ? "LMS" : "SMS";
-      const longOp = load ? "LM" : "SM";
-      if (op3 === shortOp || op3 === longOp || op3 === "MOVE" || load && op3 === "LEA") {
-        if (op3 !== "LEA") {
-          instruction.opcode(load ? 61 : 62);
-        }
-        const short = op3 === shortOp;
-        instruction.opcode((short ? 160 : 240) + reg);
-        if (short) {
-          const address3 = frame.compileLink(operand.scalar);
-          instruction.field(linkBinary(">>", address3, linkConstant(1)), {
-            width: 1,
-            minimum: 0,
-            checks: [{ expression: address3, minimum: 0, maximum: 510, alignment: 2 }]
-          });
-        } else {
-          instruction.field(operand.scalar, { width: 2, minimum: 0 });
-        }
-        return finish(short ? "ram-short" : "ram-long");
-      }
-    }
-    throw frame.error(`Unsupported relocatable ${String(op3)} operand tuple.`);
-  }
-};
-
 // packages/plugin-snes/src/assets/assembly-formats.ts
-var registry3 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
+var registry2 = new AssetRegistry().registerImporter(rawImporter).registerImporter(jsonImporter).registerImporter(pngImporter).registerImporter(asepriteRasterImporter).registerImporter(waveImporter);
 var encoders = [
   ...withAudioEncoder(withImageEncoders(snesNativeEncoders)),
   rawEncoder,
   taggedRecordEncoder
 ];
 for (const encoder of encoders) {
-  registry3.registerEncoder(encoder);
+  registry2.registerEncoder(encoder);
 }
 var aliases = {
   "snes.tile.1bpp": ["1bpp"],
@@ -62557,7 +59283,7 @@ var anchorsOption = {
   summary: "Named byte offsets within the output",
   valueSyntax: "{ entry: $10 }"
 };
-var imageOptions2 = {
+var imageOptions = {
   anchors: anchorsOption,
   startByte: { summary: "First encoded tile byte of a bounded slice", valueSyntax: "$00" },
   byteLength: {
@@ -62575,7 +59301,7 @@ var audioOptions = {
 };
 var optionSchemaFor = (id2) => {
   if (id2.startsWith("snes.tile.")) {
-    return imageOptions2;
+    return imageOptions;
   }
   if (id2 === "snes.brr") {
     return audioOptions;
@@ -62619,7 +59345,7 @@ var snesAssetFormats = encoders.map((encoder) => ({
     return [];
   },
   convert: (source2, options, resources2) => {
-    const result = convertAsset(registry3, {
+    const result = convertAsset(registry2, {
       source: source2,
       format: encoder.id,
       options,
@@ -62908,14 +59634,14 @@ function parseSnesDirective(id2, { words }) {
       return { operation: "width", register: "index", wide: true };
     case "ca65.accu":
     case "ca65.index": {
-      const width = words.at(1)?.trim();
-      if (width !== "8" && width !== "16") {
-        throw new Error(`${keyword} requires an argument of 8 or 16, got: ${width ?? "<none>"}`);
+      const width2 = words.at(1)?.trim();
+      if (width2 !== "8" && width2 !== "16") {
+        throw new Error(`${keyword} requires an argument of 8 or 16, got: ${width2 ?? "<none>"}`);
       }
       return {
         operation: "width",
         register: family2 === "ca65.accu" ? "accumulator" : "index",
-        wide: width === "16"
+        wide: width2 === "16"
       };
     }
     case "ca65.smart":
@@ -64283,11 +61009,11 @@ var readExpressions = {
     }))
   ]
 };
-var isRecord27 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord22 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isChecksumMode = (value) => value === "asar" || value === "simple";
 var isBankCrossingHandler = (value) => typeof value === "function";
 var targetOptions = (configured) => {
-  const value = isRecord27(configured) ? configured : {};
+  const value = isRecord22(configured) ? configured : {};
   const checksumMode = value.checksumMode ?? "asar";
   if (!isChecksumMode(checksumMode)) {
     throw new Error("checksumMode must be 'asar' or 'simple'.");
@@ -64400,24 +61126,24 @@ var plugin = definePlugin({
           advance: (address3, amount) => snesRomAddressSpace.advance(address3, amount, mappingContext()),
           toOutputOffset: (address3) => snesRomAddressSpace.toOutputOffset(address3, mappingContext()),
           fromOutputOffset: (offset) => snesRomAddressSpace.fromOutputOffset(offset, mappingContext()),
-          validateWrite: (address3, width) => {
+          validateWrite: (address3, width2) => {
             const targetState = state.get(snesSessionStateKey);
             const normalized = snesRomAddressSpace.normalizeForWrite(address3, mappingContext());
             if (snesRomAddressSpace.toOutputOffset(normalized, mappingContext()) < 0) {
               return;
             }
-            if (targetState.bankCrossMode === "off" || width <= 1) {
+            if (targetState.bankCrossMode === "off" || width2 <= 1) {
               return;
             }
             const start = address3 & 16777215;
-            const end = start + width - 1 & 16777215;
+            const end = start + width2 - 1 & 16777215;
             const bankMask = targetState.bankCrossMode === "half" ? 2147450880 : 2147418112;
             if (((start ^ end) & bankMask) !== 0) {
               if (targetState.onBankCrossing) {
-                targetState.onBankCrossing(start, width);
+                targetState.onBankCrossing(start, width2);
                 return;
               }
-              const errorAddress = start + width & 16777215;
+              const errorAddress = start + width2 & 16777215;
               throw new Error(
                 `Ebank_border_crossed: A bank border was crossed, logical address $${errorAddress.toString(16).toUpperCase().padStart(6, "0")}.`
               );
@@ -64541,7 +61267,7 @@ var plugin = definePlugin({
           }
         },
         shouldEndifCloseInnermostWhile: ({ loopType, loopStartLine, ifStartLine }) => shouldEndifCloseInnermostWhile(loopType, loopStartLine, ifStartLine),
-        beforeWrite: ({ session, logicalAddress, width }) => {
+        beforeWrite: ({ session, logicalAddress, width: width2 }) => {
           const targetState = state.get(snesSessionStateKey);
           if (targetState.activeFreespaceStartOffset === null) {
             return;
@@ -64550,7 +61276,7 @@ var plugin = definePlugin({
           if (outputOffset < 0) {
             return;
           }
-          const endOffset = outputOffset + width - 1;
+          const endOffset = outputOffset + width2 - 1;
           targetState.activeFreespaceEndOffset = Math.max(
             targetState.activeFreespaceEndOffset ?? endOffset,
             endOffset
@@ -64602,6 +61328,3766 @@ var plugin = definePlugin({
   }
 });
 var assembler_default = plugin;
+
+// packages/game-secret-of-mana/src/boot-assembly.ts
+async function createBootEnvironment() {
+  const manager = new PluginManager();
+  const images = definePlugin({
+    manifest: {
+      id: "som.boot-data",
+      name: "Boot scene data",
+      version: "1.0.0",
+      apiVersion: PLUGIN_API_VERSION
+    },
+    activate(context) {
+      context.registerAssetFormat(bootPaletteFormat);
+      context.registerAssetFormat(bootTilemapFormat);
+    }
+  });
+  await manager.activatePlugins([{ plugin: assembler_default }, { plugin: images }]);
+  return manager.freeze();
+}
+function bootAssemblyFormat(environment) {
+  return {
+    id: "som.boot.assembly",
+    version: "1.0.0",
+    targets: ["snes.sfc"],
+    optionSchema: {
+      includes: {
+        summary: "Map overlay source and asset filenames to resources relative to the bank source."
+      }
+    },
+    resourcePaths: (options) => Object.values(bootIncludes(options)),
+    convert(source2, options, resources2) {
+      const files = /* @__PURE__ */ new Map();
+      for (const [name4, resource] of Object.entries(bootIncludes(options))) {
+        files.set(name4, resources2[resource].bytes);
+      }
+      const assembler = new Assembler({
+        environment,
+        target: "snes.sfc",
+        targetOptions: { checksumEnabled: false },
+        fileProvider: new MemoryAssemblyFileProvider(files),
+        collectSourceMetadata: false
+      });
+      try {
+        assembler.assembleSource(
+          new TextDecoder("utf-8", { fatal: true }).decode(source2.bytes),
+          "boot.asm"
+        );
+        return {
+          primaryOutput: "bytes",
+          outputs: { bytes: { bytes: Uint8Array.from(assembler.getBinaryOutput()) } }
+        };
+      } finally {
+        assembler.dispose();
+      }
+    }
+  };
+}
+function bootIncludes(options) {
+  const includes = options.includes ?? {};
+  if (Object.keys(options).some((key3) => key3 !== "includes") || typeof includes !== "object" || includes === null || Array.isArray(includes) || !Object.entries(includes).every(
+    ([name4, file]) => name4.length > 0 && typeof file === "string" && file.length > 0
+  )) {
+    throw new Error("Boot assembly includes must map filenames to resource paths.");
+  }
+  return includes;
+}
+
+// packages/assets/src/secret-of-mana/som-boss-background.ts
+function integer3(value, minimum, maximum) {
+  if (!Number.isInteger(value) || value < minimum || value > maximum) {
+    throw new Error(`Boss background value must be ${minimum}..${maximum}.`);
+  }
+  return value;
+}
+function decodeBossTilemap(source2, size) {
+  integer3(size, 1, 65535);
+  if (!source2.length) {
+    throw new Error("Missing boss tilemap storage tag.");
+  }
+  const tag = source2[0];
+  if (!tag) {
+    if (source2.length < size + 1) {
+      throw new Error("Truncated raw boss tilemap.");
+    }
+    return { data: source2.slice(1, size + 1), consumed: size + 1, tag };
+  }
+  const result = expandBossMask(source2.subarray(1), size);
+  return { ...result, consumed: result.consumed + 1, tag };
+}
+function encodeBossTilemap(data, tag = 1) {
+  integer3(data.length, 1, 65535);
+  integer3(tag, 0, 255);
+  const body = tag ? encodeBossMask(data) : data;
+  const result = new Uint8Array(body.length + 1);
+  result[0] = tag;
+  result.set(body, 1);
+  return result;
+}
+
+// packages/assets/src/secret-of-mana/som-dialogue-command.ts
+function encodeSomDialogueCommand(text4) {
+  const names = ["${boy}", "${girl}", "${sprite}"];
+  const index = names.indexOf(text4);
+  if (index >= 0) {
+    return { family: "party-name", bytes: Uint8Array.of(87, index) };
+  }
+  if (text4 === "${wait}") {
+    return { family: "wait", bytes: Uint8Array.of(40, 0) };
+  }
+  if (text4 === "${end}") {
+    return { family: "end", bytes: Uint8Array.of(0) };
+  }
+  const parameter = /^\${(wait|column):(0|[1-9]\d*)}$/.exec(text4);
+  if (parameter) {
+    const value = Number(parameter[2]);
+    if (!Number.isSafeInteger(value) || value > 255) {
+      throw new Error(`Dialogue ${parameter[1]} must fit one unsigned byte.`);
+    }
+    if (parameter[1] === "column") {
+      return { family: "column", bytes: Uint8Array.of(92, value) };
+    }
+    return { family: "wait", bytes: Uint8Array.of(40, value) };
+  }
+  const windows = /* @__PURE__ */ new Map([
+    ["${openDialogue}", 80],
+    ["${closeDialogue}", 81],
+    ["${clearDialogue}", 82]
+  ]);
+  const opcode = windows.get(text4);
+  if (opcode !== void 0) {
+    return { family: "text-window", bytes: Uint8Array.of(opcode) };
+  }
+  throw new Error(`Unsupported dialogue command token ${text4}.`);
+}
+
+// packages/assets/src/secret-of-mana/som-dialogue.ts
+var SOM_DIALOGUE_PAIR_COUNT = 61;
+var MAX_GLYPHS = 4096;
+var punctuation = /* @__PURE__ */ new Map([
+  [191, "."],
+  [192, ","],
+  [193, "/"],
+  [194, "'"],
+  [197, ":"],
+  [198, "-"],
+  [199, "%"],
+  [200, "!"],
+  [202, "?"]
+]);
+function readSomDialogueDictionary(bytes3) {
+  if (bytes3.length !== SOM_DIALOGUE_PAIR_COUNT * 2 || bytes3.some((byte) => byte < 128 || byte > 210)) {
+    throw new Error("SoM dialogue requires 61 pairs of ordinary font codes.");
+  }
+  return Array.from(
+    { length: SOM_DIALOGUE_PAIR_COUNT },
+    (_, i) => [bytes3[i * 2], bytes3[i * 2 + 1]]
+  );
+}
+function glyphText(byte) {
+  if (byte === 127) {
+    return "\n";
+  }
+  if (byte === 128) {
+    return " ";
+  }
+  if (byte >= 129 && byte <= 154) {
+    return String.fromCharCode(byte - 129 + 97);
+  }
+  if (byte >= 155 && byte <= 180) {
+    return String.fromCharCode(byte - 155 + 65);
+  }
+  if (byte >= 181 && byte <= 190) {
+    return String.fromCharCode(byte - 181 + 48);
+  }
+  return punctuation.get(byte) ?? `\\x${byte.toString(16).padStart(2, "0").toUpperCase()}`;
+}
+function expandSomDialogue(bytes3, dictionary) {
+  const output = [];
+  for (const byte of bytes3) {
+    let index;
+    if (byte >= 96 && byte <= 126) {
+      index = byte - 96;
+    } else if (byte >= 211) {
+      index = byte - 195;
+    }
+    if (index !== void 0) {
+      const pair = dictionary.at(index);
+      if (!pair) {
+        throw new Error(`Missing SoM dialogue pair ${index}.`);
+      }
+      output.push(...pair);
+    } else {
+      if (byte < 127) {
+        throw new Error(`Event/control byte ${byte.toString(16)} is outside a text span.`);
+      }
+      output.push(byte);
+    }
+  }
+  return Uint8Array.from(output);
+}
+function decodeSomDialogue(bytes3, dictionary) {
+  return [...expandSomDialogue(bytes3, dictionary)].map(glyphText).join("");
+}
+function parseGlyphs(text4) {
+  const inverse = new Map(
+    Array.from({ length: 84 }, (_, i) => i + 127).filter((byte) => !glyphText(byte).startsWith("\\")).map((byte) => [glyphText(byte), byte])
+  );
+  const bytes3 = [];
+  for (let offset = 0; offset < text4.length; ) {
+    if (text4[offset] === "\\") {
+      const match = /^\\x([\da-f]{2})/i.exec(text4.slice(offset));
+      if (!match) {
+        throw new Error(`Invalid dialogue escape at character ${offset}.`);
+      }
+      const byte = Number.parseInt(match[1], 16);
+      if (byte < 127 || byte > 210) {
+        throw new Error("Dialogue escapes must select an ordinary glyph or line break.");
+      }
+      bytes3.push(byte);
+      offset += 4;
+    } else {
+      const byte = inverse.get(text4[offset]);
+      if (byte === void 0) {
+        throw new Error(
+          `Unsupported dialogue character at ${offset}; use a verified glyph escape.`
+        );
+      }
+      bytes3.push(byte);
+      offset++;
+    }
+  }
+  if (bytes3.length > MAX_GLYPHS) {
+    throw new Error("Dialogue span exceeds the 4096-glyph authoring limit.");
+  }
+  return bytes3;
+}
+function validateLineGeometry(options) {
+  const { lineColumns, initialColumn } = options;
+  if (lineColumns === void 0) {
+    if (initialColumn !== void 0) {
+      throw new Error("Initial dialogue column requires a line capacity.");
+    }
+    return;
+  }
+  if (!Number.isSafeInteger(lineColumns) || lineColumns < 1 || lineColumns > 32) {
+    throw new Error("Dialogue line capacity must be an integer from 1 to 32 glyphs.");
+  }
+  if (initialColumn !== void 0 && (!Number.isSafeInteger(initialColumn) || initialColumn < 0 || initialColumn >= lineColumns)) {
+    throw new Error("Initial dialogue column must be within the supplied line capacity.");
+  }
+}
+function encodeSomDialogue(text4, dictionary, options = {}) {
+  const glyphs = parseGlyphs(text4);
+  validateLineGeometry(options);
+  if (options.literal !== void 0 && typeof options.literal !== "boolean") {
+    throw new Error("Dialogue literal policy must be boolean.");
+  }
+  if (options.literal === true) {
+    if (options.original?.some((byte) => byte < 127 || byte > 210)) {
+      throw new Error("Literal dialogue requires uncompressed native glyphs.");
+    }
+    if (options.byteLength !== void 0 && (!Number.isSafeInteger(options.byteLength) || options.byteLength < 0 || options.byteLength > MAX_GLYPHS)) {
+      throw new Error("Dialogue byte budget must be an integer from 0 to 4096.");
+    }
+    if (options.byteLength !== void 0 && glyphs.length !== options.byteLength) {
+      throw new Error(
+        `Literal dialogue cannot fit its exact ${options.byteLength}-byte glyph cells.`
+      );
+    }
+    return Uint8Array.from(glyphs);
+  }
+  const pairs = /* @__PURE__ */ new Map();
+  for (let code = 96; code <= 255; code++) {
+    if (code === 125) {
+      continue;
+    }
+    let index;
+    if (code <= 126) {
+      index = code - 96;
+    } else if (code >= 211) {
+      index = code - 195;
+    }
+    if (index === void 0) {
+      continue;
+    }
+    const pair = dictionary.at(index);
+    if (!pair) {
+      throw new Error(`Missing SoM dialogue pair ${index}.`);
+    }
+    const key3 = pair[0] | pair[1] << 8;
+    if (!pairs.has(key3)) {
+      pairs.set(key3, code);
+    }
+  }
+  let target = options.byteLength;
+  if (target !== void 0 && (!Number.isSafeInteger(target) || target < 0 || target > MAX_GLYPHS)) {
+    throw new Error("Dialogue byte budget must be an integer from 0 to 4096.");
+  }
+  if (options.original && decodeSomDialogue(options.original, dictionary) === text4) {
+    if (target !== void 0 && target !== options.original.length) {
+      throw new Error("Original dialogue disagrees with byte budget.");
+    }
+    return options.original.slice();
+  }
+  const columns2 = new Uint8Array(glyphs.length);
+  if (options.lineColumns !== void 0) {
+    let column = options.initialColumn ?? 0;
+    for (const [index, glyph] of glyphs.entries()) {
+      columns2[index] = column;
+      if (glyph === 127) {
+        column = 0;
+      } else {
+        column = (column + 1) % options.lineColumns;
+      }
+    }
+  }
+  const pairAt = (i) => {
+    if (i + 1 >= glyphs.length) {
+      return void 0;
+    }
+    if (options.lineColumns !== void 0 && columns2[i] === options.lineColumns - 1) {
+      return void 0;
+    }
+    return pairs.get(glyphs[i] | glyphs[i + 1] << 8);
+  };
+  if (target === void 0) {
+    const minimum = new Uint16Array(glyphs.length + 1);
+    for (let i = glyphs.length - 1; i >= 0; i--) {
+      minimum[i] = minimum[i + 1] + 1;
+      if (pairAt(i) !== void 0) {
+        minimum[i] = Math.min(minimum[i], minimum[i + 2] + 1);
+      }
+    }
+    target = minimum[0];
+  }
+  const width2 = target + 1, possible = new Uint8Array((glyphs.length + 1) * width2);
+  possible[glyphs.length * width2] = 1;
+  for (let i = glyphs.length - 1; i >= 0; i--) {
+    for (let count2 = 1; count2 <= target; count2++) {
+      if (possible[(i + 1) * width2 + count2 - 1] || pairAt(i) !== void 0 && possible[(i + 2) * width2 + count2 - 1]) {
+        possible[i * width2 + count2] = 1;
+      }
+    }
+  }
+  if (!possible[target]) {
+    throw new Error(
+      `Dialogue cannot fit its exact ${target}-byte ROM span; relocation or a different edit is required.`
+    );
+  }
+  const encoded = [];
+  for (let i = 0, remaining = target; i < glyphs.length; remaining--) {
+    const pair = pairAt(i);
+    if (pair !== void 0 && possible[(i + 2) * width2 + remaining - 1]) {
+      encoded.push(pair);
+      i += 2;
+    } else {
+      encoded.push(glyphs[i++]);
+    }
+  }
+  return Uint8Array.from(encoded);
+}
+function hexBytes(value) {
+  if (typeof value !== "string" || value.length > MAX_GLYPHS * 2 || value.length % 2 !== 0 || /[^\da-f]/i.test(value)) {
+    throw new Error("Invalid or oversized native dialogue hex.");
+  }
+  return Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+}
+function isRecord23(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function hasDialogueLayoutShape(value) {
+  return isRecord23(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && (value.anchors === void 0 || isRecord23(value.anchors)) && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
+    (segment) => isRecord23(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+      (slot) => isRecord23(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
+    ))
+  );
+}
+function readSomDialogueScriptLayout(value) {
+  if (!hasDialogueLayoutShape(value)) {
+    throw new Error("Invalid SoM dialogue-script layout.");
+  }
+  const dictionary = readSomDialogueDictionary(hexBytes(value.dictionaryHex));
+  let total = 0;
+  for (const [index, segment] of value.segments.entries()) {
+    if (index > 0 && segment.kind === value.segments[index - 1].kind) {
+      throw new Error("Dialogue segments must alternate raw/text.");
+    }
+    const bytes3 = hexBytes(segment.nativeHex);
+    if (!bytes3.length || bytes3.length > MAX_GLYPHS) {
+      throw new Error("Invalid dialogue segment size.");
+    }
+    if (segment.literal !== void 0 && segment.kind !== "text") {
+      throw new Error("Literal dialogue policy requires a text segment and boolean value.");
+    }
+    if (segment.encoding !== void 0 && segment.kind !== "text") {
+      throw new Error("Dialogue text encoding requires a text segment.");
+    }
+    if (segment.literal === true && bytes3.some((byte) => byte < 127 || byte > 210)) {
+      throw new Error("Literal dialogue requires uncompressed native glyphs.");
+    }
+    if (segment.kind === "text") {
+      validateLineGeometry(segment);
+      if (segment.encoding === "credits") {
+        if (segment.literal !== void 0) {
+          throw new Error("Credits text cannot use the ordinary literal-glyph policy.");
+        }
+        encodeCreditsText(decodeCreditsText(bytes3), segment);
+      } else if (segment.encoding === "legacy-japanese") {
+        if (segment.literal !== void 0) {
+          throw new Error("Legacy Japanese text cannot use the ordinary literal-glyph policy.");
+        }
+        validateLegacyJapaneseGlyphs(bytes3, segment);
+      } else {
+        parseGlyphs(decodeSomDialogue(bytes3, dictionary));
+      }
+    } else if (segment.lineColumns !== void 0 || segment.initialColumn !== void 0) {
+      throw new Error("Raw dialogue commands cannot carry text geometry.");
+    }
+    if (segment.commands !== void 0) {
+      if (segment.kind !== "raw" || segment.commands.length > bytes3.length) {
+        throw new Error("Named dialogue commands require a bounded raw segment.");
+      }
+      let end = 0;
+      for (const slot of segment.commands) {
+        if (!Number.isSafeInteger(slot.offset) || slot.offset < end) {
+          throw new Error("Invalid or overlapping dialogue command slot.");
+        }
+        const command = encodeSomDialogueCommand(slot.token);
+        end = slot.offset + command.bytes.length;
+        if (end > bytes3.length || !command.bytes.every((byte, i) => byte === bytes3[slot.offset + i])) {
+          throw new Error("Named dialogue command disagrees with its native bytes.");
+        }
+      }
+    }
+    total += bytes3.length;
+  }
+  if (total > 65536) {
+    throw new Error("Dialogue script exceeds one ROM bank.");
+  }
+  byteAnchorRegions(value.anchors, total);
+  return value;
+}
+function decodeCreditsText(bytes3) {
+  if (bytes3.some(
+    (byte) => byte !== 32 && byte !== 46 && byte !== 127 && (byte < 65 || byte > 90)
+  )) {
+    throw new Error("Unsupported credits glyph or embedded credits control.");
+  }
+  return [...bytes3].map((byte) => byte === 127 ? "\n" : String.fromCharCode(byte)).join("");
+}
+function encodeCreditsText(text4, geometry, byteLength) {
+  if (/[^\n .A-Z]/.test(text4) || text4.length > MAX_GLYPHS) {
+    throw new Error("Credits text supports uppercase letters, spaces, periods and row breaks.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (const character of text4) {
+    if (character === "\n") {
+      column = 0;
+    } else if (++column > (geometry.lineColumns ?? 32)) {
+      throw new Error("Credits text exceeds its tile row.");
+    }
+  }
+  if (byteLength !== void 0 && text4.length !== byteLength) {
+    throw new Error(`Credits text cannot fit its exact ${byteLength}-byte cells.`);
+  }
+  return Uint8Array.from(
+    { length: text4.length },
+    (_, index) => text4[index] === "\n" ? 127 : text4.charCodeAt(index)
+  );
+}
+function validateLegacyJapaneseGlyphs(bytes3, geometry) {
+  if (bytes3.length > MAX_GLYPHS) {
+    throw new Error("Legacy Japanese text exceeds the dialogue span limit.");
+  }
+  let column = geometry.initialColumn ?? 0;
+  for (let index = 0; index < bytes3.length; index++) {
+    const byte = bytes3[index];
+    if (byte >= 128) {
+      column++;
+      continue;
+    }
+    if (byte < 96 || byte > 111) {
+      throw new Error("Legacy Japanese controls must stay outside glyph spans.");
+    }
+    const count2 = byte < 104 ? byte - 95 : (byte & 3) + 1;
+    index += count2;
+    if (index >= bytes3.length) {
+      throw new Error("Truncated legacy Japanese glyph shift.");
+    }
+    column += count2;
+  }
+  if (geometry.lineColumns !== void 0 && column > geometry.lineColumns) {
+    throw new Error("Legacy Japanese text exceeds its glyph columns.");
+  }
+}
+function encodeLegacyJapaneseText(text4, geometry, byteLength) {
+  const tokens = text4.match(/\\x[\da-f]{2}/gi) ?? [];
+  if (tokens.length * 4 !== text4.length) {
+    throw new Error("Legacy Japanese text requires \\xHH byte escapes.");
+  }
+  const bytes3 = Uint8Array.from(tokens, (token) => Number.parseInt(token.slice(2), 16));
+  validateLegacyJapaneseGlyphs(bytes3, geometry);
+  if (byteLength !== void 0 && bytes3.length !== byteLength) {
+    throw new Error(`Legacy Japanese text cannot fit its exact ${byteLength}-byte span.`);
+  }
+  return bytes3;
+}
+function rawParts(segment, index) {
+  const native = hexBytes(segment.nativeHex), parts2 = [];
+  let cursor = 0, opaque = 0;
+  for (const slot of segment.commands ?? []) {
+    if (slot.offset > cursor) {
+      parts2.push({
+        marker: `{raw:${index}:${opaque++}}`,
+        bytes: native.slice(cursor, slot.offset)
+      });
+    }
+    const bytes3 = encodeSomDialogueCommand(slot.token).bytes;
+    parts2.push({ marker: slot.token, bytes: bytes3, slot });
+    cursor = slot.offset + bytes3.length;
+  }
+  if (cursor < native.length) {
+    let marker = `{raw:${index}}`;
+    if (segment.commands?.length) {
+      marker = `{raw:${index}:${opaque}}`;
+    }
+    parts2.push({ marker, bytes: native.slice(cursor) });
+  }
+  return parts2;
+}
+function packSomDialogueScript(source2, layout2, sizing = "fixed") {
+  if (!["fixed", "variable"].includes(sizing)) {
+    throw new Error("Invalid dialogue field sizing policy.");
+  }
+  if (source2.some((byte) => byte > 127)) {
+    throw new Error("SoM dialogue source must be ASCII.");
+  }
+  readSomDialogueScriptLayout(layout2);
+  const dictionary = readSomDialogueDictionary(hexBytes(layout2.dictionaryHex));
+  let text4 = new TextDecoder().decode(source2).replaceAll("\r\n", "\n");
+  if (text4.includes("\r")) {
+    throw new Error("Bare carriage returns are not dialogue line breaks.");
+  }
+  if (layout2.segments.at(-1)?.kind === "raw" && text4.endsWith("\n")) {
+    text4 = text4.slice(0, -1);
+  }
+  const chunks = [], segments = [];
+  let cursor = 0, raw = 0, nativePreserved = true, originalOffset = 0, outputOffset = 0;
+  for (const segment of layout2.segments) {
+    const original = hexBytes(segment.nativeHex);
+    const firstChunk = chunks.length;
+    if (segment.kind === "raw") {
+      const index = raw++, legacy = `{raw:${index}}`;
+      if (text4.startsWith(legacy, cursor)) {
+        cursor += legacy.length;
+        chunks.push(original);
+      } else {
+        for (const part of rawParts(segment, index)) {
+          if (!part.slot) {
+            if (!text4.startsWith(part.marker, cursor)) {
+              throw new Error(`Missing or reordered command marker ${part.marker}.`);
+            }
+            cursor += part.marker.length;
+            chunks.push(part.bytes);
+            continue;
+          }
+          const match = /^\${[^{}]+}/.exec(text4.slice(cursor));
+          if (!match) {
+            throw new Error(`Missing dialogue command ${part.slot.token}.`);
+          }
+          const command = encodeSomDialogueCommand(match[0]), expected = encodeSomDialogueCommand(part.slot.token);
+          if (command.family !== expected.family || command.bytes.length !== part.bytes.length) {
+            throw new Error("Dialogue command edit changed its admitted family or width.");
+          }
+          const preserved2 = command.bytes.every((byte, i) => byte === part.bytes[i]);
+          if (part.slot.editable === false && !preserved2) {
+            throw new Error("Dialogue command slot is read-only.");
+          }
+          nativePreserved &&= preserved2;
+          chunks.push(command.bytes);
+          cursor += match[0].length;
+        }
+      }
+    } else {
+      const boundaries = [text4.indexOf("{raw:", cursor), text4.indexOf("${", cursor)].filter(
+        (index) => index >= 0
+      );
+      const end = boundaries.length ? Math.min(...boundaries) : text4.length;
+      let byteLength;
+      if (sizing === "fixed" || segment.literal === true) {
+        byteLength = original.length;
+      }
+      let encoded;
+      if (segment.encoding === "credits") {
+        encoded = encodeCreditsText(text4.slice(cursor, end), segment, byteLength);
+      } else if (segment.encoding === "legacy-japanese") {
+        encoded = encodeLegacyJapaneseText(text4.slice(cursor, end), segment, byteLength);
+      } else {
+        encoded = encodeSomDialogue(text4.slice(cursor, end), dictionary, {
+          original,
+          byteLength,
+          lineColumns: segment.lineColumns,
+          initialColumn: segment.initialColumn,
+          literal: segment.literal
+        });
+      }
+      nativePreserved &&= encoded.length === original.length && encoded.every((byte, index) => byte === original[index]);
+      chunks.push(encoded);
+      cursor = end;
+    }
+    const emitted = chunks.slice(firstChunk);
+    const length = emitted.reduce((sum, chunk2) => sum + chunk2.length, 0);
+    let position = 0;
+    const preserved = length === original.length && emitted.every((chunk2) => {
+      const matches = chunk2.every((byte, index) => byte === original[position + index]);
+      position += chunk2.length;
+      return matches;
+    });
+    segments.push({
+      kind: segment.kind,
+      originalOffset,
+      originalLength: original.length,
+      offset: outputOffset,
+      length,
+      preserved
+    });
+    originalOffset += original.length;
+    outputOffset += length;
+  }
+  if (cursor !== text4.length) {
+    throw new Error("Unexpected text after the final command marker.");
+  }
+  const bytes3 = new Uint8Array(chunks.reduce((sum, chunk2) => sum + chunk2.length, 0));
+  if (bytes3.length > 65536) {
+    throw new Error("Packed dialogue script exceeds one ROM bank.");
+  }
+  let offset = 0;
+  for (const chunk2 of chunks) {
+    bytes3.set(chunk2, offset);
+    offset += chunk2.length;
+  }
+  return { bytes: bytes3, segments, nativePreserved, fixedFieldOffsets: sizing === "fixed" };
+}
+function convertSomDialogueScript(source2, options, resources2) {
+  if (typeof options.layout !== "string" || !Object.hasOwn(resources2, options.layout)) {
+    throw new Error("Dialogue layout resource is required.");
+  }
+  const layout2 = readSomDialogueScriptLayout(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(resources2[options.layout].bytes))
+  );
+  const result = packSomDialogueScript(source2.bytes, layout2);
+  const regions = byteAnchorRegions(layout2.anchors, result.bytes.length);
+  const output = {
+    bytes: result.bytes,
+    mediaType: "application/octet-stream",
+    ...regions.length ? { regions } : {},
+    metadata: {
+      nativePreserved: result.nativePreserved,
+      fixedFieldOffsets: result.fixedFieldOffsets
+    }
+  };
+  return { primaryOutput: "script", outputs: { script: output } };
+}
+
+// packages/assets/src/secret-of-mana/som-room-composition.ts
+var LIMITATION = "Background geometry only; omits actors, BG3, camera, mutable clones and color math.";
+var DISPLAY_LIMITATION = "Initial BG1/BG2 and backdrop at room origin; omits actors, BG3, camera, mutable clones and live display effects.";
+function somRoomPaletteColor(word2, transparent) {
+  integer2(word2, "Room palette word", 0, 65535);
+  if (transparent) {
+    return [0, 0, 0, 0];
+  }
+  return [
+    Math.floor((word2 & 31) * 255 / 31),
+    Math.floor((word2 >>> 5 & 31) * 255 / 31),
+    Math.floor((word2 >>> 10 & 31) * 255 / 31),
+    255
+  ];
+}
+function somRoomPaletteWord(before, color) {
+  integer2(before, "Room palette word", 0, 65535);
+  if (color.length !== 4 || color[3] !== 255) {
+    throw new Error("Room palette edits require opaque RGB8.");
+  }
+  let word2 = before & 32768;
+  for (let channel = 0; channel < 3; channel++) {
+    const value = integer2(color[channel], "Room palette channel", 0, 255), native = Math.round(value * 31 / 255);
+    if (Math.floor(native * 255 / 31) !== value) {
+      throw new Error(`RGB channel ${value} is not exactly room BGR555 representable.`);
+    }
+    word2 |= native << channel * 5;
+  }
+  return word2;
+}
+function physicalGraphics(graphics2, mask) {
+  if (typeof graphics2 !== "string" || !graphics2.length || graphics2.length > 32768 * 2 || graphics2.length % 64 || !/^[\da-f]+$/i.test(graphics2)) {
+    throw new Error("Invalid or oversized planar room graphics.");
+  }
+  if (typeof mask !== "string" || mask.length !== graphics2.length || !/^(?:00|01)+$/.test(mask)) {
+    throw new Error("Preview graphics require a matching physical-coverage mask.");
+  }
+  const bytes3 = new Uint8Array(graphics2.length / 2), known4 = new Uint8Array(bytes3.length);
+  for (let offset = 0; offset < bytes3.length; offset++) {
+    bytes3[offset] = Number.parseInt(graphics2.slice(offset * 2, offset * 2 + 2), 16);
+    known4[offset] = mask.charCodeAt(offset * 2 + 1) - 48;
+  }
+  return { bytes: bytes3, known: known4 };
+}
+function composeSomRoom(room, preview, story) {
+  if (room.format !== "som.room" || room.version !== 1 || preview.format !== "som.room.preview" || preview.version !== 1) {
+    throw new Error("Unsupported room composition inputs.");
+  }
+  if (!Array.isArray(room.header) || room.header.length !== 8) {
+    throw new Error("Room header requires eight bytes.");
+  }
+  room.header.forEach((value) => integer2(value, "Room header byte", 0, 255));
+  integer2(room.pieces.length, "Room piece count", 0, 65536);
+  const key3 = `${room.header[0] & 63}:${room.header[2]}:${room.header[1] & 127}`;
+  if (!Object.hasOwn(preview.tilesets, key3)) {
+    throw new Error(`Preview resources do not contain tileset ${key3}.`);
+  }
+  const assets = preview.tilesets[key3], states = { ...room.previewStory, ...story }, pieces = [];
+  const display = preview.display;
+  if (display !== void 0) {
+    if (display.selector !== (room.header[5] & 63)) {
+      throw new Error("Room preview display does not match the selected native configuration.");
+    }
+    integer2(display.mainLayers, "Room main-screen mask", 0, 255);
+    integer2(display.subLayers, "Room sub-screen mask", 0, 255);
+    integer2(display.mosaic ?? 0, "Room mosaic", 0, 255);
+    integer2(display.colorMath, "Room color math", 0, 255);
+    integer2(display.backdrop, "Room backdrop word", 0, 65535);
+  }
+  let columns2 = 0, rows2 = 0, placementWork = 0;
+  for (const [sourceIndex, piece] of room.pieces.entries()) {
+    integer2(piece.variable, "Story variable", 0, 255);
+    integer2(piece.minimum, "Story minimum", 0, 15);
+    integer2(piece.maximum, "Story maximum", piece.minimum, 15);
+    const value = integer2(states[piece.variable], `Preview story ${piece.variable}`, 0, 255);
+    if (value < piece.minimum || value > piece.maximum) {
+      continue;
+    }
+    integer2(piece.x, "Piece x", 0, 127);
+    integer2(piece.y, "Piece y", 0, 127);
+    integer2(piece.layer, "Piece layer", 1, 2);
+    integer2(piece.layout, "Layout id", 1, 1023);
+    const layout2 = Object.hasOwn(preview.layouts, piece.layout) ? preview.layouts[piece.layout] : void 0;
+    if (!layout2) {
+      throw new Error("Missing or incomplete layout preview.");
+    }
+    integer2(layout2.width, "Layout width", 1, 128);
+    integer2(layout2.height, "Layout height", 1, 128);
+    const area = layout2.width * layout2.height;
+    if (!Array.isArray(layout2.tiles) || layout2.tiles.length !== area) {
+      throw new Error("Missing or incomplete layout preview.");
+    }
+    columns2 = Math.max(columns2, piece.x + layout2.width);
+    rows2 = Math.max(rows2, piece.y + layout2.height);
+    if (columns2 > 128 || rows2 > 128) {
+      throw new Error("Room pieces exceed the native 128-tile layer bounds.");
+    }
+    placementWork = boundedSum(
+      placementWork,
+      area * 256,
+      ASSET_LIMITS.renderPixels,
+      "Room placement work"
+    );
+    layout2.tiles.forEach((tile) => integer2(tile, "Static metatile id", 0, 191));
+    pieces.push({ ...piece, sourceIndex, width: layout2.width, height: layout2.height });
+  }
+  if (!pieces.length) {
+    throw new Error("No active room pieces in this preview state.");
+  }
+  const width2 = columns2 * 16, height2 = rows2 * 16;
+  rasterArea(width2, height2, "Room composition", ASSET_LIMITS.interchangeSide);
+  const maps = [
+    new Int16Array(columns2 * rows2).fill(-1),
+    new Int16Array(columns2 * rows2).fill(-1)
+  ];
+  for (const piece of pieces) {
+    const layout2 = preview.layouts[piece.layout], map = maps[piece.layer - 1];
+    for (let y = 0; y < piece.height; y++) {
+      map.set(
+        layout2.tiles.slice(y * piece.width, (y + 1) * piece.width),
+        (piece.y + y) * columns2 + piece.x
+      );
+    }
+  }
+  const { bytes: graphics2, known: graphicsKnown } = physicalGraphics(
+    assets.graphics,
+    assets.graphicsKnown
+  );
+  if (!Array.isArray(assets.colors) || assets.colors.length !== 128 || !Array.isArray(assets.layerWords) || assets.layerWords.length !== 2) {
+    throw new Error("Incomplete palette/metatile preview.");
+  }
+  const paletteWords = Uint16Array.from(
+    assets.colors,
+    (word2) => integer2(word2, "Palette word", 0, 65535)
+  ), palette = Array.from(
+    paletteWords,
+    (word2, index) => somRoomPaletteColor(word2, index % 16 === 0)
+  );
+  for (const words of assets.layerWords) {
+    if (!Array.isArray(words) || words.length !== 768) {
+      throw new Error("Incomplete metatile preview.");
+    }
+    words.forEach((word2) => integer2(word2, "Metatile word", 0, 65535));
+  }
+  const tiles = decodePlanarTiles(graphics2, 4).map((tile) => Uint8Array.from(tile.flat())), passOrder = [
+    [2, 0],
+    [1, 0],
+    [2, 1],
+    [1, 1]
+  ];
+  const passes = passOrder.map(([layer, priority]) => {
+    const cells = [], map = maps[layer - 1], words = assets.layerWords[layer - 1];
+    for (let position = 0; position < map.length; position++) {
+      const metatile = map[position];
+      if (metatile < 0) {
+        continue;
+      }
+      for (let quadrant = 0; quadrant < 4; quadrant++) {
+        const word2 = words[metatile * 4 + quadrant];
+        if ((word2 >>> 13 & 1) !== priority) {
+          continue;
+        }
+        const tile = word2 & 1023, offset = tile * 32;
+        if (offset + 32 > graphics2.length) {
+          throw new Error("Preview references uncaptured graphics.");
+        }
+        if (!graphicsKnown.subarray(offset, offset + 32).every((byte) => byte === 1)) {
+          throw new Error("Preview references unknown physical graphics bytes.");
+        }
+        cells.push({
+          x: position % columns2 * 16 + quadrant % 2 * 8,
+          y: Math.floor(position / columns2) * 16 + (quadrant >>> 1) * 8,
+          metatile,
+          word: word2,
+          tile,
+          palette: word2 >>> 10 & 7,
+          flipX: !!(word2 & 16384),
+          flipY: !!(word2 & 32768)
+        });
+      }
+    }
+    return { layer, priority, cells };
+  });
+  return {
+    width: width2,
+    height: height2,
+    tileset: key3,
+    activePieces: pieces,
+    metatiles: maps,
+    passes,
+    ...display === void 0 ? {} : { display: { ...display } },
+    graphics: graphics2,
+    graphicsKnown,
+    tiles,
+    paletteWords,
+    palette,
+    provenance: structuredClone(preview.provenance),
+    limitation: display === void 0 ? LIMITATION : DISPLAY_LIMITATION
+  };
+}
+
+// packages/assets/src/secret-of-mana/som-room-assets.ts
+function isRecord24(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isRoomEntity(value) {
+  return isRecord24(value);
+}
+function isRoomPiece(value) {
+  return isRecord24(value);
+}
+function isRoomPreview(value) {
+  return isRecord24(value) && value.format === "som.room.preview" && value.version === 1 && isRecord24(value.tilesets) && isRecord24(value.layouts) && (value.display === void 0 || isRecord24(value.display));
+}
+function isRoomAsset(value) {
+  return isRecord24(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
+}
+function integer4(value, maximum, name4) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maximum) {
+    fail(`${name4} must be 0..${maximum}.`);
+  }
+  return value;
+}
+function parseRoomAsset(source2) {
+  equal(source2.mediaType, "application/json", "Room source must be JSON.");
+  const parsed = JSON.parse(new TextDecoder().decode(source2.bytes));
+  if (!isRecord24(parsed)) {
+    fail("Room source must be a JSON object.");
+  }
+  equal(parsed.format, "som.room");
+  equal(parsed.version, 1);
+  integer4(parsed.id, 510, "room id");
+  invariant(
+    Array.isArray(parsed.header) && parsed.header.length === 8,
+    "Room header requires eight bytes."
+  );
+  for (const byte of parsed.header) {
+    integer4(byte, 255, "header byte");
+  }
+  for (const key3 of ["entities", "pieces", "triggers"]) {
+    invariant(Array.isArray(parsed[key3]), `Missing room ${key3}.`);
+  }
+  if (!isRoomAsset(parsed)) {
+    fail("Room entities, pieces, and triggers must match the room record.");
+  }
+  return parsed;
+}
+function parseRoomPreview(bytes3) {
+  const parsed = JSON.parse(new TextDecoder().decode(bytes3));
+  if (!isRecord24(parsed)) {
+    fail("Room preview resource must be a JSON object.");
+  }
+  equal(parsed.format, "som.room.preview");
+  equal(parsed.version, 1);
+  if (!isRoomPreview(parsed)) {
+    fail("Room preview resource must include tileset and layout records.");
+  }
+  return parsed;
+}
+function condition(record7) {
+  const variable = integer4(record7.variable, 255, "story variable");
+  const minimum = integer4(record7.minimum, 15, "story minimum"), maximum = integer4(record7.maximum, 15, "story maximum");
+  invariant(minimum <= maximum, "Story range is reversed.");
+  return [variable, minimum << 4 | maximum];
+}
+function encodeRoomSection(room, section) {
+  invariant(
+    ["objects", "assembly", "triggers"].includes(section),
+    "Room section must be objects, assembly or triggers."
+  );
+  const bytes3 = [];
+  if (section === "objects") {
+    bytes3.push(...room.header);
+    for (const entity of room.entities) {
+      const flags = integer4(entity.flags, 255, "entity flags");
+      equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
+      const event = integer4(entity.event, 4095, "entity event");
+      bytes3.push(
+        ...condition(entity),
+        integer4(entity.x, 127, "entity x") | (flags & 64) << 1,
+        integer4(entity.y, 127, "entity y") | flags & 128,
+        integer4(entity.orientationAndLayer, 255, "orientation/layer byte"),
+        integer4(entity.entity, 255, "entity id"),
+        event & 255,
+        integer4(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
+      );
+    }
+  } else if (section === "assembly") {
+    let layer = 1;
+    for (const piece of room.pieces) {
+      if (piece.marker !== void 0) {
+        invariant(piece.marker === 254 || piece.marker === 255, "Layer marker must be FE or FF.");
+        bytes3.push(piece.marker);
+        layer = piece.marker - 253;
+      }
+      equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      const predicate = condition(piece);
+      invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
+      const layout2 = integer4(piece.layout, 1023, "layout id");
+      invariant(layout2 > 0, "Native layout IDs are one-based.");
+      bytes3.push(
+        ...predicate,
+        layout2 & 255,
+        integer4(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
+        integer4(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
+      );
+    }
+  } else {
+    for (const trigger of room.triggers) {
+      integer4(trigger, 65535, "packed trigger word");
+      bytes3.push(trigger & 255, trigger >>> 8);
+    }
+  }
+  const owner = room.sections?.[section];
+  invariant(
+    owner && Number.isInteger(owner.address) && Number.isInteger(owner.bytes),
+    "Missing fixed section ownership."
+  );
+  equal(
+    bytes3.length,
+    owner.bytes,
+    "Room edit changes its fixed ROM extent; relocation is required."
+  );
+  return Uint8Array.from(bytes3);
+}
+function convertRoomAsset(source2, options) {
+  const room = parseRoomAsset(source2);
+  const outputs = {};
+  for (const section of ["objects", "assembly", "triggers"]) {
+    outputs[section] = { bytes: encodeRoomSection(room, section) };
+  }
+  const selected2 = options.section;
+  invariant(
+    typeof selected2 === "string" && Object.hasOwn(outputs, selected2),
+    "Select a room section."
+  );
+  return { primaryOutput: selected2, outputs };
+}
+
+// packages/assets/src/interchange.ts
+var VIEW = "uttori-view:";
+var ROLE = "uttori-role:";
+var SET = "uttori-tileset:";
+var TAG = "uttori-timeline:";
+function interchangeCapabilities(...profiles) {
+  if (!profiles.length) {
+    throw new Error("Interchange requires explicit capability profiles.");
+  }
+  return {
+    pixelEdits: profiles.every((profile) => profile.pixelEdits),
+    paletteEdits: profiles.every((profile) => profile.paletteEdits),
+    tileReferences: profiles.every((profile) => profile.tileReferences),
+    previewTimeline: profiles.every((profile) => profile.previewTimeline)
+  };
+}
+var interchangeIdentity = Object.freeze({
+  view: (identity3) => VIEW + identity3,
+  role: (identity3) => ROLE + identity3,
+  tileset: (identity3) => SET + identity3,
+  timeline: (identity3) => TAG + identity3
+});
+function id(value, prefix) {
+  if (!value?.startsWith(prefix) || value.length <= prefix.length || value.length > 1024 + prefix.length) {
+    throw new Error(`Missing or invalid interchange identity ${prefix}.`);
+  }
+  return value.slice(prefix.length);
+}
+function inventory(document2) {
+  const sets = /* @__PURE__ */ new Map(), setIds = /* @__PURE__ */ new Map(), views = /* @__PURE__ */ new Map(), tileIds = /* @__PURE__ */ new Map();
+  const seenSets = /* @__PURE__ */ new Set();
+  let bytes3 = 0;
+  for (const set of document2.tilesets) {
+    const setId = id(set.userData, SET);
+    if (seenSets.has(setId)) {
+      throw new Error(`Duplicate tileset identity ${setId}.`);
+    }
+    seenSets.add(setId);
+    sets.set(set.id, set);
+    setIds.set(set.id, setId);
+    const ids = [], area = set.tileWidth * set.tileHeight;
+    for (let tile = 0; tile < set.tileCount; tile++) {
+      if (set.flags & 4 && tile === 0) {
+        if (set.tileData[tile]?.startsWith(VIEW) || set.indexes.subarray(0, area).some((slot) => slot !== document2.transparentIndex)) {
+          throw new Error("Interchange empty tile acquired native identity or artwork.");
+        }
+        ids.push(null);
+        continue;
+      }
+      const viewId = id(set.tileData[tile], VIEW);
+      if (views.has(viewId)) {
+        throw new Error(`Duplicate view identity ${viewId}.`);
+      }
+      ids.push(viewId);
+      bytes3 = boundedSum(bytes3, area, ASSET_LIMITS.decodedBytes, "Interchange view pixels");
+      views.set(viewId, {
+        id: viewId,
+        width: set.tileWidth,
+        height: set.tileHeight,
+        indexes: set.indexes.slice(tile * area, (tile + 1) * area)
+      });
+    }
+    tileIds.set(set.id, ids);
+  }
+  return { sets, setIds, views, tileIds };
+}
+function roles(document2) {
+  const result = /* @__PURE__ */ new Map();
+  document2.layers.forEach((layer, index) => {
+    const role = id(layer.userData, ROLE);
+    if (result.has(role)) {
+      throw new Error(`Duplicate role identity ${role}.`);
+    }
+    result.set(role, index);
+  });
+  return result;
+}
+function cellValue(payload, set, ids, offset, transforms) {
+  const word2 = payload.cells[offset];
+  if (!(set.flags & 4) && word2 === 4294967295) {
+    return null;
+  }
+  const view = ids.at((word2 & payload.idMask) >>> 0);
+  if (view === null) {
+    return null;
+  }
+  if (view === void 0) {
+    throw new Error("Interchange occurrence has no known view.");
+  }
+  for (const [name4, mask] of [
+    ["flipX", payload.flipXMask],
+    ["flipY", payload.flipYMask],
+    ["diagonal", payload.diagonalMask]
+  ]) {
+    if (word2 & mask && !transforms.includes(name4)) {
+      throw new Error(`View ${view}: unsupported native transform ${name4}.`);
+    }
+  }
+  return JSON.stringify([
+    view,
+    !!(word2 & payload.flipXMask),
+    !!(word2 & payload.flipYMask),
+    !!(word2 & payload.diagonalMask)
+  ]);
+}
+function compareTilemap(beforeCel, before, oldSet, oldIds, afterCel, after, newSet, newIds, transforms) {
+  if (oldSet.tileWidth !== newSet.tileWidth || oldSet.tileHeight !== newSet.tileHeight || before && before.kind !== "tilemap" || after && after.kind !== "tilemap") {
+    throw new Error("Interchange tile dimensions or occurrence kind changed.");
+  }
+  const oldMap = before?.kind === "tilemap" ? before : void 0, newMap = after?.kind === "tilemap" ? after : void 0;
+  const at = (cel, map, set, ids, x, y) => {
+    if (!cel || !map) {
+      return null;
+    }
+    const column = (x - cel.x) / set.tileWidth, row = (y - cel.y) / set.tileHeight;
+    if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0 || column >= map.columns || row >= map.rows) {
+      return null;
+    }
+    return cellValue(map, set, ids, row * map.columns + column, transforms);
+  };
+  const compare = (cel, map, set, ids, otherCel, otherMap, otherSet, otherIds) => {
+    if (!cel || !map) {
+      return;
+    }
+    for (let offset = 0; offset < map.cells.length; offset++) {
+      const value = cellValue(map, set, ids, offset, transforms);
+      if (value === null) {
+        continue;
+      }
+      const x = cel.x + offset % map.columns * set.tileWidth, y = cel.y + Math.floor(offset / map.columns) * set.tileHeight;
+      if (value !== at(otherCel, otherMap, otherSet, otherIds, x, y)) {
+        throw new Error("Read-only interchange tile references, offsets or flips changed.");
+      }
+    }
+  };
+  compare(beforeCel, oldMap, oldSet, oldIds, afterCel, newMap, newSet, newIds);
+  compare(afterCel, newMap, newSet, newIds, beforeCel, oldMap, oldSet, oldIds);
+}
+function compareRaster(beforeCel, before, afterCel, after, transparent) {
+  if (before && before.kind !== "raster" || after && after.kind !== "raster") {
+    throw new Error("Read-only raster occurrence kind changed.");
+  }
+  const oldRaster = before?.kind === "raster" ? before : void 0, newRaster = after?.kind === "raster" ? after : void 0;
+  const compare = (cel, image, otherCel, other) => {
+    if (!cel || !image) {
+      return;
+    }
+    for (let offset = 0; offset < image.indexes.length; offset++) {
+      const slot = image.indexes[offset];
+      if (slot === transparent) {
+        continue;
+      }
+      const x = cel.x + offset % image.width, y = cel.y + Math.floor(offset / image.width);
+      const ox = x - (otherCel?.x ?? 0), oy = y - (otherCel?.y ?? 0);
+      if (!other || !otherCel || ox < 0 || oy < 0 || ox >= other.width || oy >= other.height || other.indexes[oy * other.width + ox] !== slot) {
+        throw new Error("Read-only derived raster preview pixels or geometry changed.");
+      }
+    }
+  };
+  compare(beforeCel, oldRaster, afterCel, newRaster);
+  compare(afterCel, newRaster, beforeCel, oldRaster);
+}
+var timelineTags = (document2) => document2.tags.map(
+  (tag) => JSON.stringify([id(tag.userData, TAG), tag.from, tag.to, tag.direction, tag.repeat])
+).toSorted();
+function inspectTilemapInterchange(baseline, after) {
+  const before = baseline.document;
+  validateAsepriteDocument(before);
+  validateAsepriteDocument(after);
+  validateIndexedOwnership(baseline.ownership);
+  if (before.width !== after.width || before.height !== after.height || before.transparentIndex !== after.transparentIndex || before.frames.length !== after.frames.length || before.exportId !== after.exportId) {
+    throw new Error("Interchange canvas, transparency, timeline or export identity changed.");
+  }
+  const oldInventory = inventory(before), newInventory = inventory(after), oldRoles = roles(before), newRoles = roles(after);
+  if (oldInventory.views.size !== baseline.ownership.views.length || newInventory.views.size !== oldInventory.views.size || newInventory.sets.size !== oldInventory.sets.size || oldRoles.size !== newRoles.size) {
+    throw new Error("Interchange owner, view, tileset or role inventory changed.");
+  }
+  for (const view of baseline.ownership.views) {
+    const exported = oldInventory.views.get(view.id);
+    if (!exported || exported.width !== view.width || exported.height !== view.height || exported.indexes.some((slot, i) => slot !== view.indexes[i]) || !newInventory.views.has(view.id)) {
+      throw new Error(`Inconsistent private export or missing view ${view.id}.`);
+    }
+  }
+  const oldResolved = resolveAsepriteCels(before), newResolved = resolveAsepriteCels(after);
+  for (let frame = 0; frame < before.frames.length; frame++) {
+    if (before.frames[frame].durationMs !== after.frames[frame].durationMs) {
+      throw new Error("Read-only preview timing changed.");
+    }
+    const oldCels = new Map(before.frames[frame].cels.map((cel) => [cel.layer, cel])), newCels = new Map(after.frames[frame].cels.map((cel) => [cel.layer, cel]));
+    for (const [role, oldIndex] of oldRoles) {
+      const newIndex = newRoles.get(role);
+      if (newIndex === void 0) {
+        throw new Error(`Missing interchange role ${role}.`);
+      }
+      const oldLayer = before.layers[oldIndex], newLayer = after.layers[newIndex];
+      const oldCel = oldCels.get(oldIndex), newCel = newCels.get(newIndex);
+      if (oldLayer.kind !== newLayer.kind) {
+        throw new Error(`Read-only role ${role} kind changed.`);
+      }
+      if (oldLayer.kind === "tilemap" && newLayer.kind === "tilemap") {
+        if (oldInventory.setIds.get(oldLayer.tileset) !== newInventory.setIds.get(newLayer.tileset)) {
+          throw new Error(`Role ${role}: tileset binding changed.`);
+        }
+        compareTilemap(
+          oldCel,
+          oldCel && oldResolved.get(oldCel),
+          oldInventory.sets.get(oldLayer.tileset),
+          oldInventory.tileIds.get(oldLayer.tileset),
+          newCel,
+          newCel && newResolved.get(newCel),
+          newInventory.sets.get(newLayer.tileset),
+          newInventory.tileIds.get(newLayer.tileset),
+          baseline.nativeTransforms
+        );
+      } else {
+        compareRaster(
+          oldCel,
+          oldCel && oldResolved.get(oldCel),
+          newCel,
+          newCel && newResolved.get(newCel),
+          before.transparentIndex
+        );
+      }
+    }
+    const order = (document2, resolved) => document2.frames[frame].cels.filter((cel) => {
+      const payload = resolved.get(cel);
+      if (payload.kind === "raster") {
+        return payload.indexes.some((slot) => slot !== document2.transparentIndex);
+      }
+      const layer = document2.layers[cel.layer];
+      if (layer.kind !== "tilemap") {
+        throw new Error("Invalid tilemap layer binding.");
+      }
+      const source2 = document2 === before ? oldInventory : newInventory;
+      const set = source2.sets.get(layer.tileset), ids = source2.tileIds.get(layer.tileset);
+      return payload.cells.some(
+        (_, offset) => cellValue(payload, set, ids, offset, baseline.nativeTransforms) !== null
+      );
+    }).toSorted((a, b) => a.layer + a.zIndex - (b.layer + b.zIndex) || a.zIndex - b.zIndex).map((cel) => id(document2.layers[cel.layer].userData, ROLE));
+    if (JSON.stringify(order(before, oldResolved)) !== JSON.stringify(order(after, newResolved))) {
+      throw new Error("Read-only interchange stacking changed.");
+    }
+  }
+  if (JSON.stringify(timelineTags(before)) !== JSON.stringify(timelineTags(after))) {
+    throw new Error("Read-only interchange timeline membership changed.");
+  }
+  const pixels2 = reconcileIndexedViews(baseline.ownership, [...newInventory.views.values()]);
+  const colors = indexedPaletteChanges(
+    before.palette,
+    after.palette,
+    baseline.editablePaletteSlots
+  );
+  if (!baseline.capabilities.pixelEdits && pixels2.length || !baseline.capabilities.paletteEdits && colors.length) {
+    throw new Error("Interchange edit exceeds exported capabilities.");
+  }
+  return { pixels: pixels2, colors };
+}
+
+// packages/assets/src/source-binding.ts
+function sourceResourcePath(value) {
+  if (typeof value !== "string" || !value || value.length > 1024 || /[\0:\\]/.test(value) || value.startsWith("/")) {
+    throw new Error("Source binding requires a portable relative resource path.");
+  }
+  return value;
+}
+function isSourceBinding(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Invalid asset source binding.");
+  }
+  const binding = value;
+  if (binding.format !== "uttori-asset-source" || binding.version !== 1 || typeof binding.id !== "string" || !/^[\da-f-]{36}$/.test(binding.id) || typeof binding.adapter !== "string" || !binding.adapter || !binding.source || typeof binding.source.representation !== "string" || !binding.resources || typeof binding.resources !== "object" || Array.isArray(binding.resources) || !Array.isArray(binding.native) || !binding.native.length || binding.native.length > 1024) {
+    throw new Error("Unsupported or incomplete asset source binding.");
+  }
+  sourceResourcePath(binding.source.path);
+  for (const resource of Object.values(binding.resources)) {
+    sourceResourcePath(resource);
+  }
+  const declarations = binding.native;
+  for (const declaration of declarations) {
+    if (!declaration || typeof declaration !== "object" || Array.isArray(declaration)) {
+      throw new Error("Invalid native declaration in asset source binding.");
+    }
+    const native = Object.fromEntries(Object.entries(declaration));
+    if (typeof native.format !== "string" || !native.format || !native.options || typeof native.options !== "object" || Array.isArray(native.options)) {
+      throw new Error("Invalid native declaration in asset source binding.");
+    }
+  }
+  return true;
+}
+function readAssetSourceBinding(bytes3) {
+  if (bytes3.length > ASSET_LIMITS.metadataBytes) {
+    throw new Error("Asset source binding exceeds its metadata budget.");
+  }
+  const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes3));
+  if (!isSourceBinding(value)) {
+    throw new Error("Invalid asset source binding.");
+  }
+  return value;
+}
+function bindingResourceKey(binding, resource) {
+  return `${binding}#${resource}`;
+}
+
+// packages/assets/src/secret-of-mana/som-palette-edit.ts
+function useKey(palette, atlas2, role, segments) {
+  return JSON.stringify([palette, atlas2, role, [...segments].toSorted()]);
+}
+function inspectSpritePaletteUsers(catalog, atlases) {
+  const actual = /* @__PURE__ */ new Set();
+  const declared = /* @__PURE__ */ new Set();
+  const errors = [];
+  const atlasIds = /* @__PURE__ */ new Set();
+  for (const { id: id2, layout: layout2 } of atlases) {
+    if (atlasIds.has(id2)) {
+      errors.push(`Duplicate atlas ${id2}.`);
+    }
+    atlasIds.add(id2);
+    for (const [group, palette] of layout2.paletteRefs.entries()) {
+      const segments = Object.keys(layout2.segments).filter(
+        (name4) => layout2.segments[name4].palette === group
+      );
+      const displayed = /* @__PURE__ */ new Set();
+      let displayReferenced = false;
+      for (const frame of layout2.frames ?? []) {
+        for (const placement of validateFrameComposition(layout2, frame) ?? []) {
+          if ((placement.paletteGroup ?? frame.paletteGroup) === group) {
+            displayReferenced = true;
+            if (placement.segment && !segments.includes(placement.segment)) {
+              displayed.add(placement.segment);
+            }
+          }
+        }
+      }
+      if (!segments.length && !displayReferenced) {
+        errors.push(`${id2}: palette group ${group} has no segment.`);
+      }
+      if (segments.length) {
+        actual.add(useKey(palette, id2, "primary", segments));
+      }
+      if (displayed.size || !segments.length && displayReferenced) {
+        actual.add(useKey(palette, id2, "runtime-variant", [...displayed]));
+      }
+    }
+    for (const variant of layout2.paletteVariants ?? []) {
+      const segments = Object.keys(layout2.segments).filter(
+        (name4) => layout2.segments[name4].palette === variant.group
+      );
+      if (!segments.length) {
+        errors.push(`${id2}: runtime variant has no segment.`);
+      }
+      actual.add(useKey(variant.palette, id2, "runtime-variant", segments));
+    }
+  }
+  for (const [id2, palette] of Object.entries(catalog.palettes)) {
+    try {
+      spritePaletteBytes(catalog, id2);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+    if (!Array.isArray(palette.users)) {
+      errors.push(`${id2}: users must be an array.`);
+      continue;
+    }
+    for (const user of palette.users) {
+      if (typeof user.atlas !== "string" || !Array.isArray(user.segments) || user.segments.some((s) => typeof s !== "string") || !["primary", "runtime-variant"].includes(user.role)) {
+        errors.push(`${id2}: invalid palette user.`);
+        continue;
+      }
+      const key3 = useKey(id2, user.atlas, user.role, user.segments);
+      if (declared.has(key3)) {
+        errors.push(`Duplicate palette use: ${key3}.`);
+      }
+      declared.add(key3);
+    }
+  }
+  for (const use of actual) {
+    if (!declared.has(use)) {
+      errors.push(`Unlisted atlas palette use: ${use}.`);
+    }
+  }
+  for (const use of declared) {
+    if (!actual.has(use)) {
+      errors.push(`Stale catalogue palette use: ${use}.`);
+    }
+  }
+  return { errors, uses: actual.size };
+}
+function nativeBytes(atlas2, source2, catalog, segment) {
+  const options = atlas2.nativeOptions?.[segment];
+  if (!options) {
+    return void 0;
+  }
+  const layoutName = typeof options.layout === "string" ? options.layout : "layout.json";
+  const paletteName = typeof options.palettes === "string" ? options.palettes : "palettes.json";
+  const result = convertBossImage(
+    source2,
+    { ...options, segment, layout: layoutName, palettes: paletteName },
+    {
+      ...atlas2.resources,
+      [layoutName]: {
+        bytes: new TextEncoder().encode(JSON.stringify(atlas2.layout)),
+        mediaType: "application/json"
+      },
+      [paletteName]: {
+        bytes: new TextEncoder().encode(JSON.stringify(catalog)),
+        mediaType: "application/json"
+      }
+    }
+  );
+  return result.outputs.graphics.bytes;
+}
+function frameAtlasPreservedChunks(atlas2, catalog) {
+  const bytes3 = atlas2.source.bytes;
+  inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
+  const image = readAssetPng(bytes3);
+  const names = [];
+  for (const { type: name4 } of image.chunks) {
+    if (/^soM[A-Z]$/.test(name4)) {
+      const segment = Object.keys(atlas2.layout.segments)[name4.charCodeAt(3) - 65];
+      if (!segment || !atlas2.nativeOptions?.[segment]) {
+        throw new Error(`Missing native storage declaration for ${atlas2.id}/${name4}.`);
+      }
+      nativeBytes(atlas2, atlas2.source, catalog, segment);
+      names.push(name4);
+    }
+  }
+  return names;
+}
+function planSpritePaletteWords(catalog, edits) {
+  validateSpritePaletteAliases(catalog);
+  const next = structuredClone(catalog);
+  const changed = /* @__PURE__ */ new Set();
+  const slots = /* @__PURE__ */ new Set();
+  for (const edit of edits) {
+    spritePaletteBytes(catalog, edit.palette);
+    const record7 = next.palettes[edit.palette];
+    const offset = edit.index - record7.firstIndex;
+    if (!Number.isSafeInteger(edit.index) || offset < 0 || offset >= record7.words.length || !Array.isArray(edit.rgb) || edit.rgb.length !== 3) {
+      throw new Error(`Invalid palette slot ${edit.palette}:${edit.index}.`);
+    }
+    const address3 = Number.parseInt(record7.romAddress, 16) + offset * 2;
+    if (slots.has(address3)) {
+      throw new Error(`Duplicate palette edit ${edit.palette}:${edit.index}.`);
+    }
+    slots.add(address3);
+    const channels = edit.rgb.map((color) => {
+      if (!Number.isInteger(color) || color < 0 || color > 255) {
+        throw new Error("Palette edits require RGB8.");
+      }
+      const value = color >>> 3;
+      if ((value << 3 | value >>> 2) !== color) {
+        throw new Error(`RGB channel ${color} is not exactly BGR555 representable.`);
+      }
+      return value;
+    });
+    const highBit = Number.parseInt(record7.words[offset], 16) & 32768;
+    const word2 = (highBit + channels[0] + (channels[1] << 5) + (channels[2] << 10)).toString(16).toUpperCase().padStart(4, "0");
+    if (record7.words[offset].toUpperCase() !== word2) {
+      for (const [id2, alias] of Object.entries(next.palettes)) {
+        const index = (address3 - Number.parseInt(alias.romAddress, 16)) / 2;
+        if (Number.isInteger(index) && index >= 0 && index < alias.words.length) {
+          alias.words[index] = word2;
+          changed.add(id2);
+        }
+      }
+    }
+  }
+  return { catalog: next, palettes: [...changed] };
+}
+
+// packages/assets/src/secret-of-mana/som-frame-edit.ts
+function renderStableFrameAtlas(tiles, layout2) {
+  const sources = /* @__PURE__ */ new Map();
+  const placements = [];
+  for (const [name4, segment] of Object.entries(layout2.segments)) {
+    const native = tiles.get(name4);
+    if (native?.length !== segment.tiles.length) {
+      throw new Error(`Missing native tiles: ${name4}.`);
+    }
+    native.forEach((tile, index) => {
+      const source2 = JSON.stringify([name4, index]);
+      const tileSlot = index >= 0 && index < segment.tiles.length ? segment.tiles[index] : void 0;
+      if (!tileSlot) {
+        throw new Error(`Missing native tiles: ${name4}.`);
+      }
+      sources.set(source2, tile);
+      placements.push({
+        id: `strip:${source2}`,
+        source: source2,
+        ...tileSlot,
+        transparentIndex: null,
+        indexMap: Array.from({ length: 16 }, (_, i) => i === 0 ? 0 : segment.palette * 16 + i)
+      });
+    });
+  }
+  for (const frame of layout2.frames ?? []) {
+    const native = validateFrameComposition(layout2, frame) ?? [];
+    const origin = frame.origin;
+    if (!origin) {
+      throw new Error(`Retained composition required: ${frame.id}.`);
+    }
+    for (const p of native) {
+      if (p.external) {
+        continue;
+      }
+      const segment = typeof p.segment === "string" && Object.hasOwn(layout2.segments, p.segment) ? layout2.segments[p.segment] : void 0;
+      if (!segment) {
+        throw new Error(`Unknown tile reference in ${frame.id}:${p.id}.`);
+      }
+      placements.push({
+        id: JSON.stringify([frame.id, p.id]),
+        source: JSON.stringify([p.segment, p.tile]),
+        x: origin[0] + p.x,
+        y: origin[1] + p.y,
+        flipX: p.flipX,
+        flipY: p.flipY,
+        // Display colors can vary without changing the one native tile source.
+        indexMap: Array.from(
+          { length: 16 },
+          (_, i) => (p.paletteGroup ?? frame.paletteGroup ?? segment.palette) * 16 + i
+        )
+      });
+    }
+  }
+  return renderIndexedPlacements(sources, placements, {
+    x: 0,
+    y: 0,
+    width: layout2.width,
+    height: layout2.height
+  });
+}
+
+// packages/assets/src/secret-of-mana/som-atlas-interchange.ts
+function ownerId(segment, tile) {
+  return JSON.stringify([segment, tile]);
+}
+function createSomAtlasExport(atlas2, catalog, exportId) {
+  if (atlas2.layout.tileSources !== "native-strip") {
+    throw new Error("Atlas interchange requires explicitly declared native-strip pixel ownership.");
+  }
+  const inspected = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
+  const document2 = { ...inspected.image, transparentIndex: 0, exportId };
+  const owners = Object.entries(atlas2.layout.segments).flatMap(([name4, segment]) => {
+    const indexMap = Array.from({ length: 256 }, () => null);
+    for (let slot = 0; slot < 16; slot++) {
+      indexMap[segment.palette * 16 + slot] = slot;
+    }
+    indexMap[0] = 0;
+    return segment.tiles.map((tile, index) => ({
+      ...tile,
+      id: ownerId(name4, index),
+      width: 8,
+      height: 8,
+      indexMap
+    }));
+  });
+  const editablePaletteSlots = atlas2.layout.paletteRefs.flatMap((id2, bank) => {
+    const stored = catalog.palettes[id2];
+    return stored.words.flatMap((_, index) => {
+      const slot = stored.firstIndex + index;
+      return slot > 0 && slot < 16 ? [bank * 16 + slot] : [];
+    });
+  });
+  const policy = { owners, editablePaletteSlots };
+  inspectAtlasChanges(document2, document2, policy);
+  return { document: document2, policy };
+}
+function planSomAtlasImport(atlas2, catalog, changes) {
+  const before = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
+  const definitions = createSomAtlasExport(atlas2, catalog, "00000000-0000-0000-0000-000000000000");
+  const tiles = new Map(
+    [...before.tiles].map(([name4, values]) => [
+      name4,
+      values.map((tile) => ({ ...tile, indexes: tile.indexes.slice() }))
+    ])
+  );
+  const seen = /* @__PURE__ */ new Set();
+  for (const change of changes.pixels) {
+    if (seen.has(change.owner)) {
+      throw new Error("Duplicate SoM tile delta.");
+    }
+    seen.add(change.owner);
+    const owner = definitions.policy.owners.find((entry) => entry.id === change.owner);
+    if (!owner || change.indexes.length !== 64 || change.indexes.some((index) => index > 15)) {
+      throw new Error("Invalid SoM native tile delta.");
+    }
+    for (const [name4, values] of tiles) {
+      const tile = values.findIndex((_, index) => ownerId(name4, index) === change.owner);
+      if (tile !== -1) {
+        values[tile] = { ...values[tile], indexes: change.indexes.slice() };
+      }
+    }
+  }
+  const palettePlan = planSpritePaletteWords(
+    catalog,
+    changes.colors.map(({ index, color }) => {
+      if (!definitions.policy.editablePaletteSlots.includes(index)) {
+        throw new Error("Unsupported SoM palette slot delta.");
+      }
+      return {
+        palette: atlas2.layout.paletteRefs[Math.floor(index / 16)],
+        index: index % 16,
+        rgb: color.slice(0, 3)
+      };
+    })
+  );
+  const changed = changes.pixels.length > 0 || palettePlan.palettes.length > 0;
+  let layout2 = structuredClone(atlas2.layout);
+  let png = Uint8Array.from(atlas2.source.bytes);
+  if (changed) {
+    layout2 = bindFrameAtlasPalette(atlas2.source, atlas2.layout, catalog);
+  }
+  if (changes.pixels.length) {
+    const oldRender = renderStableFrameAtlas(before.tiles, layout2);
+    const newRender = renderStableFrameAtlas(tiles, layout2);
+    const indexes = before.image.indexes.slice();
+    for (let index = 0; index < indexes.length; index++) {
+      if (oldRender.indexes[index] !== newRender.indexes[index]) {
+        indexes[index] = newRender.indexes[index];
+      }
+    }
+    png = rewriteIndexedPng(atlas2.source.bytes, {
+      indexes,
+      preserveChunks: frameAtlasPreservedChunks(atlas2, catalog)
+    });
+  }
+  inspectFrameAtlas({ bytes: png, mediaType: "image/png" }, layout2, palettePlan.catalog, {
+    whole: true
+  });
+  const palette = layout2.paletteRefs.flatMap((id2) => spritePaletteColors(palettePlan.catalog, id2));
+  return { png, layout: layout2, catalog: palettePlan.catalog, palettes: palettePlan.palettes, palette };
+}
+
+// packages/assets/src/tilemap-presentation.ts
+function tilemapPresentationCel(layer, x, y, columns2, rows2, cells) {
+  return {
+    kind: "tilemap",
+    layer,
+    x,
+    y,
+    zIndex: 0,
+    columns: columns2,
+    rows: rows2,
+    cells,
+    bits: 32,
+    idMask: 536870911,
+    flipXMask: 2147483648,
+    flipYMask: 1073741824,
+    diagonalMask: 536870912
+  };
+}
+function createTilemapInventory(ownership, nativeWidth, nativeHeight, name4) {
+  validateIndexedOwnership(ownership);
+  const { views } = ownership, first = views.at(0);
+  if (!first || views.some((view) => view.width !== first.width || view.height !== first.height)) {
+    throw new Error("A shared tileset inventory requires uniform view geometry.");
+  }
+  const area = first.width * first.height, layout2 = planIndexedPresentation(
+    nativeWidth,
+    nativeHeight,
+    first.width,
+    first.height,
+    views.length
+  ), strip = new Uint8Array(
+    boundedProduct(views.length + 1, area, ASSET_LIMITS.decodedBytes, "Inventory tile pixels")
+  ), owners = new Map(ownership.owners.map((owner) => [owner.id, owner])), readonlyViews = views.map((view) => owners.get(view.owner)?.editable === false);
+  views.forEach((view, index) => strip.set(view.indexes, (index + 1) * area));
+  const layers = [
+    {
+      kind: "tilemap",
+      flags: 3,
+      tileset: 0,
+      name: "Tiles \u2014 edit pixels in Manual mode",
+      userData: interchangeIdentity.role("inventory")
+    }
+  ];
+  if (readonlyViews.some(Boolean)) {
+    layers.push({
+      kind: "tilemap",
+      flags: 1,
+      tileset: 0,
+      name: "Tiles (read-only: native inverse unproven)",
+      userData: interchangeIdentity.role("inventory-readonly")
+    });
+  }
+  const frames = [], tags = [];
+  for (let page = 0; page < layout2.pages; page++) {
+    const count2 = Math.min(layout2.capacity, views.length - page * layout2.capacity), rows2 = Math.ceil(count2 / layout2.columns), cels = [];
+    for (let layer = 0; layer < layers.length; layer++) {
+      const cells = new Uint32Array(layout2.columns * rows2);
+      for (let index = 0; index < count2; index++) {
+        const view = page * layout2.capacity + index;
+        if (readonlyViews[view] === (layer === 1)) {
+          cells[index] = view + 1;
+        }
+      }
+      cels.push(tilemapPresentationCel(layer, 0, 0, layout2.columns, rows2, cells));
+    }
+    frames.push({ durationMs: 100, cels });
+    tags.push({
+      name: `Tiles ${page + 1} (presentation)`,
+      from: page,
+      to: page,
+      direction: 0,
+      repeat: 1,
+      userData: interchangeIdentity.timeline(`inventory:${page}`)
+    });
+  }
+  return {
+    width: layout2.width,
+    height: layout2.height,
+    layers,
+    frames,
+    tags,
+    tileset: {
+      id: 0,
+      flags: 30,
+      name: name4,
+      baseIndex: 0,
+      tileWidth: first.width,
+      tileHeight: first.height,
+      tileCount: views.length + 1,
+      indexes: strip,
+      userData: interchangeIdentity.tileset("native-views"),
+      tileData: [void 0, ...views.map((view) => interchangeIdentity.view(view.id))]
+    }
+  };
+}
+
+// packages/assets/src/secret-of-mana/som-sprite-interchange.ts
+var X = 2147483648;
+var Y = 1073741824;
+function createSomSpriteInterchange(atlas2, catalog, exportId, runs = []) {
+  if (atlas2.layout.tileSources !== "native-strip") {
+    throw new Error("Sprite interchange requires declared native-strip ownership.");
+  }
+  const inspected = inspectFrameAtlas(atlas2.source, atlas2.layout, catalog, { whole: true });
+  const paletteIds = [
+    .../* @__PURE__ */ new Set([
+      ...atlas2.layout.paletteRefs,
+      ...(atlas2.layout.paletteVariants ?? []).map((variant) => variant.palette)
+    ])
+  ];
+  if (paletteIds.length > 16) {
+    throw new Error("Sprite palette views exceed indexed document slots.");
+  }
+  const palette = paletteIds.flatMap((name4) => spritePaletteColors(catalog, name4));
+  const paletteSlots = paletteIds.flatMap(
+    (name4) => Array.from({ length: 16 }, (_, index) => ({ palette: name4, index }))
+  );
+  const editablePaletteSlots = paletteSlots.flatMap((slot, index) => {
+    const stored = catalog.palettes[slot.palette];
+    return slot.index > 0 && slot.index >= stored.firstIndex && slot.index < stored.firstIndex + stored.words.length ? [index] : [];
+  });
+  const owners = [], views = [], references = /* @__PURE__ */ new Map();
+  const nativeSlots = Array.from({ length: 16 }, (_, slot) => slot), maps = /* @__PURE__ */ new Map();
+  for (const [segmentName, tiles] of inspected.tiles) {
+    const segment = atlas2.layout.segments[segmentName], primary = atlas2.layout.paletteRefs[segment.palette];
+    const variants = [
+      .../* @__PURE__ */ new Set([
+        primary,
+        ...(atlas2.layout.paletteVariants ?? []).filter((variant) => variant.group === segment.palette).map((variant) => variant.palette)
+      ])
+    ];
+    tiles.forEach((tile, index) => {
+      const owner = JSON.stringify([segmentName, index]);
+      owners.push({
+        ...tile,
+        indexes: Uint8Array.from(tile.indexes),
+        id: owner,
+        allowedIndexes: nativeSlots
+      });
+      for (const name4 of variants) {
+        const bank = paletteIds.indexOf(name4), id2 = JSON.stringify([owner, name4]), cached = maps.get(bank);
+        let indexMap = cached;
+        if (!indexMap) {
+          const slots = Array(256).fill(null);
+          for (let slot = 1; slot < 16; slot++) {
+            slots[bank * 16 + slot] = slot;
+          }
+          slots[0] = 0;
+          maps.set(bank, slots);
+          indexMap = slots;
+        }
+        views.push({
+          id: id2,
+          owner,
+          width: 8,
+          height: 8,
+          indexes: Uint8Array.from(tile.indexes, (slot) => slot === 0 ? 0 : bank * 16 + slot),
+          indexMap
+        });
+        if (name4 === primary) {
+          references.set(owner, views.length);
+        }
+      }
+    });
+  }
+  boundedSum(0, owners.length, ASSET_LIMITS.owners, "Sprite native owners");
+  const poses = (atlas2.layout.frames ?? []).map((frame) => {
+    const placements = validateFrameComposition(atlas2.layout, frame);
+    if (!placements) {
+      throw new Error(`Pose ${frame.id}: retained native composition is required.`);
+    }
+    return { frame, placements };
+  });
+  let minX = 0, minY = 0, maxX = 8, maxY = 8, blocks = 0;
+  for (const pose of poses) {
+    blocks = Math.max(blocks, pose.frame.blocks?.length ?? 0);
+    for (const placement of pose.placements) {
+      minX = Math.min(minX, placement.x);
+      minY = Math.min(minY, placement.y);
+      maxX = Math.max(maxX, placement.x + 8);
+      maxY = Math.max(maxY, placement.y + 8);
+    }
+  }
+  for (const run of runs) {
+    for (const observed of run.frames) {
+      const pose = poses.find((entry) => String(entry.frame.id) === observed.pose);
+      if (!pose) {
+        throw new Error(`Sequence ${run.sequence}: unknown pose ${observed.pose}.`);
+      }
+      for (const placement of pose.placements) {
+        minX = Math.min(minX, placement.x + run.pivot.x);
+        minY = Math.min(minY, placement.y + run.pivot.y);
+        maxX = Math.max(maxX, placement.x + run.pivot.x + 8);
+        maxY = Math.max(maxY, placement.y + run.pivot.y + 8);
+      }
+    }
+  }
+  const displayOrigin = { x: -minX, y: -minY };
+  const inventory2 = createTilemapInventory(
+    { owners, views },
+    maxX - minX,
+    maxY - minY,
+    `${atlas2.id} native views`
+  );
+  const { width: width2, height: height2, layers, frames, tags } = inventory2;
+  rasterArea(width2, height2, "Sprite presentation", ASSET_LIMITS.interchangeSide);
+  for (let index = 0; index < blocks; index++) {
+    layers.push({
+      kind: "tilemap",
+      flags: 3,
+      name: `Part ${index + 1}`,
+      tileset: 0,
+      userData: interchangeIdentity.role(`part-${index}`)
+    });
+  }
+  const poseFrames = /* @__PURE__ */ new Map();
+  for (const { frame, placements } of poses) {
+    const key3 = String(frame.id);
+    if (poseFrames.has(key3)) {
+      throw new Error(`Duplicate sprite pose ${key3}.`);
+    }
+    const cels = [];
+    (frame.blocks ?? []).forEach((block, index2) => {
+      const members = placements.filter((placement) => placement.block === block.id), columns2 = block.size / 8;
+      const values = new Uint32Array(columns2 * columns2);
+      for (const placement of members) {
+        if (placement.external) {
+          continue;
+        }
+        const reference2 = references.get(JSON.stringify([placement.segment, placement.tile]));
+        if (!reference2) {
+          throw new Error(`Pose ${key3}: unknown native view ${placement.id}.`);
+        }
+        const x = (placement.x - block.x) / 8, y = (placement.y - block.y) / 8;
+        if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= columns2 || y >= columns2) {
+          throw new Error(`Pose ${key3}: block grid phase changed.`);
+        }
+        values[y * columns2 + x] = (reference2 | (placement.flipX ? X : 0) | (placement.flipY ? Y : 0)) >>> 0;
+      }
+      cels.push(
+        tilemapPresentationCel(
+          index2 + 1,
+          block.x + displayOrigin.x,
+          block.y + displayOrigin.y,
+          columns2,
+          columns2,
+          values
+        )
+      );
+    });
+    const index = frames.length;
+    poseFrames.set(key3, index);
+    frames.push({ durationMs: 100, cels });
+    tags.push({
+      name: `Pose ${key3} (presentation)`,
+      from: index,
+      to: index,
+      direction: 0,
+      repeat: 1,
+      userData: interchangeIdentity.timeline(`pose:${key3}`)
+    });
+  }
+  for (const run of runs) {
+    const start = frames.length;
+    for (const observed of run.frames) {
+      const target = poseFrames.get(observed.pose);
+      if (target === void 0) {
+        throw new Error(`Sequence ${run.sequence}: unknown pose ${observed.pose}.`);
+      }
+      const cels = frames[target].cels.map((cel) => ({
+        kind: "linked",
+        layer: cel.layer,
+        x: cel.x + run.pivot.x,
+        y: cel.y + run.pivot.y,
+        zIndex: cel.zIndex,
+        frame: target
+      }));
+      frames.push({ durationMs: observed.durationMs, cels });
+    }
+    if (frames.length === start) {
+      continue;
+    }
+    tags.push({
+      name: `${run.sequence} (${run.provenance.kind})`,
+      from: start,
+      to: frames.length - 1,
+      direction: 0,
+      repeat: 1,
+      userData: interchangeIdentity.timeline(run.id)
+    });
+  }
+  const baseline = {
+    kind: "tilemap",
+    ownership: { owners, views },
+    editablePaletteSlots,
+    nativeTransforms: ["flipX", "flipY"],
+    capabilities: {
+      pixelEdits: true,
+      paletteEdits: true,
+      tileReferences: true,
+      previewTimeline: true
+    },
+    document: {
+      width: width2,
+      height: height2,
+      palette,
+      transparentIndex: 0,
+      exportId,
+      layers,
+      frames,
+      tags,
+      tilesets: [inventory2.tileset]
+    }
+  };
+  inspectTilemapInterchange(baseline, baseline.document);
+  return { baseline, paletteSlots, displayOrigin };
+}
+
+// packages/assets/src/secret-of-mana/som-source.ts
+function isSourceNames(value) {
+  return Array.isArray(value) && value.every((name4) => typeof name4 === "string" && !!name4);
+}
+function bindingNames(options) {
+  const result = [];
+  if (options.sourceBinding !== void 0) {
+    if (typeof options.sourceBinding !== "string" || !options.sourceBinding) {
+      throw new Error("sourceBinding must name an authoring sidecar.");
+    }
+    result.push(options.sourceBinding);
+  }
+  if (options.paletteSources !== void 0) {
+    if (!isSourceNames(options.paletteSources)) {
+      throw new Error("paletteSources must be an array of authoring sidecar paths.");
+    }
+    result.push(...options.paletteSources);
+  }
+  return [...new Set(result)];
+}
+function somSourceDependencies(_source, options, resources2, codecs = indexedSourceCodecs()) {
+  return bindingNames(options).flatMap((name4) => {
+    const requests = [{ key: name4, path: name4 }];
+    if (!Object.hasOwn(resources2, name4)) {
+      return requests;
+    }
+    const binding = readAssetSourceBinding(resources2[name4].bytes);
+    for (const [key3, path71] of Object.entries(binding.resources)) {
+      requests.push({ key: bindingResourceKey(name4, key3), path: path71, relativeTo: name4 });
+    }
+    if (name4 !== options.sourceBinding) {
+      requests.push({
+        key: bindingResourceKey(name4, "source"),
+        path: binding.source.path,
+        relativeTo: name4,
+        mediaType: codecs.get(binding.source.representation).mediaType
+      });
+    }
+    return requests;
+  });
+}
+function input(resources2, key3) {
+  if (!Object.hasOwn(resources2, key3)) {
+    throw new Error(`Missing authoring resource '${key3}'.`);
+  }
+  return resources2[key3];
+}
+function somPngPaletteViews(atlas2, catalog) {
+  const raster = createSomAtlasExport(atlas2, catalog, atlas2.id);
+  const primarySlots = atlas2.layout.paletteRefs.flatMap(
+    (palette2) => Array.from({ length: 16 }, (_, index) => ({ palette: palette2, index }))
+  );
+  const slots = [...primarySlots];
+  while (slots.length < raster.document.palette.length) {
+    slots.push(null);
+  }
+  const palette = [...raster.document.palette];
+  const editable = [...raster.policy.editablePaletteSlots];
+  const variants = [
+    ...new Set((atlas2.layout.paletteVariants ?? []).map((variant) => variant.palette))
+  ].filter((id2) => !atlas2.layout.paletteRefs.includes(id2));
+  for (const id2 of variants) {
+    const first = palette.length;
+    palette.push(...spritePaletteColors(catalog, id2));
+    const record7 = catalog.palettes[id2];
+    for (let index = 0; index < 16; index++) {
+      slots.push({ palette: id2, index });
+      if (index > 0 && index >= record7.firstIndex && index < record7.firstIndex + record7.words.length) {
+        editable.push(first + index);
+      }
+    }
+  }
+  if (palette.length > 256) {
+    throw new Error(
+      "PNG source requires more than 256 declared palette slots; choose a representation with sufficient palette capacity."
+    );
+  }
+  return {
+    document: { ...raster.document, palette },
+    policy: { ...raster.policy, editablePaletteSlots: editable },
+    slots
+  };
+}
+function inspectBoundSourceUncached(name4, source2, resources2, codecs) {
+  const binding = readAssetSourceBinding(input(resources2, name4).bytes);
+  if (binding.adapter !== "som.sprite.native") {
+    throw new Error(`Unsupported source adapter '${binding.adapter}'.`);
+  }
+  const reference2 = input(resources2, bindingResourceKey(name4, "reference"));
+  const layoutInput = input(resources2, bindingResourceKey(name4, "layout"));
+  const catalog = parseSpritePaletteCatalog(
+    input(resources2, bindingResourceKey(name4, "palettes")).bytes
+  );
+  const layout2 = readFrameLayout({ layout: "layout.json" }, { "layout.json": layoutInput });
+  const nativeOptions = Object.fromEntries(
+    binding.native.flatMap((entry) => {
+      if (entry.format !== "som.boss.graphics") {
+        return [];
+      }
+      const segment = entry.options.segment;
+      if (typeof segment !== "string" || !Object.hasOwn(layout2.segments, segment)) {
+        throw new Error("Source binding has an unknown native segment.");
+      }
+      return [[segment, entry.options]];
+    })
+  );
+  const nativeResources = {};
+  for (const entry of binding.native) {
+    if (typeof entry.options.native === "string" && Object.hasOwn(binding.resources, entry.options.native)) {
+      nativeResources[entry.options.native] = input(
+        resources2,
+        bindingResourceKey(name4, entry.options.native)
+      );
+    }
+  }
+  const atlas2 = {
+    id: binding.id,
+    source: reference2,
+    layout: layout2,
+    nativeOptions,
+    resources: nativeResources
+  };
+  const presentation = createSomSpriteInterchange(atlas2, catalog, binding.id);
+  const codec = codecs.identify(source2.bytes, { mediaType: source2.mediaType });
+  if (codec.id !== binding.source.representation) {
+    throw new Error(`Source ${binding.source.path}: representation disagrees with its binding.`);
+  }
+  const document2 = codec.decode(source2.bytes, presentation.baseline.document);
+  let changes;
+  let slots = presentation.paletteSlots;
+  if (document2.tilesets.length) {
+    changes = inspectTilemapInterchange(presentation.baseline, document2);
+  } else {
+    const raster = somPngPaletteViews(atlas2, catalog);
+    const image = indexedAtlasDocument(pngImporter.import(source2).value, 0);
+    if (codec.id !== "indexed-png") {
+      throw new Error("Sprite authoring requires its complete identified tilemap inventory.");
+    }
+    const owned = new Uint8Array(image.indexes.length);
+    for (const owner of raster.policy.owners) {
+      for (let y = 0; y < owner.height; y++) {
+        owned.fill(
+          1,
+          (owner.y + y) * image.width + owner.x,
+          (owner.y + y) * image.width + owner.x + owner.width
+        );
+      }
+    }
+    const nativeIndexes = image.indexes.map(
+      (slot, index) => owned[index] ? slot : raster.document.indexes[index]
+    );
+    changes = inspectAtlasChanges(
+      raster.document,
+      { ...image, indexes: nativeIndexes, exportId: binding.id },
+      raster.policy
+    );
+    const canonical2 = planSomAtlasImport(atlas2, catalog, { pixels: changes.pixels, colors: [] });
+    const expected = indexedAtlasDocument(
+      pngImporter.import({ bytes: canonical2.png, mediaType: "image/png" }).value,
+      0
+    );
+    if (image.indexes.some(
+      (slot, index) => !owned[index] && slot !== raster.document.indexes[index] && slot !== expected.indexes[index]
+    )) {
+      throw new Error(
+        "Read-only PNG guides or composition pixels changed outside native ownership."
+      );
+    }
+    slots = raster.slots;
+  }
+  return { binding, atlas: atlas2, catalog, changes, slots };
+}
+var inspectionCaches = /* @__PURE__ */ new WeakMap();
+function inspectBoundSource(name4, source2, resources2, codecs) {
+  const bindingBytes = input(resources2, name4).bytes;
+  const binding = readAssetSourceBinding(bindingBytes);
+  const snapshots2 = [
+    bindingBytes,
+    source2.bytes,
+    ...Object.keys(binding.resources).toSorted().map((key3) => input(resources2, bindingResourceKey(name4, key3)).bytes)
+  ];
+  const cache = inspectionCaches.get(codecs) ?? [];
+  const found = cache.find(
+    (entry) => entry.revision === codecs.revision && entry.mediaType === source2.mediaType && entry.snapshots.length === snapshots2.length && entry.snapshots.every(
+      (before, index) => before.length === snapshots2[index].length && before.every((byte, offset) => byte === snapshots2[index][offset])
+    )
+  );
+  if (found) {
+    return found.value;
+  }
+  let value;
+  try {
+    value = inspectBoundSourceUncached(name4, source2, resources2, codecs);
+  } catch (error) {
+    throw new Error(
+      `Source '${binding.source.path}': ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    );
+  }
+  const bytes3 = snapshots2.reduce((total, item) => total + item.length, 0);
+  if (bytes3 <= 8 * 1024 * 1024) {
+    cache.unshift({
+      snapshots: snapshots2.map((item) => item.slice()),
+      mediaType: source2.mediaType,
+      revision: codecs.revision,
+      value
+    });
+    cache.splice(4);
+    inspectionCaches.set(codecs, cache);
+  }
+  return value;
+}
+function effectiveSomSourcePalette(catalog, options, resources2, ownSource, codecs = indexedSourceCodecs()) {
+  const edits = /* @__PURE__ */ new Map();
+  for (const name4 of bindingNames(options)) {
+    let source2;
+    if (name4 === options.sourceBinding && ownSource) {
+      source2 = ownSource;
+    } else {
+      source2 = input(resources2, bindingResourceKey(name4, "source"));
+    }
+    const inspected = inspectBoundSource(name4, source2, resources2, codecs);
+    for (const change of inspected.changes.colors) {
+      const slot = inspected.slots[change.index];
+      if (!slot) {
+        throw new Error(
+          `Source ${inspected.binding.source.path}: read-only palette guide changed.`
+        );
+      }
+      if (!Object.hasOwn(catalog.palettes, slot.palette)) {
+        throw new Error(`Source ${inspected.binding.id}: missing palette owner ${slot.palette}.`);
+      }
+      const record7 = catalog.palettes[slot.palette];
+      const address3 = Number.parseInt(record7.romAddress, 16) + (slot.index - record7.firstIndex) * 2;
+      const rgb = change.color.slice(0, 3);
+      const previous = edits.get(address3);
+      if (previous && previous.rgb.some((channel, index) => channel !== rgb[index])) {
+        throw new Error(
+          `Conflicting authored palette values at $${address3.toString(16)} (${slot.palette}:${slot.index}).`
+        );
+      }
+      edits.set(address3, { ...slot, rgb });
+    }
+  }
+  return planSpritePaletteWords(catalog, [...edits.values()]).catalog;
+}
+function normalizeSomSource(source2, options, resources2, catalog, codecs = indexedSourceCodecs()) {
+  const effective = effectiveSomSourcePalette(catalog, options, resources2, source2, codecs);
+  if (typeof options.sourceBinding !== "string") {
+    if (source2.mediaType !== "image/png") {
+      throw new Error(
+        "Composed sprite sources require an explicit sourceBinding created by source conversion."
+      );
+    }
+    const layout3 = bindFrameAtlasPalette(source2, readFrameLayout(options, resources2), catalog);
+    return { source: source2, layout: layout3, catalog: effective };
+  }
+  const inspected = inspectBoundSource(options.sourceBinding, source2, resources2, codecs);
+  const reconstructed = planSomAtlasImport(inspected.atlas, inspected.catalog, {
+    pixels: inspected.changes.pixels,
+    colors: []
+  });
+  const layout2 = bindFrameAtlasPalette(
+    inspected.atlas.source,
+    reconstructed.layout,
+    inspected.catalog
+  );
+  return {
+    source: { bytes: reconstructed.png, mediaType: "image/png" },
+    layout: layout2,
+    catalog: effective
+  };
+}
+
+// packages/assets/src/secret-of-mana/som-world-rle.ts
+function decodeWorldRow(bytes3, size = 512) {
+  if (!Number.isSafeInteger(size) || size < 1 || size > 65536) {
+    throw new Error("World row size must be 1..65536 tiles.");
+  }
+  const data = new Uint8Array(size);
+  let input2 = 0, output = 0;
+  while (output < size) {
+    if (input2 >= bytes3.length) {
+      throw new Error("Truncated world row token.");
+    }
+    const token = bytes3[input2++];
+    let count2 = 1, tile = token;
+    if (token >= 192) {
+      count2 = (token & 63) + 1;
+      if (input2 >= bytes3.length) {
+        throw new Error("Truncated world row run.");
+      }
+      tile = bytes3[input2++];
+    }
+    if (output + count2 > size) {
+      throw new Error("World row run crosses its output boundary.");
+    }
+    data.fill(tile, output, output + count2);
+    output += count2;
+  }
+  return { data, consumed: input2 };
+}
+function encodeWorldRow(bytes3) {
+  if (bytes3.length < 1 || bytes3.length > 65536) {
+    throw new Error("World row size must be 1..65536 tiles.");
+  }
+  const output = new Uint8Array(bytes3.length * 2);
+  let written = 0;
+  for (let index = 0; index < bytes3.length; ) {
+    const tile = bytes3[index];
+    let count2 = 1;
+    while (count2 < 64 && index + count2 < bytes3.length && bytes3[index + count2] === tile) {
+      count2++;
+    }
+    if (count2 >= 3 || tile >= 192) {
+      output[written++] = 191 + count2;
+      output[written++] = tile;
+    } else {
+      for (let i = 0; i < count2; i++) {
+        output[written++] = tile;
+      }
+    }
+    index += count2;
+  }
+  return output.slice(0, written);
+}
+
+// packages/game-secret-of-mana/src/wave.ts
+var layouts = {
+  motion: {
+    count: 257,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Motion quarter-wave \xB7 257 Q8 magnitudes, one quarter turn"
+  },
+  boss: {
+    count: 246,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Boss quarter-wave \xB7 246 byte magnitudes before the runtime peak"
+  },
+  reveal: {
+    count: 73,
+    width: 2,
+    minimum: -256,
+    maximum: 256,
+    caption: "Mode 7 reveal \xB7 signed Q8 sine every five degrees, 0\xB0-360\xB0"
+  },
+  ring: {
+    count: 256,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "Ring projection and boss quarter-wave \xB7 256 stored byte magnitudes"
+  },
+  sprite: {
+    count: 65,
+    width: 2,
+    minimum: 0,
+    maximum: 256,
+    caption: "Sprite effects \xB7 65 Q8 factors over one quarter turn"
+  },
+  "flight-offset": {
+    count: 16,
+    width: 1,
+    minimum: -128,
+    maximum: 127,
+    fitSamples: true,
+    caption: "World flight \xB7 signed displacement in pixels by phase"
+  },
+  "flight-frame": {
+    count: 16,
+    width: 1,
+    minimum: 0,
+    maximum: 2,
+    caption: "World flight \xB7 frame selector by phase"
+  },
+  "globe-angle": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 quarter-turn angle index by row"
+  },
+  "globe-distance": {
+    count: 64,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    caption: "World-map globe \xB7 projected distance by column sample"
+  },
+  "lich-palette": {
+    count: 4,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Dark Lich \xB7 palette ID by cycle step"
+  },
+  "slime-palette": {
+    count: 6,
+    width: 1,
+    minimum: 0,
+    maximum: 255,
+    fitSamples: true,
+    caption: "Slime ambient pulse \xB7 palette ID by cycle step"
+  }
+};
+function convertSomWave(source2, options) {
+  const table = options.table;
+  if (typeof table !== "string" || !Object.hasOwn(layouts, table)) {
+    throw new Error(`som.wave requires a table layout from ${Object.keys(layouts).join(", ")}.`);
+  }
+  if (source2.mediaType !== "application/json") {
+    throw new Error("som.wave requires a JSON sample array.");
+  }
+  const { count: count2, width: width2, minimum, maximum, caption, fitSamples } = layouts[table];
+  const decoded2 = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(source2.bytes)
+  );
+  if (!Array.isArray(decoded2) || decoded2.length !== count2) {
+    throw new Error(`Wave table ${table} requires exactly ${count2} samples.`);
+  }
+  const samples = decoded2.map((value, i) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < minimum || value > maximum) {
+      throw new Error(`Wave sample ${i} must be an integer in ${minimum}..${maximum}.`);
+    }
+    return value;
+  });
+  const bytes3 = encodeScalarArray(samples, {
+    width: width2,
+    endian: "little",
+    signed: minimum < 0
+  });
+  const plotMinimum = fitSamples ? Math.min(Math.min(...samples), maximum - 1) : minimum;
+  const plotMaximum = fitSamples ? Math.max(Math.max(...samples), plotMinimum + 1) : maximum;
+  const regions = byteAnchorRegions(options.anchors, bytes3.length);
+  return {
+    primaryOutput: "table",
+    outputs: { table: { bytes: bytes3, regions } },
+    samples,
+    minimum: plotMinimum,
+    maximum: plotMaximum,
+    caption
+  };
+}
+
+// packages/game-secret-of-mana/src/world-overview.ts
+var WORLD_TILE_SIDE = 512;
+var WORLD_OVERVIEW_SIDE = WORLD_TILE_SIDE / 2;
+var WORLD_OVERVIEW_COLOR_COUNT = 192;
+var PALETTE_COLUMNS = 16;
+var toByte = (value) => value << 3 | value >> 2;
+function worldOverviewRgba(pixels2) {
+  const rgba = new Uint8Array(pixels2.length * 4);
+  for (let i = 0; i < pixels2.length; i++) {
+    const color = pixels2[i];
+    rgba.set(
+      [toByte((color & 7) << 2), toByte((color & 56) >>> 1), toByte((color & 192) >>> 3), 255],
+      i * 4
+    );
+  }
+  return rgba;
+}
+function convertWorldOverviewColors(source2) {
+  if (source2.mediaType !== "image/png") {
+    throw new Error("Flammie overview colors require a PNG.");
+  }
+  const image = readAssetPng(source2.bytes).toRGBA({ copy: false });
+  if (image.width !== PALETTE_COLUMNS || image.height !== WORLD_OVERVIEW_COLOR_COUNT / PALETTE_COLUMNS) {
+    throw new Error("Flammie overview colors require 16 \xD7 12 opaque swatches.");
+  }
+  const colors = new Uint8Array(WORLD_OVERVIEW_COLOR_COUNT);
+  for (let id2 = 0; id2 < colors.length; id2++) {
+    const [r, g, b, a] = image.rgba.subarray(id2 * 4, id2 * 4 + 4);
+    colors[id2] = r >>> 5 | g >>> 5 << 3 | b >>> 6 << 6;
+    const [nativeR, nativeG, nativeB] = worldOverviewRgba(colors.subarray(id2, id2 + 1));
+    if (a !== 255 || r !== nativeR || g !== nativeG || b !== nativeB) {
+      throw new Error(`Flammie overview swatch ${id2} is outside the native direct-color gamut.`);
+    }
+  }
+  return { primaryOutput: "colors", outputs: { colors: { bytes: colors } } };
+}
+function readWorldOverviewTileIds(source2) {
+  if (source2.mediaType !== "image/png") {
+    throw new Error("Flammie overview tile IDs require an indexed PNG.");
+  }
+  const image = readAssetPng(source2.bytes).toIndexed({ copy: false });
+  if (image.width !== WORLD_TILE_SIDE || image.height !== WORLD_TILE_SIDE) {
+    throw new Error("Flammie overview tile IDs require a 512 \xD7 512 grid.");
+  }
+  return image.indexes;
+}
+
+// packages/game-secret-of-mana/src/world-assets.ts
+function convertPackedWorldTiles(source2, options) {
+  if (options.paletteGroups !== void 0 && options.paletteGroups !== "per-tile") {
+    throw new Error("Unknown packed world tile paletteGroups option.");
+  }
+  const png = readAssetPng(source2.bytes);
+  if (png.colorType !== 3) throw new Error("Packed world tiles require an indexed PNG.");
+  const { width: width2, height: height2, indexes } = png.toIndexed({ copy: false });
+  const count2 = width2 * height2 / 64;
+  if (width2 % 8 || height2 % 8 || count2 > 256 || count2 !== options.tiles) {
+    throw new Error("Packed world tiles require the declared number of complete 8\xD78 tiles.");
+  }
+  const tiles = new Uint8Array(count2 * 32);
+  const selectors = new Uint8Array(Math.ceil(count2 / 2));
+  const columns2 = width2 / 8;
+  for (let tile = 0; tile < count2; tile++) {
+    const start = Math.floor(tile / columns2) * 8 * width2 + tile % columns2 * 8;
+    const group = indexes[start] >> 4;
+    if (group && options.paletteGroups !== "per-tile")
+      throw new Error("Reveal tiles must use palette indexes 0-15.");
+    if (group === 15) throw new Error("World tile palette group 15 has no flight palette.");
+    selectors[tile >> 1] |= group << tile % 2 * 4;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x += 2) {
+        const first = indexes[start + y * width2 + x];
+        const second = indexes[start + y * width2 + x + 1];
+        if (first >> 4 !== group || second >> 4 !== group) {
+          throw new Error(`World tile ${tile} uses more than one palette group.`);
+        }
+        tiles[tile * 32 + y * 4 + x / 2] = first & 15 | (second & 15) << 4;
+      }
+    }
+  }
+  return {
+    primaryOutput: "tiles",
+    outputs: { tiles: { bytes: tiles }, selectors: { bytes: selectors } }
+  };
+}
+function worldRowLayout(source2) {
+  if (source2?.mediaType !== "application/json")
+    throw new Error("World rows require a JSON layout.");
+  const layout2 = JSON.parse(new TextDecoder().decode(source2.bytes));
+  const banks = layout2?.bankBytes;
+  if (!Array.isArray(banks) || banks.length !== 2 || !banks.every((size) => Number.isSafeInteger(size) && size >= 1 && size <= 65536) || !Array.isArray(layout2.sharedRows))
+    throw new Error("Invalid world row bank layout.");
+  const owners = Array.from({ length: WORLD_TILE_SIDE }, (_, row) => row);
+  for (const range2 of layout2.sharedRows) {
+    if (!range2 || ![range2.first, range2.last, range2.owner].every(Number.isSafeInteger) || range2.owner < 0 || range2.owner >= range2.first || range2.last < range2.first || range2.last >= owners.length)
+      throw new Error("Invalid world row alias.");
+    for (let row = range2.first; row <= range2.last; row++) {
+      if (owners[row] !== row) throw new Error("Overlapping world row aliases.");
+      owners[row] = range2.owner;
+    }
+  }
+  if (owners.some((owner) => owners[owner] !== owner))
+    throw new Error("A world row alias targets another alias.");
+  return { banks, owners };
+}
+function convertWorldRows(source2, options, resources2) {
+  const tiles = readWorldOverviewTileIds(source2);
+  const { banks, owners } = worldRowLayout(resources2[String(options.layout)]);
+  const storage = new Uint8Array(banks[0] + banks[1]);
+  const bankBits = new Uint8Array(WORLD_TILE_SIDE / 8);
+  const offsets = new Uint8Array(WORLD_TILE_SIDE * 2);
+  const starts = [];
+  let used = 0;
+  for (let row = 0; row < owners.length; row++) {
+    const pixels2 = tiles.subarray(row * WORLD_TILE_SIDE, (row + 1) * WORLD_TILE_SIDE);
+    const owner = owners[row];
+    if (owner === row) {
+      const encoded = encodeWorldRow(pixels2);
+      if (used + encoded.length > storage.length)
+        throw new Error("World row stream exceeds its two-bank allocation.");
+      starts[row] = used;
+      storage.set(encoded, used);
+      used += encoded.length;
+    } else {
+      if (pixels2.some((value, x) => value !== tiles[owner * WORLD_TILE_SIDE + x])) {
+        throw new Error(
+          `World row ${row} differs from its shared owner ${owner}. Update the row layout to store it independently.`
+        );
+      }
+      starts[row] = starts[owner];
+    }
+    const address3 = 65536 - banks[0] + starts[row];
+    offsets[row * 2] = address3 & 255;
+    offsets[row * 2 + 1] = address3 >> 8 & 255;
+    bankBits[row >> 3] |= address3 >> 16 << row % 8;
+  }
+  return {
+    primaryOutput: "firstBank",
+    outputs: {
+      firstBank: { bytes: storage.subarray(0, banks[0]) },
+      secondBank: { bytes: storage.subarray(banks[0]) },
+      bankBits: { bytes: bankBits },
+      offsets: { bytes: offsets }
+    }
+  };
+}
+
+// packages/game-secret-of-mana/src/assembly.ts
+var registry3 = new AssetRegistry().registerImporter(pngImporter);
+for (const encoder of withImageEncoders(snesNativeEncoders)) {
+  registry3.registerEncoder(encoder);
+}
+var audioRegistry = new AssetRegistry().registerImporter(waveImporter);
+for (const encoder of withAudioEncoder(snesNativeEncoders)) {
+  audioRegistry.registerEncoder(encoder);
+}
+function convertBossImage2(source2, options, resources2 = {}, sourceCodecs = indexedSourceCodecs()) {
+  if (options.layout && (options.sourceBinding || options.paletteSources)) {
+    const normalized = normalizeSomSource(
+      source2,
+      options,
+      resources2,
+      readSpritePaletteCatalog(options, resources2),
+      sourceCodecs
+    );
+    return convertBossImage(normalized.source, options, resources2, normalized);
+  }
+  return convertBossImage(source2, options, resources2);
+}
+function readBrrWave(source2) {
+  const document2 = waveImporter.import(source2);
+  const audio = readPcmAudio(document2.value);
+  const bytes3 = source2.bytes;
+  if (bytes3.length < 12 || String.fromCharCode(...bytes3.subarray(0, 4)) !== "RIFF" || String.fromCharCode(...bytes3.subarray(8, 12)) !== "WAVE") {
+    throw new Error("SoM BRR asset requires a RIFF/WAVE file.");
+  }
+  const view = new DataView(bytes3.buffer, bytes3.byteOffset, bytes3.byteLength);
+  if (view.getUint32(4, true) + 8 !== bytes3.length) {
+    throw new Error("SoM BRR WAVE has an invalid RIFF length.");
+  }
+  let native;
+  for (let offset = 12; offset < bytes3.length; ) {
+    if (offset + 8 > bytes3.length) {
+      throw new Error("Truncated SoM BRR WAVE chunk.");
+    }
+    const length = view.getUint32(offset + 4, true);
+    const end = offset + 8 + length;
+    if (end + (length & 1) > bytes3.length) {
+      throw new Error("Truncated SoM BRR WAVE data.");
+    }
+    const id2 = String.fromCharCode(...bytes3.subarray(offset, offset + 4));
+    if (id2 === "sBRR") {
+      if (native) {
+        throw new Error("Duplicate native BRR chunk in SoM WAVE.");
+      }
+      native = bytes3.slice(offset + 8, end);
+    }
+    offset = end + (length & 1);
+  }
+  return { audio, native };
+}
+function convertBrrWave(source2, options = {}) {
+  const { audio, native } = readBrrWave(source2);
+  const decoded2 = native ? decodeBrrPcm(native) : void 0;
+  const unchanged = decoded2?.length === audio.samples.length && decoded2.every((sample, index) => sample === audio.samples[index]);
+  let loop;
+  if (options.loop !== void 0) {
+    loop = resolveBrrAudioOptions({ loop: options.loop, padding: options.padding }, audio).loop;
+  }
+  const nativeLoop = native ? Boolean(native[native.length - 9] & 2) : false;
+  let output;
+  if (native && unchanged && (loop === void 0 || Boolean(loop) === nativeLoop)) {
+    output = {
+      bytes: native,
+      mediaType: "application/octet-stream",
+      metadata: {
+        nativePreserved: true,
+        sourceSamples: audio.samples.length,
+        sampleRate: audio.sampleRate
+      }
+    };
+  } else {
+    if (options.loop === void 0) {
+      throw new Error(
+        "SoM WAVE PCM no longer matches native BRR (or its chunk was removed). Declare loop: false, 'source', or { start, end } in sample frames to review re-encoding."
+      );
+    }
+    const result = convertAsset(audioRegistry, {
+      source: source2,
+      format: "snes.brr",
+      options: { loop: options.loop, padding: options.padding }
+    });
+    output = {
+      ...result.outputs.brr,
+      metadata: {
+        ...result.outputs.brr.metadata,
+        nativePreserved: false,
+        fidelity: result.fidelity.kind
+      }
+    };
+  }
+  if (options.startByte !== void 0) {
+    const fullByteLength = options.fullByteLength ?? native?.length;
+    if (!Number.isSafeInteger(fullByteLength) || output.bytes.length !== fullByteLength) {
+      throw new Error(
+        "Split BRR editing requires the exact fullByteLength; resize the complete stream and repair both bank slices before changing its length."
+      );
+    }
+  }
+  return { primaryOutput: "brr", outputs: { brr: output } };
+}
+function sliceBrrSegment(brr, options) {
+  const { startByte, byteLength } = options;
+  if (typeof startByte !== "number" || !Number.isSafeInteger(startByte) || startByte < 0) {
+    throw new Error("BRR segment startByte must be a non-negative integer.");
+  }
+  if (typeof byteLength !== "number" || !Number.isSafeInteger(byteLength) || byteLength < 1) {
+    throw new Error("BRR segment byteLength must be a positive integer.");
+  }
+  if (startByte + byteLength > brr.length) {
+    throw new Error("BRR segment extends beyond the authored block stream.");
+  }
+  return brr.slice(startByte, startByte + byteLength);
+}
+function encodeActor3bpp(planar, group) {
+  if (!Number.isInteger(group) || group < 0 || group > 2) {
+    throw new Error("actor group must be 0..2.");
+  }
+  const tiles = decodePlanarTiles(planar, 4);
+  const native = tiles.map(
+    (tile, tileIndex) => tile.map(
+      (row, y) => row.map((pixel, x) => {
+        if (pixel !== 0 && (pixel < group * 5 + 1 || pixel > group * 5 + 5)) {
+          throw new Error(
+            `Actor tile ${tileIndex} pixel ${x},${y}: palette index ${pixel} is outside group ${group}.`
+          );
+        }
+        return pixel === 0 ? 0 : pixel - group * 5;
+      })
+    )
+  );
+  return encodeActor3bppNative(native);
+}
+function decodeActor3bppNative(bytes3) {
+  if (!(bytes3 instanceof Uint8Array) || bytes3.length % 24) {
+    throw new Error("Actor stream requires complete 24-byte tiles.");
+  }
+  return Array.from(
+    { length: bytes3.length / 24 },
+    (_, tileIndex) => Array.from(
+      { length: 8 },
+      (_row, y) => Array.from({ length: 8 }, (_column, x) => {
+        const offset = tileIndex * 24 + y * 3;
+        const bit2 = 7 - x;
+        return bytes3[offset] >>> bit2 & 1 | (bytes3[offset + 1] >>> bit2 & 1) << 1 | (bytes3[offset + 2] >>> bit2 & 1) << 2;
+      })
+    )
+  );
+}
+function encodeActor3bppNative(tiles) {
+  const bytes3 = new Uint8Array(tiles.length * 24);
+  tiles.forEach((tile, tileIndex) => {
+    if (tile.length !== 8) {
+      throw new Error(`Actor tile ${tileIndex} needs eight rows.`);
+    }
+    tile.forEach((row, y) => {
+      if (row.length !== 8) {
+        throw new Error(`Actor tile ${tileIndex} row ${y} needs eight pixels.`);
+      }
+      row.forEach((color, x) => {
+        if (!Number.isInteger(color) || color < 0 || color > 7) {
+          throw new Error(`Actor tile ${tileIndex} pixel ${x},${y} needs a 3bpp index.`);
+        }
+        for (let plane = 0; plane < 3; plane++) {
+          bytes3[tileIndex * 24 + y * 3 + plane] |= (color >>> plane & 1) << 7 - x;
+        }
+      });
+    });
+  });
+  return bytes3;
+}
+var SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
+function convertSomPacked3bpp(source2, expectedTiles) {
+  const png = readAssetPng(source2.bytes);
+  if (png.colorType !== 3) {
+    throw new Error("Packed 3bpp tiles require an indexed PNG.");
+  }
+  const image = png.toIndexed({ copy: false });
+  const { width: width2, height: height2, indexes } = image;
+  if (width2 % 8 || height2 % 8) {
+    throw new Error("Packed 3bpp images require complete 8\xD78 tiles.");
+  }
+  const tileCount = width2 * height2 / 64;
+  if (tileCount !== expectedTiles) {
+    throw new Error(
+      `Packed 3bpp image has ${tileCount} tiles. Set tiles to the allocated count and keep the canvas within it.`
+    );
+  }
+  const columns2 = width2 / 8;
+  const tiles = Array.from({ length: tileCount }, (_, tile) => {
+    const first = Math.floor(tile / columns2) * 8 * width2 + tile % columns2 * 8;
+    return Array.from({ length: 8 }, (_value, row) => {
+      const start = first + row * width2;
+      return Array.from(indexes.subarray(start, start + 8));
+    });
+  });
+  return { image, bytes: encodeActor3bppNative(tiles) };
+}
+function decodeActor3bpp(bytes3, group) {
+  if (!Number.isInteger(group) || group < 0 || group > 2) {
+    throw new Error("actor group must be 0..2.");
+  }
+  const tiles = decodeActor3bppNative(bytes3).map(
+    (tile) => tile.map(
+      (row) => row.map((color) => {
+        if (color >= 6) {
+          throw new Error("Actor source color 6/7 has no unique 4bpp inverse.");
+        }
+        return color === 0 ? 0 : color + group * 5;
+      })
+    )
+  );
+  return encodePlanarTiles(tiles, 4);
+}
+var somTitleLayout = Object.freeze({
+  tileOrder: "blocks",
+  blockSize: [2, 2],
+  blockOrder: "row-major",
+  blockRows: "bottom-to-top",
+  withinBlock: "tl-bl-br-tr"
+});
+var imageOptions2 = (options) => {
+  const { group, ...rest } = options;
+  if (typeof group !== "number" || !Number.isInteger(group) || group < 0 || group > 2) {
+    throw new Error("actor group must be 0..2.");
+  }
+  return rest;
+};
+function bodyFrameValidator(borrowedCollision) {
+  return {
+    id: borrowedCollision ? "som.body-frame.borrowed-collision" : "som.body-frame",
+    validate(bytes3, fields2) {
+      const input2 = borrowedCollision ? new Uint8Array(bytes3.length + 2) : bytes3;
+      if (borrowedCollision) {
+        input2.set(bytes3);
+      }
+      const frame = decodeBodyFrame(input2);
+      const tiles = fields2.get("tile_words") ?? fields2.get("tile_offsets");
+      const blocks = fields2.get("block_offsets");
+      const collision = fields2.get("collision_bytes");
+      const blockStart = frame.coordinateOffsets[0].y;
+      if (fields2.get("header")?.offset !== 0 || fields2.get("header")?.size !== 1 || tiles?.offset !== 1 || tiles.size !== blockStart - 1) {
+        throw new Error(
+          "Stored tile words must end exactly where the native reader finishes the last block's tiles."
+        );
+      }
+      if (blocks?.offset !== blockStart || blocks.size !== frame.groups * 2) {
+        throw new Error("Block coordinates must supply one Y/X pair per header group.");
+      }
+      const tail = frame.collisionBytes.length;
+      if (borrowedCollision) {
+        if (tail !== 2 || collision || blockStart + blocks.size !== bytes3.length) {
+          throw new Error("Expected two collision bytes owned by the following frame.");
+        }
+      } else if (tail === 0 ? collision !== void 0 : collision?.size !== tail || collision.offset !== bytes3.length - tail) {
+        throw new Error("Collision field must match the presence and width in the frame header.");
+      }
+    }
+  };
+}
+function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
+  return definePlugin({
+    manifest: {
+      id: "som.assets",
+      name: "Secret of Mana assets",
+      version: "1.0.0",
+      apiVersion: PLUGIN_API_VERSION,
+      requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }]
+    },
+    async activate(context) {
+      context.registerAssetFormat(bootNightTilesFormat);
+      context.registerAssetFormat(bootPaletteFormat);
+      context.registerAssetFormat(bootTilemapFormat);
+      context.registerAssetFormat(bootAssemblyFormat(await createBootEnvironment()));
+      context.registerDataTypeValidator(bodyFrameValidator(false));
+      context.registerDataTypeValidator(bodyFrameValidator(true));
+      context.registerAssetFormat({
+        id: "som.wave",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          table: {
+            summary: "Game lookup table layout, selecting sample count, units and encoding."
+          },
+          anchors: { summary: "Named byte offsets for labels inside the selected table." }
+        },
+        convert: convertSomWave
+      });
+      context.registerAssetFormat({
+        id: "som.dialogue.script",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => typeof options.layout === "string" ? [options.layout] : [],
+        convert: convertSomDialogueScript
+      });
+      context.registerAssetFormat({
+        id: "som.room",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => typeof options.preview === "string" ? [options.preview] : [],
+        convert: convertRoomAsset
+      });
+      context.registerAssetFormat({
+        id: "som.world.packed-tiles",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          tiles: { summary: "Number of allocated 8\xD78 tiles, up to 256." },
+          paletteGroups: {
+            summary: "Use per-tile for the flight atlas to emit its palette selectors."
+          }
+        },
+        convert: convertPackedWorldTiles
+      });
+      context.registerAssetFormat({
+        id: "som.world.rows",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => typeof options.layout === "string" ? [options.layout] : [],
+        optionSchema: { layout: { summary: "Native bank capacities and shared-row ranges." } },
+        convert: convertWorldRows
+      });
+      context.registerAssetFormat({
+        id: "som.world.overview-colors",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          tiles: { summary: "Extracted indexed 512 \xD7 512 world tile grid for preview." }
+        },
+        resourcePaths: (options) => typeof options.tiles === "string" ? [options.tiles] : [],
+        convert: convertWorldOverviewColors
+      });
+      context.registerAssetFormat({
+        id: "som.palette.bgr555",
+        version: "1.1.0",
+        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
+        targets: ["snes.sfc"],
+        convert(source2, options, resources2) {
+          if (source2.mediaType !== "application/json" || typeof options.palette !== "string") {
+            throw new Error("SoM palette asset requires a JSON catalogue and palette address.");
+          }
+          for (const name4 of ["wordOffset", "wordCount"]) {
+            if (options[name4] !== void 0 && typeof options[name4] !== "number") {
+              throw new Error(`SoM palette ${name4} must be a number.`);
+            }
+          }
+          const bytes3 = spritePaletteBytes(
+            effectiveSomSourcePalette(
+              parseSpritePaletteCatalog(source2.bytes),
+              options,
+              resources2,
+              void 0,
+              sourceCodecs
+            ),
+            options.palette,
+            {
+              wordOffset: typeof options.wordOffset === "number" ? options.wordOffset : void 0,
+              wordCount: typeof options.wordCount === "number" ? options.wordCount : void 0
+            }
+          );
+          return { primaryOutput: "palette", outputs: { palette: { bytes: bytes3 } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: "som.boss.graphics",
+        version: "1.2.0",
+        sourceRepresentations: sourceCodecs.representations(),
+        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => [options.layout, options.palettes, options.native].filter(
+          (path71) => typeof path71 === "string"
+        ),
+        convert: (source2, options, resources2) => convertBossImage2(source2, options, resources2, sourceCodecs)
+      });
+      context.registerAssetFormat({
+        id: "som.sprite.frames",
+        version: "1.2.0",
+        sourceRepresentations: sourceCodecs.representations(),
+        resourceDependencies: (source2, options, resources2) => somSourceDependencies(source2, options, resources2, sourceCodecs),
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => [options.layout, options.palettes].filter((path71) => typeof path71 === "string"),
+        convert(source2, options, resources2) {
+          const catalog = readSpritePaletteCatalog(options, resources2);
+          const normalized = options.sourceBinding !== void 0 || options.paletteSources !== void 0 ? normalizeSomSource(source2, options, resources2, catalog, sourceCodecs) : { source: source2, layout: readFrameLayout(options, resources2), catalog };
+          const tiles = encodeFrameAtlas(
+            normalized.source,
+            normalized.layout,
+            readFrameAtlasSelection(options),
+            normalized.catalog
+          );
+          return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: SOM_PACKED_3BPP_FORMAT,
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source2, options) {
+          const { bytes: bytes3 } = convertSomPacked3bpp(source2, options.tiles);
+          return { primaryOutput: "tiles", outputs: { tiles: { bytes: bytes3 } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: "som.tile.actor3bpp",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        resourcePaths: (options) => {
+          const palette = options.palette;
+          return typeof palette === "string" && palette !== "embedded" && palette !== "auto" ? [palette] : [];
+        },
+        convert(source2, options, resources2) {
+          const converted = convertAsset(registry3, {
+            source: source2,
+            format: "snes.tile.4bpp",
+            options: imageOptions2(options),
+            resources: resources2
+          });
+          const native = converted.outputs.tiles.bytes;
+          const group = options.group;
+          if (typeof group !== "number") {
+            throw new Error("actor group must be 0..2.");
+          }
+          const packed = encodeActor3bpp(native, group);
+          const decoded2 = decodeActor3bpp(packed, group);
+          if (decoded2.length !== native.length || decoded2.some((byte, index) => byte !== native[index])) {
+            throw new Error("Actor conversion failed exact inverse verification.");
+          }
+          return {
+            primaryOutput: "tiles",
+            outputs: {
+              tiles: { bytes: packed },
+              tilemap: { bytes: converted.outputs.tilemap.bytes },
+              palette: { bytes: converted.outputs.palette.bytes }
+            }
+          };
+        }
+      });
+      context.registerAssetFormat({
+        id: "som.brr.pcm",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert: convertBrrWave
+      });
+      context.registerAssetFormat({
+        id: "som.brr.segment",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source2, options) {
+          const brr = convertBrrWave(source2, options).outputs.brr;
+          return {
+            primaryOutput: "brr",
+            outputs: { brr: { ...brr, bytes: sliceBrrSegment(brr.bytes, options) } }
+          };
+        }
+      });
+      context.registerAssetTransform({
+        id: "som.boss.tilemap",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          size: { type: "integer", minimum: 1, maximum: 65535 },
+          tag: { type: "integer", minimum: 0, maximum: 255 }
+        },
+        encode: (bytes3, options) => {
+          if (bytes3.length !== options.size) {
+            throw new Error("Boss tilemap size mismatch.");
+          }
+          return encodeBossTilemap(bytes3, options.tag === void 0 ? 1 : Number(options.tag));
+        },
+        decode: (bytes3, options, maxOutputBytes) => {
+          const size = Number(options.size);
+          if (size > maxOutputBytes) {
+            throw new Error("Boss tilemap exceeds output limit.");
+          }
+          const result = decodeBossTilemap(bytes3, size);
+          if (result.consumed !== bytes3.length) {
+            throw new Error("Trailing bytes after boss tilemap.");
+          }
+          return result.data;
+        }
+      });
+      context.registerAssetTransform({
+        id: "som.world.rle",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: { size: { type: "integer", minimum: 1, maximum: 65536 } },
+        encode: (bytes3, options) => {
+          const size = typeof options.size === "number" ? options.size : 512;
+          if (bytes3.length !== size) {
+            throw new Error("World row size mismatch.");
+          }
+          return encodeWorldRow(bytes3);
+        },
+        decode: (bytes3, options, maxOutputBytes) => {
+          const size = typeof options.size === "number" ? options.size : 512;
+          if (size > maxOutputBytes) {
+            throw new Error("World row exceeds output limit.");
+          }
+          const result = decodeWorldRow(bytes3, size);
+          if (result.consumed !== bytes3.length) {
+            throw new Error("Trailing bytes after world row.");
+          }
+          return result.data;
+        }
+      });
+      context.registerAssetTransform({
+        id: "som.lz",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        optionSchema: {
+          mode: { type: "enum", enum: ["auto", 0, 1, 2, 3, 4, 5] },
+          unusedHeaderByte: { type: "integer", minimum: 0, maximum: 255 },
+          tokenPlan: { type: "string", resource: true }
+        },
+        validateOptions: ({ tokenPlan, ...options }) => {
+          if (tokenPlan !== void 0 && Object.keys(options).length > 0) {
+            throw new Error("The LZ token plan supplies its own mode and header byte.");
+          }
+          compressSomLz(new Uint8Array(), options);
+        },
+        encode: (bytes3, options, resources2) => {
+          if (typeof options.tokenPlan === "string") {
+            const plan2 = resources2?.[options.tokenPlan];
+            if (!plan2) {
+              throw new Error("Missing LZ token plan.");
+            }
+            return compressSomLzWithTokens(bytes3, plan2.bytes);
+          }
+          return compressSomLz(bytes3, options);
+        },
+        decode: (bytes3, options, maxOutputBytes) => {
+          const result = decompressSomLz(bytes3, 0, maxOutputBytes);
+          const padding = bytes3.subarray(result.compressedBytes);
+          if (padding.length && (options.tokenPlan === void 0 || padding.some((value) => value !== 0))) {
+            throw new Error("Trailing bytes after SoM LZ stream.");
+          }
+          return result.data;
+        }
+      });
+    }
+  });
+}
+var assembly_default = createSomAssetPlugin();
+
+// packages/plugin-loader-node/src/configuration.ts
+import { existsSync as existsSync2, promises as fs12 } from "node:fs";
+import path15 from "node:path";
+var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
+var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
+  "$schema",
+  "plugins",
+  "target",
+  "architecture",
+  "includePaths",
+  "entryPoints",
+  "buildOutput",
+  "linkProject",
+  "baseImage"
+]);
+var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
+var isRecord25 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var configurationError = (message, cause) => new PluginError(message, {
+  code: "PLUGIN_CONFIGURATION_INVALID",
+  cause
+});
+var optionalText = (value, field) => {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    throw configurationError(`Configuration field '${field}' must be a non-empty string.`);
+  }
+  return value;
+};
+var isNonEmptyStringArray2 = (value) => Array.isArray(value) && value.every((item) => typeof item === "string" && item.trim() !== "");
+var optionalStringArray = (value, field) => {
+  if (value === void 0) {
+    return void 0;
+  }
+  if (!isNonEmptyStringArray2(value)) {
+    throw configurationError(`Configuration field '${field}' must be an array of strings.`);
+  }
+  return value;
+};
+var validatePluginEntry = (value, index) => {
+  const entry = `plugins[${index}]`;
+  if (!isRecord25(value)) {
+    throw configurationError(`Configuration entry '${entry}' must be an object.`);
+  }
+  const unknown2 = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
+  if (unknown2.length > 0) {
+    throw configurationError(
+      `Configuration entry '${entry}' has unknown field(s): ${unknown2.join(", ")}.`
+    );
+  }
+  if (typeof value.module !== "string" || value.module.trim() === "") {
+    throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
+  }
+  if (value.options !== void 0 && !isRecord25(value.options)) {
+    throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
+  }
+  return {
+    module: value.module,
+    ...value.options === void 0 ? {} : { options: value.options }
+  };
+};
+var validateProjectConfiguration = (value) => {
+  if (!isRecord25(value)) {
+    throw configurationError("Project configuration must be a JSON object.");
+  }
+  const unknown2 = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
+  if (unknown2.length > 0) {
+    throw configurationError(`Project configuration has unknown field(s): ${unknown2.join(", ")}.`);
+  }
+  if (value.plugins !== void 0 && !Array.isArray(value.plugins)) {
+    throw configurationError("Configuration field 'plugins' must be an array.");
+  }
+  const schema2 = optionalText(value.$schema, "$schema");
+  const target = optionalText(value.target, "target");
+  const architecture = optionalText(value.architecture, "architecture");
+  const includePaths = optionalStringArray(value.includePaths, "includePaths");
+  const entryPoints = optionalStringArray(value.entryPoints, "entryPoints");
+  const buildOutput = optionalText(value.buildOutput, "buildOutput");
+  const linkProject = optionalText(value.linkProject, "linkProject");
+  const baseImage = optionalText(value.baseImage, "baseImage");
+  return {
+    ...schema2 === void 0 ? {} : { $schema: schema2 },
+    ...value.plugins === void 0 ? {} : { plugins: value.plugins.map((entry, index) => validatePluginEntry(entry, index)) },
+    ...target === void 0 ? {} : { target },
+    ...architecture === void 0 ? {} : { architecture },
+    ...includePaths === void 0 ? {} : { includePaths },
+    ...entryPoints === void 0 ? {} : { entryPoints },
+    ...buildOutput === void 0 ? {} : { buildOutput },
+    ...linkProject === void 0 ? {} : { linkProject },
+    ...baseImage === void 0 ? {} : { baseImage }
+  };
+};
+var discoverProjectConfigurationPath = (cwd, configuredPath) => {
+  if (configuredPath) {
+    return path15.resolve(cwd, configuredPath);
+  }
+  const candidate = path15.resolve(cwd, PROJECT_CONFIG_FILENAME);
+  return existsSync2(candidate) ? candidate : void 0;
+};
+var readProjectConfiguration = async (cwd, configuredPath) => {
+  const explicit = configuredPath !== void 0;
+  const candidates = explicit ? [path15.resolve(cwd, configuredPath)] : [path15.resolve(cwd, PROJECT_CONFIG_FILENAME)];
+  let lastError;
+  for (const configPath of candidates) {
+    let source2;
+    try {
+      source2 = await fs12.readFile(configPath, "utf8");
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : void 0;
+      if (code === "ENOENT") {
+        lastError = error;
+        continue;
+      }
+      throw configurationError(`Unable to read project configuration '${configPath}'.`, error);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(source2);
+    } catch (error) {
+      throw configurationError(`Project configuration '${configPath}' is not valid JSON.`, error);
+    }
+    return {
+      path: configPath,
+      directory: path15.dirname(configPath),
+      configuration: validateProjectConfiguration(parsed)
+    };
+  }
+  if (!explicit) {
+    return { directory: path15.resolve(cwd), configuration: {} };
+  }
+  throw configurationError(`Unable to read project configuration '${candidates[0]}'.`, lastError);
+};
+
+// packages/plugin-loader-node/src/loader.ts
+import { realpath } from "node:fs/promises";
+import { createRequire, registerHooks } from "node:module";
+import path16 from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+var isRecord26 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var toOptionsRecord = (value, entry) => {
+  if (value === void 0) {
+    return {};
+  }
+  if (!isRecord26(value)) {
+    throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
+      code: "PLUGIN_CONFIGURATION_INVALID"
+    });
+  }
+  return { ...value };
+};
+var pluginIdFromNamespace = (namespace) => {
+  if (!isRecord26(namespace) || !isRecord26(namespace.default) || !isRecord26(namespace.default.manifest)) {
+    return void 0;
+  }
+  return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
+};
+var stableValue = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(stableValue);
+  }
+  if (isRecord26(value)) {
+    return Object.fromEntries(
+      Object.keys(value).toSorted().map((key3) => [key3, stableValue(value[key3])])
+    );
+  }
+  return value;
+};
+var normalizeFileUrl = async (url) => {
+  try {
+    return pathToFileURL(await realpath(fileURLToPath(url))).href;
+  } catch {
+    return url.href;
+  }
+};
+var moduleLoadError = (request, message, resolvedModule, cause) => new PluginError(
+  `Configuration entry '${request.configEntry}' (${request.module})${resolvedModule ? ` resolved to '${resolvedModule}'` : ""}: ${message}`,
+  {
+    code: "PLUGIN_MODULE_NOT_FOUND",
+    pluginModule: resolvedModule ?? request.module,
+    cause
+  }
+);
+var resolveExternalModule = async (request) => {
+  try {
+    if (request.module.startsWith("file:")) {
+      return await normalizeFileUrl(new URL(request.module));
+    }
+    if (path16.isAbsolute(request.module) || request.module.startsWith("./") || request.module.startsWith("../")) {
+      return await normalizeFileUrl(
+        pathToFileURL(path16.resolve(request.baseDirectory, request.module))
+      );
+    }
+    const parent = pathToFileURL(path16.join(request.baseDirectory, PROJECT_CONFIG_FILENAME));
+    const marker = "uttori:resolve-project-plugin";
+    const hooks = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === marker) {
+          return nextResolve(request.module, {
+            ...context,
+            parentURL: parent.href,
+            conditions: context.conditions.map(
+              (condition2) => condition2 === "require" ? "import" : condition2
+            )
+          });
+        }
+        return nextResolve(specifier, context);
+      }
+    });
+    let resolved;
+    try {
+      resolved = createRequire(parent).resolve(marker);
+    } finally {
+      hooks.deregister();
+    }
+    return await normalizeFileUrl(pathToFileURL(resolved));
+  } catch (error) {
+    throw moduleLoadError(request, "module could not be resolved", void 0, error);
+  }
+};
+var wrapActivationError = (error, modules) => {
+  if (!(error instanceof PluginError)) {
+    return new PluginError("Plugin activation failed.", {
+      code: "PLUGIN_ACTIVATION_FAILED",
+      cause: error
+    });
+  }
+  const entry = modules.find(
+    (item) => item.resolvedModule === error.pluginModule || error.pluginId !== void 0 && item.pluginId === error.pluginId
+  );
+  if (!entry) {
+    return error;
+  }
+  return new PluginError(
+    `Configuration entry '${entry.configEntry}' resolved to '${entry.resolvedModule}': ${error.message}`,
+    {
+      code: error.code,
+      pluginId: error.pluginId ?? entry.pluginId,
+      pluginModule: error.pluginModule ?? entry.resolvedModule,
+      contributionId: error.contributionId,
+      targetId: error.targetId,
+      cause: error.cause ?? error
+    }
+  );
+};
+var NodePluginLoader = class {
+  #current;
+  /**
+   * Read, resolve, import, and activate plugins, then select a target and architecture.
+   * An unchanged normalized configuration reuses the current handle. Changed configuration
+   * disposes the old environment before activation. Activation failure leaves no replacement.
+   * Module contents, logger identity, and bundled plugin object identity are not cache keys.
+   * Node's module cache is retained. Failures reject with PluginError or cleanup AggregateError.
+   * @param options Project location, trusted plugins, and host precedence settings.
+   * @returns A borrowed handle owned by this loader until disposal or replacement.
+   */
+  async loadProjectEnvironment(options) {
+    const cwd = path16.resolve(options.cwd);
+    const loadedConfig = options.allowProjectConfiguration === false ? { directory: cwd, configuration: {} } : await readProjectConfiguration(cwd, options.configFile);
+    const configPlugins = loadedConfig.configuration.plugins ?? [];
+    const defaultPlugins = configPlugins.length === 0 ? options.defaults?.plugins ?? [] : [];
+    const requests = [
+      ...configPlugins.map(
+        (request, index) => Object.assign({}, request, {
+          baseDirectory: loadedConfig.directory,
+          source: "configuration",
+          configEntry: `plugins[${index}]`
+        })
+      ),
+      ...defaultPlugins.map(
+        (request, index) => Object.assign({}, request, {
+          baseDirectory: cwd,
+          source: "host-default",
+          configEntry: `hostDefaults.plugins[${index}]`
+        })
+      ),
+      ...(options.pluginModules ?? []).map(
+        (request, index) => Object.assign({}, request, {
+          baseDirectory: cwd,
+          source: "override",
+          configEntry: `pluginModules[${index}]`
+        })
+      )
+    ];
+    if (options.activateBundledPlugins && options.bundledPlugins) {
+      const requested = new Set(requests.map((request) => request.module));
+      for (const module of options.bundledPlugins.keys()) {
+        if (requested.has(module)) {
+          continue;
+        }
+        requested.add(module);
+        requests.push({
+          module,
+          baseDirectory: cwd,
+          source: "bundled",
+          configEntry: `bundledPlugins[${module}]`
+        });
+      }
+    }
+    const modules = [];
+    for (const request of requests) {
+      modules.push(await this.#resolveAndImport(request, options));
+    }
+    const duplicates = /* @__PURE__ */ new Map();
+    for (const item of modules) {
+      const previous = duplicates.get(item.resolvedModule);
+      if (previous) {
+        throw new PluginError(
+          `Configuration entries '${previous.configEntry}' and '${item.configEntry}' resolve to the same module '${item.resolvedModule}'.`,
+          {
+            code: "PLUGIN_CONFIGURATION_INVALID",
+            pluginId: item.pluginId || void 0,
+            pluginModule: item.resolvedModule
+          }
+        );
+      }
+      duplicates.set(item.resolvedModule, item);
+    }
+    this.#assertAllPluginOptionOverridesMatched(options, modules);
+    const targetInput = options.overrides?.target ?? loadedConfig.configuration.target ?? options.defaults?.target;
+    const architectureInput = options.overrides?.architecture ?? loadedConfig.configuration.architecture ?? options.defaults?.architecture;
+    const configuredIncludePaths = options.overrides?.includePaths ?? loadedConfig.configuration.includePaths ?? options.defaults?.includePaths ?? ["./"];
+    let includeBase = cwd;
+    if (options.overrides?.includePaths === void 0 && loadedConfig.configuration.includePaths !== void 0) {
+      includeBase = loadedConfig.directory;
+    }
+    const includePaths = [
+      ...new Set(configuredIncludePaths.map((entry) => path16.resolve(includeBase, entry)))
+    ];
+    const preliminarySnapshot = JSON.stringify(
+      stableValue({
+        configFile: loadedConfig.path,
+        modules: modules.map((item) => ({
+          module: item.module,
+          resolvedModule: item.resolvedModule,
+          pluginId: item.pluginId,
+          options: item.normalizedOptions,
+          source: item.source
+        })),
+        targetInput,
+        architectureInput,
+        includePaths
+      })
+    );
+    if (this.#current?.snapshot === preliminarySnapshot && !this.#current.disposed) {
+      return this.#current.loaded;
+    }
+    await this.#disposeCurrent();
+    const manager = new PluginManager({ logger: options.logger });
+    try {
+      const activationRequests = modules.map((item) => ({
+        module: item.namespace,
+        options: item.normalizedOptions,
+        pluginModule: item.resolvedModule
+      }));
+      await manager.activateModules(activationRequests);
+      const environment = manager.freeze();
+      const targets = environment.getTargetSummaries();
+      const targetCandidate = targetInput ?? (targets.length === 1 ? targets[0]?.id : void 0);
+      if (!targetCandidate) {
+        throw new PluginError(
+          targets.length === 0 ? "No target is configured and the active plugins provide no targets." : `No target is configured. Choose one of: ${targets.map((target2) => target2.id).join(", ")}.`,
+          { code: "PLUGIN_TARGET_INVALID" }
+        );
+      }
+      const target = environment.resolveTargetId(targetCandidate);
+      if (!target) {
+        throw new PluginError(`Unknown configured target '${targetCandidate}'.`, {
+          code: "PLUGIN_TARGET_INVALID",
+          targetId: targetCandidate
+        });
+      }
+      const targetContribution = environment.getTarget(target);
+      const architectureCandidate = architectureInput ?? targetContribution.defaultArchitecture;
+      const architecture = environment.resolveArchitectureId(target, architectureCandidate);
+      if (!architecture) {
+        throw new PluginError(
+          `Architecture '${architectureCandidate}' is not available for target '${target}'.`,
+          {
+            code: "PLUGIN_TARGET_INVALID",
+            targetId: target,
+            contributionId: architectureCandidate
+          }
+        );
+      }
+      const targetOwner = environment.getContributionOwner(target);
+      const configuredTargetOptions = modules.find((item) => item.pluginId === targetOwner)?.normalizedOptions ?? {};
+      const targetOptions2 = Object.freeze({
+        ...targetContribution.createOptions ? configuredTargetOptions : {}
+      });
+      const normalizedPlugins = Object.freeze(
+        modules.map(
+          (item) => Object.freeze({
+            module: item.module,
+            resolvedModule: item.resolvedModule,
+            pluginId: item.pluginId,
+            options: item.normalizedOptions,
+            source: item.source,
+            configEntry: item.configEntry,
+            bundled: item.bundled
+          })
+        )
+      );
+      const configuration = Object.freeze({
+        ...loadedConfig.path === void 0 ? {} : { configFile: loadedConfig.path },
+        projectRoot: loadedConfig.directory,
+        plugins: normalizedPlugins,
+        target,
+        architecture,
+        targetOptions: targetOptions2,
+        includePaths: Object.freeze(includePaths)
+      });
+      let current;
+      const loaded = Object.freeze({
+        environment,
+        target,
+        architecture,
+        targetOptions: targetOptions2,
+        includePaths: configuration.includePaths,
+        configuration,
+        diagnostics: Object.freeze([]),
+        dispose: async () => {
+          if (current === void 0) {
+            return;
+          }
+          if (this.#current === current) {
+            this.#current = void 0;
+          }
+          await this.#disposeEntry(current);
+        }
+      });
+      current = {
+        snapshot: preliminarySnapshot,
+        manager,
+        loaded,
+        disposed: false
+      };
+      this.#current = current;
+      return loaded;
+    } catch (error) {
+      await manager.dispose();
+      throw wrapActivationError(error, modules);
+    }
+  }
+  /** Dispose the current environment, if any. This loader may be used again afterward. */
+  async dispose() {
+    await this.#disposeCurrent();
+  }
+  async #resolveAndImport(request, options) {
+    const bundled = options.bundledPlugins?.get(request.module);
+    let resolvedModule;
+    let namespace;
+    if (bundled) {
+      resolvedModule = `bundled:${request.module}`;
+      namespace = { default: bundled };
+    } else {
+      resolvedModule = await resolveExternalModule(request);
+      try {
+        namespace = await import(resolvedModule);
+      } catch (error) {
+        throw moduleLoadError(request, "module could not be imported", resolvedModule, error);
+      }
+    }
+    const pluginId = pluginIdFromNamespace(namespace) ?? "";
+    const configuredOptions = toOptionsRecord(request.options, request.configEntry);
+    const moduleOverride = options.overrides?.pluginOptions?.[request.module] ?? {};
+    const idOverride = pluginId ? options.overrides?.pluginOptions?.[pluginId] ?? {} : {};
+    return {
+      ...request,
+      resolvedModule,
+      bundled: bundled !== void 0,
+      namespace,
+      pluginId,
+      normalizedOptions: Object.freeze({ ...configuredOptions, ...moduleOverride, ...idOverride })
+    };
+  }
+  #assertAllPluginOptionOverridesMatched(options, modules) {
+    for (const key3 of Object.keys(options.overrides?.pluginOptions ?? {})) {
+      if (!modules.some((item) => item.module === key3 || item.pluginId === key3)) {
+        throw new PluginError(`Plugin option override '${key3}' does not match a loaded plugin.`, {
+          code: "PLUGIN_CONFIGURATION_INVALID",
+          pluginId: key3
+        });
+      }
+    }
+  }
+  async #disposeCurrent() {
+    const current = this.#current;
+    this.#current = void 0;
+    if (current) {
+      await this.#disposeEntry(current);
+    }
+  }
+  async #disposeEntry(current) {
+    if (current.disposed) {
+      return;
+    }
+    current.disposed = true;
+    await current.manager.dispose();
+  }
+};
+var defaultLoaders = /* @__PURE__ */ new Map();
+var defaultEnvironments = /* @__PURE__ */ new Map();
+var loadProjectEnvironment = async (options) => {
+  const key3 = path16.resolve(options.cwd);
+  let loader = defaultLoaders.get(key3);
+  if (!loader) {
+    loader = new NodePluginLoader();
+    defaultLoaders.set(key3, loader);
+  }
+  const loaded = await loader.loadProjectEnvironment(options);
+  defaultEnvironments.set(key3, loaded);
+  const dispose = loaded.dispose.bind(loaded);
+  return Object.freeze({
+    ...loaded,
+    dispose: async () => {
+      try {
+        await dispose();
+      } finally {
+        if (defaultLoaders.get(key3) === loader && defaultEnvironments.get(key3) === loaded) {
+          defaultLoaders.delete(key3);
+          defaultEnvironments.delete(key3);
+        }
+      }
+    }
+  });
+};
+
+// packages/plugin-loader-node/src/toolchain.ts
+import { createHash as createHash14 } from "node:crypto";
+import fs13 from "node:fs";
+import { createRequire as createRequire2 } from "node:module";
+import path17 from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+function isRecord27(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function dependencyMap(value, root) {
+  if (value === void 0) {
+    return {};
+  }
+  if (!isRecord27(value)) {
+    throw new Error(`Tool package dependency map is invalid: ${root}`);
+  }
+  return value;
+}
+function packageRoot(file) {
+  let directory = path17.dirname(file);
+  while (!fs13.existsSync(path17.join(directory, "package.json"))) {
+    const parent = path17.dirname(directory);
+    if (parent === directory) {
+      throw new Error(`Tool module has no package identity: ${file}`);
+    }
+    directory = parent;
+  }
+  return fs13.realpathSync(directory);
+}
+var hash = (bytes3) => createHash14("sha256").update(bytes3).digest("hex");
+function fingerprintNodeToolchain(moduleFiles, bundles = []) {
+  const seen = /* @__PURE__ */ new Set();
+  const packages = [];
+  let totalBytes = 0, totalFiles = 0;
+  const visitPackage = (root) => {
+    if (seen.has(root)) {
+      return;
+    }
+    seen.add(root);
+    const packageFile = path17.join(root, "package.json");
+    const parsed = JSON.parse(fs13.readFileSync(packageFile, "utf8"));
+    if (!isRecord27(parsed) || typeof parsed.name !== "string" || !parsed.name || typeof parsed.version !== "string" || !parsed.version) {
+      throw new Error(`Tool package needs a name and version: ${root}`);
+    }
+    const dependencies = dependencyMap(parsed.dependencies, root);
+    const optionalDependencies = dependencyMap(parsed.optionalDependencies, root);
+    const files = [];
+    const visit2 = (directory) => {
+      for (const entry of fs13.readdirSync(directory, { withFileTypes: true }).toSorted((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)))) {
+        if ([".DS_Store", "Thumbs.db", "desktop.ini"].includes(entry.name)) {
+          continue;
+        }
+        if ([
+          "node_modules",
+          ".git",
+          ".tokensave",
+          "coverage",
+          "tests",
+          "test",
+          "fixtures",
+          "docs"
+        ].includes(entry.name)) {
+          continue;
+        }
+        const file = path17.join(directory, entry.name);
+        if (entry.isDirectory()) {
+          visit2(file);
+        } else if (entry.isFile()) {
+          totalBytes += fs13.statSync(file).size;
+          if (++totalFiles > 5e4 || totalBytes > 512 * 1024 * 1024) {
+            throw new Error("Toolchain fingerprint exceeds its package budget.");
+          }
+          files.push({
+            path: path17.relative(root, file).split(path17.sep).join("/"),
+            sha256: hash(fs13.readFileSync(file))
+          });
+        } else if (entry.isSymbolicLink()) {
+          throw new Error(`Tool packages must contain regular files: ${file}`);
+        }
+      }
+    };
+    visit2(root);
+    packages.push({
+      name: parsed.name,
+      version: parsed.version,
+      sha256: hash(canonicalJson(files))
+    });
+    const resolve = createRequire2(packageFile).resolve;
+    for (const dependency of Object.keys({
+      ...dependencies,
+      ...optionalDependencies
+    }).toSorted()) {
+      const directory = resolve.paths(dependency)?.map((base) => path17.join(base, dependency)).find((candidate) => fs13.existsSync(path17.join(candidate, "package.json")));
+      if (directory) {
+        visitPackage(fs13.realpathSync(directory));
+        continue;
+      }
+      let entry;
+      try {
+        entry = resolve(dependency);
+      } catch (error) {
+        if (Object.hasOwn(optionalDependencies, dependency)) {
+          continue;
+        }
+        throw new Error(`Cannot fingerprint runtime dependency ${dependency} of ${parsed.name}.`, {
+          cause: error
+        });
+      }
+      visitPackage(packageRoot(entry));
+    }
+  };
+  for (const file of moduleFiles) {
+    visitPackage(packageRoot(file.startsWith("file:") ? fileURLToPath2(file) : path17.resolve(file)));
+  }
+  for (const file of bundles) {
+    const resolved = file.startsWith("file:") ? fileURLToPath2(file) : path17.resolve(file);
+    const stat3 = fs13.lstatSync(resolved);
+    if (!stat3.isFile() || stat3.size > 512 * 1024 * 1024) {
+      throw new Error("Invalid toolchain bundle.");
+    }
+    packages.push({
+      name: `bundle:${path17.basename(resolved)}`,
+      version: "content",
+      sha256: hash(fs13.readFileSync(resolved))
+    });
+  }
+  packages.sort(
+    (a, b) => Buffer.compare(
+      Buffer.from(`${a.name}@${a.version}:${a.sha256}`),
+      Buffer.from(`${b.name}@${b.version}:${b.sha256}`)
+    )
+  );
+  const identity3 = { node: process.version, packages };
+  return { ...identity3, sha256: hash(canonicalJson(identity3)) };
+}
 
 // packages/plugin-snes/src/disassembler/65816-state.ts
 var unknown = () => ({ kind: "unknown" });
@@ -65408,7 +65894,7 @@ var identifySnesHardwareRegister = (address3) => {
   }
   return void 0;
 };
-var hex5 = (value, width) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex5 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var SNES_HARDWARE_DEFINES_SOURCE = "defines.asm";
 var snesHardwareDefineRecords = () => {
   const values = [...FIXED_REGISTER_DEFINITIONS, ...FIXED_REGISTER_ALIASES];
@@ -65460,8 +65946,8 @@ var INTERRUPT_STATUS_MASKS = [
     description: "Automatic joypad read is in progress."
   }
 ];
-var renderConstants = (constants2, width) => constants2.map(
-  ({ symbol, value, description }) => `${symbol} = ${hex5(value, width)} ; ${description}`
+var renderConstants = (constants2, width2) => constants2.map(
+  ({ symbol, value, description }) => `${symbol} = ${hex5(value, width2)} ; ${description}`
 );
 var renderSnesHardwareDefines = () => {
   const lines = [
@@ -66763,7 +67249,7 @@ var importDizRaw = (xml, options = {}) => {
       const end = Number(value.EndSnesAddress) + 1;
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
         throw new Error(
-          `Invalid .dizraw region range '${value.StartSnesAddress}'\u2013'${value.EndSnesAddress}'.`
+          `Invalid .dizraw region range '${value.StartSnesAddress}'-'${value.EndSnesAddress}'.`
         );
       }
       regions.push({
@@ -67084,7 +67570,7 @@ var isSnesRamMapFile = (value) => {
   }
   return Array.isArray(value.variables) && value.variables.every(isRamMapVariableInput);
 };
-var hex7 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex7 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var cleanText = (value, field) => {
   const cleaned = value.replaceAll(/\s+/g, " ").trim();
   if (!cleaned) {
@@ -67379,16 +67865,16 @@ var renderSnesRamMapSchema = () => canonicalJson({
 // packages/plugin-snes/src/disassembler/source-layout.ts
 function resolveStructInlineWidth(configuration, override) {
   const plugin3 = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
-  const width = override === void 0 ? plugin3?.options?.structInlineWidth : override;
-  if (width === void 0) {
+  const width2 = override === void 0 ? plugin3?.options?.structInlineWidth : override;
+  if (width2 === void 0) {
     return 100;
   }
-  if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
+  if (typeof width2 !== "number" || !Number.isSafeInteger(width2) || width2 < 0) {
     throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
   }
-  return width;
+  return width2;
 }
-var formatStructDeclaration = (prefix, fields2, width, inlineWidth) => {
+var formatStructDeclaration = (prefix, fields2, width2, inlineWidth) => {
   if (fields2.every((field) => !field.description && field.assignment.length < inlineWidth)) {
     const inline = `${prefix}{ ${fields2.map((field) => field.assignment).join(", ")} }`;
     if (inline.length <= inlineWidth && !inline.includes("\n")) {
@@ -67406,7 +67892,7 @@ var formatStructDeclaration = (prefix, fields2, width, inlineWidth) => {
     const parts2 = `${field.assignment}${suffix}`.split(/(?<=,) /);
     let line = fieldIndent;
     for (const part of parts2) {
-      if (line !== fieldIndent && line.length + 1 + part.length > width) {
+      if (line !== fieldIndent && line.length + 1 + part.length > width2) {
         lines.push(line);
         line = `${fieldIndent}  `;
       }
@@ -67481,8 +67967,8 @@ var omitAssemblyResearchReferences = (source2) => mapAssemblyCommentProse(source
   const code = line.slice(0, offset).trimEnd();
   return code ? [code] : [];
 });
-var wrapAssemblyComments = (source2, width) => mapAssemblyCommentProse(source2, (line, offset) => {
-  if (offset < 0 || line.length <= width) {
+var wrapAssemblyComments = (source2, width2) => mapAssemblyCommentProse(source2, (line, offset) => {
+  if (offset < 0 || line.length <= width2) {
     return [line];
   }
   const code = line.slice(0, offset).trimEnd();
@@ -67492,7 +67978,7 @@ var wrapAssemblyComments = (source2, width) => mapAssemblyCommentProse(source2, 
   const wrapped = [];
   let current = prefix;
   for (const word2 of words) {
-    if (current !== prefix && current.length + 1 + word2.length > width) {
+    if (current !== prefix && current.length + 1 + word2.length > width2) {
       wrapped.push(current);
       current = prefix;
     }
@@ -67744,13 +68230,13 @@ var SnesStructExpressionResolver = class {
     return result;
   }
 };
-function describeSnesStructAccess(binding, address3, width) {
+function describeSnesStructAccess(binding, address3, width2) {
   const { structure } = binding;
-  if (address3 < binding.address || address3 + width > binding.address + binding.count * structure.size) {
+  if (address3 < binding.address || address3 + width2 > binding.address + binding.count * structure.size) {
     throw new Error(`Struct observation leaves binding '${binding.name}'.`);
   }
   const parts2 = [];
-  for (let cursor = address3; cursor < address3 + width; ) {
+  for (let cursor = address3; cursor < address3 + width2; ) {
     const relative5 = cursor - binding.address;
     const index = binding.firstIndex + Math.floor(relative5 / structure.size);
     const offset = relative5 % structure.size;
@@ -67779,7 +68265,7 @@ function describeSnesStructAccess(binding, address3, width) {
     if (partOffset) {
       expression2 = `(${expression2} + $${partOffset.toString(16).toUpperCase()})`;
     }
-    const partWidth = Math.min(end - offset, address3 + width - cursor);
+    const partWidth = Math.min(end - offset, address3 + width2 - cursor);
     parts2.push({
       expression: expression2,
       address: cursor,
@@ -67833,7 +68319,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
       }
       addresses.add(address3);
       if (!Array.isArray(entry.expectedBytes) || entry.expectedBytes.length < 1 || entry.expectedBytes.length > 4) {
-        throw new Error("Struct instruction uses require 1\u20134 complete expectedBytes.");
+        throw new Error("Struct instruction uses require 1-4 complete expectedBytes.");
       }
       const expectedBytes = entry.expectedBytes.map((byte) => integer5(byte, 0, 255));
       if (entry.comment !== void 0 && typeof entry.comment !== "string") {
@@ -67867,13 +68353,13 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
         (inputObservation, observationIndex) => {
           try {
             const observation = record4(inputObservation);
-            const width = integer5(observation.width, 1, 2);
+            const width2 = integer5(observation.width, 1, 2);
             const target = resolver.resolve(observation.target);
             if (target.bindings.length !== 1) {
               throw new Error("Struct observation target must reference exactly one binding.");
             }
             const binding = target.bindings[0];
-            const parts2 = describeSnesStructAccess(binding, target.value, width);
+            const parts2 = describeSnesStructAccess(binding, target.value, width2);
             const { access, provenance } = observation;
             if (access !== "read" && access !== "write" && access !== "read-write") {
               throw new Error("Struct observation access must be read, write or read-write.");
@@ -67889,7 +68375,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
               address: target.value,
               binding: binding.name,
               parts: parts2,
-              width,
+              width: width2,
               access,
               provenance,
               source: text(observation.source),
@@ -68007,8 +68493,8 @@ var applySnesStructInstructionOperand = (instruction, source2, use) => {
         `Struct memoryOperand '${use.memoryOperand.expression}' does not match the encoded memory address at ${hex8(use.address)}.`
       );
     }
-    const width = ["", "b", "w", "l"][mode3[0]];
-    return `${instruction.mnemonic}.${width} ${mode3[1]}${use.memoryOperand.expression}${mode3[2]}`;
+    const width2 = ["", "b", "w", "l"][mode3[0]];
+    return `${instruction.mnemonic}.${width2} ${mode3[1]}${use.memoryOperand.expression}${mode3[2]}`;
   }
   if (!use.operand) {
     return source2;
@@ -68413,15 +68899,15 @@ var renderSnesStructInitializerFields = (record7, bytes3) => {
   }
   return completeFields(record7.binding.structure).map((field) => {
     const type = fieldType(field);
-    const width = widths[type.slice(0, 2)];
+    const width2 = widths[type.slice(0, 2)];
     const values = [];
-    for (let offset = field.offset; offset < field.offset + field.size; offset += width) {
+    for (let offset = field.offset; offset < field.offset + field.size; offset += width2) {
       let value = 0;
-      for (let byte = 0; byte < width; byte++) {
+      for (let byte = 0; byte < width2; byte++) {
         value += bytes3[offset + byte] * 2 ** (8 * byte);
       }
       values.push(
-        `$${value.toString(16).toUpperCase().padStart(width * 2, "0")}`
+        `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`
       );
     }
     return {
@@ -68432,20 +68918,20 @@ var renderSnesStructInitializerFields = (record7, bytes3) => {
 var renderSnesStructData = (field, start, bytes3) => {
   const offset = start - field.start;
   const expression2 = offset === 0 ? field.expression : `${field.expression} + ${hex9(offset)}`;
-  const width = offset === 0 && bytes3.length === field.end - field.start && bytes3.length <= 4 ? bytes3.length : 1;
+  const width2 = offset === 0 && bytes3.length === field.end - field.start && bytes3.length <= 4 ? bytes3.length : 1;
   const values = [];
-  for (let index = 0; index < bytes3.length; index += width) {
+  for (let index = 0; index < bytes3.length; index += width2) {
     let value = 0;
-    for (let byte = 0; byte < width; byte++) {
+    for (let byte = 0; byte < width2; byte++) {
       value += bytes3[index + byte] * 2 ** (8 * byte);
     }
     values.push(
-      `$${value.toString(16).toUpperCase().padStart(width * 2, "0")}`
+      `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`
     );
   }
   return [
     `  assert pc() == ${expression2}`,
-    `  ${["", "db", "dw", "dl", "dd"][width]} ${values.join(", ")} ; ${expression2}`
+    `  ${["", "db", "dw", "dl", "dd"][width2]} ${values.join(", ")} ; ${expression2}`
   ];
 };
 
@@ -68545,15 +69031,15 @@ function indexSnesTypedData(annotations, evidence) {
   );
   return new HalfOpenIntervalIndex(
     annotations.flatMap((annotation) => {
-      const width = WIDTHS[annotation.classification];
-      if (!width || annotation.addressSpace !== SNES_FILE_ADDRESS_SPACE || annotation.asset) {
+      const width2 = WIDTHS[annotation.classification];
+      if (!width2 || annotation.addressSpace !== SNES_FILE_ADDRESS_SPACE || annotation.asset) {
         return [];
       }
       return [
         {
           start: annotation.start,
           end: annotation.end,
-          width,
+          width: width2,
           priority: Number(annotation.evidence.some((id2) => manual.has(id2)))
         }
       ];
@@ -68584,26 +69070,26 @@ function renderSnesTypedData(bytes3, start, declaration) {
   const lines = [];
   let offset = 0;
   while (offset < bytes3.length) {
-    let width = declaration.width;
-    if ((start + offset - declaration.start) % width !== 0 || offset + width > bytes3.length) {
-      width = 1;
+    let width2 = declaration.width;
+    if ((start + offset - declaration.start) % width2 !== 0 || offset + width2 > bytes3.length) {
+      width2 = 1;
     }
     const values = [];
-    const limit = 8 - Math.floor((start + offset - declaration.start) / width) % 8;
-    for (let count2 = 0; count2 < limit && offset + width <= bytes3.length; count2++) {
-      if (count2 && width === 1 && declaration.width > 1 && (start + offset - declaration.start) % declaration.width === 0) {
+    const limit = 8 - Math.floor((start + offset - declaration.start) / width2) % 8;
+    for (let count2 = 0; count2 < limit && offset + width2 <= bytes3.length; count2++) {
+      if (count2 && width2 === 1 && declaration.width > 1 && (start + offset - declaration.start) % declaration.width === 0) {
         break;
       }
       let value = 0;
-      for (let byte = 0; byte < width; byte++) {
+      for (let byte = 0; byte < width2; byte++) {
         value += bytes3[offset + byte] * 2 ** (8 * byte);
       }
       values.push(
-        `$${value.toString(16).toUpperCase().padStart(width * 2, "0")}`
+        `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`
       );
-      offset += width;
+      offset += width2;
     }
-    lines.push(`  ${["", "db", "dw", "dl", "dd"][width]} ${values.join(", ")}`);
+    lines.push(`  ${["", "db", "dw", "dl", "dd"][width2]} ${values.join(", ")}`);
   }
   return lines;
 }
@@ -68896,7 +69382,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
   }
   return result;
 };
-var hex10 = (value, width = 6) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex10 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var byteList2 = (bytes3) => [...bytes3].map((byte) => hex10(byte, 2)).join(", ");
 var asciiString = (bytes3) => {
   if (![...bytes3].every((byte) => byte >= 32 && byte <= 126)) {
@@ -73611,8 +74097,8 @@ function assertAssemblyModule(input2) {
   for (const item of list2(module.fixups, "Fixups")) {
     const fixup = record5(item, "Fixup");
     const encoding = record5(fixup.encoding, "Relocation encoding");
-    const width = integer7(encoding.width, "Field width", 1, 4);
-    const name4 = position(fixup, width);
+    const width2 = integer7(encoding.width, "Field width", 1, 4);
+    const name4 = position(fixup, width2);
     if (sections.get(name4)?.bss) {
       throw new Error("BSS cannot contain a fixup.");
     }
@@ -73670,7 +74156,7 @@ function assertAssemblyModule(input2) {
     }
     const ranges = writes.get(name4) ?? [];
     const start = integer7(fixup.offset, "Fixup offset");
-    ranges.push({ start, end: start + width });
+    ranges.push({ start, end: start + width2 });
     writes.set(name4, ranges);
   }
   for (const ranges of writes.values()) {
@@ -74534,14 +75020,14 @@ function checkValue(value, bounds, fixup) {
     );
   }
 }
-function explicitlyNarrowed(expression2, width) {
-  if (width === 1 && expression2.kind === "unary" && ["low", "high", "bank"].includes(expression2.operator)) {
+function explicitlyNarrowed(expression2, width2) {
+  if (width2 === 1 && expression2.kind === "unary" && ["low", "high", "bank"].includes(expression2.operator)) {
     return true;
   }
   if (expression2.kind !== "binary" || expression2.operator !== "&") {
     return false;
   }
-  const limit = 2 ** (width * 8) - 1;
+  const limit = 2 ** (width2 * 8) - 1;
   for (const operand of [expression2.left, expression2.right]) {
     if (operand.kind === "constant" && operand.value >= 0 && operand.value <= limit) {
       return true;
@@ -76948,17 +77434,17 @@ function referenceWidth(reference2) {
   }
   return reference2.encoding.endsWith("8") ? 1 : 2;
 }
-function bytes(value, width, signed2 = false) {
-  const maximum = 2 ** (8 * width);
+function bytes(value, width2, signed2 = false) {
+  const maximum = 2 ** (8 * width2);
   const minimumValue = signed2 ? -maximum / 2 : 0;
   const maximumValue = signed2 ? maximum / 2 - 1 : maximum - 1;
   if (!Number.isSafeInteger(value) || value < minimumValue || value > maximumValue) {
     throw new PlacementConstraint(
-      `Relocation reference cannot encode ${value} in ${width} byte(s).`
+      `Relocation reference cannot encode ${value} in ${width2} byte(s).`
     );
   }
   const unsigned3 = value < 0 ? value + maximum : value;
-  return Array.from({ length: width }, (_, index) => Math.floor(unsigned3 / 2 ** (8 * index)) % 256);
+  return Array.from({ length: width2 }, (_, index) => Math.floor(unsigned3 / 2 ** (8 * index)) % 256);
 }
 function encodeSnesRelocationReference(reference2, address3, encodedLength) {
   if (!RELOCATION_ENCODINGS.includes(reference2.encoding) || !Number.isSafeInteger(address3) || address3 < 0 || address3 > 16777215 || !Number.isSafeInteger(encodedLength) || encodedLength <= 0 || encodedLength > 65536) {
@@ -77054,18 +77540,18 @@ function planSnesRelocation(options) {
       throw new Error(`Invalid relocation reference declaration: ${reference2.id}`);
     }
     referenceIds.add(reference2.id);
-    const width = referenceWidth(reference2);
-    range(reference2.offset, reference2.offset + width, options.current.length, reference2.id);
-    if (reference2.expected.length !== width || reference2.expected.some((value, index) => value !== options.current[reference2.offset + index])) {
+    const width2 = referenceWidth(reference2);
+    range(reference2.offset, reference2.offset + width2, options.current.length, reference2.id);
+    if (reference2.expected.length !== width2 || reference2.expected.some((value, index) => value !== options.current[reference2.offset + index])) {
       throw new Error(`Reference changed before relocation: ${reference2.id}`);
     }
-    for (let offset = reference2.offset; offset < reference2.offset + width; offset++) {
+    for (let offset = reference2.offset; offset < reference2.offset + width2; offset++) {
       if (fields2.has(offset)) {
         throw new Error("Relocation reference fields overlap.");
       }
       fields2.add(offset);
     }
-    fieldExtents.push({ start: reference2.offset, end: reference2.offset + width });
+    fieldExtents.push({ start: reference2.offset, end: reference2.offset + width2 });
   }
   const targetReferences = options.references.filter((reference2) => reference2.target === object8.id);
   for (const reference2 of targetReferences) {
@@ -78259,8 +78745,11 @@ async function prepareSnesGeneration(options) {
     const assets = options.pristineAssets.filter((asset) => !asset.inline).map((asset) => {
       const name4 = asset.path;
       assertSourcePath(name4);
-      if (!name4.startsWith(`${options.sourceRoot}/assets/`)) {
+      if (!name4.startsWith(`${options.sourceRoot}/`)) {
         throw new Error(`Pristine asset is outside this source projection: ${name4}`);
+      }
+      if (fs30.existsSync(path38.join(temporary, name4))) {
+        throw new Error(`Pristine asset collides with a source projection file: ${name4}`);
       }
       if (asset.originalBlob !== void 0) {
         if (asset.romRange || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob)) {
@@ -83583,7 +84072,7 @@ function getCpuAssemblyForms(cpu) {
 }
 
 // packages/plugin-65xx/src/decoder.ts
-var hex13 = (value, width = 2) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
+var hex13 = (value, width2 = 2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var sizeOf = (form) => form.encoding.length + form.operands.reduce((sum, field) => sum + field.width, 0);
 function cpu6502Specifications(cpu) {
   return getCpuDecodeTable(cpu).map((form) => ({
@@ -84770,19 +85259,19 @@ function nesChrPng(bytes3, columns2 = 16) {
   if (!Number.isInteger(count2) || count2 === 0 || !Number.isInteger(columns2) || columns2 < 1 || count2 % columns2) {
     throw new Error("NES CHR graphics require complete 16-byte tiles and complete atlas rows.");
   }
-  const width = columns2 * 8;
-  const height = count2 / columns2 * 8;
-  const indexes = new Uint8Array(width * height);
+  const width2 = columns2 * 8;
+  const height2 = count2 / columns2 * 8;
+  const indexes = new Uint8Array(width2 * height2);
   for (let tile = 0; tile < count2; tile++) {
     const left = tile % columns2 * 8;
     const top = Math.floor(tile / columns2) * 8;
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
-        indexes[(top + y) * width + left + x] = bytes3[tile * 16 + y] >> 7 - x & 1 | (bytes3[tile * 16 + y + 8] >> 7 - x & 1) << 1;
+        indexes[(top + y) * width2 + left + x] = bytes3[tile * 16 + y] >> 7 - x & 1 | (bytes3[tile * 16 + y + 8] >> 7 - x & 1) << 1;
       }
     }
   }
-  return createIndexedPng({ width, height, indexes, palette: indexPalette });
+  return createIndexedPng({ width: width2, height: height2, indexes, palette: indexPalette });
 }
 function encodeNesChrPng(bytes3) {
   const png = readAssetPng(bytes3);
@@ -85430,18 +85919,18 @@ ${layout2}
         continue;
       }
       if (data && ["data8", "data16", "pointer16"].includes(data.annotation.classification)) {
-        const width = data.annotation.classification === "data8" ? 1 : 2;
-        const next2 = Math.min(data.end, nextMarker, offset + width * 8);
-        if ((next2 - offset) % width) {
+        const width2 = data.annotation.classification === "data8" ? 1 : 2;
+        const next2 = Math.min(data.end, nextMarker, offset + width2 * 8);
+        if ((next2 - offset) % width2) {
           throw new Error(`Unaligned typed NES data '${data.annotation.id}'.`);
         }
         const values = [];
-        for (let at = offset; at < next2; at += width) {
+        for (let at = offset; at < next2; at += width2) {
           let value = payload[at];
-          if (width === 2) {
+          if (width2 === 2) {
             value |= payload[at + 1] << 8;
           }
-          let expression2 = nesSourceHex(value, width * 2);
+          let expression2 = nesSourceHex(value, width2 * 2);
           if (data.annotation.classification === "pointer16") {
             const targets = index.labels(value, nesResearchMapper(data.annotation.mapping));
             if (targets.length === 1) {
@@ -85450,7 +85939,7 @@ ${layout2}
           }
           values.push(expression2);
         }
-        const directive3 = width === 1 ? "db" : "dw";
+        const directive3 = width2 === 1 ? "db" : "dw";
         lines.push(`  ${directive3} ${values.join(", ")}`);
         offset = next2;
         continue;
@@ -87733,14 +88222,14 @@ function parse3(id2, { words }) {
   }
   if (family2 === "byte" || family2 === "addr" || family2 === "dword" || family2 === "faraddr") {
     const widths2 = { byte: 1, addr: 2, dword: 4, faraddr: 3 };
-    const width = widths2[family2];
+    const width2 = widths2[family2];
     const operands2 = parseDataList(words.slice(1).join(" "));
     if (!operands2.length) {
       throw new Error(
-        `${["", "DB", "DW", "DL", "DD"][width]} directive requires at least one parameter.`
+        `${["", "DB", "DW", "DL", "DD"][width2]} directive requires at least one parameter.`
       );
     }
-    return { operation: "data", width, operands: operands2 };
+    return { operation: "data", width: width2, operands: operands2 };
   }
   const params = parameterList(words);
   if (family2 === "export" || family2 === "import") {
@@ -88739,10 +89228,10 @@ var TypedArch65xx = class {
     });
     const scalar3 = selectedScalar(syntax2);
     const generated = state.generated && (!state.native || state.value < 0 || !Number.isInteger(state.value));
-    const value = (width, description, immediate3 = false) => this.readValue(
+    const value = (width2, description, immediate3 = false) => this.readValue(
       frame,
       scalar3,
-      width,
+      width2,
       description,
       immediate3,
       generated ? state.value : void 0,
@@ -88771,15 +89260,15 @@ var TypedArch65xx = class {
       case "unsigned8":
       case "unsigned16-le":
       case "unsigned24-le": {
-        let width = 1;
+        let width2 = 1;
         if (form.codec === "unsigned16-le") {
-          width = 2;
+          width2 = 2;
         } else if (form.codec === "unsigned24-le") {
-          width = 3;
+          width2 = 3;
         }
         const v = value(
-          width,
-          form.mnemonic + (width === 1 ? " operand" : " address"),
+          width2,
+          form.mnemonic + (width2 === 1 ? " operand" : " address"),
           state.mode === "immediate"
         );
         if (form.operandConstraint === "power-of-two" && (v === 0 || (v & v - 1) !== 0)) {
@@ -88909,9 +89398,9 @@ var TypedArch65xx = class {
     }
     context.emission.writeBytes(form.encoding);
     for (let i = 0; i < values.length; i++) {
-      const width = form.operands[i].width;
-      const mask = 2 ** (width * 8) - 1;
-      context.emission.writeValue(values[i] & mask, width, "little");
+      const width2 = form.operands[i].width;
+      const mask = 2 ** (width2 * 8) - 1;
+      context.emission.writeValue(values[i] & mask, width2, "little");
     }
     return true;
   }
@@ -88983,7 +89472,7 @@ var TypedArch65xx = class {
     return true;
   }
   /** Validate before writing, retaining a classification value only when its evaluation schedule requires it. */
-  readValue(frame, scalar3, width, description, immediate3 = false, prepared, displayText, unbound = false) {
+  readValue(frame, scalar3, width2, description, immediate3 = false, prepared, displayText, unbound = false) {
     let value;
     if (unbound && frame.bindingFailure?.reason === "other") {
       throw new Error(frame.bindingFailure.message);
@@ -88993,15 +89482,15 @@ var TypedArch65xx = class {
       value = frame.stageName !== "emitProgram" && (!Number.isInteger(prepared) || prepared < 0) ? 0 : generatedValue2(prepared);
       frame.observe(scalar3, value, "beforeOpcode", displayText);
     }
-    const minimum = width === 1 && immediate3 ? -128 : 0;
-    const maximum = 2 ** (width * 8) - 1;
+    const minimum = width2 === 1 && immediate3 ? -128 : 0;
+    const maximum = 2 ** (width2 * 8) - 1;
     if (!Number.isInteger(value) || value < minimum || value > maximum) {
-      throw frame.error(description + " " + value + " is outside the " + width * 8 + "-bit range.");
+      throw frame.error(description + " " + value + " is outside the " + width2 * 8 + "-bit range.");
     }
     return value & maximum;
   }
   /** Relative streams select against the same reference cursor used by the wrapping subtraction. */
-  readBranch(frame, scalar3, offset, width, prepared, displayText, unbound = false) {
+  readBranch(frame, scalar3, offset, width2, prepared, displayText, unbound = false) {
     if (frame.stageName !== "emitProgram") {
       return 0;
     }
@@ -89028,8 +89517,8 @@ var TypedArch65xx = class {
       throw frame.error("Branch target " + target + " is outside the 16-bit address space.");
     }
     const delta = (target - reference2 + 32768 & 65535) - 32768;
-    const minimum = width === 1 ? -128 : -32768;
-    const maximum = width === 1 ? 127 : 32767;
+    const minimum = width2 === 1 ? -128 : -32768;
+    const maximum = width2 === 1 ? 127 : 32767;
     if (delta < minimum || delta > maximum) {
       throw frame.error(
         "Branch target $" + target.toString(16).toUpperCase() + " is out of range from $" + reference2.toString(16).toUpperCase() + " (" + delta + ")."
@@ -89159,9 +89648,9 @@ function createFlat65xxAddressSpace({ options }) {
       const address3 = origin + offset;
       return Number.isInteger(offset) && offset >= 0 && address3 <= 65535 ? address3 : -1;
     },
-    validateWrite(address3, width) {
+    validateWrite(address3, width2) {
       validate2(address3);
-      validate2(address3 + width - 1);
+      validate2(address3 + width2 - 1);
       if (address3 < origin) {
         throw new Error(
           `Address $${address3.toString(16).toUpperCase()} precedes raw origin $${origin.toString(16).toUpperCase()}.`
@@ -92435,8 +92924,8 @@ import assert from "node:assert/strict";
 function decodeMapPiece(bytes3, { history, origin = 0 } = {}) {
   assert(bytes3.length >= 3, "Missing map header/data.");
   assert(Number.isInteger(origin) && origin >= 0 && origin <= 65535, "Invalid map origin.");
-  const width = (bytes3[0] >>> 1) + 1;
-  const height = (bytes3[1] >>> 1) + 1;
+  const width2 = (bytes3[0] >>> 1) + 1;
+  const height2 = (bytes3[1] >>> 1) + 1;
   let dataOffset = 2;
   const motifs = [];
   const memory = new Map(history);
@@ -92463,11 +92952,11 @@ function decodeMapPiece(bytes3, { history, origin = 0 } = {}) {
       assert(motifs.length <= 8, "Motif definitions exceed the native eight-record workspace.");
     } while (marker !== 255);
   }
-  const decoded2 = decodeMapStream(bytes3.slice(dataOffset), width, height, motifs, memory, origin);
+  const decoded2 = decodeMapStream(bytes3.slice(dataOffset), width2, height2, motifs, memory, origin);
   const consumed = dataOffset + decoded2.consumed;
   const commands = decoded2.commands.map((c) => ({ ...c, offset: c.offset + dataOffset }));
   if (!motifs.length) {
-    return { width, height, consumed, tiles: decoded2.tiles, commands };
+    return { width: width2, height: height2, consumed, tiles: decoded2.tiles, commands };
   }
   const result = {
     ...decoded2,
@@ -92480,7 +92969,7 @@ function decodeMapPiece(bytes3, { history, origin = 0 } = {}) {
   Object.defineProperty(result, "motifInstances", { enumerable: false });
   return result;
 }
-function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
+function decodeMapStream(bytes3, width2, height2, motifs, memory, origin) {
   const output = [];
   const commands = [];
   const insertions = [];
@@ -92496,7 +92985,7 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
     assert(value !== null, "Map history depends on an unwritten motif placeholder.");
     return value;
   };
-  while (output.length < width * height) {
+  while (output.length < width2 * height2) {
     const start = offset;
     const destination = output.length;
     const opcode = take();
@@ -92509,7 +92998,7 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
       const value = previous((opcode >>> 3 & 3) + 1);
       emit = () => value;
     } else if (opcode < 232) {
-      let distance = width;
+      let distance = width2;
       count2 = (opcode & 7) + 1;
       if (opcode === 224) {
         const parameter = take();
@@ -92523,10 +93012,10 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
       const parameter = take();
       const distance = (opcode & 7) * 2 + (parameter >>> 7) + 1;
       count2 = (parameter & 127) + 1;
-      let sourceColumn = output.length % width - distance;
-      let sourceRow = Math.floor(output.length / width) * 128;
+      let sourceColumn = output.length % width2 - distance;
+      let sourceRow = Math.floor(output.length / width2) * 128;
       if (sourceColumn < 0) {
-        sourceColumn = sourceColumn + width & 255;
+        sourceColumn = sourceColumn + width2 & 255;
         sourceRow -= 128;
       }
       emit = () => {
@@ -92537,8 +93026,8 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
         );
         const value = memory.get(address3);
         sourceColumn = sourceColumn + 1 & 255;
-        if (sourceColumn >= width) {
-          sourceColumn -= width;
+        if (sourceColumn >= width2) {
+          sourceColumn -= width2;
           sourceRow += 128;
         }
         return value;
@@ -92560,11 +93049,11 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
       insertions.push({ index, destination });
       emit = () => null;
     }
-    const emitted = Math.min(count2, width * height - output.length);
+    const emitted = Math.min(count2, width2 * height2 - output.length);
     for (let i = 0; i < emitted; i++) {
       const value = emit();
       if (value !== null) {
-        const address3 = origin + Math.floor(output.length / width) * 128 + output.length % width & 65535;
+        const address3 = origin + Math.floor(output.length / width2) * 128 + output.length % width2 & 65535;
         memory.set(address3, value);
       }
       output.push(value);
@@ -92573,8 +93062,8 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
   }
   assert.equal(offset, bytes3.length, "Unconsumed bytes before adjacent piece pointer.");
   for (const insertion of insertions) {
-    const motif = motifs[insertion.index], x = insertion.destination % width;
-    const y = Math.floor(insertion.destination / width);
+    const motif = motifs[insertion.index], x = insertion.destination % width2;
+    const y = Math.floor(insertion.destination / width2);
     const motifOrigin = origin + y * 128 + x & 65535;
     const decoded2 = decodeMapStream(
       motif.bytes,
@@ -92590,14 +93079,14 @@ function decodeMapStream(bytes3, width, height, motifs, memory, origin) {
     }
   }
   const tiles = output.map((_, index) => {
-    const address3 = origin + Math.floor(index / width) * 128 + index % width & 65535;
+    const address3 = origin + Math.floor(index / width2) * 128 + index % width2 & 65535;
     const value = memory.get(address3);
     assert(value !== void 0, "Unfilled motif placeholder.");
     return value;
   });
   const result = {
-    width,
-    height,
+    width: width2,
+    height: height2,
     consumed: offset,
     tiles,
     commands,

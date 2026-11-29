@@ -20,7 +20,7 @@ export function isSnesMapper(value) {
     return SNES_MAPPERS.some((mapper) => mapper === value);
 }
 /**
- * Complete 32-byte 65C816 vector layout at `$FFE0–$FFFF`.
+ * Complete 32-byte 65C816 vector layout at `$FFE0-$FFFF`.
  * Reserved words are retained so source export accounts for every byte while
  * analysis seeds only architecturally meaningful handler slots.
  */

@@ -547,7 +547,7 @@ function encodeCreditsText(
   );
 }
 
-/** Check a glyph-only span. Shift prefixes consume 1–8 operands, including valid shifted zeroes. */
+/** Check a glyph-only span. Shift prefixes consume 1-8 operands, including valid shifted zeroes. */
 function validateLegacyJapaneseGlyphs(bytes: Uint8Array, geometry: SomDialogueLineGeometry): void {
   if (bytes.length > MAX_GLYPHS) {
     throw new Error("Legacy Japanese text exceeds the dialogue span limit.");

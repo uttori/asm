@@ -45,7 +45,7 @@ export interface SnesCpuVectorDefinition {
 }
 
 /**
- * Complete 32-byte 65C816 vector layout at `$FFE0–$FFFF`.
+ * Complete 32-byte 65C816 vector layout at `$FFE0-$FFFF`.
  * Reserved words are retained so source export accounts for every byte while
  * analysis seeds only architecturally meaningful handler slots.
  */
@@ -174,7 +174,7 @@ export const SNES_CPU_VECTOR_DEFINITIONS: readonly SnesCpuVectorDefinition[] = [
   },
 ];
 
-/** Parsed optional 16-byte expanded cartridge header at `$FFB0–$FFBF`. */
+/** Parsed optional 16-byte expanded cartridge header at `$FFB0-$FFBF`. */
 export interface SnesExpandedRomHeader {
   /** Headerless ROM offset of the 16-byte expansion block. */
   readonly offset: number;

@@ -142,7 +142,7 @@ export const applyCpu65816StateOverride = (state, override) => normalize({
     ...(override.stackPointer === undefined ? {} : { s: known(override.stackPointer & 0xffff) }),
 });
 /**
- * Sets PBR from bits 23–16 of a 24-bit CPU address before decode at that PC.
+ * Sets PBR from bits 23-16 of a 24-bit CPU address before decode at that PC.
  * @param state Incoming state.
  * @param address 24-bit SNES CPU address being entered.
  * @returns `state` with PBR replaced.

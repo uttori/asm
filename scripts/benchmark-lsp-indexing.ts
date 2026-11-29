@@ -446,7 +446,7 @@ async function main(): Promise<void> {
     console.log(
       `chou/${mode.padEnd(14)} median ${formatMs(aggregate.wallMs.median).padStart(10)}` +
         `  MAD ${formatMs(aggregate.wallMs.medianAbsoluteDeviation).padStart(8)}` +
-        `  range ${formatMs(aggregate.wallMs.min)}–${formatMs(aggregate.wallMs.max)}` +
+        `  range ${formatMs(aggregate.wallMs.min)}-${formatMs(aggregate.wallMs.max)}` +
         `  cached=${String(lastSample?.cachedRoots ?? 0)} analyzed=${String(lastSample?.analyzedRoots ?? 0)}` +
         `  files=${String(lastSample?.fileCount ?? 0)} symbols=${String(lastSample?.symbolCount ?? 0)}`,
     );

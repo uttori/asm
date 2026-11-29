@@ -1,5 +1,5 @@
 {
-  "oracle": "Pre-B12 source snapshot at 2cadf38 plus B1–B11 working changes, captured before cutover",
+  "oracle": "Pre-B12 source snapshot at 2cadf38 plus B1-B11 working changes, captured before cutover",
   "entries": [
     {
       "source": "lorom\norg $808000\nstruct Records $7e2000\n  .value: dw\nendstruct count 4\nStart:\nlda #2*(3+4)\nlda $01\nlda $0001\nlda $808001\nlda.w $01,x\nlda.b $0001\nlda Records[2].value,x\nlda Forward+1,x\nrep #$20\nlda #$0001\nsep #$20\nfor i = 1..3\n  lda #!i+2\nendfor\nForward:\nlda Forward\nlda Cross\nbase $818000\nCross:\nlda Forward\nbase off\noptimize dp always\nlda 1\nlda 1,x",

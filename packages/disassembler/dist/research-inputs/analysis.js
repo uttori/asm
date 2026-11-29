@@ -73,7 +73,7 @@ export function changeResearchAnalysis(snapshot, change, spaces) {
         !change.reason.trim() ||
         change.reason.length > 4096 ||
         change.reason.includes("\0")) {
-        throw new Error("Describe the evidence or reasoning for this decision (1–4096 characters).");
+        throw new Error("Describe the evidence or reasoning for this decision (1-4096 characters).");
     }
     validateResearchDecision({ collection: change.collection, id, value: change.value });
     validateLocations(change.value, spaces);

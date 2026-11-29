@@ -16,7 +16,7 @@ Edit the JSON integer array referenced by a `som.wave` include. Hover over the i
 | `reveal`                        |      73 | Signed Q8 words, every five degrees through 360°                                  |
 | `sprite`                        |      65 | Unsigned Q8 words over a quarter turn for sprite effects                          |
 | `flight-offset`                 |      16 | Signed pixel offsets by flight phase                                              |
-| `flight-frame`                  |      16 | Frame selectors 0–2 by flight phase                                               |
+| `flight-frame`                  |      16 | Frame selectors 0-2 by flight phase                                               |
 | `globe-angle`, `globe-distance` | 64 each | Unsigned byte indexes and distances for the globe projection                      |
 | `lich-palette`, `slime-palette` |  4 or 6 | Unsigned palette IDs in playback order                                            |
 

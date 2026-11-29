@@ -298,11 +298,11 @@ const FIXED_REGISTERS: Partial<Record<number, SnesHardwareDefine>> = Object.free
   ),
 );
 
-/** One DMA/HDMA register slot within a channel's `$43x0–$43xF` block. */
+/** One DMA/HDMA register slot within a channel's `$43x0-$43xF` block. */
 interface DmaRegisterDefinition {
   /** Byte offset within the 16-byte channel register set. */
   readonly offset: number;
-  /** Canonical symbol factory for channel 0–7. */
+  /** Canonical symbol factory for channel 0-7. */
   readonly symbol: (channel: number) => string;
   /** Optional legacy alias symbol factory. */
   readonly legacySymbol?: (channel: number) => string;
@@ -402,9 +402,9 @@ export interface SnesHardwareRegister {
 }
 
 /**
- * Returns a hardware symbol only for CPU I/O banks `$00–$3F` / `$80–$BF`.
+ * Returns a hardware symbol only for CPU I/O banks `$00-$3F` / `$80-$BF`.
  * ROM mirrors of those banks are never classified as I/O. DMA/HDMA channels
- * Documented DMA/HDMA fields in `$4300–$437F` use the SNESdev `DMAPn`…`NLTRn`
+ * Documented DMA/HDMA fields in `$4300-$437F` use the SNESdev `DMAPn`…`NLTRn`
  * spelling, including both addresses of the shared unused byte.
  * @param address 24-bit SNES CPU bus address.
  * @returns Volatile register identity, or `undefined` if not MMIO.

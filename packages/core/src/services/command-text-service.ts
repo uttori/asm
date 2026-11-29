@@ -34,6 +34,27 @@ const isEscapedAt = (text: string, index: number): boolean => {
   return slashes % 2 === 1;
 };
 
+/**
+ * At an opening quote, recognize the raw delimiter or backslash in an Asar mapping key.
+ * A standalone triple quote also emits the delimiter as one data item.
+ */
+export function isRawQuotedCharacter(text: string, start: number): boolean {
+  const delimiter = text[start];
+  const payload = text[start + 1];
+  // Other characters already follow normal quote rules. Keep longer strings on that path.
+  if (text[start + 2] !== delimiter || (payload !== delimiter && payload !== "\\")) {
+    return false;
+  }
+  let after = start + 3;
+  while (text[after] === " " || text[after] === "\t") {
+    after++;
+  }
+  const next = text[after];
+  return (
+    next === "=" || (payload === delimiter && (next === undefined || next === "," || next === ";"))
+  );
+}
+
 /** Structured records and parenthesized directives can continue across physical lines. */
 export function isStructuredCommandStart(text: string): boolean {
   return /^(?:(?:datastruct|emit)\b|\[|(?:includeasset|fillwith)\s*\()/i.test(text.trimStart());
@@ -118,7 +139,7 @@ class StructuredContinuation {
 
 /**
  * Removes inline comments from a command line while preserving semicolons
- * inside double-quoted text.
+ * inside quoted text and raw character-map keys.
  * @param line The raw command line.
  * @param [syntaxProfile] Active source syntax profile.
  * @returns The comment-stripped command line.
@@ -131,7 +152,9 @@ export const removeInlineComment = (
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if ((ch === '"' || ch === "'") && !isEscapedAt(line, i)) {
-      if (quote === ch) {
+      if (!quote && isRawQuotedCharacter(line, i)) {
+        i += 2;
+      } else if (quote === ch) {
         quote = "";
       } else if (quote === "") {
         quote = ch;
@@ -279,6 +302,11 @@ const splitOnInlineStatementSeparator = (command: string): string[] => {
   for (let i = 0; i < command.length; i++) {
     const char = command[i];
     if ((char === '"' || char === "'") && !isEscapedAt(command, i)) {
+      if (!quote && isRawQuotedCharacter(command, i)) {
+        current += command.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
       if (quote === char) {
         quote = "";
       } else if (quote === "") {
@@ -391,6 +419,11 @@ export const splitCommandIntoWords = (command: string): string[] => {
   for (let i = 0; i < trimmedCommand.length; i++) {
     const char = trimmedCommand[i];
     if ((char === '"' || char === "'") && !isEscapedAt(trimmedCommand, i)) {
+      if (!inQuotes && isRawQuotedCharacter(trimmedCommand, i)) {
+        currentWord += trimmedCommand.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
       if (!inQuotes) {
         inQuotes = true;
         quoteChar = char;
@@ -431,6 +464,11 @@ export const splitRespectingFunctions = (input: string): string[] => {
   for (let i = 0; i < input.length; i++) {
     const char = input[i];
     if ((char === '"' || char === "'") && (i === 0 || input[i - 1] !== "\\")) {
+      if (!inQuotes && isRawQuotedCharacter(input, i)) {
+        current += input.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
       if (!inQuotes) {
         inQuotes = true;
         quoteChar = char;

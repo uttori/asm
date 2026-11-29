@@ -169,7 +169,7 @@ export const IMMEDIATE_OPS: Record<string, RegisterOpEncoding> = {
   XOR: { prefix: ALT3, base: 0xc0, min: 1, max: 15 },
 };
 
-/** Indirect RAM pointer opcodes limited to registers R0–R11. */
+/** Indirect RAM pointer opcodes limited to registers R0-R11. */
 export const INDIRECT_OPS: Record<string, RegisterOpEncoding> = {
   STW: { base: 0x30, min: 0, max: 11 },
   LDW: { base: 0x40, min: 0, max: 11 },

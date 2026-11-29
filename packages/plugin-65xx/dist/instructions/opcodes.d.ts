@@ -14,7 +14,7 @@ export declare const ricoh2a03Cpu: CpuDefinition;
 /**
  * Looks up the NMOS decode-table form for a byte.
  *
- * @param opcode Opcode 0–255.
+ * @param opcode Opcode 0-255.
  * @returns The form at that slot (always defined, unofficial included).
  */
 export declare function getOpcodeForm(opcode: number): InstructionForm;

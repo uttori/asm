@@ -1,4 +1,4 @@
-/** Default 1 MiB ROM windows for $00–3F and $80–BF. The intervening banks do not select ROM. */
+/** Default 1 MiB ROM windows for $00-3F and $80-BF. The intervening banks do not select ROM. */
 export declare const DEFAULT_SA1_BANKS: readonly [0, 1048576, -1, -1, 2097152, 3145728, -1, -1];
 /** Mutable mapper state supplied to an address-space implementation. */
 export interface AddressSpaceContext {

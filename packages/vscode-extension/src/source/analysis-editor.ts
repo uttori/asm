@@ -183,7 +183,7 @@ async function classification(record: IntervalAnnotation): Promise<IntervalAnnot
       label,
       description: label === record.classification ? "current" : undefined,
     })),
-    { title: `Classification · ${hex(record.start)}–${hex(record.end)} (exclusive)` },
+    { title: `Classification · ${hex(record.start)}-${hex(record.end)} (exclusive)` },
   );
   return selected ? { ...record, classification: selected.label } : undefined;
 }

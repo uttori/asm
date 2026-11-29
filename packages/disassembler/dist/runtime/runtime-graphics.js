@@ -113,7 +113,7 @@ export const createRuntimeGraphicsAccumulator = () => {
         }
     };
     /**
-     * Consume actual bus operations, recognizing PPU mirrors only in banks 00–3f and 80–bf.
+     * Consume actual bus operations, recognizing PPU mirrors only in banks 00-3f and 80-bf.
      * @param access Validated access in global capture order.
      * @returns Mutates bounded PPU state and reports only writes to graphics data ports.
      */

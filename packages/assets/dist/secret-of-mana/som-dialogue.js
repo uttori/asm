@@ -426,7 +426,7 @@ function encodeCreditsText(text, geometry, byteLength) {
     }
     return Uint8Array.from({ length: text.length }, (_, index) => text[index] === "\n" ? 0x7f : text.charCodeAt(index));
 }
-/** Check a glyph-only span. Shift prefixes consume 1–8 operands, including valid shifted zeroes. */
+/** Check a glyph-only span. Shift prefixes consume 1-8 operands, including valid shifted zeroes. */
 function validateLegacyJapaneseGlyphs(bytes, geometry) {
     if (bytes.length > MAX_GLYPHS) {
         throw new Error("Legacy Japanese text exceeds the dialogue span limit.");

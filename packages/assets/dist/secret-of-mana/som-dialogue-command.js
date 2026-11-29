@@ -13,13 +13,20 @@ export function encodeSomDialogueCommand(text) {
     if (text === "${wait}") {
         return { family: "wait", bytes: Uint8Array.of(0x28, 0) };
     }
-    const wait = /^\${wait:(0|[1-9]\d*)}$/.exec(text);
-    if (wait) {
-        const count = Number(wait[1]);
-        if (!Number.isSafeInteger(count) || count > 255) {
-            throw new Error("Dialogue wait must fit one unsigned byte.");
+    if (text === "${end}") {
+        return { family: "end", bytes: Uint8Array.of(0) };
+    }
+    const parameter = /^\${(wait|column):(0|[1-9]\d*)}$/.exec(text);
+    if (parameter) {
+        const value = Number(parameter[2]);
+        if (!Number.isSafeInteger(value) || value > 255) {
+            throw new Error(`Dialogue ${parameter[1]} must fit one unsigned byte.`);
         }
-        return { family: "wait", bytes: Uint8Array.of(0x28, count) };
+        // The renderer uses this operand directly as an absolute glyph-buffer index.
+        if (parameter[1] === "column") {
+            return { family: "column", bytes: Uint8Array.of(0x5c, value) };
+        }
+        return { family: "wait", bytes: Uint8Array.of(0x28, value) };
     }
     const windows = new Map([
         ["${openDialogue}", 0x50],

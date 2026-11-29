@@ -1555,16 +1555,16 @@ var validateRuntimeInstructionDetails = (value, count) => {
   let sortedKeys = [];
   return value.map((entry) => {
     if (!isRecord3(entry)) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const rawBytes = entry.bytes;
     if (!isUnknownArray(rawBytes) || rawBytes.length < 1 || rawBytes.length > 16) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const bytes = [];
     for (const byte of rawBytes) {
       if (!(isInteger(byte) && byte >= 0 && byte <= 255)) {
-        throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+        throw new Error("Trace instruction bytes must contain 1-16 byte values.");
       }
       bytes.push(byte);
     }
@@ -2825,7 +2825,7 @@ ${JSON.stringify(meta)}
     try {
       const accesses = typeof chunk === "object" && chunk !== null && isRowRecord(chunk) ? chunk.accesses : void 0;
       if (!Array.isArray(accesses) || accesses.length < 1 || accesses.length > 4095) {
-        throw new Error("Bus trace chunks require 1\u20134095 accesses.");
+        throw new Error("Bus trace chunks require 1-4095 accesses.");
       }
       const hashLines = [];
       for (const item of accesses) {

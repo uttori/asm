@@ -1,7 +1,7 @@
 /** A token may change within its native command family, keeping the original slot width. */
 export interface SomDialogueCommand {
-    /** Distinguishes two-byte name substitutions from equally sized waits. */
-    readonly family: "party-name" | "wait" | "text-window";
+    /** Slots accept edits only within the original command family and width. */
+    readonly family: "party-name" | "wait" | "text-window" | "column" | "end";
     /** Exact native bytes emitted for this token width. */
     readonly bytes: Uint8Array;
 }

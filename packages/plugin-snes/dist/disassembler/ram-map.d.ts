@@ -88,7 +88,7 @@ export declare const emptySnesRamMap: () => SnesRamMapFile;
  */
 export declare const loadSnesRamMap: (directory: string) => LoadedSnesRamMap;
 /**
- * Maps WRAM mirrors in banks `$00–$3F`/`$80–$BF` to canonical `$7E0000–$7E1FFF`.
+ * Maps WRAM mirrors in banks `$00-$3F`/`$80-$BF` to canonical `$7E0000-$7E1FFF`.
  * @param address 24-bit CPU address.
  * @returns Canonical WRAM address, or undefined outside WRAM.
  */

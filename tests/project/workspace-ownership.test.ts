@@ -13,7 +13,7 @@ const allowed: Readonly<Record<string, readonly string[]>> = {
   "plugin-snes": ["assets", "core", "disassembler"],
   "plugin-65xx": ["assets", "core", "disassembler", "capture"],
   workflows: ["assets", "core", "disassembler", "plugin-snes", "plugin-65xx", "plugin-loader-node"],
-  "game-secret-of-mana": ["assets", "core", "disassembler", "workflows"],
+  "game-secret-of-mana": ["assets", "core", "disassembler", "plugin-snes", "workflows"],
   "debug-adapter": ["core", "capture"],
   "debug-sidecar-ares": ["core", "capture", "debug-adapter", "plugin-snes", "plugin-65xx"],
   "language-server": [

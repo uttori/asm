@@ -165,7 +165,7 @@ function paletteGroups() {
     ...starts.map((start) => {
       const option = document.createElement("option");
       option.value = String(start);
-      option.textContent = `${start}–${Math.min(start + 15, paletteLength - 1)}`;
+      option.textContent = `${start}-${Math.min(start + 15, paletteLength - 1)}`;
       return option;
     }),
   );
@@ -261,7 +261,7 @@ function pixelControls() {
     ...(state.regions ?? []).map((region, index) => {
       const option = document.createElement("option");
       option.value = String(index);
-      option.textContent = `${region.label}: column ${region.x}, row ${region.y}, ${region.width} by ${region.height}, slots ${region.paletteStart}–${region.paletteStart + 15}`;
+      option.textContent = `${region.label}: column ${region.x}, row ${region.y}, ${region.width} by ${region.height}, slots ${region.paletteStart}-${region.paletteStart + 15}`;
       return option;
     }),
   );
@@ -395,7 +395,7 @@ canvas.addEventListener("pointermove", (event) => {
       regions
         .map(
           (region) =>
-            `${region.label} · slots ${region.paletteStart}–${region.paletteStart + 15} · ${region.uses} pose uses`,
+            `${region.label} · slots ${region.paletteStart}-${region.paletteStart + 15} · ${region.uses} pose uses`,
         )
         .join("; ") || "Preview or padding · no encoded pixels here";
   }

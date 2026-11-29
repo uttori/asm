@@ -121,7 +121,7 @@ export const renderBusTraceReport = (result: RuntimeBusProjectImportResult): str
       : `${BigInt(summary.lastCycle) - BigInt(summary.firstCycle)} master clocks`;
   const rows = summary.activity.map(
     (group) =>
-      `| ${group.actor.toUpperCase()} | ${group.channel ?? "—"} | ${group.phase} | ${group.reads} | ${group.writes} | ${group.unowned} | ${group.firstSequence}–${group.lastSequence} | ${group.firstCycle}–${group.lastCycle} |`,
+      `| ${group.actor.toUpperCase()} | ${group.channel ?? "—"} | ${group.phase} | ${group.reads} | ${group.writes} | ${group.unowned} | ${group.firstSequence}-${group.lastSequence} | ${group.firstCycle}-${group.lastCycle} |`,
   );
   const warnings = [...result.report.warnings, ...result.warnings].map(
     (warning) => `- ${projectionWarning(warning)}`,
@@ -143,7 +143,7 @@ export const renderBusTraceReport = (result: RuntimeBusProjectImportResult): str
     "",
     "## Channel and phase activity",
     "",
-    "| Actor | Channel | Phase | Reads | Writes | Unowned | First–last event | First–last clock |",
+    "| Actor | Channel | Phase | Reads | Writes | Unowned | First-last event | First-last clock |",
     "| --- | --- | --- | ---: | ---: | ---: | --- | --- |",
     ...rows,
     ...(rows.length ? [] : ["| — | — | No accesses | 0 | 0 | 0 | — | — |"]),

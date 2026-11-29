@@ -7,6 +7,7 @@ import { effectiveSomSourcePalette, normalizeSomSource, } from "@uttori/asm-asse
 import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, spritePalettePreview, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
 import { convertBossImage, convertBrrWave, convertSomPacked3bpp, sliceBrrSegment, SOM_PACKED_3BPP_FORMAT, } from "./assembly.js";
 import { convertSomWave } from "./wave.js";
+import { convertPackedWorldTiles, convertWorldRows } from "./world-assets.js";
 import { composeWorldOverview, convertWorldOverviewColors, readWorldOverviewTileIds, WORLD_OVERVIEW_SIDE, worldOverviewRgba, } from "./world-overview.js";
 /** Preview a native-order boss sheet after validating its full compressed ROM output. */
 function convertBossSheetPreview(input) {
@@ -252,6 +253,27 @@ function convertWorldOverviewPreview(input) {
         composedPngBase64: Buffer.from(rgbaNativePng(rgba, size, size)).toString("base64"),
     };
 }
+/** Display the authored indexed image after validating the selected native output. */
+function convertWorldImagePreview(input) {
+    const converted = input.format === "som.world.rows"
+        ? convertWorldRows(input.source, input.options, input.resources)
+        : convertPackedWorldTiles(input.source, input.options);
+    const selected = input.output ?? converted.primaryOutput;
+    const output = Object.entries(converted.outputs).find(([id]) => id === selected)?.[1];
+    if (!output)
+        throw new Error(`World asset has no output '${selected}'.`);
+    const { rgba, width, height } = readAssetPng(input.source.bytes).toRGBA({ copy: false });
+    return {
+        kind: "image",
+        format: input.format,
+        sourceBytes: input.source.bytes.length,
+        encodedBytes: output.bytes.length,
+        output: selected,
+        metadata: { width, height },
+        thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+        composedPngBase64: Buffer.from(input.source.bytes).toString("base64"),
+    };
+}
 /** Display the source palette so distinct transparent indexes remain editable. */
 function convertSomPacked3bppPreview(input) {
     if (input.output !== undefined && input.output !== "tiles") {
@@ -275,7 +297,7 @@ function convertSomPacked3bppPreview(input) {
             height,
             tiles: bytes.length / 24,
             bytesPerTile: 24,
-            palette: "Native source indexes 0–7. Display colors come from the PNG.",
+            palette: "Native source indexes 0-7. Display colors come from the PNG.",
         },
         thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
         composedPngBase64: composed,
@@ -305,6 +327,7 @@ function convertSomWavePreview(input) {
 export const somPreviewAdapters = Object.freeze([
     { formats: ["som.wave"], convert: convertSomWavePreview },
     { formats: ["som.room"], convert: convertSomRoomPreview },
+    { formats: ["som.world.rows", "som.world.packed-tiles"], convert: convertWorldImagePreview },
     { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
     { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },
     { formats: ["som.palette.bgr555"], convert: convertSomPalettePreview },

@@ -11,7 +11,7 @@ export interface Spc700UploadBlock {
     readonly payloadOffset: number;
     /** Exclusive headerless ROM offset of the payload; the next record starts here. */
     readonly endOffset: number;
-    /** Payload length in bytes, `1`–`$FFFF`. */
+    /** Payload length in bytes, `1`-`$FFFF`. */
     readonly size: number;
     /** 16-bit ARAM address receiving the first payload byte. */
     readonly destination: number;

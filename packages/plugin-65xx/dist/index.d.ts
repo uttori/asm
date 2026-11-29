@@ -20,7 +20,7 @@ export declare const CA65_65XX_LIFECYCLE_ID = "65xx.ca65-lifecycle";
  * (`{ origin: 32768 }` → `org $8000` with no 32 KiB prefix).
  */
 export interface Raw65xxTargetOptions extends Readonly<Record<string, unknown>> {
-    /** Initial PC and the logical address of file offset 0; integer in 0–65535. */
+    /** Initial PC and the logical address of file offset 0; integer in 0-65535. */
     readonly origin: number;
 }
 /**

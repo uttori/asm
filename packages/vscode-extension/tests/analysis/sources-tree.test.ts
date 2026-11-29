@@ -143,7 +143,7 @@ test("Sources pages generated import gains and navigates code without reading ca
   const pages = await provider.getChildren(unique);
   t.deepEqual(
     pages.map(({ label }) => label),
-    ["1–200", "201–400", "401–450"],
+    ["1-200", "201-400", "401-450"],
   );
   t.is(host.calls.filter(({ operation }) => operation === "sourceNotes").length, 1);
   const entries = await provider.getChildren(pages[1]);

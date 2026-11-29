@@ -34,6 +34,17 @@ export declare function decompressSomLz(source: Uint8Array, offset?: number, max
     copyRuns: number;
 };
 /**
+ * Store the native header and token decisions only. Literal payloads come from the editable source.
+ * Pass a single complete encoded stream, excluding the decoder's final lookahead.
+ */
+export declare function createSomLzTokenPlan(native: Uint8Array): Uint8Array;
+/**
+ * Replay the cartridge's literal groups and back-references when they still describe the edited
+ * bytes. Recompress changed matches in the original mode and zero-fill any unused slot bytes.
+ * The decoded size is fixed by the plan. Throws on malformed plans or edits that exceed the ROM slot.
+ */
+export declare function compressSomLzWithTokens(source: Uint8Array, plan: Uint8Array): Uint8Array;
+/**
  * Encode bytes for the game's $C14C30 decoder. Each mode chooses a lowest-cost
  * token parse from bounded match candidates, preferring longer runs and then
  * nearer distances on equal cost; `auto` chooses the shortest stream, then lowest mode.

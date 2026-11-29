@@ -486,7 +486,7 @@ function main(): void {
       status = "SLOW";
     }
     console.log(
-      `${result.id.padEnd(22)} ${status}  median ${formatMilliseconds(result.aggregate.wallMs.median).padStart(11)}  MAD ${formatMilliseconds(result.aggregate.wallMs.medianAbsoluteDeviation).padStart(11)}  range ${formatMilliseconds(result.aggregate.wallMs.min)}–${formatMilliseconds(result.aggregate.wallMs.max)}  ${rssLabel} ${(result.aggregate.peakRssBytes / 1048576).toFixed(1)} MiB  heap ${(result.aggregate.peakHeapUsedBytes / 1048576).toFixed(1)} MiB`,
+      `${result.id.padEnd(22)} ${status}  median ${formatMilliseconds(result.aggregate.wallMs.median).padStart(11)}  MAD ${formatMilliseconds(result.aggregate.wallMs.medianAbsoluteDeviation).padStart(11)}  range ${formatMilliseconds(result.aggregate.wallMs.min)}-${formatMilliseconds(result.aggregate.wallMs.max)}  ${rssLabel} ${(result.aggregate.peakRssBytes / 1048576).toFixed(1)} MiB  heap ${(result.aggregate.peakHeapUsedBytes / 1048576).toFixed(1)} MiB`,
     );
   }
 

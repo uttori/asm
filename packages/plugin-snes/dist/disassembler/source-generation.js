@@ -131,6 +131,18 @@ export async function prepareSnesGeneration(options) {
             loadedRom = await readSnesGenerationRom(options.repository, prior, options.sourceRoot, options.signal);
         }
         const romInput = loadedRom;
+        const archivedInputs = new Map(options.inputFiles.map((file) => [file.path, file.bytes]));
+        const inlineAssembly = new Map();
+        for (const asset of options.pristineAssets) {
+            if (!asset.inline) {
+                continue;
+            }
+            const bytes = archivedInputs.get(asset.path);
+            if (!bytes || sourceContentHash(bytes) !== asset.sha256) {
+                throw new Error(`Missing verified inline assembly input: ${asset.path}`);
+            }
+            inlineAssembly.set(asset.path.slice(options.sourceRoot.length + 1), new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        }
         // SQL keeps the complete runtime history out of JS. The iterator is consumed while this
         // snapshot is open so another evidence import cannot mix instruction variants into the render.
         options.onProgress?.("Preparing indexed evidence and exporting source.");
@@ -147,6 +159,7 @@ export async function prepareSnesGeneration(options) {
             const exportedManifest = exportSnes65816Source(project, romInput, source, {
                 sourceProjectSha256: sourceContentHash(canonicalJson(project.manifest)),
                 instructionGroups,
+                inlineAssembly,
                 ...(options.assembly === "linked" ? { module: { id: options.inputs.project } } : {}),
                 emitFile: (file) => {
                     options.signal?.throwIfAborted();
@@ -179,11 +192,18 @@ export async function prepareSnesGeneration(options) {
             }
         }
         options.onProgress?.("Reading and checking pristine assets from immutable Git blobs.");
-        const assets = options.pristineAssets.map((asset) => {
+        const assets = options.pristineAssets
+            .filter((asset) => !asset.inline)
+            .map((asset) => {
             const name = asset.path;
             assertSourcePath(name);
-            if (!name.startsWith(`${options.sourceRoot}/assets/`)) {
+            if (!name.startsWith(`${options.sourceRoot}/`)) {
                 throw new Error(`Pristine asset is outside this source projection: ${name}`);
+            }
+            // Pinned resources may live beside the bank sources. Recipes and exporter-owned files
+            // already occupy their scratch paths, including case aliases on insensitive filesystems.
+            if (fs.existsSync(path.join(temporary, name))) {
+                throw new Error(`Pristine asset collides with a source projection file: ${name}`);
             }
             if (asset.originalBlob !== undefined) {
                 if (asset.romRange || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob)) {

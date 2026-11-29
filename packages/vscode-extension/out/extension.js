@@ -672,16 +672,16 @@ var init_trace_detail = __esm({
       let sortedKeys = [];
       return value.map((entry) => {
         if (!isRecord4(entry)) {
-          throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+          throw new Error("Trace instruction bytes must contain 1-16 byte values.");
         }
         const rawBytes = entry.bytes;
         if (!isUnknownArray(rawBytes) || rawBytes.length < 1 || rawBytes.length > 16) {
-          throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+          throw new Error("Trace instruction bytes must contain 1-16 byte values.");
         }
         const bytes = [];
         for (const byte2 of rawBytes) {
           if (!(isInteger3(byte2) && byte2 >= 0 && byte2 <= 255)) {
-            throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+            throw new Error("Trace instruction bytes must contain 1-16 byte values.");
           }
           bytes.push(byte2);
         }
@@ -33486,7 +33486,7 @@ ${JSON.stringify(meta)}
         try {
           const accesses = typeof chunk === "object" && chunk !== null && isRowRecord4(chunk) ? chunk.accesses : void 0;
           if (!Array.isArray(accesses) || accesses.length < 1 || accesses.length > 4095) {
-            throw new Error("Bus trace chunks require 1\u20134095 accesses.");
+            throw new Error("Bus trace chunks require 1-4095 accesses.");
           }
           const hashLines = [];
           for (const item of accesses) {
@@ -34401,7 +34401,7 @@ function validateCaptureRequest(value) {
       if (action === "mark") {
         fields3.push("label");
         if (typeof value.label !== "string" || !value.label.trim() || value.label.includes("\0") || new TextEncoder().encode(value.label).length > 256) {
-          throw new Error("Capture milestone labels must contain 1\u2013256 UTF-8 bytes.");
+          throw new Error("Capture milestone labels must contain 1-256 UTF-8 bytes.");
         }
       }
     } else if (action !== "abort" && action !== "status") {
@@ -36860,7 +36860,7 @@ function changeResearchAnalysis(snapshot, change, spaces) {
     throw new Error("Research changed since selection. Open the action again.");
   }
   if (typeof change.reason !== "string" || !change.reason.trim() || change.reason.length > 4096 || change.reason.includes("\0")) {
-    throw new Error("Describe the evidence or reasoning for this decision (1\u20134096 characters).");
+    throw new Error("Describe the evidence or reasoning for this decision (1-4096 characters).");
   }
   validateResearchDecision({ collection: change.collection, id, value: change.value });
   validateLocations(change.value, spaces);
@@ -39058,6 +39058,92 @@ function dataResolutionExpression(text2, node) {
   return node;
 }
 
+// packages/core/src/syntax-profile.ts
+var ASAR_SYNTAX_PROFILE = Object.freeze({
+  id: "asar",
+  preserveLeadingWhitespace: false,
+  splitColonStatements: true,
+  splitRelativeLabelStatements: true,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze(["@"]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var NATIVE_SYNTAX_PROFILE = Object.freeze({
+  id: "native",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze([]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var CA65_SYNTAX_PROFILE = Object.freeze({
+  id: "ca65",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: false,
+  directivePrefixes: Object.freeze(["."]),
+  cheapLocalPrefix: "@",
+  fileLocalSymbols: true
+});
+
+// packages/core/src/services/command-text-service.ts
+function isRawQuotedCharacter(text2, start) {
+  const delimiter = text2[start];
+  const payload = text2[start + 1];
+  if (text2[start + 2] !== delimiter || payload !== delimiter && payload !== "\\") {
+    return false;
+  }
+  let after = start + 3;
+  while (text2[after] === " " || text2[after] === "	") {
+    after++;
+  }
+  const next = text2[after];
+  return next === "=" || payload === delimiter && (next === void 0 || next === "," || next === ";");
+}
+var splitRespectingFunctions = (input) => {
+  const result = [];
+  let current = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let quoteChar = "";
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if ((char === '"' || char === "'") && (i === 0 || input[i - 1] !== "\\")) {
+      if (!inQuotes && isRawQuotedCharacter(input, i)) {
+        current += input.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+    }
+    if (!inQuotes) {
+      if (char === "(") {
+        parenDepth++;
+      } else if (char === ")") {
+        parenDepth--;
+      } else if (char === "," && parenDepth === 0) {
+        result.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += char;
+  }
+  if (current) {
+    result.push(current.trim());
+  }
+  return result;
+};
+
 // packages/core/src/ir/source-syntax.ts
 function copySyntaxValue(value) {
   return copySyntaxTree(value, false);
@@ -39288,74 +39374,6 @@ function syntaxCodec(version, parse4, guard) {
     }
   };
 }
-
-// packages/core/src/syntax-profile.ts
-var ASAR_SYNTAX_PROFILE = Object.freeze({
-  id: "asar",
-  preserveLeadingWhitespace: false,
-  splitColonStatements: true,
-  splitRelativeLabelStatements: true,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze(["@"]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var NATIVE_SYNTAX_PROFILE = Object.freeze({
-  id: "native",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze([]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var CA65_SYNTAX_PROFILE = Object.freeze({
-  id: "ca65",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: false,
-  directivePrefixes: Object.freeze(["."]),
-  cheapLocalPrefix: "@",
-  fileLocalSymbols: true
-});
-
-// packages/core/src/services/command-text-service.ts
-var splitRespectingFunctions = (input) => {
-  const result = [];
-  let current = "";
-  let parenDepth = 0;
-  let inQuotes = false;
-  let quoteChar = "";
-  for (let i = 0; i < input.length; i++) {
-    const char = input[i];
-    if ((char === '"' || char === "'") && (i === 0 || input[i - 1] !== "\\")) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-    }
-    if (!inQuotes) {
-      if (char === "(") {
-        parenDepth++;
-      } else if (char === ")") {
-        parenDepth--;
-      } else if (char === "," && parenDepth === 0) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-    }
-    current += char;
-  }
-  if (current) {
-    result.push(current.trim());
-  }
-  return result;
-};
 
 // packages/core/src/ir/data-node.ts
 function parseDataOperand(text2) {
@@ -47379,7 +47397,7 @@ ${String(error)}`
       const pageId = `${id}:${start}`;
       pages.push({
         id: pageId,
-        label: `${count(start + 1)}\u2013${count(start + slice.length)}`,
+        label: `${count(start + 1)}-${count(start + slice.length)}`,
         icon: "list-selection",
         load: () => this.#localPages(pageId, slice)
       });
@@ -47453,7 +47471,7 @@ ${String(error)}`
           };
           return {
             id: `${id}:code:${index}`,
-            label: `$${range.start.toString(16).toUpperCase().padStart(6, "0")}\u2013$${range.end.toString(16).toUpperCase().padStart(6, "0")}`,
+            label: `$${range.start.toString(16).toUpperCase().padStart(6, "0")}-$${range.end.toString(16).toUpperCase().padStart(6, "0")}`,
             description: `${count(range.end - range.start)} bytes`,
             tooltip: `New ROM bytes [${range.start}, ${range.end}). Open current source or analyzed disassembly.`,
             icon: "diff-added",
@@ -69100,7 +69118,7 @@ async function classification(record8) {
       label,
       description: label === record8.classification ? "current" : void 0
     })),
-    { title: `Classification \xB7 ${hex4(record8.start)}\u2013${hex4(record8.end)} (exclusive)` }
+    { title: `Classification \xB7 ${hex4(record8.start)}-${hex4(record8.end)} (exclusive)` }
   );
   return selected ? { ...record8, classification: selected.label } : void 0;
 }

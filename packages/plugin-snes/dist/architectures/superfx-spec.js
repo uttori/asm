@@ -200,7 +200,7 @@ const baseDefinition = (opcode) => {
         register: opcode & 0x0f,
     };
 };
-/** Applies ALT1–ALT3 remapping on top of the unprefixed opcode interpretation. */
+/** Applies ALT1-ALT3 remapping on top of the unprefixed opcode interpretation. */
 const altDefinition = (alt, opcode) => {
     if (alt === 0) {
         return baseDefinition(opcode);

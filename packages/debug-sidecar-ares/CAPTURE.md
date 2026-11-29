@@ -10,7 +10,7 @@ are separate from stock ares. These features are not stock ares APIs.
 Recording defaults to `lossless-instructions` with `asm.debug.captureContext: true`.
 Both streaming and native-file sinks create `<capture>.act2.context/` beside the archive:
 
-- `wram-start.bin` and `wram-end.bin`: all 131,072 bytes at `$7E0000–$7FFFFF`, copied
+- `wram-start.bin` and `wram-end.bin`: all 131,072 bytes at `$7E0000-$7FFFFF`, copied
   directly from physical WRAM while paused. `boundaries.json` ties them to the ACT2
   session, completed event count, instruction ordinal, PC, and absolute/relative master clocks.
 - `start.bst`: a synchronized ares state immediately before recording. Synchronization

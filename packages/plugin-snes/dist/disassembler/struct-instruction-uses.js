@@ -74,7 +74,7 @@ export const validateSnesStructInstructionUses = (value, structures, bindings, c
             if (!Array.isArray(entry.expectedBytes) ||
                 entry.expectedBytes.length < 1 ||
                 entry.expectedBytes.length > 4) {
-                throw new Error("Struct instruction uses require 1–4 complete expectedBytes.");
+                throw new Error("Struct instruction uses require 1-4 complete expectedBytes.");
             }
             const expectedBytes = entry.expectedBytes.map((byte) => integer(byte, 0, 0xff));
             if (entry.comment !== undefined && typeof entry.comment !== "string") {

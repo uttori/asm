@@ -11,7 +11,7 @@ export interface Cpu65816DecodeState {
     readonly m?: Cpu65816FlagState;
     /** Index width flag: 1 = 8-bit, 0 = 16-bit. */
     readonly x?: Cpu65816FlagState;
-    /** Program bank (bits 16–23) of the instruction address being decoded. */
+    /** Program bank (bits 16-23) of the instruction address being decoded. */
     readonly programBank?: number;
     /** Data bank register assumed for absolute long reads and writes. */
     readonly dataBank?: number;

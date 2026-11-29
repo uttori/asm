@@ -33,8 +33,9 @@ export async function readSnesGenerationRom(repository, generation, sourceRoot, 
             throw new Error(`Accepted generation cannot recover the SNES image: missing ${expectedName}.`);
         }
     }
-    if (copier)
+    if (copier) {
         files.unshift(copier);
+    }
     const blobs = await readGenerationBlobs(repository, files.map((file) => file.blob), signal);
     const bytes = files.map((file, index) => {
         const content = blobs.get(file.blob);

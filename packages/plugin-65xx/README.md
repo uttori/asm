@@ -121,7 +121,7 @@ Tracked labels, comments, ranges and indirect-target decisions accept a generic
 Place this value in an `analysis` decision with its matching ID and cited manual
 evidence in an ordinary research document. `fileOffset` is an original headerless
 payload offset, including a trainer when present; ranges anchor it at `start`.
-Mapper state supports `select`, `prgMode`, `chrMode`, `r0`–`r7`, `ramEnabled`,
+Mapper state supports `select`, `prgMode`, `chrMode`, `r0`-`r7`, `ramEnabled`,
 `ramWritable`, `mirroring`, `irqLatch` and `irqEnabled`. Boolean registers use JSON
 booleans. Omitted selector fields are unconstrained; when creating an analysis
 seed, omitted mapper registers stay unknown. A seed must prove its PRG location.

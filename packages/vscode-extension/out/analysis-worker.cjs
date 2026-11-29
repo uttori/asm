@@ -262,16 +262,16 @@ var validateRuntimeInstructionDetails = (value, count) => {
   let sortedKeys = [];
   return value.map((entry) => {
     if (!isRecord2(entry)) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const rawBytes = entry.bytes;
     if (!isUnknownArray(rawBytes) || rawBytes.length < 1 || rawBytes.length > 16) {
-      throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+      throw new Error("Trace instruction bytes must contain 1-16 byte values.");
     }
     const bytes = [];
     for (const byte of rawBytes) {
       if (!(isInteger(byte) && byte >= 0 && byte <= 255)) {
-        throw new Error("Trace instruction bytes must contain 1\u201316 byte values.");
+        throw new Error("Trace instruction bytes must contain 1-16 byte values.");
       }
       bytes.push(byte);
     }

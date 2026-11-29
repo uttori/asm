@@ -16,13 +16,18 @@ export type PreprocessBlockCommandsResult = {
     /** Unfinished text retained for multiline structured commands. */
     commandBuffer: string;
 };
+/**
+ * At an opening quote, recognize the raw delimiter or backslash in an Asar mapping key.
+ * A standalone triple quote also emits the delimiter as one data item.
+ */
+export declare function isRawQuotedCharacter(text: string, start: number): boolean;
 /** Structured records and parenthesized directives can continue across physical lines. */
 export declare function isStructuredCommandStart(text: string): boolean;
 /** Buffer a parenthesized directive until the outer call closes, ignoring quoted delimiters. */
 export declare function isOpenStructuredCommand(text: string): boolean;
 /**
  * Removes inline comments from a command line while preserving semicolons
- * inside double-quoted text.
+ * inside quoted text and raw character-map keys.
  * @param line The raw command line.
  * @param [syntaxProfile] Active source syntax profile.
  * @returns The comment-stripped command line.

@@ -10,7 +10,7 @@ import {
 
 /** Source-only register recognition and numeric slots; no execution method parses these spellings. */
 export interface SuperFxOperand {
-  /** Hardware register index when the part names `r0`–`r15`, otherwise null. */
+  /** Hardware register index when the part names `r0`-`r15`, otherwise null. */
   readonly register: number | null;
   /** Register inside `(rN)` indirect form; null for non-indirect parts. */
   readonly indirectRegister: number | null;

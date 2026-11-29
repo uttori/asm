@@ -2255,7 +2255,7 @@ export class Assembler {
      * Read an unsigned little-endian value after truncating offset and width.
      * @param source Borrowed input bytes, never modified.
      * @param position Zero-based byte offset.
-     * @param size Width in bytes, used by the 1–4-byte expression readers.
+     * @param size Width in bytes, used by the 1-4-byte expression readers.
      * @param defaultValue Returned for an out-of-bounds read when supplied.
      * @param errorMessage Error thrown for an out-of-bounds read without a default.
      * @returns Unsigned value or the supplied default.

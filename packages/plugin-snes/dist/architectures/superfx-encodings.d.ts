@@ -51,6 +51,6 @@ export type RegisterOpEncoding = {
 export declare const REGISTER_OPS: Record<string, RegisterOpEncoding>;
 /** Immediate-nibble GSU forms under ALT2/ALT3 prefix groups. */
 export declare const IMMEDIATE_OPS: Record<string, RegisterOpEncoding>;
-/** Indirect RAM pointer opcodes limited to registers R0–R11. */
+/** Indirect RAM pointer opcodes limited to registers R0-R11. */
 export declare const INDIRECT_OPS: Record<string, RegisterOpEncoding>;
 //# sourceMappingURL=superfx-encodings.d.ts.map

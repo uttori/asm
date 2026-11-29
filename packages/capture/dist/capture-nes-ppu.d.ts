@@ -11,7 +11,7 @@ export interface NesPPUState {
     readonly t: number;
     /** Address currently driven on the PPU address bus. */
     readonly busAddress: number;
-    /** Fine-X scroll (0–7) after the access. */
+    /** Fine-X scroll (0-7) after the access. */
     readonly fineX: number;
     /** PPU write toggle (w); 0 or 1. */
     readonly writeLatch: number;
@@ -49,7 +49,7 @@ export interface CaptureNesBusAccessV2 {
     readonly pcPrgOffset: number | null;
     /** After-access native mapper dictionary, shared with NES instruction state. */
     readonly mapper: readonly number[];
-    /** PPU dots (0–340), not CPU or master clocks. */
+    /** PPU dots (0-340), not CPU or master clocks. */
     readonly dot: number;
     /** PPU scanline at the observation. */
     readonly scanline: number;

@@ -2,8 +2,9 @@
 export function resolveStructInlineWidth(configuration, override) {
     const plugin = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
     const width = override === undefined ? plugin?.options?.structInlineWidth : override;
-    if (width === undefined)
+    if (width === undefined) {
         return 100;
+    }
     if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
         throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
     }
@@ -24,8 +25,9 @@ export const formatStructDeclaration = (prefix, fields, width, inlineWidth) => {
     // A single large array already rules out compact layout. Avoid copying it just to measure the row.
     if (fields.every((field) => !field.description && field.assignment.length < inlineWidth)) {
         const inline = `${prefix}{ ${fields.map((field) => field.assignment).join(", ")} }`;
-        if (inline.length <= inlineWidth && !inline.includes("\n"))
+        if (inline.length <= inlineWidth && !inline.includes("\n")) {
             return [inline];
+        }
     }
     const indent = prefix.match(/^\s*/)?.[0] ?? "";
     const fieldIndent = `${indent}  `;

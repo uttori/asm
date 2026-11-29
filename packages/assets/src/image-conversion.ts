@@ -259,7 +259,7 @@ const externalPalette = (
     value.colors.length === 0 ||
     value.colors.length > 256
   ) {
-    throw new Error("External palette requires version 1 and 1–256 RGB8 colors.");
+    throw new Error("External palette requires version 1 and 1-256 RGB8 colors.");
   }
   const transparentIndex = readInteger(
     value.transparentIndex,

@@ -33,6 +33,8 @@ export interface SourceGenerationOptions {
         };
         /** Explicit immutable blob for a newly decoded/reviewed original asset; SHA-256 guards its bytes. */
         readonly originalBlob?: string;
+        /** Archive this pinned SNES assembly body as an input and render it inside its bank. */
+        readonly inline?: true;
     }[];
     /** Git-reviewed exceptions for withdrawing previously emitted code; reasons remain in the input receipt. */
     readonly codeWithdrawals?: readonly import("./code-preservation.js").SourceCodeWithdrawal[];

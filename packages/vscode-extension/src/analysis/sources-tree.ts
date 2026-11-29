@@ -318,7 +318,7 @@ export class AnalysisSourcesProvider implements TreeDataProvider<AnalysisSources
       const pageId = `${id}:${start}`;
       pages.push({
         id: pageId,
-        label: `${count(start + 1)}–${count(start + slice.length)}`,
+        label: `${count(start + 1)}-${count(start + slice.length)}`,
         icon: "list-selection",
         load: () => this.#localPages(pageId, slice),
       });
@@ -396,7 +396,7 @@ export class AnalysisSourcesProvider implements TreeDataProvider<AnalysisSources
             };
             return {
               id: `${id}:code:${index}`,
-              label: `$${range.start.toString(16).toUpperCase().padStart(6, "0")}–$${range.end.toString(16).toUpperCase().padStart(6, "0")}`,
+              label: `$${range.start.toString(16).toUpperCase().padStart(6, "0")}-$${range.end.toString(16).toUpperCase().padStart(6, "0")}`,
               description: `${count(range.end - range.start)} bytes`,
               tooltip: `New ROM bytes [${range.start}, ${range.end}). Open current source or analyzed disassembly.`,
               icon: "diff-added",

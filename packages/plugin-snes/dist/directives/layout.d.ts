@@ -9,7 +9,7 @@ export declare const MAPPER_KEYWORDS: readonly ["lorom", "hirom", "exlorom", "ex
 /**
  * Applies a mapper directive. Most keywords are 1:1. `sa1rom` optionally takes
  * four comma-separated 1 MiB bank indices written into slots 0, 1, 4, 5
- * (Asar's SA-1 LoROM map - not consecutive 0–3).
+ * (Asar's SA-1 LoROM map - not consecutive 0-3).
  *
  * @param state Mutable SNES session.
  * @param words Tokenized line, keyword first.

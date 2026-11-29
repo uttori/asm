@@ -146,7 +146,7 @@ export declare const joinCpu65816States: (left: Cpu65816AbstractState, right: Cp
  */
 export declare const applyCpu65816StateOverride: (state: Cpu65816AbstractState, override: Cpu65816StateOverride) => Cpu65816AbstractState;
 /**
- * Sets PBR from bits 23–16 of a 24-bit CPU address before decode at that PC.
+ * Sets PBR from bits 23-16 of a 24-bit CPU address before decode at that PC.
  * @param state Incoming state.
  * @param address 24-bit SNES CPU address being entered.
  * @returns `state` with PBR replaced.

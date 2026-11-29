@@ -47,7 +47,7 @@ export interface SnesStructInstructionUse {
   readonly operand?: { readonly expression: string; readonly value: number };
   /** Encoded direct memory address, before indexing/DB/D. Never a resolved runtime effective address. */
   readonly memoryOperand?: { readonly expression: string; readonly value: number };
-  /** Encoded unsigned stack displacement (0–255), before adding S. Never a WRAM address or access observation. */
+  /** Encoded unsigned stack displacement (0-255), before adding S. Never a WRAM address or access observation. */
   readonly stackOperand?: { readonly expression: string; readonly value: number };
   /** Curated memory-access evidence; may coexist with encoded operand replacements. */
   readonly observations: readonly SnesStructAccessObservation[];
@@ -137,7 +137,7 @@ export const validateSnesStructInstructionUses = (
           entry.expectedBytes.length < 1 ||
           entry.expectedBytes.length > 4
         ) {
-          throw new Error("Struct instruction uses require 1–4 complete expectedBytes.");
+          throw new Error("Struct instruction uses require 1-4 complete expectedBytes.");
         }
         const expectedBytes = entry.expectedBytes.map((byte) => integer(byte, 0, 0xff));
         if (entry.comment !== undefined && typeof entry.comment !== "string") {

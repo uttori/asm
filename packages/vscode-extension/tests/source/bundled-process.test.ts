@@ -148,7 +148,7 @@ for (const assembly of [undefined, "linked"] as const) {
           message: /Missing required raw includeAsset for RequiredPalette/,
         },
       );
-      const assetPath = "source/assets/palette.bin",
+      const assetPath = "source/palettes/palette.bin",
         palette = rom.subarray(0x20, 0x24);
       fs.mkdirSync(path.dirname(path.join(directory, assetPath)), { recursive: true });
       fs.writeFileSync(path.join(directory, assetPath), palette);
@@ -259,7 +259,7 @@ for (const assembly of [undefined, "linked"] as const) {
         }),
       );
       const paletteDirective =
-        'includeAsset("../assets/palette.bin", "raw", anchors: { secondWord: $02 }, symbols: { RequiredPaletteSecondWord: "secondWord" })';
+        'includeAsset("../palettes/palette.bin", "raw", anchors: { secondWord: $02 }, symbols: { RequiredPaletteSecondWord: "secondWord" })';
       const taggedDirective =
         'includeAsset("../assets/commands.json", "uttori.data.tagged-records", layout: "../assets/commands.layout.json", byteLength: 5, symbols: { SequenceBytes: "$", MoveRecord: "Sequence.move", MoveDelta: "Sequence.move.fields.delta", SharedTail: "Sequence.tail", SecondTailView: "Sequence.tail" }, bind: { "Sequence.move.fields.delta": sizeof(SequenceBytes) - sizeof(MoveRecord) + (MoveDelta - MoveRecord) - 5 })';
       const assetRecipe = (directive: string) =>

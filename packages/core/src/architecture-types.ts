@@ -31,7 +31,7 @@ export interface EncoderEmissionContext {
   /** Emit already encoded bytes in order. The whole run is validated before any byte is written. */
   writeBytes(values: readonly number[]): void;
   /**
-   * Emit the low 1–4 bytes of a safe integer (two's complement for negatives), little-endian
+   * Emit the low 1-4 bytes of a safe integer (two's complement for negatives), little-endian
    * by default. Invalid arguments throw before writes or cursor changes; use writeBytes for wider data.
    */
   writeValue(value: number, width: number, endianness?: "little" | "big"): void;

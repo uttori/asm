@@ -339,7 +339,7 @@ export function prepareSnesSourceRelocation(options) {
                     !text.startsWith(";") &&
                     !/^incbin\s+"[^\n\r"]+":\$[\dA-Fa-f]+\.\.\$[\dA-Fa-f]+$/.test(text) &&
                     !/^(?:fillbyte|fill)\s+\$[\dA-Fa-f]+$/.test(text) &&
-                    !/^fillWith\(\$[\dA-Fa-f]{1,2},\s*\$[\dA-Fa-f]+\)$/i.test(text) &&
+                    !/^fillwith\(\$[\da-f]{1,2},\s*\$[\da-f]+\)$/i.test(text) &&
                     !/^org\s+\$[\dA-Fa-f]+$/.test(text));
             })) {
             throw new Error(`Free pool ${pool.id} contains source beyond raw storage declarations.`);

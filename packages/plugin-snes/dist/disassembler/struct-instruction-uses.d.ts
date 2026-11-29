@@ -45,7 +45,7 @@ export interface SnesStructInstructionUse {
         readonly expression: string;
         readonly value: number;
     };
-    /** Encoded unsigned stack displacement (0–255), before adding S. Never a WRAM address or access observation. */
+    /** Encoded unsigned stack displacement (0-255), before adding S. Never a WRAM address or access observation. */
     readonly stackOperand?: {
         readonly expression: string;
         readonly value: number;

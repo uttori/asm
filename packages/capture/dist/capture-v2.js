@@ -100,7 +100,7 @@ export function validateCaptureRequest(value) {
                     !value.label.trim() ||
                     value.label.includes("\0") ||
                     new TextEncoder().encode(value.label).length > 256) {
-                    throw new Error("Capture milestone labels must contain 1–256 UTF-8 bytes.");
+                    throw new Error("Capture milestone labels must contain 1-256 UTF-8 bytes.");
                 }
             }
         }
@@ -374,7 +374,7 @@ export function validateCaptureResult(value) {
 /**
  * CRC-32C of an ACT2 envelope or archive JSON frame, without changing caller storage.
  * @param bytes Byte view; checksum positions are relative to this view.
- * @param zeroChecksum Treat ACT2 bytes 56–59 as zero. Defaults to false for JSON frames.
+ * @param zeroChecksum Treat ACT2 bytes 56-59 as zero. Defaults to false for JSON frames.
  * @returns Unsigned Castagnoli checksum.
  */
 export const captureCrc32c = (bytes, zeroChecksum = false) => crc32cBytes(bytes, zeroChecksum);

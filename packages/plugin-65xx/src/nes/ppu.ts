@@ -25,7 +25,7 @@ export interface NesPPUSnapshot {
   readonly pc: number;
   /** Physical PRG-ROM offset of PC, excluding header and trainer; null when unmapped. */
   readonly pcPrgOffset: number | null;
-  /** PPU dot (0–340) at the observation. */
+  /** PPU dot (0-340) at the observation. */
   readonly dot: number;
   /** PPU scanline at the observation. */
   readonly scanline: number;

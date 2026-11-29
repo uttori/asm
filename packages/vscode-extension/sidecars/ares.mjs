@@ -1284,7 +1284,7 @@ function validateCaptureRequest(value) {
       if (action === "mark") {
         fields2.push("label");
         if (typeof value.label !== "string" || !value.label.trim() || value.label.includes("\0") || new TextEncoder().encode(value.label).length > 256) {
-          throw new Error("Capture milestone labels must contain 1\u2013256 UTF-8 bytes.");
+          throw new Error("Capture milestone labels must contain 1-256 UTF-8 bytes.");
         }
       }
     } else if (action !== "abort" && action !== "status") {
@@ -5053,6 +5053,92 @@ function dataResolutionExpression(text, node) {
   return node;
 }
 
+// packages/core/src/syntax-profile.ts
+var ASAR_SYNTAX_PROFILE = Object.freeze({
+  id: "asar",
+  preserveLeadingWhitespace: false,
+  splitColonStatements: true,
+  splitRelativeLabelStatements: true,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze(["@"]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var NATIVE_SYNTAX_PROFILE = Object.freeze({
+  id: "native",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: true,
+  directivePrefixes: Object.freeze([]),
+  cheapLocalPrefix: "",
+  fileLocalSymbols: false
+});
+var CA65_SYNTAX_PROFILE = Object.freeze({
+  id: "ca65",
+  preserveLeadingWhitespace: true,
+  splitColonStatements: false,
+  splitRelativeLabelStatements: false,
+  leadingDotLabels: false,
+  directivePrefixes: Object.freeze(["."]),
+  cheapLocalPrefix: "@",
+  fileLocalSymbols: true
+});
+
+// packages/core/src/services/command-text-service.ts
+function isRawQuotedCharacter(text, start) {
+  const delimiter = text[start];
+  const payload = text[start + 1];
+  if (text[start + 2] !== delimiter || payload !== delimiter && payload !== "\\") {
+    return false;
+  }
+  let after = start + 3;
+  while (text[after] === " " || text[after] === "	") {
+    after++;
+  }
+  const next = text[after];
+  return next === "=" || payload === delimiter && (next === void 0 || next === "," || next === ";");
+}
+var splitRespectingFunctions = (input) => {
+  const result = [];
+  let current = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let quoteChar = "";
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if ((char === '"' || char === "'") && (i === 0 || input[i - 1] !== "\\")) {
+      if (!inQuotes && isRawQuotedCharacter(input, i)) {
+        current += input.slice(i, i + 3);
+        i += 2;
+        continue;
+      }
+      if (!inQuotes) {
+        inQuotes = true;
+        quoteChar = char;
+      } else if (char === quoteChar) {
+        inQuotes = false;
+      }
+    }
+    if (!inQuotes) {
+      if (char === "(") {
+        parenDepth++;
+      } else if (char === ")") {
+        parenDepth--;
+      } else if (char === "," && parenDepth === 0) {
+        result.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += char;
+  }
+  if (current) {
+    result.push(current.trim());
+  }
+  return result;
+};
+
 // packages/core/src/ir/source-syntax.ts
 function copySyntaxValue(value) {
   return copySyntaxTree(value, false);
@@ -5283,74 +5369,6 @@ function syntaxCodec(version, parse2, guard) {
     }
   };
 }
-
-// packages/core/src/syntax-profile.ts
-var ASAR_SYNTAX_PROFILE = Object.freeze({
-  id: "asar",
-  preserveLeadingWhitespace: false,
-  splitColonStatements: true,
-  splitRelativeLabelStatements: true,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze(["@"]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var NATIVE_SYNTAX_PROFILE = Object.freeze({
-  id: "native",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: true,
-  directivePrefixes: Object.freeze([]),
-  cheapLocalPrefix: "",
-  fileLocalSymbols: false
-});
-var CA65_SYNTAX_PROFILE = Object.freeze({
-  id: "ca65",
-  preserveLeadingWhitespace: true,
-  splitColonStatements: false,
-  splitRelativeLabelStatements: false,
-  leadingDotLabels: false,
-  directivePrefixes: Object.freeze(["."]),
-  cheapLocalPrefix: "@",
-  fileLocalSymbols: true
-});
-
-// packages/core/src/services/command-text-service.ts
-var splitRespectingFunctions = (input) => {
-  const result = [];
-  let current = "";
-  let parenDepth = 0;
-  let inQuotes = false;
-  let quoteChar = "";
-  for (let i = 0; i < input.length; i++) {
-    const char = input[i];
-    if ((char === '"' || char === "'") && (i === 0 || input[i - 1] !== "\\")) {
-      if (!inQuotes) {
-        inQuotes = true;
-        quoteChar = char;
-      } else if (char === quoteChar) {
-        inQuotes = false;
-      }
-    }
-    if (!inQuotes) {
-      if (char === "(") {
-        parenDepth++;
-      } else if (char === ")") {
-        parenDepth--;
-      } else if (char === "," && parenDepth === 0) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-    }
-    current += char;
-  }
-  if (current) {
-    result.push(current.trim());
-  }
-  return result;
-};
 
 // packages/core/src/ir/data-node.ts
 function parseDataOperand(text) {

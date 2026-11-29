@@ -1,5 +1,5 @@
 {
-  "description": "Frozen before the B8–B10 encoder changes. Bytes and complete metadata hashed independently; errors and effectful calls retained verbatim.",
+  "description": "Frozen before the B8-B10 encoder changes. Bytes and complete metadata hashed independently; errors and effectful calls retained verbatim.",
   "sourceHashes": {
     "packages/core/src/assembler.ts": "6a866e80c6578e426a2cb0b4ae910c51ee0b3bd02d482bb53e83c889191d3ab8",
     "packages/core/src/operand-resolver.ts": "c7e9f727b931194a345c11074db64fa4615b89b016baa066c56380b80dc8bcd9",

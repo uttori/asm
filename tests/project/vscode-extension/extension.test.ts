@@ -430,6 +430,41 @@ test("65xx grammar covers CPU mnemonics and omits SNES coprocessors", (t) => {
   t.false(/\bsuperfx\b/i.test(source));
 });
 
+test("raw character keys match as one token before a string can open", (t) => {
+  const { grammar } = readGrammar("uttori-asm-base.tmLanguage.json");
+  const strings = grammar.repository?.strings;
+  if (!isRecord(strings) || !Array.isArray(strings.patterns)) {
+    throw new Error("Expected shared string rules.");
+  }
+  // TextMate gives the first pattern precedence when both would start at the same column.
+  const patterns = strings.patterns.filter(isRecord);
+  const firstRule = (text: string) => {
+    for (const rule of patterns) {
+      const pattern = rule.match ?? rule.begin;
+      if (typeof pattern === "string") {
+        const match = new RegExp(pattern, "y").exec(text);
+        if (match) {
+          return { name: rule.name, token: match[0], opensString: rule.begin !== undefined };
+        }
+      }
+    }
+    throw new Error(`No string rule matched ${text}`);
+  };
+  for (const quote of ["'", '"']) {
+    for (const char of [quote, "\\", ":", ",", ".", ";", " "]) {
+      const key = quote + char + quote;
+      const source = key + " = $5E ; punctuation";
+      const rule = firstRule(source);
+      t.is(rule.name, `string.quoted.${quote === "'" ? "single" : "double"}.uttori-asm`);
+      t.is(rule.token, key);
+      t.false(rule.opensString);
+    }
+    t.false(firstRule(quote.repeat(3) + ", $12").opensString);
+    t.true(firstRule(quote + "ordinary; string" + quote).opensString);
+    t.true(firstRule(quote + "\\" + quote + " quoted" + quote).opensString);
+  }
+});
+
 test("SNES grammar adds SPC700, SuperFX, and mapper directives on top of 65xx", (t) => {
   const { grammar, source } = readGrammar("uttori-snes.tmLanguage.json");
 

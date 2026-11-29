@@ -287,7 +287,7 @@ const baseDefinition = (opcode: number): Definition => {
   };
 };
 
-/** Applies ALT1–ALT3 remapping on top of the unprefixed opcode interpretation. */
+/** Applies ALT1-ALT3 remapping on top of the unprefixed opcode interpretation. */
 const altDefinition = (alt: SuperFxAltState, opcode: number): Definition => {
   if (alt === 0) {
     return baseDefinition(opcode);

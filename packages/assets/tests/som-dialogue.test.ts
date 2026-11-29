@@ -606,6 +606,32 @@ test("named dialogue commands distinguish runtime party names from input and tim
   }
 });
 
+test("menu headings carry an absolute glyph column and the end of the copied string", (t) => {
+  const layout: SomDialogueScriptLayout = {
+    format: "som-dialogue-script",
+    version: 1,
+    dictionaryHex: Buffer.from(fixture().bytes).toString("hex"),
+    segments: [
+      { kind: "text", nativeHex: "8181" },
+      {
+        kind: "raw",
+        nativeHex: "5c1200",
+        commands: [
+          { offset: 0, token: "${column:18}" },
+          { offset: 2, token: "${end}" },
+        ],
+      },
+    ],
+  };
+  const source = exportSomDialogueScript(layout);
+  t.is(source, "aa${column:18}${end}\n");
+  const pack = (text: string) => packSomDialogueScript(textInput(text).bytes, layout).bytes;
+  t.deepEqual(pack(source.replace("18", "255")), Uint8Array.of(0x81, 0x81, 0x5c, 0xff, 0));
+  t.throws(() => pack(source.replace("18", "256")));
+  t.throws(() => pack(source.replace("column", "wait")));
+  t.throws(() => pack(source.replace("end", "openDialogue")));
+});
+
 test("reviewed name and wait slots are editable while opaque commands and field offsets stay exact", (t) => {
   const { bytes } = fixture();
   const layout: SomDialogueScriptLayout = {

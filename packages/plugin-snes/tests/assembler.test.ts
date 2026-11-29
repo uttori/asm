@@ -1597,6 +1597,28 @@ test("asar apostrophe table mapping ''' = $2A is 0 bytes", (t) => {
   t.is(assembler.currentTargetAddress, 0x8000);
 });
 
+test("raw character-map keys terminate before comments and inline statements", (t) => {
+  const assembler = new Assembler();
+  const source = [
+    "org $8000",
+    "''' = $5E ; apostrophe",
+    '""" = $42 ; quotation mark',
+    "'\\' = $60 ; backslash",
+    "':' = $61 : ',' = $62",
+    "'.' = $63 : ';' = $64 ; punctuation",
+    `db ''', $12, """`,
+    'db ":,.;"',
+    "db 'don\\'t' ; ordinary escape",
+    "LDA #$10",
+  ].join("\n");
+  assembler.assembleProgram(assembler.buildProgramModel(source, "punctuation.asm", 0));
+  t.is(assembler.characterMappings.get("\\"), 0x60);
+  t.deepEqual(
+    [...assembler.getBinaryOutput()],
+    [0x5e, 0x12, 0x42, 0x61, 0x62, 0x63, 0x64, 0x64, 0x6f, 0x6e, 0x5e, 0x74, 0xa9, 0x10],
+  );
+});
+
 test("character mappings inside a macro apply on invoke, not on define", (t) => {
   const assembler = new Assembler();
   assembler.outputBytes = Array.from({ length: 0x100 }, () => 0);

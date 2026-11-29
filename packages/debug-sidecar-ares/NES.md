@@ -74,25 +74,25 @@ SNES master-clock horizontal counter. Master clocks use the archive's exact rati
 
 | Byte offset | Field                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------- |
-| 0–31        | Common ACT2 kind/version/length, event sequence, dictionaries and master clock        |
-| 32–39       | Owning instruction ordinal, or zero                                                   |
-| 40–47       | CPU PC u16, bus address u16, value, direction, actor, context                         |
-| 48–55       | Owner physical PRG offset u32, bus physical PRG offset u32                            |
-| 56–59       | PPU dot u16, scanline u16                                                             |
-| 60–77       | Existing 18-byte NES mapper dictionary                                                |
-| 78–87       | Pre-access v/t/PPU-bus addresses (u16), fine X, write latch, read buffer, OAM address |
-| 88–97       | Same tuple after access                                                               |
-| 98–101      | Effective control, mask, status and cartridge-IRQ/NMI/APU-IRQ line bits               |
-| 102–104     | Effect target, outcome, byte count (0–2)                                              |
-| 105–107     | Reserved                                                                              |
-| 108–117     | Two physical destination u32 offsets, followed by their two byte values               |
-| 118–123     | Pre-access PPU mapping kind, reserved byte, physical offset u32                       |
-| 124–127     | Reserved                                                                              |
+| 0-31        | Common ACT2 kind/version/length, event sequence, dictionaries and master clock        |
+| 32-39       | Owning instruction ordinal, or zero                                                   |
+| 40-47       | CPU PC u16, bus address u16, value, direction, actor, context                         |
+| 48-55       | Owner physical PRG offset u32, bus physical PRG offset u32                            |
+| 56-59       | PPU dot u16, scanline u16                                                             |
+| 60-77       | Existing 18-byte NES mapper dictionary                                                |
+| 78-87       | Pre-access v/t/PPU-bus addresses (u16), fine X, write latch, read buffer, OAM address |
+| 88-97       | Same tuple after access                                                               |
+| 98-101      | Effective control, mask, status and cartridge-IRQ/NMI/APU-IRQ line bits               |
+| 102-104     | Effect target, outcome, byte count (0-2)                                              |
+| 105-107     | Reserved                                                                              |
+| 108-117     | Two physical destination u32 offsets, followed by their two byte values               |
+| 118-123     | Pre-access PPU mapping kind, reserved byte, physical offset u32                       |
+| 124-127     | Reserved                                                                              |
 
-Actors are CPU/OAM-DMA/DMC-DMA/DMA-dummy (0–3). Contexts are unattributed,
-instruction and interrupt (0–2). Effect targets are none/CHR-RAM/CIRAM/palette/OAM/
-CHR-ROM (0–5); outcomes are written/blocked (0–1). Mapping kinds are
-unknown/CHR-ROM/CHR-RAM/CIRAM (0–3). Effective control's nametable bits follow the
+Actors are CPU/OAM-DMA/DMC-DMA/DMA-dummy (0-3). Contexts are unattributed,
+instruction and interrupt (0-2). Effect targets are none/CHR-RAM/CIRAM/palette/OAM/
+CHR-ROM (0-5); outcomes are written/blocked (0-1). Mapping kinds are
+unknown/CHR-ROM/CHR-RAM/CIRAM (0-3). Effective control's nametable bits follow the
 temporary scroll register; they are not a historical copy of the last PPUCTRL write.
 
 ### NPP1 halted snapshot
@@ -128,20 +128,20 @@ are separate events: board assertion and CPU pin propagation are not simultaneou
 
 | Byte offset | Field                                                           |
 | ----------- | --------------------------------------------------------------- |
-| 0–31        | Common ACT2 envelope; clock is the CPU observer epoch           |
-| 32–39       | Exact source-device master clock u64                            |
-| 40–47       | Active CPU instruction ordinal, or zero                         |
-| 48–55       | Observed CPU PC, address, PPU dot and scanline (four u16)       |
-| 56–63       | Kind, source, value, physical mapping kind, physical offset u32 |
-| 64–71       | Pre-event MMC3 IRQ tuple                                        |
-| 72–79       | Post-event MMC3 IRQ tuple                                       |
-| 80–97       | Native mapper dictionary                                        |
+| 0-31        | Common ACT2 envelope; clock is the CPU observer epoch           |
+| 32-39       | Exact source-device master clock u64                            |
+| 40-47       | Active CPU instruction ordinal, or zero                         |
+| 48-55       | Observed CPU PC, address, PPU dot and scanline (four u16)       |
+| 56-63       | Kind, source, value, physical mapping kind, physical offset u32 |
+| 64-71       | Pre-event MMC3 IRQ tuple                                        |
+| 72-79       | Post-event MMC3 IRQ tuple                                       |
+| 80-97       | Native mapper dictionary                                        |
 | 98          | CPU cartridge-IRQ pin after the event                           |
-| 99–127      | Reserved zero                                                   |
+| 99-127      | Reserved zero                                                   |
 
-Kinds are renderer fetch/A12 transition/mapper-register write/CPU IRQ pin (0–3).
-Sources are CPU/PPU/cartridge (0–2). The IRQ tuple is counter, latch, enabled,
-board output, A12 level, remaining filter cycles (0–6), MC-ACC pulse counter and
+Kinds are renderer fetch/A12 transition/mapper-register write/CPU IRQ pin (0-3).
+Sources are CPU/PPU/cartridge (0-2). The IRQ tuple is counter, latch, enabled,
+board output, A12 level, remaining filter cycles (0-6), MC-ACC pulse counter and
 MC-ACC flag. Values describe ares's native implementation, including its board
 variant filtering, rather than inferring hardware behavior from scanlines.
 
@@ -176,7 +176,7 @@ Existing ares save files and serialization versions are unchanged. This is a
 build-pinned debugger companion, not a new generic emulator save format.
 
 Controller rows are 18 bytes: little-endian u64 master clock, u64 instruction
-ordinal, u8 sample slot, u8 boolean value. Slots 0–15 mean port × 8 plus
+ordinal, u8 sample slot, u8 boolean value. Slots 0-15 mean port × 8 plus
 A/B/Select/Start/Up/Down/Left/Right; slot 16 is the microphone button. Replay feeds
 these samples before opposing-direction and serial-shift logic. It checks every
 sample's clock/slot, complete consumption and the canonical endpoint at the exact

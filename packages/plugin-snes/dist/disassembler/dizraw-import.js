@@ -316,7 +316,7 @@ export const importDizRaw = (xml, options = {}) => {
             const start = Number(value.StartSnesAddress);
             const end = Number(value.EndSnesAddress) + 1;
             if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start) {
-                throw new Error(`Invalid .dizraw region range '${value.StartSnesAddress}'–'${value.EndSnesAddress}'.`);
+                throw new Error(`Invalid .dizraw region range '${value.StartSnesAddress}'-'${value.EndSnesAddress}'.`);
             }
             regions.push({
                 id: `dizraw:region:${start.toString(16).padStart(6, "0")}-${end.toString(16).padStart(6, "0")}:${regions.length}`,

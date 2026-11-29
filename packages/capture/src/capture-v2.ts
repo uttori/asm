@@ -261,7 +261,7 @@ export function validateCaptureRequest(value: unknown): asserts value is Capture
           value.label.includes("\0") ||
           new TextEncoder().encode(value.label).length > 256
         ) {
-          throw new Error("Capture milestone labels must contain 1–256 UTF-8 bytes.");
+          throw new Error("Capture milestone labels must contain 1-256 UTF-8 bytes.");
         }
       }
     } else if (action !== "abort" && action !== "status") {
@@ -576,7 +576,7 @@ export function validateCaptureResult(value: unknown): CaptureResultV2 {
 /**
  * CRC-32C of an ACT2 envelope or archive JSON frame, without changing caller storage.
  * @param bytes Byte view; checksum positions are relative to this view.
- * @param zeroChecksum Treat ACT2 bytes 56–59 as zero. Defaults to false for JSON frames.
+ * @param zeroChecksum Treat ACT2 bytes 56-59 as zero. Defaults to false for JSON frames.
  * @returns Unsigned Castagnoli checksum.
  */
 export const captureCrc32c = (bytes: Uint8Array, zeroChecksum = false): number =>
@@ -690,15 +690,15 @@ export interface CaptureTransferV2 {
     readonly dmap: number;
     /** BBADn B-bus port offset ($43n1). */
     readonly bbad: number;
-    /** A1TnL/H 16-bit source address ($43n2–$43n3). */
+    /** A1TnL/H 16-bit source address ($43n2-$43n3). */
     readonly a1t: number;
     /** A1Bn source bank ($43n4). */
     readonly a1b: number;
-    /** DASnL/H 16-bit byte count or HDMA indirect address ($43n5–$43n6). */
+    /** DASnL/H 16-bit byte count or HDMA indirect address ($43n5-$43n6). */
     readonly das: number;
     /** DASBn HDMA indirect bank ($43n7). */
     readonly dasb: number;
-    /** A2AnL/H 16-bit HDMA table address ($43n8–$43n9). */
+    /** A2AnL/H 16-bit HDMA table address ($43n8-$43n9). */
     readonly a2a: number;
     /** NTRLn HDMA line counter ($43nA). */
     readonly ntlr: number;
@@ -722,7 +722,7 @@ export interface CaptureTransferChunkV2 extends CaptureChunkBaseV2 {
 }
 /** Envelope identity shared by every decoded chunk. */
 interface CaptureChunkBaseV2 {
-  /** Owning session; envelope bytes 8–23 as hex. */
+  /** Owning session; envelope bytes 8-23 as hex. */
   readonly session: string;
   /** Chunk sequence in the session, starting at one. */
   readonly sequence: CaptureU64;

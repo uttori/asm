@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "a31b1f845b7dda00bf7337921b7fc3588897c07fbd18b78924ce9a8fba3c4ade",
+  "sha256": "e8488a3427cc05480fa3f3ffe658e4035d52ca26ac7303ebaca6f2757f4cc87e",
   "noticesSha256": "16d006b35d9c0876408bd524602fc541de456430336243a0911d67f25ad3e8b4",
   "inputs": [
     {
@@ -233,7 +233,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
+      "sha256": "8486124d37811c9dc0997feb2fa0a8d4455988306ac891d0ce28b9028d6e6616"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -301,7 +301,7 @@
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "22cea4204f89b1ea81047a7192534d7022327527b8cd37c55ec3d4d7b2d5c7fc"
+      "sha256": "2c0d341eaf429111ab5a68497b054bc7b647ed3419ed1cd1148783682bbe25ca"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -381,11 +381,11 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue-command.ts",
-      "sha256": "4563a4b03abc8f41c4e155f589e62caf86b35f58197fd6bb473be5f8fcdd0368"
+      "sha256": "b6982ffa80b081edcd2b508f237b76eac75c67b6d73b2a11959d93c22ef9cd34"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-dialogue.ts",
-      "sha256": "93677ae45e73ce3791bad375093ed1c4569b099dfd512297a064c924b2a9426d"
+      "sha256": "d14bedfd9fb4575f394a5219e01f02009037723b40bdb58eb36622e6705cd224"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
@@ -401,7 +401,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-lz.ts",
-      "sha256": "d2fc79c5801ca28a0563bd272de2b169c012857090d4dcefdfd9d4fdd9a55252"
+      "sha256": "ce729f0ae98ec2806f0a9825402a2644ed40b1bc01abd46eeabbd261d62baef6"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-map-piece.ts",
@@ -441,7 +441,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-sprite-palettes.ts",
-      "sha256": "06948391372dff88beb417a73e369e9f17f9cfe8d19d2668eadd31447b0af5c3"
+      "sha256": "de7c6c1ae2c12a99f71d79d545e5cd53183f566bfee7997aee08ba7c59eecb60"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-world-rle.ts",
@@ -489,15 +489,15 @@
     },
     {
       "file": "packages/capture/src/capture-nes-ppu.ts",
-      "sha256": "d407d5711bfdfa9afe5b011fa73938ef9327f7aa6ff79959b0219d993943f263"
+      "sha256": "66e0eccd9d4399ddb314451e77eb294e35b367d6ac064a7eaa58dfeb11cc396f"
     },
     {
       "file": "packages/capture/src/capture-nes-timeline.ts",
-      "sha256": "53730f9ae1d87eb194c72e5bac8034a8df73137602266b67ec77199984662bfc"
+      "sha256": "94db832013e1c4f4b84a954dee89b3f44fffe027bfcca861672512f27d06aa1c"
     },
     {
       "file": "packages/capture/src/capture-v2.ts",
-      "sha256": "b64d8bc44af947aaaad6ed801a304cc5d26507127fcb4185bc07d024c95dab9b"
+      "sha256": "e30d71ad512812d2b0aab3599b3a62761d0427982b7683acca0c537169f121c7"
     },
     {
       "file": "packages/capture/src/index.ts",
@@ -525,11 +525,11 @@
     },
     {
       "file": "packages/core/src/architecture-types.ts",
-      "sha256": "bc7669dfbb8903054dff6c24bd42514e630d0f3a72d37eae7ca6605b8ac9376e"
+      "sha256": "e4a6a622e8f14cfdd204916c9c09e40a651cb67ad5c82591f0f1a4b321699d1e"
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "2558c3258e65369478958ff7074ccd6e7715525fe58257089d2494c8c2c1c167"
+      "sha256": "39c056a478e340f5413f8260e767ef20e25234051f33d464d9741d4e000f902b"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -681,7 +681,7 @@
     },
     {
       "file": "packages/core/src/ir/normalized-command.ts",
-      "sha256": "644dad454507c2941c0d820c06a3a0fe284ec3226fd4d07b1c6e4159330b4b3b"
+      "sha256": "200cac4c48cdd18ac625e792f257c8cd6bb7fae92e92ccf801247cf0fbd3ed16"
     },
     {
       "file": "packages/core/src/ir/parsed-operand.ts",
@@ -837,7 +837,7 @@
     },
     {
       "file": "packages/core/src/services/command-text-service.ts",
-      "sha256": "929d0ec7a5e403304eb37da73bb6672ca3d374d1695752812d338de7c2933a5a"
+      "sha256": "89bea3e3725f8f99c2f8162ffe39705f8b96b1a893406993ea12cbb6baf3f169"
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
@@ -853,7 +853,7 @@
     },
     {
       "file": "packages/core/src/services/directive-runtime-service.ts",
-      "sha256": "cafbdfb0f5fef9d93cbce202f788cdec96e7a91a5df3f6e81b5abc502bb38fd8"
+      "sha256": "aeace22a5df5ac708acbcd49da96ea4efe3af47d57211c7dabd64801e0b12aa2"
     },
     {
       "file": "packages/core/src/services/front-end-command-service.ts",
@@ -881,7 +881,7 @@
     },
     {
       "file": "packages/core/src/services/output-writer-service.ts",
-      "sha256": "ac859101d3a9bc5ea35be8b6e5c6ff726b3f9a25d82dab264995100193833c64"
+      "sha256": "620ca23599ac865d5c7e905ad9d7b565f9e00c2f775fdd4d26a8cb0fecafc6c2"
     },
     {
       "file": "packages/core/src/services/plugin-session-capabilities.ts",
@@ -1049,7 +1049,7 @@
     },
     {
       "file": "packages/disassembler/src/model/runtime-bus-types.ts",
-      "sha256": "2979f3af4005a6d358e4db43480552283eeda6d12d623c0a06743d9adc7d7d21"
+      "sha256": "bf5de624f26aa5536d228eb7a9640d5021d9f548c3744f758587e0786ccca8be"
     },
     {
       "file": "packages/disassembler/src/model/runtime-graphics-fact.ts",
@@ -1065,7 +1065,7 @@
     },
     {
       "file": "packages/disassembler/src/model/trace-detail.ts",
-      "sha256": "7f9b9cd0794a673bfedb8d67d4d876697a94e7eecdec3b934292889e6d5768f6"
+      "sha256": "b449f4c63dd84bd5e43fa57de9e9d10fcf670968fe70a0cf5db2eb21e7a6af47"
     },
     {
       "file": "packages/disassembler/src/project/capture-notes.ts",
@@ -1093,7 +1093,7 @@
     },
     {
       "file": "packages/disassembler/src/research-inputs/analysis.ts",
-      "sha256": "f2112befa0fd76f6e952d5930f9d911d4e9467989a6531bd94d8682cf25da01f"
+      "sha256": "d60a0f835e878f4ece4268dbeb40dba65044bed8646036ba8bf0fa4a9a2d928f"
     },
     {
       "file": "packages/disassembler/src/research-inputs/inputs.ts",
@@ -1125,7 +1125,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-bus-trace.ts",
-      "sha256": "cfa5238622ae6133a05e9e68b3b6d8508abd2fb3d863120bcc7b5875008d9c23"
+      "sha256": "9c79012553e076fed997ed04f20ee04dd983276c05eceb76a8df655baca32ed1"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-evidence.ts",
@@ -1133,7 +1133,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-graphics.ts",
-      "sha256": "4e4e0a3167ad9c5354f428886c3a0cd3def3dbefceffe0b1e75da0681e275e51"
+      "sha256": "915175255770399672544c6938b3c3a6018467490f061d878b59f041092fb734"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-ppu.ts",
@@ -1149,7 +1149,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-transfer.ts",
-      "sha256": "81055e13ab3046a08b0b340f6cf379d10ab0af6feceb913efcecb00eb7a1bb9b"
+      "sha256": "144861c4dc360da3af4c17eb43c7c9db165570ba92b9a0c92212d4d3f1ba23b6"
     },
     {
       "file": "packages/disassembler/src/runtime/trace-chunk-formatter.ts",
@@ -1317,7 +1317,23 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "c530e9755e46cf4f67ccbce233bfd678522f448fce9b517bdaaadc71f400e83b"
+      "sha256": "8c6686f94182de6b16bb639beb6a705ba8efd79290d08811fdd59e9d7f08d020"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/boot-assembly.ts",
+      "sha256": "6faf4f71c816439b8d5dbd9e8b0b71b8f6d87a17b1a88ef2cdc5ea57599ee8c5"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/boot-night-tiles.ts",
+      "sha256": "bc42fbbcdb486813b7d53fc78b4604b600a2e8599e3fbe45d3aa483b40f3da12"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/boot-palette.ts",
+      "sha256": "f1ec48e5f843cc1d2989300afbeea2c9b1980fd70a6f3f0fc8fe20c4a404e9cb"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/boot-tilemap.ts",
+      "sha256": "3f757d64a2b3a003f99e789bbbd81c396ed019e474b1aecc5f1510ea8063a5ff"
     },
     {
       "file": "packages/game-secret-of-mana/src/room-adapter.ts",
@@ -1337,11 +1353,15 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/wave.ts",
-      "sha256": "f01744bc20a8604cddcb4ec434641786a6919777152843b3575ba96cdbf6fe10"
+      "sha256": "cec4ce972bef1733af00a3c1715f70bb0f5ece9a8a0ea635ea8da17f5f29e599"
     },
     {
       "file": "packages/game-secret-of-mana/src/workflows.ts",
       "sha256": "b2276cfb4195fb52656162a94409fa4f21cd5f95fae95adf1895f6397828ca4a"
+    },
+    {
+      "file": "packages/game-secret-of-mana/src/world-assets.ts",
+      "sha256": "311f1aa2030ac05a6036af84d22cef36b6652291c5fa741aa86893774b9324e2"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
@@ -1373,7 +1393,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/index.ts",
-      "sha256": "078f86aeec324785b4b61f12a0bed015fb7db95c1af55b2d5f8922e6bab37a5b"
+      "sha256": "402fd827694db3f3199a2445b53a023899e53d0c6b81a92dc9d59cd7803b1ae4"
     },
     {
       "file": "packages/plugin-65xx/src/instructions/catalog.ts",
@@ -1381,7 +1401,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/instructions/opcodes.ts",
-      "sha256": "06d58c2b698c5524712856bfa633769ecef9637ccbc0c2a4f9fc2df9395a1295"
+      "sha256": "56ec0cbd57088d72062814a26e3ebbad18bcf50db9276d51c275452a3707c74c"
     },
     {
       "file": "packages/plugin-65xx/src/instructions/schema.ts",
@@ -1393,7 +1413,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/instructions/variants.ts",
-      "sha256": "64ed96fb5205eea84162afcd8f1bf0cc7b982c6bfc1991a7366fd4a7f61a48f9"
+      "sha256": "973778201974dbcd7eb81be3b0bfcda6cd26de34c2f76c1a344cce93177a48d3"
     },
     {
       "file": "packages/plugin-65xx/src/linker-config.ts",
@@ -1429,7 +1449,7 @@
     },
     {
       "file": "packages/plugin-65xx/src/nes/ppu.ts",
-      "sha256": "a9efca5c8719bf29850c4890ea92bbe3cc48a7c9f8af30436e83ff85d7df0b93"
+      "sha256": "3343708c0a412bdb7ba42da1341bd009aaec366df0ab19a424a38d7bfce2d71a"
     },
     {
       "file": "packages/plugin-65xx/src/nes/project.ts",
@@ -1513,7 +1533,7 @@
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-decoder.ts",
-      "sha256": "6ab9e6dccd65516148cca3cf203a443b7e53655fee624092a51f0ad23cb19b31"
+      "sha256": "43e4976de7923582f33f544d3d8c9a4e19092d221eec415d27c7f9b8eb557b28"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-resolution.ts",
@@ -1557,19 +1577,19 @@
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-decoder.ts",
-      "sha256": "11ebf6e1716690a49bb98408082a39be18918e1e4445792d46ce65a152a0e124"
+      "sha256": "233e941f0077385421c1a7135a8eb24cc12425bab03a2b8197e045d382cf3938"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-encodings.ts",
-      "sha256": "ca4ea7c9889b290461010d6170f2b60f67f5af2cc8731f26d6b3b447747a116b"
+      "sha256": "1976f365b0d48af10b35bddb64f813ce429d29a5db2613b54a015ba62f6de6b6"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-spec.ts",
-      "sha256": "dd95c0176002d7c72e912afac2f53dd6ff8317ee6b5bba2011e7922ed230f24d"
+      "sha256": "4a2aea578127e5237509c151b767ab3000b199940c931c90e68a2b0502592089"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-syntax.ts",
-      "sha256": "91f5a2c058c9da2eef6b07515281fc98a19275dab09dde3ef845d4035f465ef1"
+      "sha256": "54582131ca0f218061d62b45a90256aa69a8bcaa1083158240141a1f3ada43e6"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx.ts",
@@ -1593,7 +1613,7 @@
     },
     {
       "file": "packages/plugin-snes/src/assembler.ts",
-      "sha256": "fc473134c2992efae242e57f37f9e34696f7737d2cdd8d47ec3954e02729c9d2"
+      "sha256": "03af186f79c3c1ae4ad52236b7a9380e19cf6d4bb06bce549c2f537a2002a970"
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
@@ -1601,7 +1621,7 @@
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",
-      "sha256": "627ef666476ab0a68e3bf16e9596304a6a594293fbfe4e8238b51ecc00b4c213"
+      "sha256": "78b2fc13a069c17729d2ba453e4ced3c91103032f49dfae90d24226fec728a9a"
     },
     {
       "file": "packages/plugin-snes/src/directives/cpu-name.ts",
@@ -1613,7 +1633,7 @@
     },
     {
       "file": "packages/plugin-snes/src/directives/layout.ts",
-      "sha256": "01449e3d5d75f660d65d657afcb6accd18e7be9ebfe59a0291a76419eea79135"
+      "sha256": "336d7d7ff038516aef43cc59c256520951953ae65b7db2084b3deb5a674c219c"
     },
     {
       "file": "packages/plugin-snes/src/directives/spc.ts",
@@ -1637,7 +1657,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/65816-state.ts",
-      "sha256": "7c952ca9440adf635741fbd9f61bf3241b306f1946a1a02f21e2966805a53084"
+      "sha256": "62fe3ad53995f2e26c5568a50395e00e1231d4736402a7291d23a802ba7f2344"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/address-identities.ts",
@@ -1657,7 +1677,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/dizraw-import.ts",
-      "sha256": "4249a7587154582f01a6e5cb82aabb0b00f6070c9308525cd53e1b860d370ce2"
+      "sha256": "ae429fbc64a5f1b56af4ebfa8363e5b10d5faee5ec06b4e6287b066bb2f84532"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/framework-asset-helpers.ts",
@@ -1665,7 +1685,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/hardware-registers.ts",
-      "sha256": "47253142e7a02b46ad53f39a7cd339b7dfec5bfed569e3ee7092f3cb5dcd76df"
+      "sha256": "feda42e7fb84bdbb543658bc141db8dbd8aa02956a96711576056894c1ccb3ea"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/processor-source-export.ts",
@@ -1677,11 +1697,11 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/ram-map.ts",
-      "sha256": "27cfeda0e0bdd6554684010050d459a50d9da27e0425631c2cef8d467964c7b3"
+      "sha256": "19e436643393b0319bf99557d09165c47a30c6793c26b848483fa2ce9bc03ea4"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/rom-header.ts",
-      "sha256": "ac081601d0dd2a58b01f14e4e738e96120783be1b59bd2b82029acd95a5ccfff"
+      "sha256": "862b87a4451fb344415d0b59ac8822e1901d79f3d05b3ba348ce0d3f2dffcba1"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/rom-layout/check.ts",
@@ -1729,7 +1749,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation.ts",
-      "sha256": "e26969ac8f4e85e266aaad84defd02abe9e7ddffd7eda94e806ea4069ec7d761"
+      "sha256": "825bda62d9f8e7befffc77c0b88f61ca6f62626ac6b812c4e7cc9f0430c69fb4"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-initialize.ts",
@@ -1757,7 +1777,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-hardware-registers.ts",
-      "sha256": "fa1eb744e0fcc7ad61d38c0659bc2098347831572d59be059b3b63e4e8da211e"
+      "sha256": "5233570c277344de246d4343ea1359d1c9640de4bf5604573e25f2750a2e7644"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-state.ts",
@@ -1765,7 +1785,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/spc700-upload.ts",
-      "sha256": "c689451fab0f6f4ad8aec563899301932f7fbf64cd0a9fa00941b411eb4bce20"
+      "sha256": "9e41eea2136df212c2755224bb98873bc040d0c29357e36e43487596c769b069"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/struct-expressions.ts",
@@ -1773,11 +1793,11 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/struct-instruction-uses.ts",
-      "sha256": "7373e64582b44eef9cc6c0ba686dcf4ced3cb20b1281afb2dfa504f47f6dcf8d"
+      "sha256": "1446a10e0957965ff6dd1685979eb3dbf25975f387c6b89cfa717510fc18f85c"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/struct-map.ts",
-      "sha256": "c63290b5aa283f79113235ac6cd07e97e7328c4a83abd6fd171c3fa28b614add"
+      "sha256": "bdd0b36ce2b887a9ca01e13ae25f54c5eeaed8e6dedc4b4c3ee7a67c2f1a8f36"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/superfx-address-space.ts",
@@ -1797,7 +1817,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/typed-data.ts",
-      "sha256": "eff43c7cfb33b285ee0a2ba54c4c16c70a3aad85bf88bbfe3d8940025f26cf02"
+      "sha256": "7802bc19fba29abca16472d1aef6a65d6a9509684ac6dd41e2029f2e99a44d97"
     },
     {
       "file": "packages/plugin-snes/src/index.ts",
@@ -1817,7 +1837,7 @@
     },
     {
       "file": "packages/plugin-snes/src/target/address-space.ts",
-      "sha256": "fea66186191640ba466efba7e69acaeef0180548f207528bacc60d1aefb3765a"
+      "sha256": "e551b5e342aba0456cab6a4c17a465300528fdafcfb56765cecf46b02fa5aca1"
     },
     {
       "file": "packages/plugin-snes/src/target/link-target.ts",

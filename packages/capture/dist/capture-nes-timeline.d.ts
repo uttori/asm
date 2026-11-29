@@ -16,7 +16,7 @@ export interface CaptureNesTimelineV2 {
     readonly pc: number;
     /** Logical bus or device address for the observation. */
     readonly address: number;
-    /** PPU dot (0–340) at the observation. */
+    /** PPU dot (0-340) at the observation. */
     readonly dot: number;
     /** PPU scanline at the observation. */
     readonly scanline: number;
@@ -52,9 +52,9 @@ export interface NesMapperIRQ {
     readonly output: boolean;
     /** Filtered A12 level at the observation. */
     readonly a12: boolean;
-    /** Remaining cartridge cycles in the native A12 filter (0–6). */
+    /** Remaining cartridge cycles in the native A12 filter (0-6). */
     readonly delay: number;
-    /** MC-ACC three-bit divider, 0–7; zero for ordinary MMC3 boards. */
+    /** MC-ACC three-bit divider, 0-7; zero for ordinary MMC3 boards. */
     readonly pulse: number;
     /** True when the board uses the MC-ACC A12 filter variant. */
     readonly mcAcc: boolean;

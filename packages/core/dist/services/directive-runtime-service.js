@@ -216,7 +216,7 @@ export class DirectiveRuntimeService {
     }
     /**
      * Estimates data size with the same expansion order as emission, without resolving final values.
-     * @param len Bytes per numeric item (1–4). String characters each occupy one item.
+     * @param len Bytes per numeric item (1-4). String characters each occupy one item.
      * @param params Source operands, including defines that may expand to data lists.
      */
     estimateDataDirectiveSize(len, params) {

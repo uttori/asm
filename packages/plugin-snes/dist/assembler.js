@@ -445,7 +445,7 @@ const plugin = definePlugin({
                     if (start === null || contentStart === null || end === null || end < contentStart) {
                         return;
                     }
-                    // Asar STAR: bytes 4–5 = size-1, 6–7 = ~size-1. Empty payload → $0000 / $FFFF.
+                    // Asar STAR: bytes 4-5 = size-1, 6-7 = ~size-1. Empty payload → $0000 / $FFFF.
                     const lengthMinusOne = Math.max(0, end - contentStart) & 0xffff;
                     const complement = ~lengthMinusOne & 0xffff;
                     outputBytes[start + 4] = lengthMinusOne & 0xff;

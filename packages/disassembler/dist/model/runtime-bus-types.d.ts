@@ -17,7 +17,7 @@ export interface RuntimeBusFact {
     readonly direction: "read" | "write";
     /** Bus master that performed the access. */
     readonly actor: "cpu" | "dma" | "hdma";
-    /** CPU accesses have no channel. DMA and HDMA use channels 0–7. */
+    /** CPU accesses have no channel. DMA and HDMA use channels 0-7. */
     readonly channel: number | null;
     /** Transfer phase; must agree with actor (cpu, dma, or one of the hdma phases). */
     readonly phase: "cpu" | "dma" | "hdma-table" | "hdma-indirect" | "hdma-transfer";

@@ -20,7 +20,7 @@ const layouts = {
         width: 2,
         minimum: -256,
         maximum: 256,
-        caption: "Mode 7 reveal · signed Q8 sine every five degrees, 0°–360°",
+        caption: "Mode 7 reveal · signed Q8 sine every five degrees, 0°-360°",
     },
     ring: {
         count: 256,

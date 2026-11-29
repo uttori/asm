@@ -1,4 +1,5 @@
 import { incrementInternalCounter } from "../internal-instrumentation.js";
+import { isRawQuotedCharacter } from "../services/command-text-service.js";
 import { createLineSpan, deriveTokenSpans } from "../source-location.js";
 import { parseAssetCall } from "./asset-call.js";
 import { parseCommandOperation } from "./command-operation.js";
@@ -372,6 +373,11 @@ function splitCommaArguments(input) {
     for (let i = 0; i < input.length; i++) {
         const char = input[i];
         if ((char === '"' || char === "'") && input[i - 1] !== "\\") {
+            if (!inQuote && isRawQuotedCharacter(input, i)) {
+                current += input.slice(i, i + 3);
+                i += 2;
+                continue;
+            }
             if (!inQuote) {
                 inQuote = true;
                 quoteChar = char;

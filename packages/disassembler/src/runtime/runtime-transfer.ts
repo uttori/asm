@@ -2,7 +2,7 @@ import type { RuntimeBusAccess } from "../model/runtime-bus-types.js";
 
 /** Native channel snapshot, without inferring the CPU writes that configured it. */
 export interface RuntimeTransferConfiguration {
-  /** Mode bits 0–2. Fixed/decrement bits 3/4. Indirect bit 6. B-to-A direction bit 7. */
+  /** Mode bits 0-2. Fixed/decrement bits 3/4. Indirect bit 6. B-to-A direction bit 7. */
   readonly dmap: number;
   /** B-bus base port offset in [0, 255], before transfer-mode offsets. */
   readonly bbad: number;
@@ -18,7 +18,7 @@ export interface RuntimeTransferConfiguration {
   readonly a2a: number;
   /** Raw HDMA line counter and repeat flag. */
   readonly ntlr: number;
-  /** Bits 0–3: DMA enabled, HDMA enabled, HDMA completed, HDMA do-transfer. */
+  /** Bits 0-3: DMA enabled, HDMA enabled, HDMA completed, HDMA do-transfer. */
   readonly flags: number;
 }
 /** Marker for a DMA channel run or an HDMA payload burst, interleaved with actual bus accesses. */

@@ -26,7 +26,7 @@ export interface SpritePaletteCatalog {
 }
 /**
  * Resolve the sixteen indexed PNG colors for one ROM palette span. Actor spans
- * store only opaque colors 1–15; boss spans also store a hidden color-zero word.
+ * store only opaque colors 1-15; boss spans also store a hidden color-zero word.
  * @param catalog Shared palette catalogue.
  * @param id Six-digit ROM address.
  * @returns Sixteen RGBA8 display colors.

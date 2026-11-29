@@ -19,9 +19,9 @@ export interface SnesHardwareRegister {
     readonly volatile: true;
 }
 /**
- * Returns a hardware symbol only for CPU I/O banks `$00–$3F` / `$80–$BF`.
+ * Returns a hardware symbol only for CPU I/O banks `$00-$3F` / `$80-$BF`.
  * ROM mirrors of those banks are never classified as I/O. DMA/HDMA channels
- * Documented DMA/HDMA fields in `$4300–$437F` use the SNESdev `DMAPn`…`NLTRn`
+ * Documented DMA/HDMA fields in `$4300-$437F` use the SNESdev `DMAPn`…`NLTRn`
  * spelling, including both addresses of the shared unused byte.
  * @param address 24-bit SNES CPU bus address.
  * @returns Volatile register identity, or `undefined` if not MMIO.

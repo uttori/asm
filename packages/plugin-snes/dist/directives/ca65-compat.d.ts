@@ -4,14 +4,14 @@ import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
  *
  * These handlers implement the supported ca65 65816/SNES source-compatibility surface:
  *
- *  - `.a8` / `.a16`            – explicit accumulator width hint
- *  - `.i8` / `.i16`            – explicit index register width hint
- *  - `.accu 8|16`              – alias for `.a8` / `.a16`
- *  - `.index 8|16`             – alias for `.i8` / `.i16`
- *  - `.smart [on|off]`         – enable/disable SEP/REP auto-tracking
- *  - `.setcpu "name"`          – select a CPU by name
- *  - `.pushcpu`                – save the current CPU to a stack
- *  - `.popcpu`                 – restore the last saved CPU from the stack
+ *  - `.a8` / `.a16`            - explicit accumulator width hint
+ *  - `.i8` / `.i16`            - explicit index register width hint
+ *  - `.accu 8|16`              - alias for `.a8` / `.a16`
+ *  - `.index 8|16`             - alias for `.i8` / `.i16`
+ *  - `.smart [on|off]`         - enable/disable SEP/REP auto-tracking
+ *  - `.setcpu "name"`          - select a CPU by name
+ *  - `.pushcpu`                - save the current CPU to a stack
+ *  - `.popcpu`                 - restore the last saved CPU from the stack
  *
  * All handlers receive the `PluginSessionCapabilities` session directly so they can reach
  * the active `Arch65816` encoder without touching SNES-owned mapper or SPC

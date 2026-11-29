@@ -1,6 +1,6 @@
 /** One memory-mapped SPC700 I/O register in direct page zero. */
 export interface Spc700HardwareRegister {
-    /** SPC700 address in `$00F0`–`$00FF`. */
+    /** SPC700 address in `$00F0`-`$00FF`. */
     readonly address: number;
     /** Assembler symbol emitted for the register. */
     readonly symbol: string;
@@ -8,7 +8,7 @@ export interface Spc700HardwareRegister {
     readonly description: string;
 }
 /**
- * Identifies volatile SPC700 I/O mapped at `$00F0`–`$00FF`.
+ * Identifies volatile SPC700 I/O mapped at `$00F0`-`$00FF`.
  * @param address SPC700 memory address.
  * @returns Register metadata when matched.
  */

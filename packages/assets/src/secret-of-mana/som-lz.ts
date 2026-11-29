@@ -89,6 +89,85 @@ export function decompressSomLz(
 }
 
 /**
+ * Store the native header and token decisions only. Literal payloads come from the editable source.
+ * Pass a single complete encoded stream, excluding the decoder's final lookahead.
+ */
+export function createSomLzTokenPlan(native: Uint8Array): Uint8Array {
+  const decoded = decompressSomLz(native);
+  assert(decoded.end === native.length, "Trailing bytes after LZ stream.");
+  const plan = [...native.subarray(0, LZ_HEADER_BYTES)];
+  let cursor = LZ_HEADER_BYTES;
+  while (cursor < native.length) {
+    const token = native[cursor++];
+    plan.push(token);
+    if (token < LZ_COPY_FLAG) {
+      cursor += token + 1;
+    } else {
+      plan.push(native[cursor++]);
+    }
+  }
+  return Uint8Array.from(plan);
+}
+
+/**
+ * Replay the cartridge's literal groups and back-references when they still describe the edited
+ * bytes. Recompress changed matches in the original mode and zero-fill any unused slot bytes.
+ * The decoded size is fixed by the plan. Throws on malformed plans or edits that exceed the ROM slot.
+ */
+export function compressSomLzWithTokens(source: Uint8Array, plan: Uint8Array): Uint8Array {
+  assert(source.length <= LZ_MAX_OUTPUT_BYTES, "LZ decoded size exceeds 16-bit header.");
+  assert(
+    plan.length >= LZ_HEADER_BYTES && plan.length <= LZ_HEADER_BYTES + 2 * LZ_MAX_OUTPUT_BYTES,
+    "Invalid LZ token plan size.",
+  );
+  const mode = plan[0];
+  assert(mode < DISTANCE_MASKS.length, "Invalid LZ token plan mode.");
+  const mask = DISTANCE_MASKS[mode];
+  const size = (plan[2] << 8) | plan[3];
+  assert(source.length === size, "Edited LZ data must fit its original decoded allocation exactly.");
+  let matches = true;
+  const output = new Uint8Array(plan.length + size);
+  output.set(plan.subarray(0, LZ_HEADER_BYTES));
+  let written = LZ_HEADER_BYTES;
+  let decoded = 0;
+  let cursor = LZ_HEADER_BYTES;
+  while (cursor < plan.length) {
+    const token = plan[cursor++];
+    output[written++] = token;
+    let length = token + 1;
+    if (token < LZ_COPY_FLAG) {
+      assert(decoded + length <= size, "LZ literal plan exceeds declared size.");
+      output.set(source.subarray(decoded, decoded + length), written);
+      written += length;
+    } else {
+      assert(cursor < plan.length, "Truncated LZ token plan distance.");
+      const low = plan[cursor++];
+      output[written++] = low;
+      const distance = ((token & mask) << 8) + low + 1;
+      length = Math.floor((token & LZ_TOKEN_PAYLOAD_MASK) / (mask + 1)) + LZ_MIN_COPY_BYTES;
+      assert(
+        distance <= decoded && decoded + length <= size,
+        "Invalid LZ token plan back-reference.",
+      );
+      // Read the edited source on both sides so overlapping copies retain the CPU's forward-copy semantics.
+      for (let i = decoded; matches && i < decoded + length; i++) {
+        matches = source[i] === source[i - distance];
+      }
+    }
+    decoded += length;
+  }
+  assert(decoded === size, "Incomplete LZ token plan.");
+  if (matches) {
+    return output.slice(0, written);
+  }
+  const edited = compressSomLz(source, { mode, unusedHeaderByte: plan[1] });
+  assert(edited.length <= written, "Edited LZ stream exceeds its original ROM allocation.");
+  const stored = new Uint8Array(written);
+  stored.set(edited);
+  return stored;
+}
+
+/**
  * Reject non-objects before reading `mode` or `unusedHeaderByte`.
  * @param options Caller-supplied encoder options.
  */

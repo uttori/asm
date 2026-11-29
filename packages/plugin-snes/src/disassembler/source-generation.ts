@@ -272,8 +272,13 @@ export async function prepareSnesGeneration(
       .map((asset) => {
         const name = asset.path;
         assertSourcePath(name);
-        if (!name.startsWith(`${options.sourceRoot}/assets/`)) {
+        if (!name.startsWith(`${options.sourceRoot}/`)) {
           throw new Error(`Pristine asset is outside this source projection: ${name}`);
+        }
+        // Pinned resources may live beside the bank sources. Recipes and exporter-owned files
+        // already occupy their scratch paths, including case aliases on insensitive filesystems.
+        if (fs.existsSync(path.join(temporary, name))) {
+          throw new Error(`Pristine asset collides with a source projection file: ${name}`);
         }
         if (asset.originalBlob !== undefined) {
           if (asset.romRange || !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob)) {

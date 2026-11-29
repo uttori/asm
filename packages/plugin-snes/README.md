@@ -122,7 +122,7 @@ Each field has a `name`, a `scalar` format, and one of these shapes.
 | `counted`    | `countField` names an earlier unsigned scalar and `maxCount` limits the element count |
 | `terminated` | `terminator` gives the stored marker and `maxCount` limits the payload count          |
 
-Scalar formats specify `width` in bytes (1–4) and `endian` as `little` or `big`.
+Scalar formats specify `width` in bytes (1-4) and `endian` as `little` or `big`.
 `signed` enables two's complement for fields. Tags are unsigned. An optional field
 `when` specifies an earlier scalar by `field` and an array of inclusive `ranges`.
 Selectors and counts are unconditional fields of the same variant.

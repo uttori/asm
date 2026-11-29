@@ -111,7 +111,7 @@ export interface SnesStructRomRecord {
 const widths: Readonly<Record<string, number>> = { db: 1, dw: 2, dl: 3, dd: 4 };
 
 /**
- * Infer scalar widths for 1–4-byte fields and byte arrays for larger fields without an explicit type.
+ * Infer scalar widths for 1-4-byte fields and byte arrays for larger fields without an explicit type.
  * @param field Validated field or synthesized opaque gap.
  * @returns Native scalar/array declaration.
  */

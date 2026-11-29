@@ -10,15 +10,15 @@ distance-mask modes and returns the exact consumed stream extent. Room map-piece
 metatile compression have separate grammars and are not registered as `som.lz`.
 
 `som.world.rle` handles a world-map row independently of those formats. Its `size`
-option defaults to 512 output tiles (valid range 1–65536). Bytes below `$C0` are
-literal tile IDs; `$C0–$FF` repeat the following tile `(token & 63) + 1` times.
+option defaults to 512 output tiles (valid range 1-65536). Bytes below `$C0` are
+literal tile IDs; `$C0-$FF` repeat the following tile `(token & 63) + 1` times.
 The decoder rejects truncated streams, row overruns and trailing bytes. Encoding
 escapes high tile IDs and splits runs at 64. All 512 USA-ROM rows reproduce their
 original encoding exactly; callers should still retain native streams for other
 ROM revisions whose token choices may differ.
 
 `som.boss.tilemap` handles the bank-C1 streams referenced by background-backed boss
-poses. Its required `size` is the exact expanded byte count (1–65535):
+poses. Its required `size` is the exact expanded byte count (1-65535):
 `width * height * 2` for ordinary maps or `width * height` for Mode 7 byte cells.
 Mode 7 rectangles may have odd counts. A zero storage tag is raw data; every nonzero tag selects the
 MSB-first mask grammar that copies the byte two outputs earlier for clear bits.
@@ -157,7 +157,7 @@ catalogue. Each address begins a little-endian BGR555 span. `firstIndex: 1` mean
 the ROM stores fifteen visible actor colors, while PNG index zero is transparent;
 `firstIndex: 0` means the ROM stores all sixteen boss colors, including a hidden
 color-zero word. Five-bit channels expand by bit replication. In the PNG, palette
-group 0 occupies indexes 0–15, group 1 occupies 16–31, and so on. The one guide
+group 0 occupies indexes 0-15, group 1 occupies 16-31, and so on. The one guide
 color is index `16 * paletteRefs.length` and is recorded as `guideIndex`.
 `paletteVariants` can name another ROM palette for the same group, such as Watts'
 runtime palette; it does not change the atlas's source colors. An atlas
@@ -260,7 +260,7 @@ To add a sprite from scratch:
    the source ROM before accepting a no-edit migration.
 
 For the existing capture set, `../secret-of-mana/tools/build-frame-atlases.py` performs
-steps 2–3 from the original ROM, shared palette catalogue, and reviewed Potos,
+steps 2-3 from the original ROM, shared palette catalogue, and reviewed Potos,
 Dwarf, Mantis Ant and Tropicallo records when explicitly seeding new files with
 `--seed`. It also writes complete bottom tile atlases and records source-only tiles.
 Normal invocation only enriches existing sidecars with reviewed composition; it
@@ -550,6 +550,8 @@ encodes `28 00` and waits for fresh input from the talking actor's controller;
 `${wait:N}` uses an unsigned decimal byte `0..255`, with nonzero values counting
 event-interpreter updates. `${openDialogue}`, `${closeDialogue}` and
 `${clearDialogue}` expose one-byte window controls `50`, `51` and `52`.
+`${column:N}` writes `5C` and an absolute glyph-buffer column from 0 to 255.
+`${end}` writes the zero terminator of a menu string.
 
 Edits must retain the admitted family and width. A party-name slot can change
 from `${boy}` to `${girl}`, and a wait can change from `${wait:3}` to `${wait:6}`.

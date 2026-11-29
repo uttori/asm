@@ -15,7 +15,7 @@ Addresses and lengths are bytes. Every address is qualified by a named space. Eq
 spaces are not interchangeable. File-space addresses are offsets into headerless ROM content.
 CPU addresses require the target plugin's mapper to become file offsets. Ranges are half-open
 `[start, end)`: length is `end - start`, and the final byte is `end - 1`. Project validation enforces
-the declared `addressBits` (1–53). Research validation constrains qualified addresses and ranges to
+the declared `addressBits` (1-53). Research validation constrains qualified addresses and ranges to
 their declared space. `RomImage` copies input bytes
 and returns copies from reads. Its full-file hash includes a copier header and its content hash does not.
 

@@ -41,7 +41,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "db2eb06bb752f0ad0e02fc08936e77e824efc13c3966f47a4426df155eba1115"
+      "sha256": "8486124d37811c9dc0997feb2fa0a8d4455988306ac891d0ce28b9028d6e6616"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
@@ -49,7 +49,7 @@
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "22cea4204f89b1ea81047a7192534d7022327527b8cd37c55ec3d4d7b2d5c7fc"
+      "sha256": "2c0d341eaf429111ab5a68497b054bc7b647ed3419ed1cd1148783682bbe25ca"
     },
     {
       "file": "packages/assets/src/image.ts",

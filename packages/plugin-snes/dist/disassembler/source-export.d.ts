@@ -25,6 +25,8 @@ export interface SnesSourceExportOptions {
     readonly sourceProjectSha256: string;
     /** Complete variants grouped in ascending explicit file-offset order. Consumed inside the caller's SQL read snapshot. */
     readonly instructionGroups?: Iterable<readonly InstructionExportRecord[]>;
+    /** Verified native assets whose source is emitted within the bank, keyed by source-relative path. */
+    readonly inlineAssembly?: ReadonlyMap<string, string>;
 }
 /**
  * Formats one decoded instruction with explicit native operand-width qualification.

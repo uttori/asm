@@ -80,7 +80,7 @@ export declare class OutputWriterService {
      */
     write4(num: number): void;
     /**
-     * Writes the low 1–4 bytes of a safe integer, using two's complement for negatives.
+     * Writes the low 1-4 bytes of a safe integer, using two's complement for negatives.
      * Invalid arguments throw before lifecycle hooks, output, or the cursor change.
      * @param num Safe integer; high bits outside the selected width are discarded.
      * @param width Integral byte width from 1 through 4; use writeBytes for wider values.

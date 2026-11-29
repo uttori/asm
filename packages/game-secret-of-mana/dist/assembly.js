@@ -6,17 +6,22 @@ import { decodeBodyFrame } from "@uttori/asm-assets/secret-of-mana/som-body-fram
 import { convertBossImage as encodeNativeBossImage } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import { decodePlanarTiles, encodePlanarTiles, snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core";
+import { bootNightTilesFormat } from "./boot-night-tiles.js";
+import { bootPaletteFormat } from "./boot-palette.js";
+import { bootTilemapFormat } from "./boot-tilemap.js";
+import { bootAssemblyFormat, createBootEnvironment } from "./boot-assembly.js";
 export { readBossNativeReference } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import { decodeBossTilemap, encodeBossTilemap, } from "@uttori/asm-assets/secret-of-mana/som-boss-background";
 import { convertSomDialogueScript } from "@uttori/asm-assets/secret-of-mana/som-dialogue";
 import { encodeFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { compressSomLz, decompressSomLz } from "@uttori/asm-assets/secret-of-mana/som-lz";
+import { compressSomLz, compressSomLzWithTokens, decompressSomLz, } from "@uttori/asm-assets/secret-of-mana/som-lz";
 import { convertRoomAsset } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
 import { effectiveSomSourcePalette, normalizeSomSource, somSourceDependencies, } from "@uttori/asm-assets/secret-of-mana/som-source";
 import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
 import { decodeWorldRow, encodeWorldRow } from "@uttori/asm-assets/secret-of-mana/som-world-rle";
 import { indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
 import { convertSomWave } from "./wave.js";
+import { convertPackedWorldTiles, convertWorldRows } from "./world-assets.js";
 import { convertWorldOverviewColors } from "./world-overview.js";
 const registry = new AssetRegistry().registerImporter(pngImporter);
 for (const encoder of withImageEncoders(snesNativeEncoders)) {
@@ -338,7 +343,11 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             apiVersion: PLUGIN_API_VERSION,
             requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }],
         },
-        activate(context) {
+        async activate(context) {
+            context.registerAssetFormat(bootNightTilesFormat);
+            context.registerAssetFormat(bootPaletteFormat);
+            context.registerAssetFormat(bootTilemapFormat);
+            context.registerAssetFormat(bootAssemblyFormat(await createBootEnvironment()));
             context.registerDataTypeValidator(bodyFrameValidator(false));
             context.registerDataTypeValidator(bodyFrameValidator(true));
             context.registerAssetFormat({
@@ -366,6 +375,26 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 targets: ["snes.sfc"],
                 resourcePaths: (options) => (typeof options.preview === "string" ? [options.preview] : []),
                 convert: convertRoomAsset,
+            });
+            context.registerAssetFormat({
+                id: "som.world.packed-tiles",
+                version: "1.0.0",
+                targets: ["snes.sfc"],
+                optionSchema: {
+                    tiles: { summary: "Number of allocated 8×8 tiles, up to 256." },
+                    paletteGroups: {
+                        summary: "Use per-tile for the flight atlas to emit its palette selectors.",
+                    },
+                },
+                convert: convertPackedWorldTiles,
+            });
+            context.registerAssetFormat({
+                id: "som.world.rows",
+                version: "1.0.0",
+                targets: ["snes.sfc"],
+                resourcePaths: (options) => (typeof options.layout === "string" ? [options.layout] : []),
+                optionSchema: { layout: { summary: "Native bank capacities and shared-row ranges." } },
+                convert: convertWorldRows,
             });
             context.registerAssetFormat({
                 id: "som.world.overview-colors",
@@ -552,14 +581,30 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 optionSchema: {
                     mode: { type: "enum", enum: ["auto", 0, 1, 2, 3, 4, 5] },
                     unusedHeaderByte: { type: "integer", minimum: 0, maximum: 255 },
+                    tokenPlan: { type: "string", resource: true },
                 },
-                validateOptions: (options) => {
+                validateOptions: ({ tokenPlan, ...options }) => {
+                    if (tokenPlan !== undefined && Object.keys(options).length > 0) {
+                        throw new Error("The LZ token plan supplies its own mode and header byte.");
+                    }
                     compressSomLz(new Uint8Array(), options);
                 },
-                encode: (bytes, options) => compressSomLz(bytes, options),
-                decode: (bytes, _options, maxOutputBytes) => {
+                encode: (bytes, options, resources) => {
+                    if (typeof options.tokenPlan === "string") {
+                        const plan = resources?.[options.tokenPlan];
+                        if (!plan) {
+                            throw new Error("Missing LZ token plan.");
+                        }
+                        return compressSomLzWithTokens(bytes, plan.bytes);
+                    }
+                    return compressSomLz(bytes, options);
+                },
+                decode: (bytes, options, maxOutputBytes) => {
                     const result = decompressSomLz(bytes, 0, maxOutputBytes);
-                    if (result.compressedBytes !== bytes.length) {
+                    // A token plan reserves its original ROM slot even when an edited stream compresses shorter.
+                    const padding = bytes.subarray(result.compressedBytes);
+                    if (padding.length &&
+                        (options.tokenPlan === undefined || padding.some((value) => value !== 0))) {
                         throw new Error("Trailing bytes after SoM LZ stream.");
                     }
                     return result.data;

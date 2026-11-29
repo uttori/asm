@@ -215,7 +215,7 @@ const truncated = (context, requiredBytes) => ({
     requiredBytes,
     availableBytes: availableAt(context),
 });
-/** Maps ALT1–ALT3 prefix opcode bytes to their ALT state, if any. */
+/** Maps ALT1-ALT3 prefix opcode bytes to their ALT state, if any. */
 const prefixAlt = (opcode) => {
     const alt = opcode - 0x3c;
     return opcode >= 0x3d && opcode <= 0x3f && isSuperFxAltState(alt) ? alt : undefined;

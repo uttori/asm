@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { openAnalysisProjectStore, readResearchInputs, openRuntimeCaptureSource, importRuntimeTraceSourceIntoProject, importRuntimeBusTraceSourceIntoProject, pendingCaptureImportNotes, completeCaptureImportNotes, writeCaptureImportNotes, } from "@uttori/asm-disassembler";
-import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, verifySourceGeneration, sourceGit, sourceStatus, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, validateSourceCodeWithdrawals, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
+import { openSourceProject, sourceProjectLocalInputs, synchronizeSourceResearch, sourceContentHash, pinSourceCandidate, prepareSourceGeneration, acceptedSourceGeneration, hasSourceGenerationParent, readSourceGenerationInputs, readSourceBlobs, verifySourceGeneration, sourceGit, sourceStatus, sourceMergeStatus, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, discardSourceGeneration, pruneSourceScratch, pruneSourcePins, assertSourcePath, assertSourceObjectId, validateSourceCodeWithdrawals, readSourceCaptureCatalog, reconcileSourceCaptureCatalog, writeSourceCaptureCatalog, fingerprintSourceCapture, DEFAULT_SOURCE_CAPTURE_MAX_BYTES, } from "@uttori/asm-disassembler/source-project";
 import { importSourceCaptures } from "./source-capture-imports.js";
 import { createSourceMergeProgress } from "./source-progress.js";
 import { prepareSourceResearch } from "./source-research.js";
@@ -147,6 +147,14 @@ function generationRecipe(project) {
                 !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob))) {
             throw new Error("Pristine assets require one immutable original blob or ROM extraction.");
         }
+        if (asset.inline !== undefined &&
+            (asset.inline !== true ||
+                recipe.format !== "uttori-snes-generation-inputs" ||
+                !asset.originalBlob ||
+                !asset.path.startsWith(`${recipe.sourceRoot}/assets/native/`) ||
+                !asset.path.endsWith(".asm"))) {
+            throw new Error("Inline assembly requires an immutable SNES native source blob.");
+        }
     }
     if (new Set(recipe.pristineAssets.map((asset) => asset.path)).size !== recipe.pristineAssets.length) {
         throw new Error("Repeated pristine asset declaration.");
@@ -200,6 +208,18 @@ async function generationInputs(project, host, assembly) {
             bytes: Buffer.from(canonicalJson(captureSnapshot.catalog)),
         },
     ];
+    const inlineAssets = recipe.pristineAssets.filter((asset) => asset.inline);
+    if (inlineAssets.length) {
+        // The input archive keeps inline bodies reachable in Git without publishing duplicate files.
+        const blobs = await readSourceBlobs(project.repository, inlineAssets.map((asset) => asset.originalBlob));
+        for (const asset of inlineAssets) {
+            const bytes = blobs.get(asset.originalBlob);
+            if (sourceContentHash(bytes) !== asset.sha256) {
+                throw new Error(`Inline assembly does not match its declared identity: ${asset.path}`);
+            }
+            inputFiles.push({ path: asset.path, bytes });
+        }
+    }
     const configFile = path.join(project.repository.root, project.configuration.buildConfig);
     const loaded = await host.loadEnvironment(configFile);
     let toolchain;

@@ -1,8 +1,8 @@
 import { getOperandCodec, getOperandFields, } from "./schema.js";
 import { ca65EaTable, ca65VariantTables, } from "./variant-tables.generated.js";
 /**
- * Maps ca65 addressing-mode bit indices (0–31) onto our {@link AddressingMode}s.
- * Indices 21–23 are all immediate (8-bit variants in ca65's table). 27 is 16-bit
+ * Maps ca65 addressing-mode bit indices (0-31) onto our {@link AddressingMode}s.
+ * Indices 21-23 are all immediate (8-bit variants in ca65's table). 27 is 16-bit
  * immediate. Mode 10 is zp-indirect on 65C02-class, (zp),z on CE02/4510.
  */
 const commonModes = {
