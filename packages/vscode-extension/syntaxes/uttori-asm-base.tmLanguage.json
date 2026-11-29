@@ -3,6 +3,7 @@
   "name": "Uttori Assembly Base",
   "scopeName": "source.uttori-asm.base",
   "patterns": [
+    { "include": "#spc700-arch" },
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#labels" },
@@ -20,6 +21,24 @@
     { "include": "#operators" }
   ],
   "repository": {
+    "spc700-arch": {
+      "name": "meta.embedded.block.spc700.uttori-asm",
+      "begin": "^\\s*(?i:(arch))\\s+(?i:(spc700(?:-inline|-raw)?))(?=$|[ \\t;])",
+      "beginCaptures": {
+        "1": { "name": "support.function.pseudo.uttori-asm" },
+        "2": { "name": "constant.language.uttori-asm" }
+      },
+      "end": "(?=^\\s*(?i:arch)\\b)",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#labels" },
+        { "include": "#numbers" },
+        { "include": "source.uttori-snes#mnemonics-spc700" },
+        { "include": "source.uttori-snes#registers-spc700" },
+        { "include": "$self" }
+      ]
+    },
     "comments": {
       "patterns": [{ "name": "comment.line.semicolon.uttori-asm", "match": ";.*$" }]
     },

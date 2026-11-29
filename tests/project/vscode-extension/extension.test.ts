@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { spc700Catalog } from "@uttori/asm-plugin-snes";
+
 import { test } from "../../ava-helper.js";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -378,7 +380,7 @@ test("VS Code manifest exposes 65xx and SNES language modes", (t) => {
   ]);
 });
 
-test("65xx grammar covers CPU mnemonics and omits SNES coprocessors", (t) => {
+test("65xx grammar covers CPU mnemonics and shares explicit SPC700 blocks", (t) => {
   const { grammar, source } = readGrammar("uttori-65xx.tmLanguage.json");
   const base = readGrammar("uttori-asm-base.tmLanguage.json");
 
@@ -388,6 +390,7 @@ test("65xx grammar covers CPU mnemonics and omits SNES coprocessors", (t) => {
   t.deepEqual(
     base.grammar.patterns.map((pattern) => pattern.include),
     [
+      "#spc700-arch",
       "#comments",
       "#strings",
       "#labels",
@@ -462,6 +465,54 @@ test("raw character keys match as one token before a string can open", (t) => {
     t.false(firstRule(quote.repeat(3) + ", $12").opensString);
     t.true(firstRule(quote + "ordinary; string" + quote).opensString);
     t.true(firstRule(quote + "\\" + quote + " quoted" + quote).opensString);
+  }
+});
+
+test("explicit SPC700 blocks use the SPC700 grammar inside either assembly language", (t) => {
+  const { grammar } = readGrammar("uttori-asm-base.tmLanguage.json");
+  const spc700 = grammar.repository?.["spc700-arch"];
+  if (!isRecord(spc700) || !Array.isArray(spc700.patterns)) {
+    throw new Error("Expected a shared SPC700 block.");
+  }
+  // JavaScript scopes ignore case uniformly here. TextMate accepts Oniguruma's inline groups.
+  const begin = new RegExp(String(spc700.begin).replaceAll("(?i:", "(?:"), "i");
+  const end = new RegExp(String(spc700.end).replaceAll("(?i:", "(?:"), "i");
+  for (const syntax of ["arch spc700", "  ARCH spc700-inline ; upload", "arch spc700-raw"]) {
+    t.true(begin.test(syntax));
+  }
+  t.false(begin.test("arch spc700-other"));
+  t.false(end.test("base off"));
+  t.false(end.test("  MOV A,#$12"));
+  t.true(end.test("arch 65816"));
+  t.true(spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#mnemonics-spc700"));
+  t.true(spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#registers-spc700"));
+});
+
+test("SPC700 syntax colors the hardware opcode catalog and the assembler's bit spellings", (t) => {
+  const { grammar } = readGrammar("uttori-snes.tmLanguage.json");
+  const mnemonics = grammar.repository?.["mnemonics-spc700"];
+  if (!isRecord(mnemonics) || !Array.isArray(mnemonics.patterns)) {
+    throw new Error("Expected SPC700 mnemonic rules.");
+  }
+  const rule = mnemonics.patterns.find(
+    (row) => isRecord(row) && row.name === "keyword.mnemonic.spc700.uttori-snes",
+  );
+  if (!isRecord(rule) || typeof rule.match !== "string") {
+    throw new Error("Missing SPC700 mnemonic scope.");
+  }
+  // Oniguruma's inline case flag applies to the complete mnemonic alternatives.
+  const match = new RegExp(rule.match.replace("(?i:", "(?:"), "i");
+  const spellings = new Set(spc700Catalog.map((entry) => entry.mnemonic));
+  for (const family of ["SET", "CLR", "BBS", "BBC", "OR", "AND", "EOR", "MOV", "NOT"]) {
+    for (let bit = 0; bit < 8; bit++) spellings.add(family + bit);
+  }
+  // A bit can also be supplied as $address.n for the four direct-page families.
+  for (const word of ["SET", "CLR", "BBS", "BBC"]) spellings.add(word);
+  for (const word of spellings) {
+    t.is(match.exec("  " + word.toLowerCase() + " $12")?.[0], word.toLowerCase(), word);
+  }
+  for (const word of ["SET8", "CLR9", "BBS10", "BBC8", "MOV8", "NOT9", "TSET2", "MyTCLR", "SET4_loop"]) {
+    t.false(match.test(word), word);
   }
 });
 
