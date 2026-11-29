@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/asset-preview-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/asset-preview-worker.mjs.licenses.txt",
-  "sha256": "7025ac0a126d2f9ecc28b4230dd8e7e669db10f6f2c4f6962bff7db835eedfc9",
+  "sha256": "93092d3336b0115c10f028cb02d42b04c5af189e66834880b35fa0b323eb7780",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -425,7 +425,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-assets.ts",
-      "sha256": "efa380ff3c7b94c941c313f0a09c4e39f456f9ceb77fdda62a6d6dd8f8e8ab32"
+      "sha256": "0af5feaf3f8933ad6a8e874882d4d97580a1de37b000fb99ed84460549da6932"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-composition.ts",
@@ -865,7 +865,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/preview.ts",
-      "sha256": "018a5ea5427664e64a4b92ef860d30074aa64824acd26ca6766506990f5187bc"
+      "sha256": "9a48762900fb91ea09178290e32d52706f5755c4a45f25210871362e4b06a158"
     },
     {
       "file": "packages/game-secret-of-mana/src/wave.ts",

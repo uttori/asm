@@ -3,6 +3,7 @@ import { somRoomNativeFixture } from "../../../tests/fixtures/som-room-native.js
 import { encodeAsepriteDocument, decodeAsepriteDocument } from "../src/aseprite-document.js";
 import { renderAsepriteFrame } from "../src/aseprite-render.js";
 import { inspectTilemapInterchange } from "../src/interchange.js";
+import { convertRoomAsset } from "../src/secret-of-mana/som-room-assets.js";
 import {
   composeSomRoom,
   renderSomRoomComposition,
@@ -16,6 +17,46 @@ import {
 } from "../src/secret-of-mana/som-room-native.js";
 
 const ID = "12456789-1234-5678-9012-123456789012";
+
+test("terminal room fragments and detached trigger copies preserve separate fixed outputs", (t) => {
+  const data = {
+    ...somRoomNativeFixture().room,
+    id: 511,
+    pieces: [],
+    triggers: [0xffff],
+    storedTriggers: [0x987],
+    assemblyStorage: [{ bytes: [0xfd, 0x02], description: "Clipped coordinates" }],
+    sections: {
+      objects: { address: 0xc89000, bytes: 0, ownerRoom: 8 },
+      assembly: { address: 0xc888f7, bytes: 2 },
+      triggers: { address: 0xc88fa8, bytes: 2 },
+      storedTriggers: { address: 0xc889ee, bytes: 2 },
+    },
+  };
+  const convert = () =>
+    convertRoomAsset(
+      { bytes: Buffer.from(JSON.stringify(data)), mediaType: "application/json" },
+      { section: "storedTriggers" },
+    );
+  const { outputs, primaryOutput } = convert();
+  t.is(primaryOutput, "storedTriggers");
+  t.deepEqual([...outputs.objects.bytes], []);
+  t.deepEqual([...outputs.assembly.bytes], [0xfd, 2]);
+  t.deepEqual([...outputs.triggers.bytes], [255, 255]);
+  t.deepEqual([...outputs.storedTriggers.bytes], [0x87, 0x09]);
+  data.assemblyStorage[0].bytes.push(0);
+  t.throws(convert, { message: /fixed ROM extent/ });
+});
+
+test("room layout aliases use the next distinct pointer", (t) => {
+  const { room, rom, read } = fixture();
+  const before = loadSomRoomNative(room, read).preview.layouts[1];
+  rom.set([0x00, 0x10, 0x03, 0x10], 0xd0008);
+  room.pieces[0].layout = 2;
+  t.deepEqual(loadSomRoomNative(room, read).preview.layouts[2], before);
+  room.pieces[0].layout = 1;
+  t.deepEqual(loadSomRoomNative(room, read).preview.layouts[1], before);
+});
 function fixture() {
   const { room, rom } = somRoomNativeFixture();
   const read = (address: number, size: number): Uint8Array => {

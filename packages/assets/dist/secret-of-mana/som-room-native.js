@@ -244,7 +244,13 @@ export function loadSomRoomNative(room, reader) {
     let layoutPixels = 0;
     for (const layoutId of new Set(room.pieces.map((piece) => piece.layout))) {
         integer(layoutId, "Native map piece", 1, 1022);
-        const layoutAddress = bankFor(layoutId) * 65536 + u16(0xcd0004 + layoutId * 2), layoutEnd = bankFor(layoutId + 1) * 65536 + u16(0xcd0006 + layoutId * 2);
+        const addressOf = (id) => bankFor(id) * 65536 + u16(0xcd0004 + id * 2);
+        const layoutAddress = addressOf(layoutId);
+        let nextId = layoutId + 1;
+        let layoutEnd = addressOf(nextId);
+        // Consecutive IDs can select the same compressed stream. Only the next distinct pointer bounds it.
+        while (layoutEnd === layoutAddress && nextId < 1023)
+            layoutEnd = addressOf(++nextId);
         if (layoutEnd <= layoutAddress || layoutEnd > 0xe00000 || layoutEnd - layoutAddress > 32768) {
             throw new Error("Map piece requires a monotone adjacent-address bound.");
         }

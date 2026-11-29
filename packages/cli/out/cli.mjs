@@ -62215,6 +62215,28 @@ function integer4(value, maximum, name4) {
   }
   return value;
 }
+function somRoomSectionExtent(id2, section, readWord) {
+  integer4(id2, 511, "room id");
+  if (section === "storedTriggers" && id2 === 346) return { address: 13142510, bytes: 18 };
+  const directory = { triggers: 13123584, assembly: 13127680, objects: 13135872 }[section];
+  invariant(directory !== void 0, "Unknown native room allocation.");
+  const slot = directory + id2 * 2;
+  const address3 = 13107200 + readWord(slot);
+  if (id2 === 511) {
+    const terminal = {
+      triggers: [13143976, 88],
+      assembly: [13142263, 247],
+      objects: [13164648, 8]
+    }[section];
+    equal(address3, terminal[0], "Unrecognized terminal room allocation.");
+    return { address: address3, bytes: terminal[1] };
+  }
+  let end = 13107200 + readWord(slot + 2);
+  if (section === "assembly" && address3 < 13135872) end = Math.min(end, 13135872);
+  if (section === "triggers" && address3 < 13127680) end = Math.min(end, 13127680);
+  invariant(end >= address3, "Room section pointers decrease within a bank.");
+  return { address: address3, bytes: end - address3 };
+}
 function parseRoomAsset(source2) {
   equal(source2.mediaType, "application/json", "Room source must be JSON.");
   const parsed = JSON.parse(new TextDecoder().decode(source2.bytes));
@@ -62223,7 +62245,7 @@ function parseRoomAsset(source2) {
   }
   equal(parsed.format, "som.room");
   equal(parsed.version, 1);
-  integer4(parsed.id, 510, "room id");
+  integer4(parsed.id, 511, "room id");
   invariant(
     Array.isArray(parsed.header) && parsed.header.length === 8,
     "Room header requires eight bytes."
@@ -62236,6 +62258,18 @@ function parseRoomAsset(source2) {
   }
   if (!isRoomAsset(parsed)) {
     fail("Room entities, pieces, and triggers must match the room record.");
+  }
+  if (parsed.assemblyStorage !== void 0) {
+    invariant(
+      Array.isArray(parsed.assemblyStorage) && parsed.assemblyStorage.length > 0 && parsed.assemblyStorage.every(isRecord24) && !parsed.pieces.length,
+      "Stored placement fragments and a playable placement list cannot own the same bytes."
+    );
+  }
+  if (parsed.storedTriggers !== void 0 || parsed.sections?.storedTriggers !== void 0) {
+    invariant(
+      Array.isArray(parsed.storedTriggers) && parsed.sections?.storedTriggers,
+      "A stored trigger copy requires both its words and its fixed extent."
+    );
   }
   return parsed;
 }
@@ -62259,12 +62293,17 @@ function condition(record7) {
 }
 function encodeRoomSection(room, section) {
   invariant(
-    ["objects", "assembly", "triggers"].includes(section),
-    "Room section must be objects, assembly or triggers."
+    ["objects", "assembly", "triggers"].includes(section) || section === "storedTriggers" && room.storedTriggers !== void 0,
+    "Unknown or absent room section."
   );
   const bytes3 = [];
   if (section === "objects") {
-    bytes3.push(...room.header);
+    if (room.sections?.objects?.bytes === 0) {
+      const owner2 = integer4(room.sections.objects.ownerRoom, 511, "shared object owner");
+      invariant(owner2 !== room.id && !room.entities.length, "A shared header cannot own entities.");
+    } else {
+      bytes3.push(...room.header);
+    }
     for (const entity of room.entities) {
       const flags = integer4(entity.flags, 255, "entity flags");
       equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
@@ -62281,13 +62320,25 @@ function encodeRoomSection(room, section) {
     }
   } else if (section === "assembly") {
     let layer = 1;
-    for (const piece of room.pieces) {
+    for (const piece of room.assemblyStorage ?? room.pieces) {
+      if ("bytes" in piece) {
+        invariant(
+          Array.isArray(piece.bytes) && piece.bytes.length > 0 && typeof piece.description === "string" && piece.description.trim().length > 0,
+          "A stored placement fragment requires bytes and a description."
+        );
+        for (const byte of piece.bytes) bytes3.push(integer4(byte, 255, "placement fragment byte"));
+        continue;
+      }
       if (piece.marker !== void 0) {
         invariant(piece.marker === 254 || piece.marker === 255, "Layer marker must be FE or FF.");
         bytes3.push(piece.marker);
         layer = piece.marker - 253;
       }
-      equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      if (piece.marker !== void 0 || !room.assemblyStorage) {
+        equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      } else {
+        invariant(piece.layer === 1 || piece.layer === 2, "Unknown stored placement layer.");
+      }
       const predicate = condition(piece);
       invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
       const layout2 = integer4(piece.layout, 1023, "layout id");
@@ -62300,7 +62351,8 @@ function encodeRoomSection(room, section) {
       );
     }
   } else {
-    for (const trigger of room.triggers) {
+    const words = section === "storedTriggers" ? room.storedTriggers : room.triggers;
+    for (const trigger of words) {
       integer4(trigger, 65535, "packed trigger word");
       bytes3.push(trigger & 255, trigger >>> 8);
     }
@@ -62322,6 +62374,9 @@ function convertRoomAsset(source2, options) {
   const outputs = {};
   for (const section of ["objects", "assembly", "triggers"]) {
     outputs[section] = { bytes: encodeRoomSection(room, section) };
+  }
+  if (room.storedTriggers !== void 0) {
+    outputs.storedTriggers = { bytes: encodeRoomSection(room, "storedTriggers") };
   }
   const selected2 = options.section;
   invariant(
@@ -93320,7 +93375,11 @@ function loadSomRoomNative(room, reader) {
   let layoutPixels = 0;
   for (const layoutId of new Set(room.pieces.map((piece) => piece.layout))) {
     integer2(layoutId, "Native map piece", 1, 1022);
-    const layoutAddress = bankFor(layoutId) * 65536 + u16(13434884 + layoutId * 2), layoutEnd = bankFor(layoutId + 1) * 65536 + u16(13434886 + layoutId * 2);
+    const addressOf = (id3) => bankFor(id3) * 65536 + u16(13434884 + id3 * 2);
+    const layoutAddress = addressOf(layoutId);
+    let nextId = layoutId + 1;
+    let layoutEnd = addressOf(nextId);
+    while (layoutEnd === layoutAddress && nextId < 1023) layoutEnd = addressOf(++nextId);
     if (layoutEnd <= layoutAddress || layoutEnd > 14680064 || layoutEnd - layoutAddress > 32768) {
       throw new Error("Map piece requires a monotone adjacent-address bound.");
     }
@@ -93466,7 +93525,11 @@ function inspect(context, selection) {
   }
   const states = /* @__PURE__ */ new Map();
   let stateBytes = 0;
-  const rooms = selection.rooms.map((file) => {
+  const readWord = (address3) => {
+    const bytes3 = read(address3, 2);
+    return bytes3[0] | bytes3[1] << 8;
+  };
+  const rooms = selection.rooms.flatMap((file) => {
     const room = parseRoomAsset({ bytes: source2(file), mediaType: "application/json" }), emissions = context.build.mapping.assets.filter(
       (entry) => entry.format === "som.room" && context.build.mapping.fileList[entry.assetFileIdx].name === path63.join(context.build.root, file)
     );
@@ -93480,12 +93543,8 @@ function inspect(context, selection) {
         throw new Error(`Room ${file} has ambiguous current native section attribution.`);
       }
       parts2.add(section);
-      const table = { objects: 13135872, assembly: 13127680, triggers: 13123584 }[section];
-      if (table === void 0) {
-        throw new Error("Unsupported native room section.");
-      }
-      const pointers = read(table + room.id * 2, 4), start = pointers[0] | pointers[1] << 8, end = pointers[2] | pointers[3] << 8;
-      if (end < start || entry.outputOffset !== romOffset(13107200 + start) || entry.size !== end - start) {
+      const extent = somRoomSectionExtent(room.id, section, readWord);
+      if (entry.outputOffset !== romOffset(extent.address) || entry.size !== extent.bytes) {
         throw new Error(`Room ${file} does not match its current native directory extent.`);
       }
       source2(relative2(context, context.build.mapping.fileList[entry.fileIdx].name));
@@ -93493,19 +93552,25 @@ function inspect(context, selection) {
         source2(relative2(context, resource));
       }
     }
-    for (const [section, table] of Object.entries({
-      objects: 13135872,
-      assembly: 13127680,
-      triggers: 13123584
-    })) {
+    const requiredSections = ["objects", "assembly", "triggers"];
+    if (room.storedTriggers !== void 0) requiredSections.push("storedTriggers");
+    for (const section of requiredSections) {
       if (parts2.has(section)) {
         continue;
       }
-      const pointers = read(table + room.id * 2, 4), start = pointers[0] | pointers[1] << 8, end = pointers[2] | pointers[3] << 8;
-      if (start !== end || encodeRoomSection(room, section).length) {
+      const extent = somRoomSectionExtent(room.id, section, readWord);
+      if (extent.bytes || encodeRoomSection(room, section).length) {
         throw new Error(`Room ${file} omits a nonempty native section.`);
       }
     }
+    if (!parts2.has("objects") && !equal3(
+      Uint8Array.from(room.header),
+      read(somRoomSectionExtent(room.id, "objects", readWord).address, 8)
+    )) {
+      throw new Error(`Room ${file} does not match its shared native header.`);
+    }
+    if (room.id === 511 && room.assemblyStorage && room.header.every((byte) => byte === 255))
+      return [];
     const key3 = canonicalJson([
       room.header.slice(0, 3),
       [...new Set(room.pieces.map((piece) => piece.layout))].toSorted((a, b) => a - b)
@@ -93530,9 +93595,11 @@ function inspect(context, selection) {
       );
       states.set(key3, state);
     }
-    return { file, room, emissions, state };
+    return [{ file, room, emissions, state }];
   });
   const selected2 = rooms.find((entry) => entry.file === selection.room);
+  if (!selected2 || selected2.room.assemblyStorage)
+    throw new Error("Stored room fragments have no complete native map to export.");
   const bindings = /* @__PURE__ */ new Map(), nativeTiles = /* @__PURE__ */ new Map(), consumers = /* @__PURE__ */ new Map(), readonly = /* @__PURE__ */ new Set();
   for (const entry of rooms) {
     for (const tile of entry.state.inventory) {
@@ -93605,7 +93672,7 @@ var somRoomSourceAdapter = {
   },
   readSelection(value) {
     const input2 = object5(value);
-    if (!Array.isArray(input2.rooms) || !input2.rooms.length || input2.rooms.length > 511) {
+    if (!Array.isArray(input2.rooms) || !input2.rooms.length || input2.rooms.length > 512) {
       throw new Error("Missing complete room consumer closure.");
     }
     const rooms = input2.rooms.map(name2), room = name2(input2.room);

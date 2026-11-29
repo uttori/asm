@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/source/process.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/source-process.mjs.licenses.txt",
-  "sha256": "e8488a3427cc05480fa3f3ffe658e4035d52ca26ac7303ebaca6f2757f4cc87e",
+  "sha256": "a9709ba0fb5b66ce4c48c444283db5e95dc47881cde4e1209ab15e5c52a5b0fe",
   "noticesSha256": "16d006b35d9c0876408bd524602fc541de456430336243a0911d67f25ad3e8b4",
   "inputs": [
     {
@@ -417,7 +417,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-assets.ts",
-      "sha256": "efa380ff3c7b94c941c313f0a09c4e39f456f9ceb77fdda62a6d6dd8f8e8ab32"
+      "sha256": "0af5feaf3f8933ad6a8e874882d4d97580a1de37b000fb99ed84460549da6932"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-composition.ts",
@@ -429,7 +429,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-native.ts",
-      "sha256": "b75f6831d7384a51e8ab184daa354cae4f9c0953339d053ecc5c7137b7642302"
+      "sha256": "a3bf455bd59301b8d4537c6f9a490bd4ac986bd8f03ee9299c206687b2930ef8"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-source.ts",
@@ -1337,7 +1337,7 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/room-adapter.ts",
-      "sha256": "c835ac2961a9bc3a2bf184a13442533941faf7d89a7b397df16c46e4bd1c2759"
+      "sha256": "0920029cd9e342f92f49cf065a9c4f5902855be2c896ec61f2913ec3a5625d6e"
     },
     {
       "file": "packages/game-secret-of-mana/src/source-adapter.ts",

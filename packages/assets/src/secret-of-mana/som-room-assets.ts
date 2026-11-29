@@ -35,13 +35,19 @@ export interface RoomPiece extends RoomCondition {
   y: number;
 }
 
+/** Bytes left by a clipped placement or padding between copied records in ROM storage. */
+interface RoomPlacementFragment {
+  bytes: number[];
+  description: string;
+}
+
 /** One room owns three discontiguous sections; shared layouts, graphics and palettes remain references. */
 export interface RoomAsset {
   /** Room record discriminator. */
   format: string;
   /** Room schema revision. */
   version: number;
-  /** Native room id in 0..510. */
+  /** Nine-bit index into each of the three 512-word room directories. */
   id: number;
   /** Eight-byte header selecting preview tileset and loader context. */
   header: number[];
@@ -49,10 +55,14 @@ export interface RoomAsset {
   entities: RoomEntity[];
   /** Conditional layout pieces repacked into the assembly span. */
   pieces: RoomPiece[];
+  /** Ordered records of a stored list that cannot be interpreted as a complete playable map. */
+  assemblyStorage?: (RoomPiece | RoomPlacementFragment)[];
   /** Packed trigger words for the triggers span. */
   triggers: number[];
+  /** Separately allocated copy, with its own fixed extent and independently editable words. */
+  storedTriggers?: number[];
   /** Fixed ROM ownership for each repackable section. */
-  sections?: Record<string, { address: number; bytes: number }>;
+  sections?: Record<string, { address: number; bytes: number; ownerRoom?: number }>;
   /** Default story-variable values used when previewing. */
   previewStory?: Record<string, number>;
   /** Optional human label; not encoded into ROM. */
@@ -160,6 +170,37 @@ function integer(value: unknown, maximum: number, name: string): number {
   return value;
 }
 
+/** Resolve a physical allocation in the USA ROM. The reader returns a little-endian word at a CPU address. */
+export function somRoomSectionExtent(
+  id: number,
+  section: string,
+  readWord: (address: number) => number,
+) {
+  integer(id, 0x1ff, "room id");
+  // This independent copy ends where the second trigger allocation starts and has no directory slot.
+  if (section === "storedTriggers" && id === 0x15a) return { address: 0xc889ee, bytes: 18 };
+  const directory = { triggers: 0xc84000, assembly: 0xc85000, objects: 0xc87000 }[section];
+  assert(directory !== undefined, "Unknown native room allocation.");
+  const slot = directory + id * 2;
+  const address = 0xc80000 + readWord(slot);
+  if (id === 0x1ff) {
+    // The word after slot $1FF is unrelated storage. All sixteen terminal entries share these starts.
+    const terminal = {
+      triggers: [0xc88fa8, 88],
+      assembly: [0xc888f7, 247],
+      objects: [0xc8e068, 8],
+    }[section]!;
+    equal(address, terminal[0], "Unrecognized terminal room allocation.");
+    return { address, bytes: terminal[1] };
+  }
+  let end = 0xc80000 + readWord(slot + 2);
+  // Two adjacent directory words straddle a separate table. Only the storage before that table belongs to the room.
+  if (section === "assembly" && address < 0xc87000) end = Math.min(end, 0xc87000);
+  if (section === "triggers" && address < 0xc85000) end = Math.min(end, 0xc85000);
+  assert(end >= address, "Room section pointers decrease within a bank.");
+  return { address, bytes: end - address };
+}
+
 /**
  * One room owns three discontiguous sections; shared layouts, graphics and palettes remain references.
  * @param source JSON room records.
@@ -173,7 +214,7 @@ export function parseRoomAsset(source: AssetInput): RoomAsset {
   }
   equal(parsed.format, "som.room");
   equal(parsed.version, 1);
-  integer(parsed.id, 510, "room id");
+  integer(parsed.id, 0x1ff, "room id");
   assert(
     Array.isArray(parsed.header) && parsed.header.length === 8,
     "Room header requires eight bytes.",
@@ -186,6 +227,21 @@ export function parseRoomAsset(source: AssetInput): RoomAsset {
   }
   if (!isRoomAsset(parsed)) {
     fail("Room entities, pieces, and triggers must match the room record.");
+  }
+  if (parsed.assemblyStorage !== undefined) {
+    assert(
+      Array.isArray(parsed.assemblyStorage) &&
+        parsed.assemblyStorage.length > 0 &&
+        parsed.assemblyStorage.every(isRecord) &&
+        !parsed.pieces.length,
+      "Stored placement fragments and a playable placement list cannot own the same bytes.",
+    );
+  }
+  if (parsed.storedTriggers !== undefined || parsed.sections?.storedTriggers !== undefined) {
+    assert(
+      Array.isArray(parsed.storedTriggers) && parsed.sections?.storedTriggers,
+      "A stored trigger copy requires both its words and its fixed extent.",
+    );
   }
   return parsed;
 }
@@ -230,12 +286,19 @@ function condition(record: RoomCondition) {
  */
 export function encodeRoomSection(room: RoomAsset, section: string) {
   assert(
-    ["objects", "assembly", "triggers"].includes(section),
-    "Room section must be objects, assembly or triggers.",
+    ["objects", "assembly", "triggers"].includes(section) ||
+      (section === "storedTriggers" && room.storedTriggers !== undefined),
+    "Unknown or absent room section.",
   );
   const bytes = [];
   if (section === "objects") {
-    bytes.push(...room.header);
+    // Equal adjacent pointers still select a shared display header, but this ID owns no object bytes.
+    if (room.sections?.objects?.bytes === 0) {
+      const owner = integer(room.sections.objects.ownerRoom, 0x1ff, "shared object owner");
+      assert(owner !== room.id && !room.entities.length, "A shared header cannot own entities.");
+    } else {
+      bytes.push(...room.header);
+    }
     for (const entity of room.entities) {
       const flags = integer(entity.flags, 255, "entity flags");
       equal(flags & 0x3f, 0, "Only packed entity flags 40/80 are defined.");
@@ -252,13 +315,29 @@ export function encodeRoomSection(room: RoomAsset, section: string) {
     }
   } else if (section === "assembly") {
     let layer = 1;
-    for (const piece of room.pieces) {
+    for (const piece of room.assemblyStorage ?? room.pieces) {
+      if ("bytes" in piece) {
+        assert(
+          Array.isArray(piece.bytes) &&
+            piece.bytes.length > 0 &&
+            typeof piece.description === "string" &&
+            piece.description.trim().length > 0,
+          "A stored placement fragment requires bytes and a description.",
+        );
+        for (const byte of piece.bytes) bytes.push(integer(byte, 255, "placement fragment byte"));
+        continue;
+      }
       if (piece.marker !== undefined) {
         assert(piece.marker === 0xfe || piece.marker === 0xff, "Layer marker must be FE or FF.");
         bytes.push(piece.marker);
         layer = piece.marker - 0xfd;
       }
-      equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      // An incomplete donor slice may begin after its layer marker. A playable list always starts on layer one.
+      if (piece.marker !== undefined || !room.assemblyStorage) {
+        equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      } else {
+        assert(piece.layer === 1 || piece.layer === 2, "Unknown stored placement layer.");
+      }
       const predicate = condition(piece);
       assert(predicate[0] < 0xfe, "FE/FF are layer markers, not piece story indexes.");
       const layout = integer(piece.layout, 1023, "layout id");
@@ -271,7 +350,8 @@ export function encodeRoomSection(room: RoomAsset, section: string) {
       );
     }
   } else {
-    for (const trigger of room.triggers) {
+    const words = section === "storedTriggers" ? room.storedTriggers! : room.triggers;
+    for (const trigger of words) {
       integer(trigger, 65535, "packed trigger word");
       bytes.push(trigger & 255, trigger >>> 8);
     }
@@ -300,6 +380,9 @@ export function convertRoomAsset(source: AssetInput, options: Readonly<Record<st
   const outputs: Record<string, { bytes: Uint8Array }> = {};
   for (const section of ["objects", "assembly", "triggers"]) {
     outputs[section] = { bytes: encodeRoomSection(room, section) };
+  }
+  if (room.storedTriggers !== undefined) {
+    outputs.storedTriggers = { bytes: encodeRoomSection(room, "storedTriggers") };
   }
   const selected = options.section;
   assert(

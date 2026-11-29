@@ -28,13 +28,18 @@ export interface RoomPiece extends RoomCondition {
     /** Vertical metatile origin in 16-pixel units. */
     y: number;
 }
+/** Bytes left by a clipped placement or padding between copied records in ROM storage. */
+interface RoomPlacementFragment {
+    bytes: number[];
+    description: string;
+}
 /** One room owns three discontiguous sections; shared layouts, graphics and palettes remain references. */
 export interface RoomAsset {
     /** Room record discriminator. */
     format: string;
     /** Room schema revision. */
     version: number;
-    /** Native room id in 0..510. */
+    /** Nine-bit index into each of the three 512-word room directories. */
     id: number;
     /** Eight-byte header selecting preview tileset and loader context. */
     header: number[];
@@ -42,12 +47,17 @@ export interface RoomAsset {
     entities: RoomEntity[];
     /** Conditional layout pieces repacked into the assembly span. */
     pieces: RoomPiece[];
+    /** Ordered records of a stored list that cannot be interpreted as a complete playable map. */
+    assemblyStorage?: (RoomPiece | RoomPlacementFragment)[];
     /** Packed trigger words for the triggers span. */
     triggers: number[];
+    /** Separately allocated copy, with its own fixed extent and independently editable words. */
+    storedTriggers?: number[];
     /** Fixed ROM ownership for each repackable section. */
     sections?: Record<string, {
         address: number;
         bytes: number;
+        ownerRoom?: number;
     }>;
     /** Default story-variable values used when previewing. */
     previewStory?: Record<string, number>;
@@ -97,6 +107,11 @@ export interface RoomPreview {
     /** Descriptive capture/initial-loader evidence; source write authority is resolved separately. */
     provenance?: unknown;
 }
+/** Resolve a physical allocation in the USA ROM. The reader returns a little-endian word at a CPU address. */
+export declare function somRoomSectionExtent(id: number, section: string, readWord: (address: number) => number): {
+    address: number;
+    bytes: number;
+};
 /**
  * One room owns three discontiguous sections; shared layouts, graphics and palettes remain references.
  * @param source JSON room records.

@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/index-worker.mjs.licenses.txt",
-  "sha256": "5e087c04153315d08b02be510f6af7e2edfd014913543feb124dbc63818588a4",
+  "sha256": "cc93e136e6095765ae00022b4057b759cff2e649385e46dbe0593c4c86f6db0c",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -421,7 +421,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-assets.ts",
-      "sha256": "efa380ff3c7b94c941c313f0a09c4e39f456f9ceb77fdda62a6d6dd8f8e8ab32"
+      "sha256": "0af5feaf3f8933ad6a8e874882d4d97580a1de37b000fb99ed84460549da6932"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-composition.ts",

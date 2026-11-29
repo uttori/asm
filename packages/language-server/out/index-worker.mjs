@@ -48059,7 +48059,7 @@ function parseRoomAsset(source) {
   }
   equal(parsed.format, "som.room");
   equal(parsed.version, 1);
-  integer3(parsed.id, 510, "room id");
+  integer3(parsed.id, 511, "room id");
   invariant(
     Array.isArray(parsed.header) && parsed.header.length === 8,
     "Room header requires eight bytes."
@@ -48073,6 +48073,18 @@ function parseRoomAsset(source) {
   if (!isRoomAsset(parsed)) {
     fail("Room entities, pieces, and triggers must match the room record.");
   }
+  if (parsed.assemblyStorage !== void 0) {
+    invariant(
+      Array.isArray(parsed.assemblyStorage) && parsed.assemblyStorage.length > 0 && parsed.assemblyStorage.every(isRecord10) && !parsed.pieces.length,
+      "Stored placement fragments and a playable placement list cannot own the same bytes."
+    );
+  }
+  if (parsed.storedTriggers !== void 0 || parsed.sections?.storedTriggers !== void 0) {
+    invariant(
+      Array.isArray(parsed.storedTriggers) && parsed.sections?.storedTriggers,
+      "A stored trigger copy requires both its words and its fixed extent."
+    );
+  }
   return parsed;
 }
 function condition(record2) {
@@ -48083,12 +48095,17 @@ function condition(record2) {
 }
 function encodeRoomSection(room, section) {
   invariant(
-    ["objects", "assembly", "triggers"].includes(section),
-    "Room section must be objects, assembly or triggers."
+    ["objects", "assembly", "triggers"].includes(section) || section === "storedTriggers" && room.storedTriggers !== void 0,
+    "Unknown or absent room section."
   );
   const bytes = [];
   if (section === "objects") {
-    bytes.push(...room.header);
+    if (room.sections?.objects?.bytes === 0) {
+      const owner2 = integer3(room.sections.objects.ownerRoom, 511, "shared object owner");
+      invariant(owner2 !== room.id && !room.entities.length, "A shared header cannot own entities.");
+    } else {
+      bytes.push(...room.header);
+    }
     for (const entity of room.entities) {
       const flags = integer3(entity.flags, 255, "entity flags");
       equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
@@ -48105,13 +48122,25 @@ function encodeRoomSection(room, section) {
     }
   } else if (section === "assembly") {
     let layer = 1;
-    for (const piece of room.pieces) {
+    for (const piece of room.assemblyStorage ?? room.pieces) {
+      if ("bytes" in piece) {
+        invariant(
+          Array.isArray(piece.bytes) && piece.bytes.length > 0 && typeof piece.description === "string" && piece.description.trim().length > 0,
+          "A stored placement fragment requires bytes and a description."
+        );
+        for (const byte of piece.bytes) bytes.push(integer3(byte, 255, "placement fragment byte"));
+        continue;
+      }
       if (piece.marker !== void 0) {
         invariant(piece.marker === 254 || piece.marker === 255, "Layer marker must be FE or FF.");
         bytes.push(piece.marker);
         layer = piece.marker - 253;
       }
-      equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      if (piece.marker !== void 0 || !room.assemblyStorage) {
+        equal(piece.layer, layer, "A layer change requires an explicit marker.");
+      } else {
+        invariant(piece.layer === 1 || piece.layer === 2, "Unknown stored placement layer.");
+      }
       const predicate = condition(piece);
       invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
       const layout2 = integer3(piece.layout, 1023, "layout id");
@@ -48124,7 +48153,8 @@ function encodeRoomSection(room, section) {
       );
     }
   } else {
-    for (const trigger of room.triggers) {
+    const words = section === "storedTriggers" ? room.storedTriggers : room.triggers;
+    for (const trigger of words) {
       integer3(trigger, 65535, "packed trigger word");
       bytes.push(trigger & 255, trigger >>> 8);
     }
@@ -48146,6 +48176,9 @@ function convertRoomAsset(source, options) {
   const outputs = {};
   for (const section of ["objects", "assembly", "triggers"]) {
     outputs[section] = { bytes: encodeRoomSection(room, section) };
+  }
+  if (room.storedTriggers !== void 0) {
+    outputs.storedTriggers = { bytes: encodeRoomSection(room, "storedTriggers") };
   }
   const selected2 = options.section;
   invariant(

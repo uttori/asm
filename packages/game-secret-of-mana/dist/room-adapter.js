@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ASSET_LIMITS, boundedSum } from "@uttori/asm-assets/limits";
-import { parseRoomAsset, encodeRoomSection, parseRoomPreview, } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
+import { parseRoomAsset, encodeRoomSection, parseRoomPreview, somRoomSectionExtent, } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
 import { composeSomRoom, somRoomPaletteWord, } from "@uttori/asm-assets/secret-of-mana/som-room-composition";
 import { createSomRoomInterchange, } from "@uttori/asm-assets/secret-of-mana/som-room-interchange";
 import { loadSomRoomNative, } from "@uttori/asm-assets/secret-of-mana/som-room-native";
@@ -143,7 +143,11 @@ function inspect(context, selection) {
     }
     const states = new Map();
     let stateBytes = 0;
-    const rooms = selection.rooms.map((file) => {
+    const readWord = (address) => {
+        const bytes = read(address, 2);
+        return bytes[0] | (bytes[1] << 8);
+    };
+    const rooms = selection.rooms.flatMap((file) => {
         const room = parseRoomAsset({ bytes: source(file), mediaType: "application/json" }), emissions = context.build.mapping.assets.filter((entry) => entry.format === "som.room" &&
             context.build.mapping.fileList[entry.assetFileIdx].name ===
                 path.join(context.build.root, file));
@@ -159,15 +163,9 @@ function inspect(context, selection) {
                 throw new Error(`Room ${file} has ambiguous current native section attribution.`);
             }
             parts.add(section);
-            const table = { objects: 0xc87000, assembly: 0xc85000, triggers: 0xc84000 }[section];
-            if (table === undefined) {
-                throw new Error("Unsupported native room section.");
-            }
-            const pointers = read(table + room.id * 2, 4), start = pointers[0] | (pointers[1] << 8), end = pointers[2] | (pointers[3] << 8);
+            const extent = somRoomSectionExtent(room.id, section, readWord);
             // Bind the selected source record to the current native directory, rather than trusting its descriptive section address.
-            if (end < start ||
-                entry.outputOffset !== romOffset(0xc80000 + start) ||
-                entry.size !== end - start) {
+            if (entry.outputOffset !== romOffset(extent.address) || entry.size !== extent.bytes) {
                 throw new Error(`Room ${file} does not match its current native directory extent.`);
             }
             source(relative(context, context.build.mapping.fileList[entry.fileIdx].name));
@@ -175,20 +173,27 @@ function inspect(context, selection) {
                 source(relative(context, resource));
             }
         }
-        for (const [section, table] of Object.entries({
-            objects: 0xc87000,
-            assembly: 0xc85000,
-            triggers: 0xc84000,
-        })) {
+        const requiredSections = ["objects", "assembly", "triggers"];
+        if (room.storedTriggers !== undefined)
+            requiredSections.push("storedTriggers");
+        for (const section of requiredSections) {
             if (parts.has(section)) {
                 continue;
             }
-            const pointers = read(table + room.id * 2, 4), start = pointers[0] | (pointers[1] << 8), end = pointers[2] | (pointers[3] << 8);
+            const extent = somRoomSectionExtent(room.id, section, readWord);
             // Generators may omit empty sections. Both the native directory and validated source must prove the zero-length bound.
-            if (start !== end || encodeRoomSection(room, section).length) {
+            if (extent.bytes || encodeRoomSection(room, section).length) {
                 throw new Error(`Room ${file} omits a nonempty native section.`);
             }
         }
+        // Empty object extents borrow the next owner's header for display. Never use an edited copy as graphics authority.
+        if (!parts.has("objects") &&
+            !equal(Uint8Array.from(room.header), read(somRoomSectionExtent(room.id, "objects", readWord).address, 8))) {
+            throw new Error(`Room ${file} does not match its shared native header.`);
+        }
+        // The terminal FF header addresses no valid metatile set. Its retained storage has no graphics to export.
+        if (room.id === 0x1ff && room.assemblyStorage && room.header.every((byte) => byte === 0xff))
+            return [];
         const key = canonicalJson([
             room.header.slice(0, 3),
             [...new Set(room.pieces.map((piece) => piece.layout))].toSorted((a, b) => a - b),
@@ -203,9 +208,11 @@ function inspect(context, selection) {
             stateBytes = boundedSum(stateBytes, 262144 + layoutCells * 8 + tileBytes, ASSET_LIMITS.decodedBytes, "Room consumer loader state");
             states.set(key, state);
         }
-        return { file, room, emissions, state };
+        return [{ file, room, emissions, state }];
     });
     const selected = rooms.find((entry) => entry.file === selection.room);
+    if (!selected || selected.room.assemblyStorage)
+        throw new Error("Stored room fragments have no complete native map to export.");
     const bindings = new Map(), nativeTiles = new Map(), consumers = new Map(), readonly = new Set();
     for (const entry of rooms) {
         for (const tile of entry.state.inventory) {
@@ -284,7 +291,7 @@ export const somRoomSourceAdapter = {
     },
     readSelection(value) {
         const input = object(value);
-        if (!Array.isArray(input.rooms) || !input.rooms.length || input.rooms.length > 511) {
+        if (!Array.isArray(input.rooms) || !input.rooms.length || input.rooms.length > 512) {
             throw new Error("Missing complete room consumer closure.");
         }
         const rooms = input.rooms.map(name), room = name(input.room);

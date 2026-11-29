@@ -162,6 +162,20 @@ function convertSomRoomPreview(input) {
         throw new Error(`Unknown room output '${output}'.`);
     }
     const resourcePath = input.options.preview;
+    const room = parseRoomAsset(input.source);
+    // Detached words and incomplete or empty placements have bytes to inspect without a composable background.
+    if (output === "storedTriggers" ||
+        room.assemblyStorage ||
+        (!resourcePath && !room.pieces.length)) {
+        return {
+            kind: "binary",
+            format: input.format,
+            output,
+            sourceBytes: input.source.bytes.length,
+            encodedBytes: converted.outputs[output].bytes.length,
+            metadata: { room: room.id, name: room.name, section: output },
+        };
+    }
     const resource = typeof resourcePath === "string" && Object.hasOwn(input.resources, resourcePath)
         ? input.resources[resourcePath]
         : undefined;
@@ -171,7 +185,6 @@ function convertSomRoomPreview(input) {
     if (resource.mediaType !== "application/json") {
         throw new Error("Room preview resource must be JSON.");
     }
-    const room = parseRoomAsset(input.source);
     const preview = renderRoomAsset(room, parseRoomPreview(resource.bytes), {
         layer: input.options.layer,
     });

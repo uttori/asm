@@ -3,7 +3,7 @@ import type { AssetSourceAdapter } from "@uttori/asm-workflows/asset-interchange
 export interface SomRoomSelection {
     /** Edited room asset path; must appear in rooms. */
     readonly room: string;
-    /** Every declared som.room asset path, unique and complete; at most 511 entries. */
+    /** Every declared som.room asset path, unique and complete across the 512 directory slots. */
     readonly rooms: readonly string[];
     /** Story flag index (0-255) to state (0-255) used for composition; absent uses initial state. */
     readonly story?: Readonly<Record<string, number>>;
