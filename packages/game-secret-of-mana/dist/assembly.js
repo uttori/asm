@@ -6,10 +6,11 @@ import { decodeBodyFrame } from "@uttori/asm-assets/secret-of-mana/som-body-fram
 import { convertBossImage as encodeNativeBossImage } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import { decodePlanarTiles, encodePlanarTiles, snesNativeEncoders } from "@uttori/asm-assets/snes";
 import { definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core";
+import { bootAssemblyFormat, createBootEnvironment } from "./boot-assembly.js";
 import { bootNightTilesFormat } from "./boot-night-tiles.js";
 import { bootPaletteFormat } from "./boot-palette.js";
 import { bootTilemapFormat } from "./boot-tilemap.js";
-import { bootAssemblyFormat, createBootEnvironment } from "./boot-assembly.js";
+import { titleForestFormat } from "./title-forest.js";
 export { readBossNativeReference } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
 import { decodeBossTilemap, encodeBossTilemap, } from "@uttori/asm-assets/secret-of-mana/som-boss-background";
 import { convertSomDialogueScript } from "@uttori/asm-assets/secret-of-mana/som-dialogue";
@@ -20,6 +21,7 @@ import { effectiveSomSourcePalette, normalizeSomSource, somSourceDependencies, }
 import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
 import { decodeWorldRow, encodeWorldRow } from "@uttori/asm-assets/secret-of-mana/som-world-rle";
 import { indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
+import { convertSomFont } from "./font.js";
 import { convertSomWave } from "./wave.js";
 import { convertPackedWorldTiles, convertWorldRows } from "./world-assets.js";
 import { convertWorldOverviewColors } from "./world-overview.js";
@@ -345,6 +347,7 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         },
         async activate(context) {
             context.registerAssetFormat(bootNightTilesFormat);
+            context.registerAssetFormat(titleForestFormat);
             context.registerAssetFormat(bootPaletteFormat);
             context.registerAssetFormat(bootTilemapFormat);
             context.registerAssetFormat(bootAssemblyFormat(await createBootEnvironment()));
@@ -455,6 +458,15 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                         : { source, layout: readFrameLayout(options, resources), catalog };
                     const tiles = encodeFrameAtlas(normalized.source, normalized.layout, readFrameAtlasSelection(options), normalized.catalog);
                     return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+                },
+            });
+            context.registerAssetFormat({
+                id: "som.font.1bpp",
+                version: "1.0.0",
+                targets: ["snes.sfc"],
+                convert(source, options) {
+                    const { bytes } = convertSomFont(source, options);
+                    return { primaryOutput: "glyphs", outputs: { glyphs: { bytes } } };
                 },
             });
             context.registerAssetFormat({

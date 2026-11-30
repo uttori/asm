@@ -121,6 +121,11 @@ function nativeAssemblyInclude(value, inlineAssembly) {
         ("replaceBindings" in value && value.replaceBindings !== true)) {
         throw new Error("A native source include requires an assembly asset, bounds and a symbol map.");
     }
+    // A native span can summarize the historical rows it replaces with one authored caption.
+    const comment = "comment" in value ? value.comment : undefined;
+    if (comment !== undefined && (typeof comment !== "string" || /[\n\r]/.test(comment))) {
+        throw new Error("A native source comment must be a single line of text.");
+    }
     const size = value.end - value.start;
     const symbols = Object.create(null);
     for (const [name, offset] of Object.entries(value.symbols)) {
@@ -139,6 +144,7 @@ function nativeAssemblyInclude(value, inlineAssembly) {
         end: value.end,
         directive: `incsrc "../${value.assembly}"`,
         assemblySymbols: symbols,
+        ...(comment !== undefined ? { comment } : {}),
         ...(body !== undefined ? { inlineAssembly: body } : {}),
         ...("replaceBindings" in value ? { replaceBindings: true } : {}),
     };

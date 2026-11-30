@@ -56,6 +56,11 @@
       "types": "./dist/room-adapter.d.ts",
       "import": "./dist/room-adapter.js"
     },
+    "./title-forest": {
+      "uttori-source": "./src/title-forest.ts",
+      "types": "./dist/title-forest.d.ts",
+      "import": "./dist/title-forest.js"
+    },
     "./preview": {
       "uttori-source": "./src/preview.ts",
       "types": "./dist/preview.d.ts",

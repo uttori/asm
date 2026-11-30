@@ -1989,7 +1989,7 @@
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-export.ts",
-      "sha256": "3cc5f8b9a65a1db116b18b3d2dc52e46c4d76f37effbd0728fc9212e2e75ba7f"
+      "sha256": "432829f3a4fed295c017d272ee3ae0994892ad301d3de8572efa42277bc3b4b6"
     },
     {
       "file": "packages/plugin-snes/src/disassembler/source-generation-blobs.ts",

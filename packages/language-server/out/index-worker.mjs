@@ -31001,10 +31001,10 @@ function parseUnnamedLabelReference(token) {
   if (!match) {
     return void 0;
   }
-  const signs = match[1];
+  const signs2 = match[1];
   return {
-    direction: signs[0] === "+" ? 1 : -1,
-    count: signs.length
+    direction: signs2[0] === "+" ? 1 : -1,
+    count: signs2.length
   };
 }
 
@@ -35848,109 +35848,6 @@ var LinkError = class extends Error {
   name = "LinkError";
 };
 
-// packages/game-secret-of-mana/src/boot-night-tiles.ts
-var bootNightTilesFormat = {
-  id: "som.boot.night-tiles",
-  version: "1.0.0",
-  targets: ["snes.sfc"],
-  convert(source) {
-    const image = readAssetPng(source.bytes).toIndexed({ copy: false });
-    if (image.width !== 256 || image.height !== 128) {
-      throw new Error("Ending night tiles require both 128x128 pages in one 256x128 image.");
-    }
-    const tiles = [];
-    for (let tile = 0; tile < 512; tile++) {
-      const x = tile % 16 * 8 + (tile >>> 8) * 128;
-      const y = (tile >>> 4 & 15) * 8;
-      const rows2 = [];
-      for (let row = 0; row < 8; row++) {
-        const start = (y + row) * image.width + x;
-        rows2.push(Array.from(image.indexes.subarray(start, start + 8)));
-      }
-      tiles.push(rows2);
-    }
-    return { primaryOutput: "tiles", outputs: { tiles: { bytes: encodePlanarTiles(tiles, 2) } } };
-  }
-};
-
-// packages/game-secret-of-mana/src/boot-palette.ts
-var bootPaletteFormat = {
-  id: "som.boot.palette",
-  version: "1.0.0",
-  targets: ["snes.sfc"],
-  convert(source) {
-    const { width: width2, height: height2, rgba } = readAssetPng(source.bytes).toRGBA({ copy: false });
-    if (height2 !== 8 || width2 % 8 !== 0 || width2 < 8 || width2 > 16 * 8) {
-      throw new Error("Boot palettes require one row of up to sixteen 8x8 swatches.");
-    }
-    const bytes = new Uint8Array(width2 / 8 * 2);
-    for (let column = 0; column < width2; column += 8) {
-      const first = column * 4;
-      const [r, g, b, a] = rgba.subarray(first, first + 4);
-      const expanded = (channel) => channel & 248 | channel >>> 5;
-      if (a !== 255 || r !== expanded(r) || g !== expanded(g) || b !== expanded(b)) {
-        throw new Error("Boot swatches must be opaque colors on the SNES BGR555 scale.");
-      }
-      for (let y = 0; y < height2; y++) {
-        for (let x = column; x < column + 8; x++) {
-          const pixel = (y * width2 + x) * 4;
-          if (rgba[pixel] !== r || rgba[pixel + 1] !== g || rgba[pixel + 2] !== b || rgba[pixel + 3] !== a) {
-            throw new Error("Each boot palette swatch must contain one color.");
-          }
-        }
-      }
-      const word2 = r >>> 3 | g >>> 3 << 5 | b >>> 3 << 10;
-      bytes[column / 4] = word2 & 255;
-      bytes[column / 4 + 1] = word2 >>> 8;
-    }
-    return { primaryOutput: "palette", outputs: { palette: { bytes } } };
-  }
-};
-
-// packages/game-secret-of-mana/src/boot-tilemap.ts
-var width = 32;
-var height = 29;
-var tileSize = 8;
-var sheets = {
-  ending: [{ image: "ending-text-tiles.png", columns: 17, tilecount: 17, firstgid: 1 }],
-  title: [
-    { image: "logo-title-tiles.png", columns: 16, tilecount: 96, firstgid: 1 },
-    { image: "title-credits-glyphs.png", columns: 8, tilecount: 32, firstgid: 97 }
-  ]
-};
-var blankTile = { ending: 16, title: 96 };
-var bootTilemapFormat = {
-  id: "som.boot.tilemap",
-  version: "1.0.0",
-  targets: ["snes.sfc"],
-  convert(source) {
-    const map = JSON.parse(new TextDecoder().decode(source.bytes));
-    const layer = map?.layers?.[0];
-    if (map?.type !== "map" || map.orientation !== "orthogonal" || map.infinite || map.tilewidth !== tileSize || map.tileheight !== tileSize || map.width !== width || map.height !== height || map.layers?.length !== 1 || layer?.type !== "tilelayer" || layer.x !== 0 || layer.y !== 0 || layer.width !== width || layer.height !== height || !Array.isArray(layer.data) || layer.data.length !== width * height) {
-      throw new Error("Boot tilemaps require one 32 x 29 orthogonal tile layer of 8 x 8 cells.");
-    }
-    const kind = map.tilesets?.length === 1 ? "ending" : "title";
-    const expected = sheets[kind];
-    if (!Array.isArray(map.tilesets) || map.tilesets.length !== expected.length || !expected.every((sheet, i) => {
-      const actual = map.tilesets[i];
-      return actual?.image === sheet.image && actual.columns === sheet.columns && actual.firstgid === sheet.firstgid && actual.tilecount === sheet.tilecount && actual.tilewidth === tileSize && actual.tileheight === tileSize && actual.margin === 0 && actual.spacing === 0;
-    })) {
-      throw new Error(
-        "Boot tilemap tilesets must match the PNG sheets and tile allocation loaded by the scene."
-      );
-    }
-    const last = expected[expected.length - 1];
-    const limit = last.firstgid + last.tilecount;
-    const bytes = Uint8Array.from(layer.data, (gid, index) => {
-      if (!Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
-        throw new Error(`Invalid or transformed boot tile GID ${gid} at cell ${index}.`);
-      }
-      return gid === 0 ? blankTile[kind] : gid - 1;
-    });
-    return { primaryOutput: "tiles", outputs: { tiles: { bytes } } };
-  }
-};
-
 // packages/plugin-snes/src/architectures/65816-spec.ts
 var mode = (id2, syntax2, minimumSize, maximumSize = minimumSize, widthFlag) => ({
   id: id2,
@@ -37252,9 +37149,9 @@ var referencesFor2 = (specification2, operands2, state) => {
       address: operands2[branchIndex].targetAddress
     });
   } else if (specification2.mnemonic === "TCALL") {
-    const vector = 65502 - (specification2.opcode[0] >>> 4) * 2;
+    const vector2 = 65502 - (specification2.opcode[0] >>> 4) * 2;
     references.push({ kind: "call", operandIndex: 0, indirect: true });
-    references.push({ kind: "pointer", operandIndex: 0, address: vector, indirect: true });
+    references.push({ kind: "pointer", operandIndex: 0, address: vector2, indirect: true });
   } else if (specification2.mnemonic === "PCALL") {
     references.push({ kind: "call", operandIndex: 0, address: operands2[0]?.value });
   } else if (specification2.mnemonic === "CALL" || specification2.mnemonic === "JMP") {
@@ -38395,10 +38292,10 @@ function valueWidth(value) {
   if (!Number.isFinite(value)) {
     return 4;
   }
-  let integer5 = Math.floor(Math.abs(value));
+  let integer6 = Math.floor(Math.abs(value));
   let digits = 1;
-  while (integer5 >= 16) {
-    integer5 = Math.floor(integer5 / 16);
+  while (integer6 >= 16) {
+    integer6 = Math.floor(integer6 / 16);
     digits++;
   }
   if (value < 0) {
@@ -47369,6 +47266,84 @@ var plugin = definePlugin({
 });
 var assembler_default = plugin;
 
+// packages/game-secret-of-mana/src/boot-palette.ts
+var bootPaletteFormat = {
+  id: "som.boot.palette",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source) {
+    const { width: width2, height: height2, rgba } = readAssetPng(source.bytes).toRGBA({ copy: false });
+    if (height2 !== 8 || width2 % 8 !== 0 || width2 < 8 || width2 > 16 * 8) {
+      throw new Error("Boot palettes require one row of up to sixteen 8x8 swatches.");
+    }
+    const bytes = new Uint8Array(width2 / 8 * 2);
+    for (let column = 0; column < width2; column += 8) {
+      const first = column * 4;
+      const [r, g, b, a] = rgba.subarray(first, first + 4);
+      const expanded = (channel) => channel & 248 | channel >>> 5;
+      if (a !== 255 || r !== expanded(r) || g !== expanded(g) || b !== expanded(b)) {
+        throw new Error("Boot swatches must be opaque colors on the SNES BGR555 scale.");
+      }
+      for (let y = 0; y < height2; y++) {
+        for (let x = column; x < column + 8; x++) {
+          const pixel = (y * width2 + x) * 4;
+          if (rgba[pixel] !== r || rgba[pixel + 1] !== g || rgba[pixel + 2] !== b || rgba[pixel + 3] !== a) {
+            throw new Error("Each boot palette swatch must contain one color.");
+          }
+        }
+      }
+      const word2 = r >>> 3 | g >>> 3 << 5 | b >>> 3 << 10;
+      bytes[column / 4] = word2 & 255;
+      bytes[column / 4 + 1] = word2 >>> 8;
+    }
+    return { primaryOutput: "palette", outputs: { palette: { bytes } } };
+  }
+};
+
+// packages/game-secret-of-mana/src/boot-tilemap.ts
+var width = 32;
+var height = 29;
+var tileSize = 8;
+var sheets = {
+  ending: [{ image: "ending-text-tiles.png", columns: 17, tilecount: 17, firstgid: 1 }],
+  title: [
+    { image: "logo-title-tiles.png", columns: 16, tilecount: 96, firstgid: 1 },
+    { image: "title-credits-glyphs.png", columns: 8, tilecount: 32, firstgid: 97 }
+  ]
+};
+var blankTile = { ending: 16, title: 96 };
+var bootTilemapFormat = {
+  id: "som.boot.tilemap",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source) {
+    const map = JSON.parse(new TextDecoder().decode(source.bytes));
+    const layer = map?.layers?.[0];
+    if (map?.type !== "map" || map.orientation !== "orthogonal" || map.infinite || map.tilewidth !== tileSize || map.tileheight !== tileSize || map.width !== width || map.height !== height || map.layers?.length !== 1 || layer?.type !== "tilelayer" || layer.x !== 0 || layer.y !== 0 || layer.width !== width || layer.height !== height || !Array.isArray(layer.data) || layer.data.length !== width * height) {
+      throw new Error("Boot tilemaps require one 32 x 29 orthogonal tile layer of 8 x 8 cells.");
+    }
+    const kind = map.tilesets?.length === 1 ? "ending" : "title";
+    const expected = sheets[kind];
+    if (!Array.isArray(map.tilesets) || map.tilesets.length !== expected.length || !expected.every((sheet, i) => {
+      const actual = map.tilesets[i];
+      return actual?.image === sheet.image && actual.columns === sheet.columns && actual.firstgid === sheet.firstgid && actual.tilecount === sheet.tilecount && actual.tilewidth === tileSize && actual.tileheight === tileSize && actual.margin === 0 && actual.spacing === 0;
+    })) {
+      throw new Error(
+        "Boot tilemap tilesets must match the PNG sheets and tile allocation loaded by the scene."
+      );
+    }
+    const last = expected[expected.length - 1];
+    const limit = last.firstgid + last.tilecount;
+    const bytes = Uint8Array.from(layer.data, (gid, index) => {
+      if (!Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
+        throw new Error(`Invalid or transformed boot tile GID ${gid} at cell ${index}.`);
+      }
+      return gid === 0 ? blankTile[kind] : gid - 1;
+    });
+    return { primaryOutput: "tiles", outputs: { tiles: { bytes } } };
+  }
+};
+
 // packages/game-secret-of-mana/src/boot-assembly.ts
 async function createBootEnvironment() {
   const manager = new PluginManager();
@@ -47435,15 +47410,325 @@ function bootIncludes(options) {
   return includes;
 }
 
+// packages/game-secret-of-mana/src/boot-night-tiles.ts
+var bootNightTilesFormat = {
+  id: "som.boot.night-tiles",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  convert(source) {
+    const image = readAssetPng(source.bytes).toIndexed({ copy: false });
+    if (image.width !== 256 || image.height !== 128) {
+      throw new Error("Ending night tiles require both 128x128 pages in one 256x128 image.");
+    }
+    const tiles = [];
+    for (let tile = 0; tile < 512; tile++) {
+      const x = tile % 16 * 8 + (tile >>> 8) * 128;
+      const y = (tile >>> 4 & 15) * 8;
+      const rows2 = [];
+      for (let row = 0; row < 8; row++) {
+        const start = (y + row) * image.width + x;
+        rows2.push(Array.from(image.indexes.subarray(start, start + 8)));
+      }
+      tiles.push(rows2);
+    }
+    return { primaryOutput: "tiles", outputs: { tiles: { bytes: encodePlanarTiles(tiles, 2) } } };
+  }
+};
+
+// packages/game-secret-of-mana/src/title-forest.ts
+var blockCount = 16 * 12 * 6;
+var streamSize = 6344;
+var signs = [
+  "++++++++",
+  "++++----",
+  "++----++",
+  "++--++--",
+  "+--++--+",
+  "+--+-++-",
+  "+-+--+-+",
+  "+-+-+-+-"
+].map((row) => Array.from(row, (sign) => sign === "+" ? 1 : -1));
+var zigzag = [];
+for (let diagonal = 0; diagonal < 15; diagonal++) {
+  const cells = [];
+  for (let y = Math.max(0, diagonal - 7); y <= Math.min(diagonal, 7); y++) {
+    cells.push(y * 8 + diagonal - y);
+  }
+  zigzag.push(...diagonal % 2 ? cells : cells.toReversed());
+}
+function integer2(value, low, high) {
+  return typeof value === "number" && Number.isInteger(value) && low <= value && value <= high;
+}
+function vector(value, size, low, high) {
+  return Array.isArray(value) && value.length === size && value.every((n) => integer2(n, low, high));
+}
+function validCorrections(row) {
+  if (!Array.isArray(row) || row.length > 128 || row.length % 2) {
+    return false;
+  }
+  let previous = -1;
+  for (let i = 0; i < row.length; i += 2) {
+    const cell = row[i];
+    if (!integer2(cell, previous + 1, 63) || !integer2(row[i + 1], -255, 255)) {
+      return false;
+    }
+    previous = cell;
+  }
+  return true;
+}
+function isForestLayout(data) {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+  return "initialLuma" in data && integer2(data.initialLuma, 0, 255) && "finalWord" in data && integer2(data.finalWord, 0, 65535) && "weights" in data && vector(data.weights, 64, 1, 255) && "leaves" in data && Array.isArray(data.leaves) && integer2(data.leaves.length, 2, 255) && vector(data.leaves, data.leaves.length, 0, 255) && "children" in data && vector(data.children, 2 * (data.leaves.length - 1), 0, 255) && "corrections" in data && Array.isArray(data.corrections) && data.corrections.length === blockCount && data.corrections.every(validCorrections);
+}
+function estimateBlock(samples, weights) {
+  const intermediate = new Float64Array(64);
+  const block = new Int16Array(64);
+  for (let y = 0; y < 8; y++) {
+    for (let k = 0; k < 8; k++) {
+      for (let x = 0; x < 8; x++) {
+        intermediate[y * 8 + k] += signs[x][k] * samples[y * 8 + x];
+      }
+    }
+  }
+  for (let k = 0; k < 8; k++) {
+    for (let x = 0; x < 8; x++) {
+      let sum = 0;
+      for (let y = 0; y < 8; y++) {
+        sum += signs[y][k] * intermediate[y * 8 + x];
+      }
+      block[k * 8 + x] = Math.round(sum / (8 * weights[k * 8 + x]));
+    }
+  }
+  return block;
+}
+function predictTitleForest(png, weights) {
+  if (!vector(weights, 64, 1, 255)) {
+    throw new Error("Expected 64 positive title transform weights.");
+  }
+  const image = readAssetPng(png);
+  if (image.colorType !== 3) {
+    throw new Error("Title forest requires an indexed PNG with its original CGRAM slots.");
+  }
+  const { width: width2, height: height2, indexes, palette } = image.toIndexed({ copy: false });
+  if (width2 !== 256 || height2 !== 192 || palette.length < 247 || indexes.some((i) => i < 15 || i > 246)) {
+    throw new Error("Title forest requires 256 x 192 pixels using CGRAM indices 15 through 246.");
+  }
+  const colors = palette.slice(15, 247).map(([r, g, b, a]) => {
+    if (a !== 255 || [r, g, b].some((v) => v !== (v & 248 | v >> 5))) {
+      throw new Error("Title forest colors must be opaque SNES BGR555 swatches.");
+    }
+    return [r >> 3, g >> 3, b >> 3];
+  });
+  const quadrants = [
+    [0, 3],
+    [1, 2]
+  ];
+  const blocks = [];
+  for (let macro = 0; macro < 192; macro++) {
+    const top = (11 - (macro >> 4)) * 16 * width2 + (macro & 15) * 16;
+    const samples = Array.from({ length: 6 }, () => new Float64Array(64));
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const [r, g, b] = colors[indexes[top + y * width2 + x] - 15];
+        const luma = (2 * r + 4 * g + b) / 7;
+        const quadrant = quadrants[y >> 3][x >> 3];
+        samples[quadrant][(y & 7) * 8 + (x & 7)] = 8 * luma;
+        const chroma = (y >> 1) * 8 + (x >> 1);
+        samples[4][chroma] += b - luma;
+        samples[5][chroma] += r - luma;
+      }
+    }
+    blocks.push(...samples.map((plane) => estimateBlock(plane, weights)));
+  }
+  return { colors, blocks };
+}
+function codebook(children, leaves) {
+  const count = leaves.length - 1;
+  if (!integer2(count, 1, 254) || !vector(children, count * 2, 0, 255) || !vector(leaves, count + 1, 0, 255)) {
+    throw new Error("Invalid title forest Huffman tables.");
+  }
+  const codes = /* @__PURE__ */ new Map();
+  const visited = /* @__PURE__ */ new Set();
+  function visit(node, path10) {
+    if (visited.has(node)) {
+      throw new Error("Repeated title forest Huffman node.");
+    }
+    visited.add(node);
+    if (node >= 255) {
+      const symbol = leaves.at(node - 255);
+      if (symbol === void 0 || codes.has(symbol)) {
+        throw new Error("Invalid title forest Huffman leaf.");
+      }
+      codes.set(symbol, path10);
+      return;
+    }
+    if (node >= count) {
+      throw new Error("Uninitialized title forest Huffman node.");
+    }
+    for (let bit2 = 0; bit2 < 2; bit2++) {
+      visit(node + children[2 * node + bit2] + 1, path10 + bit2);
+    }
+  }
+  visit(0, "");
+  if (codes.size !== leaves.length) {
+    throw new Error("Unreachable title forest Huffman leaf.");
+  }
+  return codes;
+}
+function buildTree(symbols) {
+  const counts = /* @__PURE__ */ new Map();
+  for (const s of symbols) {
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  const queue = Array.from(counts, ([symbol, count]) => ({ symbol, count }));
+  if (queue.length === 1) {
+    queue.push({ symbol: queue[0].symbol + 1 & 255, count: 0 });
+  }
+  if (queue.length > 255) {
+    throw new Error("Title forest exceeds the native Huffman tree capacity.");
+  }
+  while (queue.length > 1) {
+    queue.sort((a, b) => a.count - b.count);
+    const pair = queue.splice(0, 2);
+    queue.push({ count: pair[0].count + pair[1].count, children: pair });
+  }
+  const internals = [queue[0]], children = [], leaves = [];
+  for (let i = 0; i < internals.length; i++) {
+    for (const child of internals[i].children) {
+      let address3;
+      if (child.symbol === void 0) {
+        address3 = internals.length;
+        internals.push(child);
+      } else {
+        address3 = 255 + leaves.length;
+        leaves.push(child.symbol);
+      }
+      children.push(address3 - i - 1);
+    }
+  }
+  return { children, leaves };
+}
+function packForest(symbols, initialLuma, children, leaves, finalWord) {
+  const codes = codebook(children, leaves);
+  let bits = 0;
+  for (const symbol of symbols) {
+    const code = codes.get(symbol);
+    if (!code) {
+      return void 0;
+    }
+    bits += code.length;
+  }
+  const header = 2 + children.length + leaves.length;
+  if (header + 2 * Math.ceil(bits / 16) > streamSize) {
+    return void 0;
+  }
+  const bytes = new Uint8Array(streamSize);
+  bytes.set([initialLuma, leaves.length - 1]);
+  bytes.set(children, 2);
+  bytes.set(leaves, 2 + children.length);
+  bytes.set([finalWord >> 8, finalWord & 255], streamSize - 2);
+  let pos = header * 8;
+  for (const s of symbols) {
+    for (const bit2 of codes.get(s)) {
+      const mask = 128 >> (pos & 7);
+      if (bit2 === "1") {
+        bytes[pos >> 3] |= mask;
+      } else {
+        bytes[pos >> 3] &= ~mask;
+      }
+      pos++;
+    }
+  }
+  return bytes;
+}
+var titleForestFormat = {
+  id: "som.boot.title-forest",
+  version: "1.0.0",
+  targets: ["snes.sfc"],
+  resourcePaths: (options) => typeof options.layout === "string" ? [options.layout] : [],
+  convert(source, options, resources) {
+    const resource = typeof options.layout === "string" && resources[options.layout];
+    if (!resource) {
+      throw new Error("Title forest requires its transform layout.");
+    }
+    const layout2 = JSON.parse(new TextDecoder().decode(resource.bytes));
+    if (!isForestLayout(layout2)) {
+      throw new Error("Invalid title forest transform layout.");
+    }
+    const { colors, blocks } = predictTitleForest(source.bytes, layout2.weights);
+    const symbols = [];
+    let zeros = 0;
+    function flush() {
+      while (zeros > 0) {
+        const n = Math.min(128, zeros);
+        symbols.push(n === 1 ? 0 : 127 + n);
+        zeros -= n;
+      }
+    }
+    function emit(n) {
+      if (n < -64 || n > 63) {
+        throw new Error(`Title forest delta ${n} exceeds its signed 7-bit range.`);
+      }
+      if (n === 0) {
+        zeros++;
+      } else {
+        flush();
+        symbols.push(n & 127);
+      }
+    }
+    for (let channel = 0; channel < 3; channel++) {
+      let previous = 0;
+      for (const color of colors) {
+        emit(color[channel] - previous);
+        previous = color[channel];
+      }
+    }
+    const dc = [layout2.initialLuma, 0, 0];
+    for (const [i, block] of blocks.entries()) {
+      const pairs = layout2.corrections[i];
+      for (let j = 0; j < pairs.length; j += 2) {
+        block[pairs[j]] += pairs[j + 1];
+      }
+      const channel = Math.max(0, i % 6 - 3);
+      const current = block[0];
+      block[0] -= dc[channel];
+      dc[channel] = current;
+      for (const cell of zigzag) {
+        emit(block[cell]);
+      }
+    }
+    flush();
+    let bytes = packForest(
+      symbols,
+      layout2.initialLuma,
+      layout2.children,
+      layout2.leaves,
+      layout2.finalWord
+    );
+    if (!bytes) {
+      const tree = buildTree(symbols);
+      bytes = packForest(symbols, layout2.initialLuma, tree.children, tree.leaves, layout2.finalWord);
+    }
+    if (!bytes) {
+      throw new Error(
+        "Title forest artwork exceeds its 6,344-byte ROM allocation after Huffman compression."
+      );
+    }
+    return { primaryOutput: "stream", outputs: { stream: { bytes } } };
+  }
+};
+
 // packages/assets/src/secret-of-mana/som-boss-background.ts
-function integer2(value, minimum, maximum) {
+function integer3(value, minimum, maximum) {
   if (!Number.isInteger(value) || value < minimum || value > maximum) {
     throw new Error(`Boss background value must be ${minimum}..${maximum}.`);
   }
   return value;
 }
 function decodeBossTilemap(source, size) {
-  integer2(size, 1, 65535);
+  integer3(size, 1, 65535);
   if (!source.length) {
     throw new Error("Missing boss tilemap storage tag.");
   }
@@ -47458,8 +47743,8 @@ function decodeBossTilemap(source, size) {
   return { ...result, consumed: result.consumed + 1, tag };
 }
 function encodeBossTilemap(data, tag = 1) {
-  integer2(data.length, 1, 65535);
-  integer2(tag, 0, 255);
+  integer3(data.length, 1, 65535);
+  integer3(tag, 0, 255);
   const body = tag ? encodeBossMask(data) : data;
   const result = new Uint8Array(body.length + 1);
   result[0] = tag;
@@ -48045,7 +48330,7 @@ function isRoomPiece(value) {
 function isRoomAsset(value) {
   return isRecord10(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
 }
-function integer3(value, maximum, name) {
+function integer4(value, maximum, name) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maximum) {
     fail(`${name} must be 0..${maximum}.`);
   }
@@ -48059,13 +48344,13 @@ function parseRoomAsset(source) {
   }
   equal(parsed.format, "som.room");
   equal(parsed.version, 1);
-  integer3(parsed.id, 511, "room id");
+  integer4(parsed.id, 511, "room id");
   invariant(
     Array.isArray(parsed.header) && parsed.header.length === 8,
     "Room header requires eight bytes."
   );
   for (const byte of parsed.header) {
-    integer3(byte, 255, "header byte");
+    integer4(byte, 255, "header byte");
   }
   for (const key of ["entities", "pieces", "triggers"]) {
     invariant(Array.isArray(parsed[key]), `Missing room ${key}.`);
@@ -48088,8 +48373,8 @@ function parseRoomAsset(source) {
   return parsed;
 }
 function condition(record2) {
-  const variable = integer3(record2.variable, 255, "story variable");
-  const minimum = integer3(record2.minimum, 15, "story minimum"), maximum = integer3(record2.maximum, 15, "story maximum");
+  const variable = integer4(record2.variable, 255, "story variable");
+  const minimum = integer4(record2.minimum, 15, "story minimum"), maximum = integer4(record2.maximum, 15, "story maximum");
   invariant(minimum <= maximum, "Story range is reversed.");
   return [variable, minimum << 4 | maximum];
 }
@@ -48101,23 +48386,23 @@ function encodeRoomSection(room, section) {
   const bytes = [];
   if (section === "objects") {
     if (room.sections?.objects?.bytes === 0) {
-      const owner2 = integer3(room.sections.objects.ownerRoom, 511, "shared object owner");
+      const owner2 = integer4(room.sections.objects.ownerRoom, 511, "shared object owner");
       invariant(owner2 !== room.id && !room.entities.length, "A shared header cannot own entities.");
     } else {
       bytes.push(...room.header);
     }
     for (const entity of room.entities) {
-      const flags = integer3(entity.flags, 255, "entity flags");
+      const flags = integer4(entity.flags, 255, "entity flags");
       equal(flags & 63, 0, "Only packed entity flags 40/80 are defined.");
-      const event = integer3(entity.event, 4095, "entity event");
+      const event = integer4(entity.event, 4095, "entity event");
       bytes.push(
         ...condition(entity),
-        integer3(entity.x, 127, "entity x") | (flags & 64) << 1,
-        integer3(entity.y, 127, "entity y") | flags & 128,
-        integer3(entity.orientationAndLayer, 255, "orientation/layer byte"),
-        integer3(entity.entity, 255, "entity id"),
+        integer4(entity.x, 127, "entity x") | (flags & 64) << 1,
+        integer4(entity.y, 127, "entity y") | flags & 128,
+        integer4(entity.orientationAndLayer, 255, "orientation/layer byte"),
+        integer4(entity.entity, 255, "entity id"),
         event & 255,
-        integer3(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
+        integer4(entity.interaction, 15, "interaction flags") << 4 | event >>> 8
       );
     }
   } else if (section === "assembly") {
@@ -48128,7 +48413,7 @@ function encodeRoomSection(room, section) {
           Array.isArray(piece.bytes) && piece.bytes.length > 0 && typeof piece.description === "string" && piece.description.trim().length > 0,
           "A stored placement fragment requires bytes and a description."
         );
-        for (const byte of piece.bytes) bytes.push(integer3(byte, 255, "placement fragment byte"));
+        for (const byte of piece.bytes) bytes.push(integer4(byte, 255, "placement fragment byte"));
         continue;
       }
       if (piece.marker !== void 0) {
@@ -48143,19 +48428,19 @@ function encodeRoomSection(room, section) {
       }
       const predicate = condition(piece);
       invariant(predicate[0] < 254, "FE/FF are layer markers, not piece story indexes.");
-      const layout2 = integer3(piece.layout, 1023, "layout id");
+      const layout2 = integer4(piece.layout, 1023, "layout id");
       invariant(layout2 > 0, "Native layout IDs are one-based.");
       bytes.push(
         ...predicate,
         layout2 & 255,
-        integer3(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
-        integer3(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
+        integer4(piece.x, 127, "piece x") << 1 | layout2 >>> 8 & 1,
+        integer4(piece.y, 127, "piece y") << 1 | layout2 >>> 9 & 1
       );
     }
   } else {
     const words = section === "storedTriggers" ? room.storedTriggers : room.triggers;
     for (const trigger of words) {
-      integer3(trigger, 65535, "packed trigger word");
+      integer4(trigger, 65535, "packed trigger word");
       bytes.push(trigger & 255, trigger >>> 8);
     }
   }
@@ -49372,6 +49657,42 @@ function encodeWorldRow(bytes) {
   return output.slice(0, written);
 }
 
+// packages/game-secret-of-mana/src/font.ts
+function convertSomFont(source, options) {
+  const png = readAssetPng(source.bytes);
+  if (png.colorType !== 3) throw new Error("SoM fonts require an indexed PNG.");
+  const image = png.toIndexed({ copy: false });
+  const { width: width2, height: height2, indexes } = image;
+  const { glyphWidth, glyphHeight, glyphCount } = options;
+  if (typeof glyphWidth !== "number" || !Number.isSafeInteger(glyphWidth) || glyphWidth < 1 || typeof glyphHeight !== "number" || !Number.isSafeInteger(glyphHeight) || glyphHeight < 1 || typeof glyphCount !== "number" || !Number.isSafeInteger(glyphCount) || glyphCount < 1 || width2 % glyphWidth || height2 % glyphHeight || glyphWidth * glyphHeight % 8) {
+    throw new Error("SoM fonts need whole, byte-aligned glyphs on a complete cell grid.");
+  }
+  const columns = width2 / glyphWidth;
+  if (Math.ceil(glyphCount / columns) !== height2 / glyphHeight) {
+    throw new Error("SoM font glyphCount must end in the last row of the image.");
+  }
+  const packed = new Uint8Array(glyphCount * glyphWidth * glyphHeight / 8);
+  for (let y = 0; y < height2; y++) {
+    for (let x = 0; x < width2; x++) {
+      const pixel = indexes[y * width2 + x];
+      if (pixel === 0) continue;
+      const glyph = Math.floor(y / glyphHeight) * columns + Math.floor(x / glyphWidth);
+      if (pixel !== 1 || glyph >= glyphCount) throw new Error("Invalid ink or cell in SoM font.");
+      const bit2 = (glyph * glyphHeight + y % glyphHeight) * glyphWidth + x % glyphWidth;
+      packed[Math.floor(bit2 / 8)] |= 128 >> bit2 % 8;
+    }
+  }
+  const start = options.startByte === void 0 ? 0 : options.startByte;
+  if (typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || start >= packed.length) {
+    throw new Error("SoM font startByte lies outside the packed glyphs.");
+  }
+  const length = options.byteLength === void 0 ? packed.length - start : options.byteLength;
+  if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 1 || length > packed.length - start) {
+    throw new Error("SoM font byteLength lies outside the packed glyphs.");
+  }
+  return { image, bytes: packed.subarray(start, start + length) };
+}
+
 // packages/game-secret-of-mana/src/wave.ts
 var layouts = {
   motion: {
@@ -49915,6 +50236,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
     },
     async activate(context) {
       context.registerAssetFormat(bootNightTilesFormat);
+      context.registerAssetFormat(titleForestFormat);
       context.registerAssetFormat(bootPaletteFormat);
       context.registerAssetFormat(bootTilemapFormat);
       context.registerAssetFormat(bootAssemblyFormat(await createBootEnvironment()));
@@ -50035,6 +50357,15 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             normalized.catalog
           );
           return { primaryOutput: "tiles", outputs: { tiles: { bytes: tiles } } };
+        }
+      });
+      context.registerAssetFormat({
+        id: "som.font.1bpp",
+        version: "1.0.0",
+        targets: ["snes.sfc"],
+        convert(source, options) {
+          const { bytes } = convertSomFont(source, options);
+          return { primaryOutput: "glyphs", outputs: { glyphs: { bytes } } };
         }
       });
       context.registerAssetFormat({
@@ -54200,10 +54531,10 @@ function valueWidth2(value) {
   if (!Number.isFinite(value)) {
     return 4;
   }
-  let integer5 = Math.floor(Math.abs(value));
+  let integer6 = Math.floor(Math.abs(value));
   let digits = 1;
-  while (integer5 >= 16) {
-    integer5 = Math.floor(integer5 / 16);
+  while (integer6 >= 16) {
+    integer6 = Math.floor(integer6 / 16);
     digits++;
   }
   if (value < 0) {
@@ -57028,7 +57359,7 @@ function textValue(value, purpose) {
   }
   return value;
 }
-function integer4(value, purpose, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
+function integer5(value, purpose, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
     throw new Error(`${purpose} is outside ${minimum}..${maximum}.`);
   }
@@ -57066,7 +57397,7 @@ function assertLinkExpression(value, depth = 0, budget = { nodes: 0 }) {
   const node = record(value, "Link expression");
   switch (node.kind) {
     case "constant":
-      integer4(node.value, "Link constant", -Number.MAX_SAFE_INTEGER);
+      integer5(node.value, "Link constant", -Number.MAX_SAFE_INTEGER);
       return;
     case "symbol":
       textValue(node.name, "Symbol name");
@@ -57077,7 +57408,7 @@ function assertLinkExpression(value, depth = 0, budget = { nodes: 0 }) {
     case "section":
       textValue(node.module, "Section module");
       textValue(node.section, "Section name");
-      integer4(node.offset, "Section offset", 0, 16777216);
+      integer5(node.offset, "Section offset", 0, 16777216);
       return;
     case "unary":
       if (!unaryOperators.has(String(node.operator))) {
@@ -57110,20 +57441,20 @@ function assertLinkRecipe(input2) {
   for (const value of list2(recipe.regions, "Memory regions")) {
     const region = record(value, "Memory region");
     textValue(region.name, "Region name");
-    integer4(region.start, "Region start");
-    integer4(region.size, "Region size");
+    integer5(region.start, "Region start");
+    integer5(region.size, "Region size");
     if (region.outputOffset !== void 0) {
-      integer4(region.outputOffset, "Region output offset");
+      integer5(region.outputOffset, "Region output offset");
     }
     if (region.fillByte !== void 0) {
-      integer4(region.fillByte, "Region fill byte", 0, 255);
+      integer5(region.fillByte, "Region fill byte", 0, 255);
     }
     if (region.addressSpace !== void 0) {
       textValue(region.addressSpace, "Region address space");
     }
     if (region.initialBytes !== void 0) {
       list2(region.initialBytes, "Container bytes").forEach(
-        (byte) => integer4(byte, "Container byte", 0, 255)
+        (byte) => integer5(byte, "Container byte", 0, 255)
       );
     }
   }
@@ -57133,11 +57464,11 @@ function assertLinkRecipe(input2) {
       textValue(placement[key], `Placement ${key}`);
     }
     if (placement.start !== void 0) {
-      integer4(placement.start, "Placement start");
+      integer5(placement.start, "Placement start");
     }
     for (const key of ["alignment", "bankSize"]) {
       if (placement[key] !== void 0) {
-        integer4(placement[key], key, 1, 16777216);
+        integer5(placement[key], key, 1, 16777216);
       }
     }
   }
@@ -57160,15 +57491,15 @@ function assertLinkRecipe(input2) {
       textValue(assumption.module, "Assumption module");
     }
     if (assumption.dataBank !== void 0 && assumption.dataBank !== "program") {
-      integer4(assumption.dataBank, "Data bank", 0, 255);
+      integer5(assumption.dataBank, "Data bank", 0, 255);
     }
     if (assumption.directPage !== void 0) {
-      integer4(assumption.directPage, "Direct page", 0, 65535);
+      integer5(assumption.directPage, "Direct page", 0, 65535);
     }
     if (assumption.state !== void 0) {
       for (const expected of Object.values(record(assumption.state, "Processor assumptions"))) {
         if (typeof expected !== "boolean") {
-          integer4(expected, "Processor assumption", -Number.MAX_SAFE_INTEGER);
+          integer5(expected, "Processor assumption", -Number.MAX_SAFE_INTEGER);
         }
       }
     }

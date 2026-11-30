@@ -45,6 +45,8 @@ import {
   sliceBrrSegment,
   SOM_PACKED_3BPP_FORMAT,
 } from "./assembly.js";
+import { convertSomFont } from "./font.js";
+import { titleForestFormat } from "./title-forest.js";
 import { convertSomWave } from "./wave.js";
 import { convertPackedWorldTiles, convertWorldRows } from "./world-assets.js";
 import {
@@ -333,14 +335,18 @@ function convertWorldOverviewPreview(input: AssetPreviewInput): AssetPreviewResu
 }
 
 /** Display the authored indexed image after validating the selected native output. */
-function convertWorldImagePreview(input: AssetPreviewInput): AssetPreviewResult {
-  const converted =
-    input.format === "som.world.rows"
-      ? convertWorldRows(input.source, input.options, input.resources)
-      : convertPackedWorldTiles(input.source, input.options);
+function convertSourceImagePreview(input: AssetPreviewInput): AssetPreviewResult {
+  let converted;
+  if (input.format === titleForestFormat.id) {
+    converted = titleForestFormat.convert(input.source, input.options, input.resources);
+  } else if (input.format === "som.world.rows") {
+    converted = convertWorldRows(input.source, input.options, input.resources);
+  } else {
+    converted = convertPackedWorldTiles(input.source, input.options);
+  }
   const selected = input.output ?? converted.primaryOutput;
   const output = Object.entries(converted.outputs).find(([id]) => id === selected)?.[1];
-  if (!output) throw new Error(`World asset has no output '${selected}'.`);
+  if (!output) throw new Error(`Asset format '${input.format}' has no output '${selected}'.`);
   const { rgba, width, height } = readAssetPng(input.source.bytes).toRGBA({ copy: false });
   return {
     kind: "image",
@@ -355,11 +361,15 @@ function convertWorldImagePreview(input: AssetPreviewInput): AssetPreviewResult 
 }
 
 /** Display the source palette so distinct transparent indexes remain editable. */
-function convertSomPacked3bppPreview(input: AssetPreviewInput): AssetPreviewResult {
-  if (input.output !== undefined && input.output !== "tiles") {
+function convertSomIndexedImagePreview(input: AssetPreviewInput): AssetPreviewResult {
+  const font = input.format === "som.font.1bpp";
+  const output = font ? "glyphs" : "tiles";
+  if (input.output !== undefined && input.output !== output) {
     throw new Error(`Asset format '${input.format}' has no output '${input.output}'.`);
   }
-  const { image, bytes } = convertSomPacked3bpp(input.source, input.options.tiles);
+  const { image, bytes } = font
+    ? convertSomFont(input.source, input.options)
+    : convertSomPacked3bpp(input.source, input.options.tiles);
   const { width, height, indexes, palette } = image;
   const rgba = new Uint8Array(indexes.length * 4);
   for (let pixel = 0; pixel < indexes.length; pixel++) {
@@ -371,14 +381,16 @@ function convertSomPacked3bppPreview(input: AssetPreviewInput): AssetPreviewResu
     sourceBytes: input.source.bytes.length,
     encodedBytes: bytes.length,
     format: input.format,
-    output: "tiles",
-    metadata: {
-      width,
-      height,
-      tiles: bytes.length / 24,
-      bytesPerTile: 24,
-      palette: "Native source indexes 0-7. Display colors come from the PNG.",
-    },
+    output,
+    metadata: font
+      ? { width, height }
+      : {
+          width,
+          height,
+          tiles: bytes.length / 24,
+          bytesPerTile: 24,
+          palette: "Native source indexes 0-7. Display colors come from the PNG.",
+        },
     thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
     composedPngBase64: composed,
     storagePngBase64: composed,
@@ -409,10 +421,13 @@ function convertSomWavePreview(input: AssetPreviewInput): AssetPreviewResult {
 export const somPreviewAdapters: readonly AssetPreviewAdapter[] = Object.freeze([
   { formats: ["som.wave"], convert: convertSomWavePreview },
   { formats: ["som.room"], convert: convertSomRoomPreview },
-  { formats: ["som.world.rows", "som.world.packed-tiles"], convert: convertWorldImagePreview },
+  {
+    formats: ["som.world.rows", "som.world.packed-tiles", titleForestFormat.id],
+    convert: convertSourceImagePreview,
+  },
   { formats: ["som.world.overview-colors"], convert: convertWorldOverviewPreview },
   { formats: ["som.brr.pcm", "som.brr.segment"], convert: convertSomBrrPreview },
   { formats: ["som.palette.bgr555"], convert: convertSomPalettePreview },
   { formats: ["som.sprite.frames", "som.boss.graphics"], convert: convertSomFramePreview },
-  { formats: [SOM_PACKED_3BPP_FORMAT], convert: convertSomPacked3bppPreview },
+  { formats: [SOM_PACKED_3BPP_FORMAT, "som.font.1bpp"], convert: convertSomIndexedImagePreview },
 ]);

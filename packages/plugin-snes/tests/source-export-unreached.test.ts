@@ -393,6 +393,7 @@ test("native source fragments keep counted members and validate their physical s
         start: 0x20,
         end: 0x25,
         assembly: `${native}/frames.asm`,
+        comment: "Frames share one variable-length layout.",
         symbols: { First: 0, Second: 2 },
       },
     ],
@@ -417,6 +418,7 @@ test("native source fragments keep counted members and validate their physical s
   );
   const bank = fs.readFileSync(path.join(directory, "banks/bank-000.asm"), "utf8");
   t.true(bank.includes('incsrc "../assets/native/frames.asm"'));
+  t.is(bank.split("; Frames share one variable-length layout.").length, 2);
   t.regex(bank, /assert Second - NativeSourceStart000020 == \$0*2/);
   const romFile = path.join(directory, "original.sfc");
   fs.writeFileSync(romFile, bytes);
