@@ -115,6 +115,12 @@ export interface NesInstructionState {
 }
 /** Frozen instruction-state envelope keyed by target codec. */
 export type CaptureTargetPayload =
+  | { readonly codec: "snes.cx4"; readonly version: 1; readonly state: Cx4InstructionState }
+  | {
+      readonly codec: "snes.spc700";
+      readonly version: 1;
+      readonly state: Spc700InstructionState;
+    }
   | {
       readonly codec: "snes.sa1";
       readonly version: 1;
@@ -146,6 +152,30 @@ export type CaptureTargetPayload =
       /** Validated CPU and mapper snapshot for the NES profile. */
       readonly state: Readonly<NesInstructionState>;
     };
+
+/** Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
+ * and the session-local fill generation, with zero reserved for cache contents predating capture. */
+export type Cx4InstructionState = Readonly<
+  Record<
+    | "cachePage"
+    | "fillBase"
+    | "p"
+    | "flags"
+    | "origin0"
+    | "origin1"
+    | "generation0"
+    | "generation1",
+    number
+  >
+>;
+
+/** Registers at dispatch plus one physical origin and session-local ARAM write generation per fetch slot. */
+export type Spc700InstructionState = Readonly<
+  Record<
+    "a" | "x" | "y" | "s" | "psw" | "ipl" | `origin${0 | 1 | 2}` | `generation${0 | 1 | 2}`,
+    number
+  >
+>;
 
 /** Each origin is a ROM offset, a RAM offset with bit 31 set, or 0xffffffff for an unknown backing. */
 export interface SuperFxInstructionState {
@@ -229,6 +259,47 @@ export function readCaptureTargetPayload(
     const snapshot = Object.freeze({ ...state });
     if (codec === "snes.sa1") {return Object.freeze({ codec, version: 1, state: snapshot });}
     return Object.freeze({ codec, version: 2, state: snapshot });
+  }
+  if (version === 1 && codec === "snes.cx4") {
+    const validByte = (origin: unknown, generation: unknown) =>
+      bounded(generation, 0xffffffff) &&
+      (origin === 0xffffffff || (generation > 0 && bounded(origin, 0xffffff)));
+    if (
+      Object.keys(state).length !== 8 ||
+      !bounded(state.cachePage, 1) ||
+      !bounded(state.fillBase, 0xffffff) ||
+      !bounded(state.p, 0x7fff) ||
+      !bounded(state.flags, 0x1f) ||
+      !validByte(state.origin0, state.generation0) ||
+      !validByte(state.origin1, state.generation1)
+    ) {
+      throw new Error("Invalid Cx4 cache instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state }) as Cx4InstructionState,
+    });
+  }
+  if (version === 1 && codec === "snes.spc700") {
+    const validOrigin = (v: unknown) =>
+      bounded(v, 0x100003f) ||
+      (bounded(v, 0xffffffff) && ((v >= 0x80000000 && v <= 0x8000ffff) || v === 0xffffffff));
+    if (
+      Object.keys(state).length !== 12 ||
+      !bounded(state.ipl, 1) ||
+      !["a", "x", "y", "s", "psw"].every((key) => bounded(state[key], 255)) ||
+      ![0, 1, 2].every(
+        (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 0xffffffff),
+      )
+    ) {
+      throw new Error("Invalid SPC700 instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state }) as Spc700InstructionState,
+    });
   }
   if (version === 1 && codec === "snes.superfx") {
     const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;

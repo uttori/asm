@@ -52,6 +52,8 @@ import {
 } from "./rom-header.js";
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
+import { analyzeCx4RuntimeCode, CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
+import { analyzeSpc700RuntimeCode } from "./spc700-runtime-code.js";
 import { analyzeSpc700Uploads } from "./spc700-uploads.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
 import { analyzeSuperFxRuntimeCode } from "./superfx-runtime-code.js";
@@ -741,7 +743,17 @@ export const analyzeSnesProject = (
               capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.superfx"),
             )
           : [];
-        return sa1.length || gsu.length ? cpuRecords.concat(sa1, gsu) : cpuRecords;
+        const spc = analyzeSpc700RuntimeCode(
+          rom,
+          capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.spc700"),
+        );
+        const cx4 = spaces.some((space) => space.id === CX4_PROGRAM_SPACE)
+          ? analyzeCx4RuntimeCode(
+              rom,
+              capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.cx4"),
+            )
+          : [];
+        return cpuRecords.concat(sa1, gsu, spc, cx4);
       }, false);
     } finally {
       capturedStore.close();

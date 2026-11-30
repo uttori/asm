@@ -2658,6 +2658,30 @@ function readCaptureTargetPayload(codec, version, state) {
     }
     return Object.freeze({ codec, version: 2, state: snapshot });
   }
+  if (version === 1 && codec === "snes.cx4") {
+    const validByte = (origin, generation) => bounded(generation, 4294967295) && (origin === 4294967295 || generation > 0 && bounded(origin, 16777215));
+    if (Object.keys(state).length !== 8 || !bounded(state.cachePage, 1) || !bounded(state.fillBase, 16777215) || !bounded(state.p, 32767) || !bounded(state.flags, 31) || !validByte(state.origin0, state.generation0) || !validByte(state.origin1, state.generation1)) {
+      throw new Error("Invalid Cx4 cache instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state })
+    });
+  }
+  if (version === 1 && codec === "snes.spc700") {
+    const validOrigin = (v) => bounded(v, 16777279) || bounded(v, 4294967295) && (v >= 2147483648 && v <= 2147549183 || v === 4294967295);
+    if (Object.keys(state).length !== 12 || !bounded(state.ipl, 1) || !["a", "x", "y", "s", "psw"].every((key3) => bounded(state[key3], 255)) || ![0, 1, 2].every(
+      (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 4294967295)
+    )) {
+      throw new Error("Invalid SPC700 instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state })
+    });
+  }
   if (version === 1 && codec === "snes.superfx") {
     const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
     const origin = (v) => bounded(v, 16777215) || bounded(v, 4294967295) && (v === 4294967295 || v >= 2147483648 && v <= 2164260863);
@@ -2777,7 +2801,7 @@ var init_target_payload = __esm({
 
 // packages/capture/src/capture-v2.ts
 function isInstructionCaptureScope(scope) {
-  return scope === "snes.65816.instructions" || scope === "nes.2a03.instructions" || scope === "snes.superfx.instructions" || scope === "snes.sa1.instructions";
+  return scope === "snes.65816.instructions" || scope === "nes.2a03.instructions" || scope === "snes.superfx.instructions" || scope === "snes.sa1.instructions" || scope === "snes.cx4.instructions" || scope === "snes.spc700.instructions";
 }
 function isFieldRecord(value) {
   return typeof value === "object" && value !== null;
@@ -3012,11 +3036,15 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     return { ...identity3, scope, events: decodeNesBusRecords(b, first, count2) };
   }
   const nes = scope === "nes.2a03.instructions";
+  const cx4 = scope === "snes.cx4.instructions";
+  const spc = scope === "snes.spc700.instructions";
   const gsu = scope === "snes.superfx.instructions";
   const profiles = {
     "snes.65816.instructions": { id: 0, codec: "snes.65816" },
     "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
     "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.cx4.instructions": { id: 5, codec: "snes.cx4" },
+    "snes.spc700.instructions": { id: 4, codec: "snes.spc700" },
     "snes.sa1.instructions": { id: 3, codec: "snes.sa1" }
   };
   const { id: profileId, codec } = profiles[scope];
@@ -3032,21 +3060,51 @@ function decodeCaptureChunk(bytes3, session, scope = "snes.65816.instructions") 
     const hostMapping = scope === "snes.65816.instructions" && version === 2;
     const mapped = hostMapping || scope === "snes.sa1.instructions";
     let stateSize = nes ? 37 : 16;
+    if (cx4) stateSize = 23;
+    if (spc) {
+      stateSize = 30;
+    }
     if (mapped) {
       stateSize = 39;
     }
     if (b.readUInt16LE(offset) !== 1 || version !== 1 && !hostMapping || b.readUInt32LE(offset + 16) !== profileId || b.readUInt32LE(offset + 20) !== profileId) {
       throw new Error("Unsupported required capture record.");
     }
-    if (n < 1 || n > (nes || gsu ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
+    if (n < 1 || cx4 && n !== 2 || n > (nes || gsu || spc ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
       throw new Error("Invalid instruction record length.");
     }
-    if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || address3 > (nes ? 0xffffn : 0xffffffn)) {
+    if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || cx4 && address3 > 0x7fffffn || address3 > (nes || spc ? 0xffffn : 0xffffffn)) {
       throw new Error("Instruction identity disagrees with capture scope.");
     }
     const r = offset + 51 + n;
     let state;
-    if (gsu) {
+    if (cx4) {
+      state = {
+        cachePage: b[r],
+        fillBase: b.readUIntLE(r + 1, 3),
+        p: b.readUInt16LE(r + 4),
+        flags: b[r + 6],
+        origin0: b.readUInt32LE(r + 7),
+        origin1: b.readUInt32LE(r + 11),
+        generation0: b.readUInt32LE(r + 15),
+        generation1: b.readUInt32LE(r + 19)
+      };
+    } else if (spc) {
+      state = { a: b[r], x: b[r + 1], y: b[r + 2], s: b[r + 3], psw: b[r + 4], ipl: b[r + 5] };
+      for (let slot = 0; slot < 3; slot++) {
+        const origin = b.readUInt32LE(r + 6 + 4 * slot);
+        const generation = b.readUInt32LE(r + 18 + 4 * slot);
+        const pc = Number(address3) + slot & 65535;
+        const fromIpl = slot < n && pc >= 65472 && state.ipl === 1;
+        const iplOrigin = origin >= 16777216 && origin < 2147483648;
+        const ioRegister = pc >= 240 && pc <= 255;
+        if (fromIpl !== iplOrigin || iplOrigin && (generation !== 0 || origin !== 16777216 + (pc & 63)) || (slot >= n || ioRegister) && origin !== 4294967295 || origin === 4294967295 && generation !== 0 || origin < 16777216 && generation === 0 || origin >= 2147483648 && origin !== 4294967295 && origin !== 2147483648 + pc) {
+          throw new Error("Invalid SPC700 instruction fetch backing.");
+        }
+        state["origin" + slot] = origin;
+        state["generation" + slot] = generation;
+      }
+    } else if (gsu) {
       state = {
         sfr: b.readUInt16LE(r),
         sourceRegister: b[r + 2],
@@ -3149,7 +3207,7 @@ var init_capture_v2 = __esm({
     init_target_payload();
     maxU64 = (1n << 64n) - 1n;
     captureScope = (value) => {
-      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
+      if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.cx4.instructions" && value !== "snes.spc700.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
         throw new Error("Unsupported capture scope.");
       }
       return value;
@@ -3172,6 +3230,10 @@ var init_capture_v2 = __esm({
       let reserve = scope === "nes.2a03.instructions" ? 91 : 71;
       if (scope === "snes.sa1.instructions" || scope === "snes.65816.instructions" && isFieldRecord(value) && value.requiredReserveBytes === 94) {
         reserve = 94;
+      }
+      if (scope === "snes.cx4.instructions") reserve = 76;
+      if (scope === "snes.spc700.instructions") {
+        reserve = 84;
       }
       if (scope === "nes.cpu-bus-ppu") {
         reserve = 128;
@@ -3467,7 +3529,7 @@ function validateCaptureMetadata(m) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
   const producer = m.producer;
-  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord13(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.cx4" && m.addressSpace === "snes.cx4.program" || m.architecture === "snes.spc700" && m.addressSpace === "snes.spc700.aram" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord13(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
 }
@@ -3481,7 +3543,7 @@ function assertCaptureFileHeader(value) {
   validateCaptureMetadata(value);
   captureSession(value.session);
   captureScope(value.scope);
-  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
+  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.cx4.instructions" !== (value.architecture === "snes.cx4") || value.scope === "snes.spc700.instructions" !== (value.architecture === "snes.spc700") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
     throw new Error("Capture scope and architecture disagree.");
   }
   const clock = value.clock;
@@ -4104,7 +4166,7 @@ var init_capture_context = __esm({
       }
       for (const [name4, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name4
         )) {
           throw new Error("Invalid capture context artifact descriptor.");
@@ -4124,7 +4186,7 @@ var init_capture_context = __esm({
         }
       }
       if (scope === "complete") {
-        for (const chip of ["superfx", "sa1"]) {
+        for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
           const present = Boolean(files[chip + ".act2"]);
           const boundaries = manifest.boundaries;
           if (!present && (!isRecord14(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
@@ -9196,24 +9258,24 @@ function resolveFillWithPattern(context, input2) {
 }
 function scalarPatternBytes(context, expression2) {
   const literal = expression2.type === "literal" ? expression2.value : "";
-  let hex16;
+  let hex17;
   if (/^(?:\$|0x)[\da-f]+$/i.test(literal)) {
-    hex16 = literal.replace(/^(?:\$|0x)/i, "");
+    hex17 = literal.replace(/^(?:\$|0x)/i, "");
   } else if (/^%[01]+$/.test(literal)) {
     const bits = literal.slice(1);
-    hex16 = BigInt("0b" + bits).toString(16).padStart(Math.ceil(bits.length / 4), "0");
+    hex17 = BigInt("0b" + bits).toString(16).padStart(Math.ceil(bits.length / 4), "0");
   } else if (/^\d+$/.test(literal)) {
-    hex16 = BigInt(literal).toString(16);
+    hex17 = BigInt(literal).toString(16);
   } else {
     const value = context.operandResolver.getnum(expression2);
     if (!Number.isSafeInteger(value) || value < 0) {
       throw new Error("fillWith scalar expression must resolve to a nonnegative safe integer.");
     }
-    hex16 = value.toString(16);
+    hex17 = value.toString(16);
   }
   const bytes3 = [];
-  for (let end = hex16.length; end > 0; end -= 2) {
-    bytes3.push(Number.parseInt(hex16.slice(Math.max(0, end - 2), end), 16));
+  for (let end = hex17.length; end > 0; end -= 2) {
+    bytes3.push(Number.parseInt(hex17.slice(Math.max(0, end - 2), end), 16));
   }
   return bytes3;
 }
@@ -9741,20 +9803,20 @@ var parseAsarTableLine = (line, rtl, lineNumber) => {
     if (eq < 1 || eq !== line.length - 2) {
       throw invalidTableLine(lineNumber);
     }
-    const hex17 = line.slice(0, eq);
-    if (!/^[\dA-Fa-f]+$/.test(hex17)) {
+    const hex18 = line.slice(0, eq);
+    if (!/^[\dA-Fa-f]+$/.test(hex18)) {
       throw invalidTableLine(lineNumber);
     }
-    return { char: line[eq + 1], value: Number.parseInt(hex17, 16) };
+    return { char: line[eq + 1], value: Number.parseInt(hex18, 16) };
   }
   if (line[1] !== "=" || line[3] === "x" || line[3] === "X") {
     throw invalidTableLine(lineNumber);
   }
-  const hex16 = line.slice(2);
-  if (!/^[\dA-Fa-f]+$/.test(hex16)) {
+  const hex17 = line.slice(2);
+  if (!/^[\dA-Fa-f]+$/.test(hex17)) {
     throw invalidTableLine(lineNumber);
   }
-  return { char: line[0], value: Number.parseInt(hex16, 16) };
+  return { char: line[0], value: Number.parseInt(hex17, 16) };
 };
 var handleClearTable = ({ session }) => {
   session.characterMappings.clear();
@@ -11128,11 +11190,11 @@ function scalar(text4, start, force) {
   const expression2 = parseDirectiveExpression(text4, true, { text: text4, offset: 0, line: 0 });
   let spelling = "expression";
   let literalBytes;
-  const hex16 = /^\$([\da-f]+)$/i.exec(text4);
+  const hex17 = /^\$([\da-f]+)$/i.exec(text4);
   const binary = /^%([01]+)$/.exec(text4);
-  if (hex16) {
+  if (hex17) {
     spelling = "hex";
-    literalBytes = Math.max(1, Math.ceil(hex16[1].length / 2));
+    literalBytes = Math.max(1, Math.ceil(hex17[1].length / 2));
   } else if (binary) {
     spelling = "binary";
     literalBytes = Math.max(1, Math.ceil(binary[1].length / 8));
@@ -11524,28 +11586,28 @@ var InstructionResolutionFrame = class {
   selection;
   values = [];
   /** Select from typed syntax/values and copy the relevant processor state at that decision point. */
-  choose(form, size, state = null) {
-    this.assertSelection(form, size);
-    this.selection = { form, size, state: state === null ? null : copySyntaxValue(state) };
+  choose(form2, size, state = null) {
+    this.assertSelection(form2, size);
+    this.selection = { form: form2, size, state: state === null ? null : copySyntaxValue(state) };
   }
   /**
    * Record a compact tuple of JSON scalars. Numbers must be finite; objects and undefined are rejected.
    * The fresh rest array is owned by this frame, so no recursive copy or descriptor traversal is needed.
    * This preserves choose's form, size and lifetime checks; arbitrary plugin trees still use choose.
    */
-  chooseScalars(form, size, ...state) {
-    this.assertSelection(form, size);
+  chooseScalars(form2, size, ...state) {
+    this.assertSelection(form2, size);
     for (const value of state) {
       if (value !== null && typeof value !== "string" && typeof value !== "boolean" && (typeof value !== "number" || !Number.isFinite(value))) {
         throw new Error("Instruction scalar state requires finite JSON scalars.");
       }
     }
-    this.selection = { form, size, state };
+    this.selection = { form: form2, size, state };
   }
   /** Both state representations enforce the same selected-form and borrowed-frame contract. */
-  assertSelection(form, size) {
+  assertSelection(form2, size) {
     this.assertActive();
-    if (!form || !Number.isSafeInteger(size) || size < 0) {
+    if (!form2 || !Number.isSafeInteger(size) || size < 0) {
       throw new Error("Invalid resolved instruction form or byte size.");
     }
   }
@@ -25722,8 +25784,8 @@ var RelocatableInstruction = class {
     return this;
   }
   /** Relative PC anchors are assigned after the entire instruction size is known. */
-  finish(form, state = null) {
-    this.frame.choose(form, this.size, state);
+  finish(form2, state = null) {
+    this.frame.choose(form2, this.size, state);
     if (this.context) {
       if (!this.context.emission.writeRelocation) {
         throw this.frame.error("Encoder host does not support relocatable fields.");
@@ -26071,6 +26133,25 @@ function snesAnalysisTraceState(state) {
       result[field] = value;
     }
   }
+  return result;
+}
+function spc700AnalysisTraceState(state) {
+  const result = {};
+  for (const key3 of [
+    "ipl",
+    "psw",
+    "origin0",
+    "origin1",
+    "origin2",
+    "generation0",
+    "generation1",
+    "generation2"
+  ]) {
+    if (Object.hasOwn(state, key3)) result[key3] = state[key3];
+  }
+  const psw = result.psw;
+  if (typeof psw === "number" && Number.isInteger(psw) && psw >= 0 && psw <= 255)
+    result.psw = psw & 32;
   return result;
 }
 
@@ -27931,6 +28012,7 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
   const addressSpace = string(artifact.addressSpace, "Instruction trace project address space");
   const indexMode = context.indexMode ?? "full";
   const compactWdc = indexMode === "analysis" && (artifact.architecture === "snes.65816" || artifact.architecture === "snes.sa1");
+  const compactSpc = indexMode === "analysis" && artifact.architecture === "snes.spc700";
   const maxIndexRecords = runtimeTraceIndexRecordLimit(indexMode, context.maxIndexRecords, storage);
   const envelope = canonicalJson({ ...artifact, chunks: [] });
   const split = envelope.indexOf('  "chunks": []') + '  "chunks": '.length;
@@ -27979,6 +28061,12 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
       const detail = chunk2.details?.[eventIndex];
       const physical2 = detail?.state.prg0;
       let mapping;
+      if (artifact.architecture === "snes.cx4" && detail) {
+        const { cachePage, fillBase, origin0, origin1, generation0, generation1 } = detail.state;
+        mapping = sha2563(
+          JSON.stringify([cachePage, fillBase, origin0, origin1, generation0, generation1])
+        );
+      }
       if (artifact.architecture === "65xx.2a03") {
         if (!detail || typeof physical2 !== "number") {
           throw new Error(
@@ -28010,7 +28098,9 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
       memoryLoss += detail.droppedMemoryAccesses ?? 0;
       const address3 = chunk2.addresses[offset];
       const base = { architecture: artifact.architecture, count: 1, evidence: [] };
-      const state = compactWdc ? snesAnalysisTraceState(detail.state) : detail.state;
+      let state = detail.state;
+      if (compactWdc) state = snesAnalysisTraceState(state);
+      if (compactSpc) state = spc700AnalysisTraceState(state);
       const content = JSON.stringify({ address: address3, bytes: detail.bytes, state });
       const cacheable = content.length <= 1024;
       let key3 = cacheable ? instructionIdentities.get(content) : void 0;
@@ -28115,7 +28205,9 @@ var createRuntimeInstructionTraceImporter = (value, context, storage) => {
     const prepared = checkpoint(recovery);
     recovery = prepared.recovery;
     const sourceSha256 = prepared.sourceSha256;
-    const profile = compactWdc ? SNES_ANALYSIS_TRACE_PROFILE : "full";
+    let profile = "full";
+    if (compactWdc) profile = SNES_ANALYSIS_TRACE_PROFILE;
+    if (compactSpc) profile = "spc700-analysis-v1";
     storage?.onSource?.(sourceSha256, profile);
     const evidenceId = `runtime:instruction-trace:${sourceSha256}`;
     const evidenceIds = [evidenceId];
@@ -28295,7 +28387,7 @@ async function* traceEntries(file, options) {
     }
     parts2.push(text4);
   };
-  const decoder5 = new StringDecoder("utf8");
+  const decoder6 = new StringDecoder("utf8");
   const stream = createReadStream(file, { highWaterMark: 64 * 1024 });
   let bytesRead = 0;
   try {
@@ -28308,7 +28400,7 @@ async function* traceEntries(file, options) {
       }
       bytesRead += bytes3.length;
       checkSize(bytesRead);
-      const text4 = decoder5.write(bytes3);
+      const text4 = decoder6.write(bytes3);
       let tokenStart = mode3 === "token" ? 0 : -1;
       for (let index = 0; index < text4.length; index++) {
         const char = text4[index];
@@ -28436,7 +28528,7 @@ async function* traceEntries(file, options) {
       options.onProgress?.(bytesRead, before.size);
     }
     options.signal?.throwIfAborted();
-    if (decoder5.end() || mode3 !== "end" || !keys.has("chunks")) {
+    if (decoder6.end() || mode3 !== "end" || !keys.has("chunks")) {
       fail2();
     }
     const after = await stat(file);
@@ -33044,7 +33136,7 @@ function assertTraceRecordNamespace(record7, sourceSha256) {
   let validSuffix = /^[\da-f]{64}$/.test(suffix);
   if (record7.kind === "runtime-execution") {
     const pc = record7.address.toString(16).toUpperCase().padStart(6, "0");
-    validSuffix = suffix === pc || record7.architecture === "65xx.2a03" && suffix.startsWith(`${pc}:mapping:`) && /^[\da-f]{64}$/.test(suffix.slice(pc.length + 9));
+    validSuffix = suffix === pc || (record7.architecture === "65xx.2a03" || record7.architecture === "snes.cx4") && suffix.startsWith(`${pc}:mapping:`) && /^[\da-f]{64}$/.test(suffix.slice(pc.length + 9));
   }
   if (!record7.id.startsWith(prefix) || !validSuffix || !canonicalEquals(record7.evidence, [root.slice(0, -1)])) {
     throw new Error("Runtime record escaped its trace batch namespace or provenance.");
@@ -36584,27 +36676,36 @@ async function importRuntimeTraceSourceIntoProject(source2, directory, context, 
     let manifest = store.transaction(() => store.manifest(), false);
     const expected = analysisProjectRevision(manifest);
     const architecture = source2.metadata.architecture;
-    if (architecture === "snes.superfx" || architecture === "snes.sa1") {
-      const bus = architecture + ".bus";
-      const name4 = architecture === "snes.sa1" ? "SA-1" : "Super FX";
-      if (manifest.target !== "snes.sfc" || source2.metadata.addressSpace !== bus) {
+    const processorSpaces = {
+      "snes.cx4": {
+        id: "snes.cx4.program",
+        name: "Cx4 program (word addresses)",
+        addressBits: 23,
+        kind: "cpu"
+      },
+      "snes.sa1": { id: "snes.sa1.bus", name: "SA-1 program bus", addressBits: 24, kind: "cpu" },
+      "snes.superfx": {
+        id: "snes.superfx.bus",
+        name: "Super FX program bus",
+        addressBits: 24,
+        kind: "cpu"
+      },
+      "snes.spc700": {
+        id: "snes.spc700.aram",
+        name: "SPC700 ARAM",
+        addressBits: 16,
+        kind: "memory"
+      }
+    };
+    if (Object.hasOwn(processorSpaces, architecture)) {
+      const space = processorSpaces[architecture];
+      if (manifest.target !== "snes.sfc" || source2.metadata.addressSpace !== space.id) {
         throw new Error(
-          `A ${name4} instruction capture requires a SNES project and its program bus.`
+          `A ${architecture} instruction capture requires a SNES project and address space ${space.id}.`
         );
       }
-      if (!manifest.addressSpaces.some((space) => space.id === bus)) {
-        manifest = {
-          ...manifest,
-          addressSpaces: [
-            ...manifest.addressSpaces,
-            {
-              id: bus,
-              name: name4 + " program bus",
-              addressBits: 24,
-              kind: "cpu"
-            }
-          ]
-        };
+      if (!manifest.addressSpaces.some((existing) => existing.id === space.id)) {
+        manifest = { ...manifest, addressSpaces: [...manifest.addressSpaces, space] };
       }
     }
     if (manifest.target === "65xx.nes" && source2.metadata.romFileSha256 !== manifest.rom.sha256) {
@@ -44043,20 +44144,20 @@ var AudioWAV = class extends data_buffer_default {
     try {
       let bytes3 = 0;
       const text4 = [];
-      const decoder5 = new TextDecoder();
+      const decoder6 = new TextDecoder();
       const inflator = new Inflate({ chunkSize: 16384 });
       inflator.onData = (output) => {
         bytes3 += output.length;
         if (bytes3 > limit) {
           throw new RangeError(`ResU exceeds maxResUSize (${limit} bytes)`);
         }
-        text4.push(decoder5.decode(output, { stream: true }));
+        text4.push(decoder6.decode(output, { stream: true }));
       };
       inflator.push(data, false);
       if (inflator.err || !inflator.ended) {
         throw new Error(inflator.msg || "Incomplete ResU compressed stream");
       }
-      text4.push(decoder5.decode());
+      text4.push(decoder6.decode());
       const decompressed = text4.join("");
       debug2("Inflated Size:", bytes3);
       value.data = JSON.parse(decompressed);
@@ -50359,7 +50460,7 @@ function parse65816Operands(mnemonic, text4) {
   }
   const body = text4.trim().replace(/^#/, "").trim();
   const base = body.replace(/,\s*[sxy]$/i, "").trim();
-  const hex16 = /^\$([\da-f]+)$/i.exec(base);
+  const hex17 = /^\$([\da-f]+)$/i.exec(base);
   const hinted = /^_([\da-f]{2})[\da-f]{4}/i.exec(text4.trim());
   let wholeScalar = operandScalarSyntax(body, text4.indexOf(body));
   if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
@@ -50390,7 +50491,7 @@ function parse65816Operands(mnemonic, text4) {
       bankWord: text4.includes("<:") || text4.includes("bank(") || text4.includes("bankbyte("),
       indexedLabel: /,\s*x$/i.test(text4) && !/^[\d!#$%([]/.test(text4.trim()),
       ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
-      ...hex16 ? { hexDigits: hex16[1].length } : {},
+      ...hex17 ? { hexDigits: hex17[1].length } : {},
       ...Number.isNaN(repeat2) ? {} : { impliedRepeat: repeat2 }
     }
   };
@@ -51125,7 +51226,7 @@ function parseSpcOperands(mnemonic, text4) {
       bitBody = dotted[1].trim();
     }
     const bitHex = /^\$([\da-f]+)$/i.exec(bitBody);
-    const hex16 = /^\$([\da-f]+)$/i.exec(display);
+    const hex17 = /^\$([\da-f]+)$/i.exec(display);
     const reg = /^(a|x|y|ya|sp|p|psw|c)$/i.exec(part.text);
     parts2.push({
       ...shape ? { shape } : {},
@@ -51138,7 +51239,7 @@ function parseSpcOperands(mnemonic, text4) {
       display,
       wholeDisplay: part.text,
       register: reg?.[1].toLowerCase() ?? "",
-      hexDigits: hex16?.[1].length ?? 0,
+      hexDigits: hex17?.[1].length ?? 0,
       bareHex: !reg && /^[\d$a-f]+$/i.test(part.text),
       hexPrefix: Number.parseInt(part.text.replace(/\$/g, ""), 16) || 0,
       filteredHex: Number.parseInt(part.text.replace(/[^\da-f]/gi, ""), 16) || 0,
@@ -51181,6 +51282,343 @@ function spcSyntax(value) {
 function hasPolicy2(value) {
   return "spc700" in value && typeof value.spc700 === "object" && value.spc700 !== null && "kind" in value.spc700 && value.spc700.kind === "spc700-v2";
 }
+
+// packages/plugin-snes/src/architectures/cx4.ts
+var forms = [];
+var hex5 = (value, width2) => "$" + value.toString(16).toUpperCase().padStart(width2, "0");
+function form(base, mnemonic, operands2 = "", field = "none", mask = 0, variable = 1023) {
+  const parts2 = operands2 ? operands2.split(",") : [];
+  forms.push({
+    base,
+    mnemonic,
+    operands: operands2,
+    field,
+    mask,
+    ignored: variable & ~mask,
+    parts: parts2,
+    slot: parts2.findIndex((part) => part.includes("%"))
+  });
+}
+form(0, "NOP");
+form(7168, "WAIT");
+form(15360, "RTS");
+form(16384, "INC", "MAR");
+form(22784, "SXB", "A", "none", 0, 255);
+form(23040, "SXW", "A", "none", 0, 255);
+form(63488, "CLEAR");
+form(64512, "HALT");
+for (const [op3, start] of [
+  ["JMP", 2048],
+  ["JSR", 10240]
+]) {
+  for (const [condition2, prefix] of ["", "EQ,", "GE,", "MI,", "VS,"].entries()) {
+    const base = start + condition2 * 1024;
+    form(base, op3, prefix + "%", "target", 255, 511);
+    form(base + 512, op3, prefix + "FAR,%", "target", 255, 511);
+  }
+}
+for (const [i, flag] of ["V", "C", "Z", "N"].entries()) {
+  form(9216 + 256 * i, "SKIP", flag + ",%", "bit", 1, 255);
+}
+for (const [op3, start] of [
+  ["CMPR", 18432],
+  ["CMP", 20480],
+  ["ADD", 32768],
+  ["SUBR", 34816],
+  ["SUB", 36864],
+  ["XNOR", 40960],
+  ["XOR", 43008],
+  ["AND", 45056],
+  ["OR", 47104]
+]) {
+  for (const [i, shift] of [0, 1, 8, 16].entries()) {
+    const prefix = shift ? "A<<" + shift + "," : "A,";
+    form(start + 256 * i, op3, prefix + "%", "register", 127, 255);
+    form(start + 1024 + 256 * i, op3, prefix + "#%", "immediate", 255, 255);
+  }
+}
+for (const [i, reg] of ["A", "MDR", "MAR", "P"].entries()) {
+  const field = reg === "P" ? "gpr" : "register";
+  form(24576 + 256 * i, "LD", reg + ",%", field, reg === "P" ? 15 : 127, 255);
+  form(25600 + 256 * i, "LD", reg + ",#%", "immediate", 255, 255);
+}
+for (const [op3, base] of [
+  ["RDRAM", 26624],
+  ["WRRAM", 59392]
+]) {
+  for (const i of [0, 1, 2]) {
+    form(base + 256 * i, op3, i + ",A", "none", 0, 255);
+    form(base + 1024 + 256 * i, op3, i + ",#%", "immediate", 255, 255);
+  }
+}
+form(28672, "RDROM", "A");
+form(29696, "RDROM", "#%", "immediate", 1023);
+form(31744, "LD", "PL,#%", "immediate", 255, 255);
+form(32e3, "LD", "PH,#%", "immediate", 127, 255);
+form(38912, "MUL", "%", "register", 127);
+form(39936, "MUL", "#%", "immediate", 255);
+for (const [i, op3] of ["SHR", "ASR", "ROR", "SHL"].entries()) {
+  form(49152 + 2048 * i, op3, "A,%", "register", 127);
+  form(50176 + 2048 * i, op3, "A,#%", "immediate", 31);
+}
+form(57344, "ST", "%,A", "register", 127, 255);
+form(57600, "ST", "%,MDR", "register", 127, 255);
+form(61440, "SWAP", "A,%", "gpr", 15);
+var byMnemonic = Map.groupBy(forms, (entry) => entry.mnemonic);
+var highBytes = Array.from(
+  { length: 256 },
+  (_, high) => forms.find((entry) => (high << 8 & ~(entry.mask | entry.ignored)) === entry.base)
+);
+var cx4Catalog = [...byMnemonic].map(([mnemonic, entries3]) => ({
+  mnemonic,
+  modes: entries3.map((entry) => ({
+    mode: hex5(entry.base, 4),
+    syntax: entry.operands.replace("%", entry.field),
+    size: 2
+  }))
+}));
+function parseCx4Operands(mnemonic, text4) {
+  const common = parseInstructionOperands(mnemonic, text4, {
+    registers: [],
+    indexRegisters: [],
+    commaIndex: false
+  });
+  const parts2 = operandParts2(text4);
+  let end = 0;
+  for (const [index, part] of parts2.entries()) {
+    if (text4.slice(end, part.start).trim() !== (index ? "," : "")) {
+      return { ...common, cx4: null };
+    }
+    end = part.start + part.text.length;
+  }
+  if (text4.slice(end).trim()) {
+    return { ...common, cx4: null };
+  }
+  const fixed = parts2.map((part) => part.text.toUpperCase().replace(/\s*<<\s*/g, "<<"));
+  for (const entry of byMnemonic.get(mnemonic.toUpperCase()) ?? []) {
+    if (parts2.length !== entry.parts.length || entry.parts.some((token, i) => i !== entry.slot && token !== fixed[i])) {
+      continue;
+    }
+    let value = 0;
+    let scalar3;
+    if (entry.slot >= 0) {
+      const part = parts2[entry.slot];
+      if (entry.field === "register" || entry.field === "gpr") {
+        const reg = /^r(\d{1,2})$/i.exec(part.text);
+        if (reg) {
+          value = Number(reg[1]);
+          if (value > 15) {
+            continue;
+          }
+          if (entry.field === "register") {
+            value += 96;
+          }
+        } else {
+          const selector = /^reg\(\$([\da-f]{1,2})\)$/i.exec(part.text);
+          if (!selector || entry.field === "gpr") {
+            continue;
+          }
+          value = parseInt(selector[1], 16);
+          if (value > entry.mask) {
+            continue;
+          }
+        }
+      } else {
+        const immediate3 = entry.field === "immediate";
+        if (part.text.startsWith("#") !== immediate3) {
+          continue;
+        }
+        const body = immediate3 ? part.text.slice(1).trim() : part.text;
+        if (!body) {
+          continue;
+        }
+        scalar3 = operandScalarSyntax(body, part.start + part.text.indexOf(body));
+      }
+    }
+    return {
+      ...common,
+      cx4: {
+        kind: "cx4-word",
+        base: entry.base,
+        mask: entry.mask,
+        value,
+        ...scalar3 ? { scalar: scalar3 } : {}
+      }
+    };
+  }
+  return { ...common, cx4: null };
+}
+function hasCx4Syntax(operands2) {
+  return "cx4" in operands2 && typeof operands2.cx4 === "object" && operands2.cx4 !== null && "kind" in operands2.cx4 && operands2.cx4.kind === "cx4-word";
+}
+var TypedCx4 = class {
+  /** Word fields retain their link expression until section placement. */
+  supportsRelocatable = true;
+  /** Every supported form occupies exactly two output bytes. */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /** Emit the word chosen by the same form selector used in layout. */
+  encode(frame, context) {
+    return this.run(frame, context) !== 0;
+  }
+  run(frame, context) {
+    const { operands: operands2 } = frame.instruction;
+    if (!hasCx4Syntax(operands2) || !operands2.cx4) {
+      throw frame.error("Unknown Cx4 instruction or operand form.");
+    }
+    const syntax2 = operands2.cx4;
+    const { base, mask, scalar: scalar3 } = syntax2;
+    if (frame.isRelocatable && scalar3) {
+      const field = frame.compileLink(scalar3);
+      return new RelocatableInstruction(frame, context).field(linkBinary("|", linkConstant(base), field), {
+        width: 2,
+        kind: "absolute",
+        checks: [{ expression: field, minimum: 0, maximum: mask }]
+      }).finish("cx4-word");
+    }
+    frame.choose("cx4-word", 2);
+    if (context) {
+      const value = scalar3 ? frame.evaluate(scalar3, "operand").value : syntax2.value;
+      if (!Number.isInteger(value) || value < 0 || value > mask) {
+        throw frame.error("Cx4 operand outside its encoded field.");
+      }
+      context.emission.write2(base | value);
+    }
+    return 2;
+  }
+};
+function decodeCx4Word(word2, pc, p, offset = 0) {
+  if (!Number.isInteger(word2) || word2 < 0 || word2 > 65535) {
+    throw new RangeError("Cx4 opcode must be a 16-bit word.");
+  }
+  if (!Number.isInteger(pc) || pc < 0 || pc > 8388607) {
+    throw new RangeError("Cx4 word PC must fit in 23 bits.");
+  }
+  const entry = highBytes[word2 >>> 8];
+  const value = word2 & (entry?.mask ?? 0);
+  const mnemonic = entry?.mnemonic ?? "DW";
+  let rendered = hex5(value, 2);
+  if (entry?.field === "bit") {
+    rendered = String(value);
+  }
+  if (entry?.field === "gpr") {
+    rendered = "R" + value;
+  }
+  if (entry?.field === "register") {
+    rendered = value >= 96 && value <= 111 ? "R" + (value - 96) : "REG(" + rendered + ")";
+  }
+  const operands2 = entry?.operands.replace("%", rendered) ?? "";
+  const spelling = (mnemonic + " " + operands2).trimEnd();
+  let source2 = spelling;
+  if (!entry) {
+    source2 = "dw " + hex5(word2, 4) + " ; reserved Cx4 word";
+  } else if (word2 & entry.ignored) {
+    source2 = "dw " + hex5(word2, 4) + " ; " + spelling;
+  }
+  let flow = { kind: "fallthrough", fallthrough: true };
+  const references = [];
+  const decodedOperands = [];
+  if (entry?.field === "register" || entry?.field === "gpr") {
+    decodedOperands.push({ kind: "register", register: rendered, value });
+  } else if (entry?.field === "target") {
+    decodedOperands.push({ kind: "address", value });
+  } else if (entry?.field === "bit") {
+    decodedOperands.push({ kind: "bit", value });
+  } else if (entry?.field === "immediate") {
+    decodedOperands.push({ kind: "immediate", value });
+  }
+  if (entry?.field === "target") {
+    const far = Boolean(word2 & 512);
+    const conditional = /^(EQ|GE|MI|VS),/.test(operands2);
+    const call = mnemonic === "JSR";
+    flow = { kind: "jump", fallthrough: false };
+    if (call) {
+      flow = { kind: "call", fallthrough: true };
+    } else if (conditional) {
+      flow = { kind: "conditionalBranch", fallthrough: true };
+    }
+    let bank = p;
+    if (!far) {
+      bank = (pc & 255) === 255 ? void 0 : pc >>> 8;
+    }
+    let reference2 = "jump";
+    if (call) {
+      reference2 = "call";
+    } else if (conditional) {
+      reference2 = "branch";
+    }
+    references.push({
+      kind: reference2,
+      operandIndex: 0,
+      ...bank === void 0 ? { indirect: true } : { address: bank << 8 | value }
+    });
+  } else if (mnemonic === "SKIP") {
+    flow = { kind: "conditionalBranch", fallthrough: true };
+    const targetAddress = (pc & 255) < 254 ? pc + 2 : void 0;
+    decodedOperands.push({ kind: "address", targetAddress });
+    references.push({
+      kind: "branch",
+      operandIndex: 1,
+      ...targetAddress === void 0 ? { indirect: true } : { address: targetAddress }
+    });
+  } else if (mnemonic === "RTS") {
+    flow = { kind: "return", fallthrough: false, indirect: true };
+  } else if (mnemonic === "WAIT") {
+    flow = { kind: "wait", fallthrough: true };
+  } else if (mnemonic === "HALT") {
+    flow = { kind: "stop", fallthrough: false };
+  }
+  const instruction = {
+    architecture: "snes.cx4",
+    specificationId: entry ? "snes.cx4." + entry.base.toString(16) : "snes.cx4.reserved",
+    opcode: word2 & 255,
+    mnemonic,
+    mode: entry?.operands || "implied",
+    offset,
+    logicalAddress: pc,
+    bytes: Uint8Array.of(word2 & 255, word2 >>> 8),
+    size: 2,
+    operands: decodedOperands,
+    references,
+    flow,
+    effects: []
+  };
+  return { instruction, source: source2 };
+}
+var Cx4Decoder = class {
+  /** Report truncated words at the byte boundary without reading past the source. */
+  decode(context) {
+    if (!Number.isInteger(context.offset) || context.offset < 0 || context.offset >= context.source.length) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        offset: context.offset,
+        message: "Cx4 instruction starts outside the byte source."
+      };
+    }
+    const lo = context.source.readByte(context.offset), hi = context.source.readByte(context.offset + 1);
+    if (lo === void 0 || hi === void 0) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: "Incomplete Cx4 cache word.",
+        offset: context.offset,
+        requiredBytes: 2,
+        availableBytes: lo === void 0 ? 0 : 1
+      };
+    }
+    return {
+      kind: "instruction",
+      instruction: decodeCx4Word(
+        lo | hi << 8,
+        context.logicalAddress,
+        context.state?.p,
+        context.offset
+      ).instruction
+    };
+  }
+};
 
 // packages/plugin-snes/src/architectures/superfx-spec.ts
 function isSuperFxAltState(value) {
@@ -52065,7 +52503,7 @@ var SuperFxDecoder = class {
     };
   }
 };
-var hex5 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`;
+var hex7 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2 * 2, "0")}`;
 function formatSuperFxInstruction(instruction) {
   if (instruction.architecture !== "snes.superfx") {
     throw new Error(`Cannot format architecture '${instruction.architecture}' as SuperFX.`);
@@ -52075,7 +52513,7 @@ function formatSuperFxInstruction(instruction) {
   let operands2 = "";
   switch (instruction.mode) {
     case "relative":
-      operands2 = hex5(instruction.operands[0]?.targetAddress ?? 0, 3);
+      operands2 = hex7(instruction.operands[0]?.targetAddress ?? 0, 3);
       break;
     case "register":
       operands2 = registers2[0];
@@ -52087,10 +52525,10 @@ function formatSuperFxInstruction(instruction) {
       operands2 = `#${values[0]}`;
       break;
     case "registerImmediate8":
-      operands2 = `${registers2[0]},#${hex5(values[1], 1)}`;
+      operands2 = `${registers2[0]},#${hex7(values[1], 1)}`;
       break;
     case "registerImmediate16":
-      operands2 = `${registers2[0]},#${hex5(values[1], 2)}`;
+      operands2 = `${registers2[0]},#${hex7(values[1], 2)}`;
       break;
     case "registerRegister":
       operands2 = `${registers2[0]},${registers2[1]}`;
@@ -52103,11 +52541,11 @@ function formatSuperFxInstruction(instruction) {
       break;
     case "registerRamShort":
     case "registerRamAbsolute":
-      operands2 = `${registers2[0]},(${hex5(values[1], 2)})`;
+      operands2 = `${registers2[0]},(${hex7(values[1], 2)})`;
       break;
     case "ramShortRegister":
     case "ramAbsoluteRegister":
-      operands2 = `(${hex5(values[0], 2)}),${registers2[1]}`;
+      operands2 = `(${hex7(values[0], 2)}),${registers2[1]}`;
       break;
   }
   return operands2 ? `${instruction.mnemonic} ${operands2}` : instruction.mnemonic;
@@ -52253,12 +52691,12 @@ function generatedValue(value) {
 function isOperandExpansion(value) {
   return typeof value === "object" && value !== null && "length" in value && typeof value.length === "number" && "value" in value && typeof value.value === "number" && "generated" in value && typeof value.generated === "boolean" && "flattened" in value && typeof value.flattened === "boolean";
 }
-function chooseOperandPreparation(frame, form, parts2) {
+function chooseOperandPreparation(frame, form2, parts2) {
   const state = [];
   for (const part of parts2) {
     state.push(part.length, part.value, part.generated, part.flattened);
   }
-  frame.chooseScalars(form, 0, ...state);
+  frame.chooseScalars(form2, 0, ...state);
 }
 function preparedParts(frame) {
   const state = frame.preparation?.state;
@@ -53248,9 +53686,9 @@ function decimalHexPrefix(value) {
 var moduleRegister = (name4) => name4 === "psw" ? "p" : name4;
 var encodings2 = /* @__PURE__ */ new Map();
 for (const spec of spc700Specifications) {
-  const forms = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
-  forms.set(spec.mode, spec.opcode[0]);
-  encodings2.set(spec.mnemonic, forms);
+  const forms2 = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
+  forms2.set(spec.mode, spec.opcode[0]);
+  encodings2.set(spec.mnemonic, forms2);
 }
 var familySets = /* @__PURE__ */ new Map();
 var families2 = (value, list3) => {
@@ -53336,7 +53774,7 @@ var TypedSpc700 = class {
           mode3 = "parentheses";
         }
       }
-      const hex16 = expanded.generated || part.hexDigits > 0;
+      const hex17 = expanded.generated || part.hexDigits > 0;
       const value = expanded.generated ? expanded.value : part.hexPrefix;
       let register5 = part.register;
       if (s?.kind === "memory" && "kind" in s.address) {
@@ -53348,9 +53786,9 @@ var TypedSpc700 = class {
         register: register5,
         mode: mode3,
         digits,
-        hex: hex16,
+        hex: hex17,
         value,
-        width: hex16 && digits <= 2 ? 1 : 2
+        width: hex17 && digits <= 2 ? 1 : 2
       };
     });
     const a = parts2.at(0), b = parts2.at(1), n = parts2.length;
@@ -54257,16 +54695,16 @@ var TypedSuperFx = class {
       if (emit && parts2.length !== 0) {
         throw frame.error(`${op3} does not take operands`);
       }
-      let size = 1, form = "implied";
+      let size = 1, form2 = "implied";
       if (hasOwn(IMPLIED_OPCODES, op3)) {
         context?.emission.write1(IMPLIED_OPCODES[op3]);
       } else {
         context?.emission.write1(PREFIXED_OPCODES[op3].prefix);
         context?.emission.write1(PREFIXED_OPCODES[op3].opcode);
         size = 2;
-        form = "prefixed";
+        form2 = "prefixed";
       }
-      frame.choose(form, size);
+      frame.choose(form2, size);
       return size;
     }
     const write = (value, width2 = 1) => {
@@ -54276,8 +54714,8 @@ var TypedSuperFx = class {
         context?.emission.write1(value);
       }
     };
-    const choose = (form, size) => {
-      frame.choose(form, size);
+    const choose = (form2, size) => {
+      frame.choose(form2, size);
       return size;
     };
     const range2 = (min, value, max) => {
@@ -54472,7 +54910,7 @@ var TypedSuperFx = class {
   runModule(frame, context) {
     const { mnemonic: op3, parts: parts2 } = superFxSyntax(frame.instruction.operands).superfx;
     const instruction = new RelocatableInstruction(frame, context);
-    const finish = (form) => instruction.finish(form);
+    const finish = (form2) => instruction.finish(form2);
     if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
       if (parts2.length) {
         throw frame.error(`${op3} does not take operands.`);
@@ -58576,7 +59014,7 @@ async function encodeAsepriteDocument(document2, signal) {
           fields2.u32(layer.tileset);
         }
         if (layer.uuid) {
-          fields2.raw(Uint8Array.from(layer.uuid.match(/../g), (hex16) => Number.parseInt(hex16, 16)));
+          fields2.raw(Uint8Array.from(layer.uuid.match(/../g), (hex17) => Number.parseInt(hex17, 16)));
         }
         chunks.push(chunk(8196, fields2.build()));
         if (layer.userData !== void 0) {
@@ -59571,6 +60009,8 @@ function resolveSnesCpuName(name4) {
       return "snes.65816";
     case "spc700":
       return "snes.spc700";
+    case "cx4":
+      return "snes.cx4";
     case "superfx":
       return "snes.superfx";
     default:
@@ -59683,7 +60123,7 @@ function parseSnesDirective(id2, { words }) {
       const architecture = resolveSnesCpuName(name4);
       if (!architecture) {
         throw new Error(
-          `.setcpu "${name4}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx.`
+          `.setcpu "${name4}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx, cx4.`
         );
       }
       return { operation: "cpu", architecture, alias: name4.toLowerCase() };
@@ -60287,7 +60727,7 @@ function createSnesLinkTarget() {
       );
       for (const module of modules) {
         for (const instruction of module.instructions) {
-          if (!["snes.65816", "snes.spc700", "snes.superfx"].includes(instruction.source.architecture)) {
+          if (!["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)) {
             throw new LinkError(
               "snes-architecture",
               "Unsupported processor in SNES object.",
@@ -60596,7 +61036,7 @@ var directiveCatalog2 = [
   {
     keyword: "arch",
     summary: "Select the active CPU architecture.",
-    syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx",
+    syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx|cx4",
     group: "layout",
     operands: [
       op2("65816", "Assemble 65C816 (main SNES CPU) instructions.", "arch 65816"),
@@ -60611,7 +61051,8 @@ var directiveCatalog2 = [
         "Asar-compatible implicit SPC blocks: later org starts a block.",
         "arch spc700-inline"
       ),
-      op2("superfx", "Assemble Super FX / GSU instructions.", "arch superfx")
+      op2("superfx", "Assemble Super FX / GSU instructions.", "arch superfx"),
+      op2("cx4", "Assemble little-endian Hitachi Cx4 instruction words.", "arch cx4")
     ]
   },
   { keyword: "lorom", summary: "Use the LoROM memory mapper.", syntax: "lorom", group: "layout" },
@@ -61127,6 +61568,16 @@ var plugin = definePlugin({
       instructions: spc700Catalog
     });
     context.registerArchitecture({
+      id: "snes.cx4",
+      aliases: ["cx4"],
+      displayName: "Hitachi Cx4",
+      operandGrammar: { version: "1", parse: cachedOperandGrammar(parseCx4Operands) },
+      unknownInstructionBehavior: "throw",
+      createTypedEncoder: () => new TypedCx4(),
+      createDecoder: () => new Cx4Decoder(),
+      instructions: cx4Catalog
+    });
+    context.registerArchitecture({
       id: "snes.superfx",
       operandGrammar: { version: "2", parse: cachedOperandGrammar(parseSuperFxOperands) },
       aliases: ["superfx"],
@@ -61336,7 +61787,7 @@ var plugin = definePlugin({
       aliases: ["snes", "sfc", "snes-65816"],
       displayName: "SNES",
       defaultArchitecture: "snes.65816",
-      architectures: ["snes.65816", "snes.spc700", "snes.superfx"],
+      architectures: ["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"],
       addressSpace: "snes.cpu",
       outputFormat: "snes.sfc-output",
       directiveSets: [
@@ -66415,7 +66866,7 @@ var identifySnesHardwareRegister = (address3) => {
   }
   return void 0;
 };
-var hex7 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
+var hex8 = (value, width2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var SNES_HARDWARE_DEFINES_SOURCE = "defines.asm";
 var snesHardwareDefineRecords = () => {
   const values = [...FIXED_REGISTER_DEFINITIONS, ...FIXED_REGISTER_ALIASES];
@@ -66468,7 +66919,7 @@ var INTERRUPT_STATUS_MASKS = [
   }
 ];
 var renderConstants = (constants2, width2) => constants2.map(
-  ({ symbol, value, description }) => `${symbol} = ${hex7(value, width2)} ; ${description}`
+  ({ symbol, value, description }) => `${symbol} = ${hex8(value, width2)} ; ${description}`
 );
 var renderSnesHardwareDefines = () => {
   const lines = [
@@ -66477,7 +66928,7 @@ var renderSnesHardwareDefines = () => {
     "",
     "; PPU, APU, WRAM, controller, and CPU registers.",
     ...snesHardwareDefineRecords().map(
-      ({ symbol, address: address3, description }) => `${symbol} = ${hex7(address3, 4)} ; ${description}`
+      ({ symbol, address: address3, description }) => `${symbol} = ${hex8(address3, 4)} ; ${description}`
     ),
     "",
     "; Common controller masks (16-bit auto-joypad result).",
@@ -66489,7 +66940,7 @@ var renderSnesHardwareDefines = () => {
     "; MDMAEN/HDMAEN channel masks.",
     ...Array.from(
       { length: 8 },
-      (_, channel) => `DMA_CHANNEL_${channel} = ${hex7(1 << channel, 2)} ; Select DMA/HDMA channel ${channel}.`
+      (_, channel) => `DMA_CHANNEL_${channel} = ${hex8(1 << channel, 2)} ; Select DMA/HDMA channel ${channel}.`
     ),
     ""
   ];
@@ -67192,7 +67643,7 @@ var annotationsFor = (result, runEvidence) => {
 };
 var analyzeSnes65816 = (rom, mapper, options = {}) => {
   const context = createSnesAddressContext(mapper);
-  const decoder5 = new Cpu65816Decoder();
+  const decoder6 = new Cpu65816Decoder();
   const source2 = new Uint8ArrayDecoderSource(rom.bytes());
   const evidenceById = new Map((options.evidence ?? []).map((record7) => [record7.id, record7]));
   const annotations = (options.annotations ?? []).filter(
@@ -67414,7 +67865,7 @@ var analyzeSnes65816 = (rom, mapper, options = {}) => {
             evidence: blocked.evidence
           };
         }
-        const decoded2 = decoder5.decode({
+        const decoded2 = decoder6.decode({
           source: source2,
           offset: identity3.fileOffset,
           logicalAddress: address3,
@@ -67890,6 +68341,58 @@ var importDizRaw = (xml, options = {}) => {
 import * as fs16 from "node:fs";
 import path20 from "node:path";
 
+// packages/plugin-snes/src/disassembler/cx4-runtime-code.ts
+import { createHash as createHash16 } from "node:crypto";
+var CX4_PROGRAM_SPACE = "snes.cx4.program";
+function analyzeCx4RuntimeCode(rom, runtime) {
+  const nodes = /* @__PURE__ */ new Map();
+  for (const sample of runtime) {
+    if (sample.kind !== "runtime-instruction" || sample.architecture !== "snes.cx4" || sample.addressSpace !== CX4_PROGRAM_SPACE || sample.bytes.length !== 2) {
+      continue;
+    }
+    const { cachePage, fillBase, origin0, origin1, generation0, generation1, p } = sample.state;
+    if (typeof p !== "number") {
+      continue;
+    }
+    const incomingState = { cachePage, fillBase, origin0, origin1, generation0, generation1, p };
+    const { instruction } = decodeCx4Word(
+      sample.bytes[0] | sample.bytes[1] << 8,
+      sample.address,
+      p
+    );
+    const backed = typeof origin0 === "number" && origin0 >= 0 && origin0 < 16777215 && origin1 === origin0 + 1 && typeof generation0 === "number" && generation0 > 0 && generation0 === generation1 && rom.readByte(origin0) === sample.bytes[0] && rom.readByte(origin0 + 1) === sample.bytes[1];
+    const id2 = "runtime:code:cx4:" + createHash16("sha256").update(JSON.stringify([sample.evidence, sample.address, sample.bytes, incomingState])).digest("hex").slice(0, 24);
+    if (nodes.has(id2)) {
+      continue;
+    }
+    nodes.set(id2, {
+      id: id2,
+      kind: "cfg-node",
+      address: sample.address,
+      addressSpace: CX4_PROGRAM_SPACE,
+      ...backed ? { fileOffset: origin0 } : {},
+      bytes: sample.bytes,
+      size: 2,
+      opcode: instruction.opcode,
+      mnemonic: instruction.mnemonic,
+      specificationId: instruction.specificationId,
+      mode: instruction.mode,
+      context: [],
+      incomingState,
+      outgoingState: {},
+      effectiveAddresses: instruction.references.map(({ kind, address: address3 }) => ({
+        kind,
+        addressSpace: CX4_PROGRAM_SPACE,
+        ...address3 === void 0 ? { indirect: true } : { address: address3 }
+      })),
+      entryPoint: "captured:" + sample.evidence[0],
+      evidencePath: [id2],
+      evidence: sample.evidence
+    });
+  }
+  return [...nodes.values()];
+}
+
 // packages/plugin-snes/src/disassembler/asset-requirements.ts
 function verifySnesAssetSymbolPlacements(mapping, placements, contentOffset) {
   const assets = new Map(mapping.assets.map((asset) => [asset.outputOffset, asset]));
@@ -68091,7 +68594,7 @@ var isSnesRamMapFile = (value) => {
   }
   return Array.isArray(value.variables) && value.variables.every(isRamMapVariableInput);
 };
-var hex8 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
+var hex9 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
 var cleanText = (value, field) => {
   const cleaned = value.replaceAll(/\s+/g, " ").trim();
   if (!cleaned) {
@@ -68178,7 +68681,7 @@ var validateSnesRamMap = (value) => {
     }
     const address3 = parseAddress(input2.address, memory);
     if (addresses.has(address3)) {
-      throw new Error(`Duplicate RAM-map address '${hex8(address3)}'. Combine aliases in one entry.`);
+      throw new Error(`Duplicate RAM-map address '${hex9(address3)}'. Combine aliases in one entry.`);
     }
     addresses.add(address3);
     const size = input2.size ?? 1;
@@ -68234,7 +68737,7 @@ var validateSnesRamMap = (value) => {
     const current = sorted2[index];
     if (current.address < previous.address + previous.size) {
       throw new Error(
-        `RAM-map variables '${previous.name}' and '${current.name}' overlap at ${hex8(current.address)}.`
+        `RAM-map variables '${previous.name}' and '${current.name}' overlap at ${hex9(current.address)}.`
       );
     }
   }
@@ -68324,7 +68827,7 @@ var renderSnesRamDefines = (variables, options = {}) => {
       const sentence = /[!.?]$/.test(comment2) ? comment2 : `${comment2}.`;
       return [
         ...index > 0 && variables[index - 1]?.category !== variable.category ? [""] : [],
-        `${variable.name} = ${hex8(variable.address)} ; ${sentence}`
+        `${variable.name} = ${hex9(variable.address)} ; ${sentence}`
       ];
     }),
     ""
@@ -68511,127 +69014,6 @@ var wrapAssemblyComments = (source2, width2) => mapAssemblyCommentProse(source2,
   }
   return wrapped;
 });
-
-// packages/plugin-snes/src/disassembler/spc700-address-space.ts
-import { createHash as createHash16 } from "node:crypto";
-var SPC700_ARAM_ADDRESS_SPACE = "snes.spc700.aram";
-var SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR = Object.freeze({
-  id: SPC700_ARAM_ADDRESS_SPACE,
-  name: "SPC700 ARAM",
-  addressBits: 16,
-  kind: "memory"
-});
-var Spc700AramImage = class {
-  /** First 16-bit ARAM address represented by the image. */
-  loadAddress;
-  /** Lowercase hex SHA-256 of the image bytes, fixed at construction. */
-  contentSha256;
-  #bytes;
-  /**
-   * Copies the bytes and validates that they fit contiguously below `$10000`.
-   * @param bytes Contiguous bytes copied into the image.
-   * @param [loadAddress] First 16-bit ARAM address represented by `bytes`.
-   */
-  constructor(bytes3, loadAddress = 0) {
-    if (!Number.isInteger(loadAddress) || loadAddress < 0 || loadAddress > 65535) {
-      throw new Error("SPC700 ARAM loadAddress must be a 16-bit unsigned integer.");
-    }
-    if (bytes3.length > 65536 || loadAddress + bytes3.length > 65536) {
-      throw new Error("SPC700 ARAM images must fit contiguously within the 16-bit address space.");
-    }
-    this.#bytes = Uint8Array.from(bytes3);
-    this.loadAddress = loadAddress;
-    this.contentSha256 = createHash16("sha256").update(this.#bytes).digest("hex");
-  }
-  /**
-   * Number of represented ARAM bytes.
-   * @returns Backing-image length.
-   */
-  get length() {
-    return this.#bytes.length;
-  }
-  /**
-   * Returns a defensive copy of the represented bytes.
-   * @returns Copied image bytes.
-   */
-  bytes() {
-    return this.#bytes.slice();
-  }
-  /**
-   * Reads one byte by 16-bit ARAM address.
-   * @param address SPC700 memory address.
-   * @returns Byte value, or `undefined` outside the image.
-   */
-  readByte(address3) {
-    const identity3 = this.identifyAddress(address3);
-    return identity3 ? this.#bytes[identity3.imageOffset] : void 0;
-  }
-  /**
-   * Maps a represented ARAM address to its backing-image offset.
-   * @param address SPC700 memory address.
-   * @returns Address identity when represented.
-   */
-  identifyAddress(address3) {
-    if (!Number.isInteger(address3) || address3 < this.loadAddress) {
-      return void 0;
-    }
-    const imageOffset = address3 - this.loadAddress;
-    if (address3 > 65535 || imageOffset >= this.length) {
-      return void 0;
-    }
-    return { addressSpace: SPC700_ARAM_ADDRESS_SPACE, address: address3, imageOffset };
-  }
-  /**
-   * Maps a backing-image offset to its 16-bit ARAM address.
-   * @param imageOffset Offset in the contiguous backing image.
-   * @returns Address identity when represented.
-   */
-  identifyOffset(imageOffset) {
-    if (!Number.isInteger(imageOffset) || imageOffset < 0 || imageOffset >= this.length) {
-      return void 0;
-    }
-    return {
-      addressSpace: SPC700_ARAM_ADDRESS_SPACE,
-      address: this.loadAddress + imageOffset,
-      imageOffset
-    };
-  }
-};
-
-// packages/plugin-snes/src/disassembler/spc700-source.ts
-var decoder2 = new Spc700Decoder();
-function spc700Source(bytes3, node, targetLabel) {
-  if (bytes3.length !== node.size || bytes3[0] !== node.opcode) return;
-  const capturedPage = node.incomingState.directPage;
-  const observed = !node.id.startsWith("static:spc700:upload:");
-  if (observed && capturedPage !== 0 && capturedPage !== 256) return;
-  const pages = observed ? [Number(capturedPage)] : [0, 256];
-  const source2 = new Uint8ArrayDecoderSource(bytes3);
-  let verified;
-  for (const directPage of pages) {
-    const decoded2 = decoder2.decode({
-      source: source2,
-      offset: 0,
-      logicalAddress: node.address,
-      state: { directPage }
-    });
-    if (decoded2.kind !== "instruction" || decoded2.instruction.size !== bytes3.length || decoded2.instruction.specificationId !== node.specificationId)
-      return;
-    const instruction = decoded2.instruction;
-    let line = formatSpc700Instruction(instruction);
-    const target = instruction.references.find(
-      (ref) => ref.kind === "branch" || ref.kind === "call" || ref.kind === "jump"
-    )?.address;
-    if (target !== void 0) {
-      const operand = "$" + target.toString(16).toUpperCase().padStart(4, "0");
-      const name4 = targetLabel(target);
-      if (name4 && line.endsWith(operand)) line = line.slice(0, -operand.length) + name4;
-    }
-    if (verified !== void 0 && verified !== line) return;
-    verified = line;
-  }
-  return verified;
-}
 
 // packages/plugin-snes/src/disassembler/struct-expressions.ts
 var checked = (value, expression2) => {
@@ -68939,7 +69321,7 @@ var text = (value) => {
   }
   return value.replaceAll(/\s+/g, " ").trim();
 };
-var hex9 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex10 = (value) => `$${value.toString(16).toUpperCase()}`;
 var validateSnesStructInstructionUses = (value, structures, bindings, constants2 = []) => {
   if (value === void 0) {
     return [];
@@ -68957,7 +69339,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
       const entry = record4(input2);
       const address3 = integer6(entry.address, 0, 16777215);
       if (addresses.has(address3)) {
-        throw new Error(`Duplicate struct instruction use at ${hex9(address3)}.`);
+        throw new Error(`Duplicate struct instruction use at ${hex10(address3)}.`);
       }
       addresses.add(address3);
       if (!Array.isArray(entry.expectedBytes) || entry.expectedBytes.length < 1 || entry.expectedBytes.length > 4) {
@@ -69057,7 +69439,7 @@ var validateSnesStructInstructionUses = (value, structures, bindings, constants2
       };
     } catch (error) {
       const address3 = isRecord29(input2) ? input2.address : void 0;
-      const location2 = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex9(address3)}` : "";
+      const location2 = typeof address3 === "number" && Number.isSafeInteger(address3) ? ` at CPU ${hex10(address3)}` : "";
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`instructionUses[${index}]${location2}: ${detail}`, { cause: error });
     }
@@ -69072,14 +69454,14 @@ var indexSnesStructInstructionUses = (uses, rom, toFileOffset2) => {
     const offset = toFileOffset2(use.address);
     const last = toFileOffset2(use.address + use.expectedBytes.length - 1);
     if (offset === void 0 || offset < 0 || last !== offset + use.expectedBytes.length - 1) {
-      throw new Error(`Struct instruction use at ${hex9(use.address)} is not contiguous ROM.`);
+      throw new Error(`Struct instruction use at ${hex10(use.address)} is not contiguous ROM.`);
     }
     if (result.has(offset)) {
-      throw new Error(`Aliased struct instruction uses at ROM ${hex9(offset)}.`);
+      throw new Error(`Aliased struct instruction uses at ROM ${hex10(offset)}.`);
     }
     const bytes3 = rom.read(offset, use.expectedBytes.length);
     if (!bytes3 || use.expectedBytes.some((byte, index) => byte !== bytes3[index])) {
-      throw new Error(`Stale struct instruction bytes at ${hex9(use.address)}.`);
+      throw new Error(`Stale struct instruction bytes at ${hex10(use.address)}.`);
     }
     for (const observation of use.observations) {
       if (observation.romSha256 !== rom.identity.contentSha256) {
@@ -69093,18 +69475,18 @@ var indexSnesStructInstructionUses = (uses, rom, toFileOffset2) => {
 var applySnesStructInstructionOperand = (instruction, source2, use) => {
   if (instruction.size !== use.expectedBytes.length || use.expectedBytes.some((byte, index) => instruction.bytes[index] !== byte)) {
     throw new Error(
-      `Struct instruction use at ${hex9(use.address)} does not match the decoded instruction.`
+      `Struct instruction use at ${hex10(use.address)} does not match the decoded instruction.`
     );
   }
   if (use.observations.length && !instruction.references.some(({ kind }) => kind === "data" || kind === "pointer")) {
-    throw new Error(`Struct observations at ${hex9(use.address)} require a memory operand.`);
+    throw new Error(`Struct observations at ${hex10(use.address)} require a memory operand.`);
   }
   if (use.stackOperand) {
     const operand2 = instruction.operands[0];
     const indirect = instruction.mode === "stackRelativeIndirectIndexedY";
     if (instruction.mode !== "stackRelative" && !indirect || instruction.operands.length !== 1 || operand2.kind !== "address" || operand2.width !== 1 || operand2.value !== use.stackOperand.value) {
       throw new Error(
-        `Struct stackOperand '${use.stackOperand.expression}' does not match the encoded stack displacement at ${hex9(use.address)}.`
+        `Struct stackOperand '${use.stackOperand.expression}' does not match the encoded stack displacement at ${hex10(use.address)}.`
       );
     }
     if (indirect) {
@@ -69132,7 +69514,7 @@ var applySnesStructInstructionOperand = (instruction, source2, use) => {
     const operand2 = instruction.operands.length > 0 ? instruction.operands[0] : void 0;
     if (!mode3 || instruction.operands.length !== 1 || operand2?.kind !== "address" || operand2.width !== mode3[0] || operand2.value !== use.memoryOperand.value || !instruction.references.some(({ kind }) => kind === "data" || kind === "pointer")) {
       throw new Error(
-        `Struct memoryOperand '${use.memoryOperand.expression}' does not match the encoded memory address at ${hex9(use.address)}.`
+        `Struct memoryOperand '${use.memoryOperand.expression}' does not match the encoded memory address at ${hex10(use.address)}.`
       );
     }
     const width2 = ["", "b", "w", "l"][mode3[0]];
@@ -69145,7 +69527,7 @@ var applySnesStructInstructionOperand = (instruction, source2, use) => {
   const statusMask = instruction.mode === "signature" && ["REP", "SEP"].includes(instruction.mnemonic);
   if (instruction.mode !== "immediate" && !statusMask || instruction.operands.length !== 1 || operand?.width !== 1 && operand?.width !== 2 || operand.value !== use.operand.value || use.operand.value >= 2 ** (operand.width * 8)) {
     throw new Error(
-      `Struct operand '${use.operand.expression}' does not match the encoded immediate at ${hex9(use.address)}.`
+      `Struct operand '${use.operand.expression}' does not match the encoded immediate at ${hex10(use.address)}.`
     );
   }
   if (statusMask) {
@@ -69165,7 +69547,7 @@ var SNES_STRUCT_MAP_SOURCE = "struct-map.json";
 var SNES_STRUCT_DEFINES_SOURCE = "structs.asm";
 var widths = { db: 1, dw: 2, dl: 3, dd: 4 };
 var fieldType = (field) => field.type ?? (["", "db", "dw", "dl", "dd"][field.size] || `db[${field.size}]`);
-var hex10 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex11 = (value) => `$${value.toString(16).toUpperCase()}`;
 var comment = (value) => value.replaceAll(/\s+/g, " ").trim();
 var isRecord30 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isStringList2 = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
@@ -69421,20 +69803,20 @@ var renderSnesStructDefines = (map) => {
     ""
   ];
   for (const constant of map.constants ?? []) {
-    lines.push(`; ${constant.description}`, `${constant.name} = ${hex10(constant.value)}`, "");
+    lines.push(`; ${constant.description}`, `${constant.name} = ${hex11(constant.value)}`, "");
   }
   const render = (name4, base, structure, detail, reuse) => {
-    lines.push(`; ${name4}: ${hex10(structure.size)} bytes per record.`);
+    lines.push(`; ${name4}: ${hex11(structure.size)} bytes per record.`);
     for (const note of detail) {
       lines.push(`; ${note}`);
     }
     if (reuse) {
-      lines.push(`struct ${name4} ${hex10(base)} using ${reuse.layout}`);
+      lines.push(`struct ${name4} ${hex11(base)} using ${reuse.layout}`);
     } else {
-      lines.push(`struct ${name4} ${hex10(base)}`);
+      lines.push(`struct ${name4} ${hex11(base)}`);
       for (const field of completeFields(structure)) {
         lines.push(
-          `  .${field.name}: ${fieldType(field)} ; +${hex10(field.offset)}${field.description ? ` ${field.description}` : ""}`
+          `  .${field.name}: ${fieldType(field)} ; +${hex11(field.offset)}${field.description ? ` ${field.description}` : ""}`
         );
       }
     }
@@ -69476,7 +69858,7 @@ var indexSnesStructFields = (map, indexed = false) => {
         const expression2 = fieldExpression(binding, index, field);
         for (let offset = 0; offset < field.size; offset++) {
           const address3 = binding.address + index * binding.structure.size + field.offset + offset;
-          result.set(address3, offset === 0 ? expression2 : `(${expression2} + ${hex10(offset)})`);
+          result.set(address3, offset === 0 ? expression2 : `(${expression2} + ${hex11(offset)})`);
         }
       }
     }
@@ -69492,7 +69874,7 @@ var indexSnesStructFields = (map, indexed = false) => {
           const expression2 = `${binding.name}.${field.name}`;
           result.set(
             base + field.offset + offset,
-            offset === 0 ? expression2 : `(${expression2} + ${hex10(offset)})`
+            offset === 0 ? expression2 : `(${expression2} + ${hex11(offset)})`
           );
         }
       }
@@ -69559,7 +69941,7 @@ var renderSnesStructInitializerFields = (record7, bytes3) => {
 };
 var renderSnesStructData = (field, start, bytes3) => {
   const offset = start - field.start;
-  const expression2 = offset === 0 ? field.expression : `${field.expression} + ${hex10(offset)}`;
+  const expression2 = offset === 0 ? field.expression : `${field.expression} + ${hex11(offset)}`;
   const width2 = offset === 0 && bytes3.length === field.end - field.start && bytes3.length <= 4 ? bytes3.length : 1;
   const values = [];
   for (let index = 0; index < bytes3.length; index += width2) {
@@ -69577,8 +69959,129 @@ var renderSnesStructData = (field, start, bytes3) => {
   ];
 };
 
-// packages/plugin-snes/src/disassembler/superfx-runtime-code.ts
+// packages/plugin-snes/src/disassembler/spc700-address-space.ts
 import { createHash as createHash17 } from "node:crypto";
+var SPC700_ARAM_ADDRESS_SPACE = "snes.spc700.aram";
+var SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR = Object.freeze({
+  id: SPC700_ARAM_ADDRESS_SPACE,
+  name: "SPC700 ARAM",
+  addressBits: 16,
+  kind: "memory"
+});
+var Spc700AramImage = class {
+  /** First 16-bit ARAM address represented by the image. */
+  loadAddress;
+  /** Lowercase hex SHA-256 of the image bytes, fixed at construction. */
+  contentSha256;
+  #bytes;
+  /**
+   * Copies the bytes and validates that they fit contiguously below `$10000`.
+   * @param bytes Contiguous bytes copied into the image.
+   * @param [loadAddress] First 16-bit ARAM address represented by `bytes`.
+   */
+  constructor(bytes3, loadAddress = 0) {
+    if (!Number.isInteger(loadAddress) || loadAddress < 0 || loadAddress > 65535) {
+      throw new Error("SPC700 ARAM loadAddress must be a 16-bit unsigned integer.");
+    }
+    if (bytes3.length > 65536 || loadAddress + bytes3.length > 65536) {
+      throw new Error("SPC700 ARAM images must fit contiguously within the 16-bit address space.");
+    }
+    this.#bytes = Uint8Array.from(bytes3);
+    this.loadAddress = loadAddress;
+    this.contentSha256 = createHash17("sha256").update(this.#bytes).digest("hex");
+  }
+  /**
+   * Number of represented ARAM bytes.
+   * @returns Backing-image length.
+   */
+  get length() {
+    return this.#bytes.length;
+  }
+  /**
+   * Returns a defensive copy of the represented bytes.
+   * @returns Copied image bytes.
+   */
+  bytes() {
+    return this.#bytes.slice();
+  }
+  /**
+   * Reads one byte by 16-bit ARAM address.
+   * @param address SPC700 memory address.
+   * @returns Byte value, or `undefined` outside the image.
+   */
+  readByte(address3) {
+    const identity3 = this.identifyAddress(address3);
+    return identity3 ? this.#bytes[identity3.imageOffset] : void 0;
+  }
+  /**
+   * Maps a represented ARAM address to its backing-image offset.
+   * @param address SPC700 memory address.
+   * @returns Address identity when represented.
+   */
+  identifyAddress(address3) {
+    if (!Number.isInteger(address3) || address3 < this.loadAddress) {
+      return void 0;
+    }
+    const imageOffset = address3 - this.loadAddress;
+    if (address3 > 65535 || imageOffset >= this.length) {
+      return void 0;
+    }
+    return { addressSpace: SPC700_ARAM_ADDRESS_SPACE, address: address3, imageOffset };
+  }
+  /**
+   * Maps a backing-image offset to its 16-bit ARAM address.
+   * @param imageOffset Offset in the contiguous backing image.
+   * @returns Address identity when represented.
+   */
+  identifyOffset(imageOffset) {
+    if (!Number.isInteger(imageOffset) || imageOffset < 0 || imageOffset >= this.length) {
+      return void 0;
+    }
+    return {
+      addressSpace: SPC700_ARAM_ADDRESS_SPACE,
+      address: this.loadAddress + imageOffset,
+      imageOffset
+    };
+  }
+};
+
+// packages/plugin-snes/src/disassembler/spc700-source.ts
+var decoder2 = new Spc700Decoder();
+function spc700Source(bytes3, node, targetLabel) {
+  if (bytes3.length !== node.size || bytes3[0] !== node.opcode) return;
+  const capturedPage = node.incomingState.directPage;
+  const observed = !node.id.startsWith("static:spc700:upload:");
+  if (observed && capturedPage !== 0 && capturedPage !== 256) return;
+  const pages = observed ? [Number(capturedPage)] : [0, 256];
+  const source2 = new Uint8ArrayDecoderSource(bytes3);
+  let verified;
+  for (const directPage of pages) {
+    const decoded2 = decoder2.decode({
+      source: source2,
+      offset: 0,
+      logicalAddress: node.address,
+      state: { directPage }
+    });
+    if (decoded2.kind !== "instruction" || decoded2.instruction.size !== bytes3.length || decoded2.instruction.specificationId !== node.specificationId)
+      return;
+    const instruction = decoded2.instruction;
+    let line = formatSpc700Instruction(instruction);
+    const target = instruction.references.find(
+      (ref) => ref.kind === "branch" || ref.kind === "call" || ref.kind === "jump"
+    )?.address;
+    if (target !== void 0) {
+      const operand = "$" + target.toString(16).toUpperCase().padStart(4, "0");
+      const name4 = targetLabel(target);
+      if (name4 && line.endsWith(operand)) line = line.slice(0, -operand.length) + name4;
+    }
+    if (verified !== void 0 && verified !== line) return;
+    verified = line;
+  }
+  return verified;
+}
+
+// packages/plugin-snes/src/disassembler/superfx-runtime-code.ts
+import { createHash as createHash18 } from "node:crypto";
 var decoder3 = new SuperFxDecoder();
 function decodeCapturedSuperFx(bytes3, address3, state) {
   const { alt, sourceRegister, destinationRegister } = state;
@@ -69623,7 +70126,7 @@ function analyzeSuperFxRuntimeCode(rom, runtime) {
     const origins = sample.bytes.map((_, i) => sample.state["origin" + i]);
     const start = origins[0];
     const backed = typeof start === "number" && start >= 0 && start + sample.bytes.length <= original.length && sample.bytes.every((value, i) => origins[i] === start + i && original[start + i] === value);
-    const variant = createHash17("sha256").update(JSON.stringify([sample.address, sample.bytes, incomingState, origins])).digest("hex").slice(0, 24);
+    const variant = createHash18("sha256").update(JSON.stringify([sample.address, sample.bytes, incomingState, origins])).digest("hex").slice(0, 24);
     const id2 = "runtime:code:gsu:" + variant;
     const previous = nodes.get(id2);
     if (previous) {
@@ -69769,10 +70272,10 @@ var renderFlowLabel = (source2, flow, name4, labelAddress) => {
     operand = `(${name4} & $FFFF)`;
   } else if (flow.mode === "absoluteLong" && flow.address !== labelAddress) {
     if ((flow.address & 65535) === (labelAddress & 65535)) {
-      operand = `((${name4} & $FFFF) | ${hex11(flow.address & 16711680, 6)})`;
+      operand = `((${name4} & $FFFF) | ${hex12(flow.address & 16711680, 6)})`;
     } else {
       const delta = flow.address - labelAddress;
-      operand = `(${name4} ${delta < 0 ? "-" : "+"} ${hex11(Math.abs(delta), 6)})`;
+      operand = `(${name4} ${delta < 0 ? "-" : "+"} ${hex12(Math.abs(delta), 6)})`;
     }
   }
   return `${source2.slice(0, source2.indexOf(" "))} ${operand}`;
@@ -69945,7 +70448,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     }
     if (span.instruction || span.structured || span.structField || span.structRecord) {
       throw new Error(
-        `Asset include boundary at ROM offset ${hex11(offset)} splits typed data or code.`
+        `Asset include boundary at ROM offset ${hex12(offset)} splits typed data or code.`
       );
     }
     spans.splice(index, 1, { ...span, end: offset }, { ...span, start: offset });
@@ -69960,7 +70463,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
     }
     if (spans[index]?.start !== entry.start || Math.floor(entry.start / bankSize) !== Math.floor((entry.end - 1) / bankSize)) {
       throw new Error(
-        `Asset include at ROM offset ${hex11(entry.start)} does not start on one bank-local span.`
+        `Asset include at ROM offset ${hex12(entry.start)} does not start on one bank-local span.`
       );
     }
     let end = entry.start;
@@ -69992,7 +70495,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       }
       if (span.start !== end || span.end > entry.end || span.instruction || span.structured || !atStart && remainingMetadata.some((line) => line.name)) {
         throw new Error(
-          `Asset include at ROM offset ${hex11(entry.start)} conflicts with exported data or metadata.`
+          `Asset include at ROM offset ${hex12(entry.start)} conflicts with exported data or metadata.`
         );
       }
       if (atStart && assetSymbols.size) {
@@ -70009,7 +70512,7 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
       index++;
     }
     if (end !== entry.end) {
-      throw new Error(`Asset include at ROM offset ${hex11(entry.start)} has no exact end boundary.`);
+      throw new Error(`Asset include at ROM offset ${hex12(entry.start)} has no exact end boundary.`);
     }
     result.push({
       start: entry.start,
@@ -70029,8 +70532,8 @@ var applyAssetIncludes = (planned, map, metadata, bankSize) => {
   }
   return result;
 };
-var hex11 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
-var byteList2 = (bytes3) => [...bytes3].map((byte) => hex11(byte, 2)).join(", ");
+var hex12 = (value, width2 = 6) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
+var byteList2 = (bytes3) => [...bytes3].map((byte) => hex12(byte, 2)).join(", ");
 var asciiString = (bytes3) => {
   if (![...bytes3].every((byte) => byte >= 32 && byte <= 126)) {
     return void 0;
@@ -70067,7 +70570,7 @@ var wordField = (start, value, symbol, comment2, role = "snes-header") => ({
   start,
   end: start + 2,
   role,
-  lines: [`${symbol}:`, `  dw ${hex11(value, 4)} ; ${comment2}`]
+  lines: [`${symbol}:`, `  dw ${hex12(value, 4)} ; ${comment2}`]
 });
 var asciiComment = (value) => `"${value.replaceAll('"', '\\"')}"`;
 var structuredRomLayout = (rom, mapper) => {
@@ -70192,7 +70695,7 @@ var structuredRomLayout = (rom, mapper) => {
     if (vector2.state && vector2.targetAddress === void 0) {
       comment2 = `${mode3} ${vector2.name} vector is unpopulated.`;
     } else if (vector2.state) {
-      comment2 = `${mode3} ${vector2.name} handler. Target bank is forced to $00 -> ${hex11(vector2.targetAddress, 6)}.`;
+      comment2 = `${mode3} ${vector2.name} handler. Target bank is forced to $00 -> ${hex12(vector2.targetAddress, 6)}.`;
     }
     fields2.push(wordField(vector2.fileOffset, vector2.value, vector2.symbol, comment2, "vectors"));
   }
@@ -70282,7 +70785,7 @@ var formatSnes65816SourceInstruction = (instruction, ramVariables, sourceAddress
       symbolic = `(${variableExpression} & $FFFF)`;
       const encodedBank = rawValue & 16711680;
       if (encodedBank !== 0) {
-        symbolic += ` | ${hex11(encodedBank, 6)}`;
+        symbolic += ` | ${hex12(encodedBank, 6)}`;
       }
     } else if (rawWidth !== 3) {
       symbolic = `${variableExpression} & ${rawWidth === 1 ? "$FF" : "$FFFF"}`;
@@ -70473,7 +70976,7 @@ var rejectedByAnnotation = (node, annotations, runtimeEvidence, hasReviewedExten
   );
 };
 var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables, structure, sourceLabels, structFields, indexedStructFields, instructionGroups, instructionUses) => {
-  const decoder5 = new Cpu65816Decoder();
+  const decoder6 = new Cpu65816Decoder();
   const source2 = new Uint8ArrayDecoderSource(rom.bytes());
   const runtimeEvidence = new Set(
     shards.evidence.filter((record7) => record7.source === "runtime").map((record7) => record7.id)
@@ -70601,8 +71104,11 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       }
       continue;
     }
-    if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
-      if (group.length !== records.length || records.some((node) => node.addressSpace !== "snes.superfx.bus")) {
+    const cx4 = group.some((node) => node.addressSpace === CX4_PROGRAM_SPACE);
+    if (cx4 || group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+      let processorSpace = "snes.superfx.bus";
+      if (cx4) processorSpace = CX4_PROGRAM_SPACE;
+      if (group.length !== records.length || records.some((node) => node.addressSpace !== processorSpace)) {
         continue;
       }
       const first2 = records[0];
@@ -70614,26 +71120,33 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
         if (node.size !== first2.size) {
           return void 0;
         }
+        if (cx4) {
+          if (bytes3.length !== 2) return void 0;
+          const decoded3 = decodeCx4Word(bytes3[0] | bytes3[1] << 8, node.address);
+          if (decoded3.instruction.specificationId !== node.specificationId) return void 0;
+          return decoded3.source;
+        }
         const decoded2 = decodeCapturedSuperFx(bytes3, node.address, node.incomingState);
         if (!decoded2 || decoded2.specificationId !== node.specificationId || decoded2.opcode !== node.opcode) {
           return void 0;
         }
         if (decoded2.mode === "relative") {
-          return decoded2.mnemonic + " " + hex11(bytes3[1], 2);
+          return decoded2.mnemonic + " " + hex12(bytes3[1], 2);
         }
         const mnemonic = formatSuperFxInstruction(decoded2);
         if (node.incomingState.alt !== 0) {
-          return "db " + [...bytes3].map((byte) => hex11(byte, 2)).join(",") + " ; " + mnemonic;
+          return "db " + [...bytes3].map((byte) => hex12(byte, 2)).join(",") + " ; " + mnemonic;
         }
         return mnemonic;
       });
       const line = spellings[0];
       if (line && spellings.every((spelling) => spelling === line)) {
+        const cartridgeArchitecture = cx4 ? "cx4" : "superfx";
         candidates.set(offset, {
           nativeAddress: first2.address,
           start: offset,
           end: offset + first2.size,
-          superFx: true,
+          cartridgeArchitecture,
           source: line,
           nodeIds: records.map((entry) => entry.id)
         });
@@ -70666,7 +71179,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
     const dynamicMap = mapper === "sa1rom" || mapper === "bigsa1rom";
     const variants = records.toSorted((left, right) => left.id.localeCompare(right.id)).map((record7) => {
       const state = decodeState(record7.incomingState);
-      const result = decoder5.decode({ source: source2, offset, logicalAddress: record7.address, state });
+      const result = decoder6.decode({ source: source2, offset, logicalAddress: record7.address, state });
       if (result.kind !== "instruction" || result.instruction.size !== record7.size || result.instruction.opcode !== record7.opcode || result.instruction.specificationId !== record7.specificationId) {
         return void 0;
       }
@@ -70767,7 +71280,7 @@ var planInstructions = (rom, mapper, shards, metadata, annotations, ramVariables
       continue;
     }
     const state = opcode.state;
-    const result = decoder5.decode({
+    const result = decoder6.decode({
       source: source2,
       offset,
       logicalAddress: sourceAddress,
@@ -70873,7 +71386,7 @@ var planSpans = (rom, mapper, shards, instructions, metadata, annotations, struc
   for (const [offset, instruction] of instructions) {
     if (structIndex.overlapping(offset, instruction.end).length > 0) {
       throw new Error(
-        `ROM struct overlaps decoded code at ${hex11(offset)}. Resolve the conflicting evidence before export.`
+        `ROM struct overlaps decoded code at ${hex12(offset)}. Resolve the conflicting evidence before export.`
       );
     }
     cuts.add(offset);
@@ -71096,7 +71609,7 @@ var planSnes65816Source = (project, rom, directory, options) => {
   for (const [offset, use] of instructionUses ?? []) {
     if (!instructions.has(offset)) {
       throw new Error(
-        `Struct instruction use at ${hex11(use.address)} requires an accepted instruction.`
+        `Struct instruction use at ${hex12(use.address)} requires an accepted instruction.`
       );
     }
   }
@@ -71331,7 +71844,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
     for (const [spanIndex, span] of bankSpans.entries()) {
       const address3 = snesRomAddressSpace.fromOutputOffset(span.start, context);
       if (address3 < 0) {
-        throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex11(span.start)}.`);
+        throw new Error(`Mapper '${mapper}' cannot represent ROM offset ${hex12(span.start)}.`);
       }
       const spanMetadata = span.assetStartMetadata ?? metadata.get(span.start);
       const metadataIndent = span.structRecord ? "" : "  ";
@@ -71358,20 +71871,20 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
         }
       }
       const spcAddress = span.instruction?.spcAddress;
-      if (nextSpcAddress !== void 0 && (spcAddress !== nextSpcAddress || nextAddress !== address3 || named.length)) {
+      if (nextSpcAddress !== void 0 && (spcAddress !== nextSpcAddress || nextAddress !== address3 || named.length > 0)) {
         lines.push("base off");
         nextSpcAddress = void 0;
       }
       let desired = "65816";
       if (spcAddress !== void 0) desired = "spc700";
-      else if (span.instruction?.superFx) desired = "superfx";
+      else if (span.instruction?.cartridgeArchitecture) desired = span.instruction.cartridgeArchitecture;
       if (architecture !== desired) {
         lines.push("arch " + desired);
         architecture = desired;
       }
       if (nextAddress !== address3) {
         if (!options.module) {
-          lines.push("", `org ${hex11(address3)}`);
+          lines.push("", `org ${hex12(address3)}`);
         } else if (nextAddress !== void 0) {
           throw new Error(
             "Relocatable source spans must explicitly retain every intervening byte."
@@ -71387,7 +71900,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
         }
       }
       if (spcAddress !== void 0) {
-        if (nextSpcAddress === void 0) lines.push("base " + hex11(spcAddress, 4));
+        if (nextSpcAddress === void 0) lines.push("base " + hex12(spcAddress, 4));
         nextSpcAddress = spcAddress + span.end - span.start;
       }
       for (const line of logical) {
@@ -71419,7 +71932,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
             let name4 = emittedLabels.get(targetOffset);
             if (!name4 && field) {
               const displacement = targetOffset - field.start;
-              name4 = displacement ? `(${field.expression} + ${hex11(displacement, 1)})` : field.expression;
+              name4 = displacement ? `(${field.expression} + ${hex12(displacement, 1)})` : field.expression;
             }
             if (name4) {
               const labelAddress = snesRomAddressSpace.fromOutputOffset(targetOffset, context);
@@ -71446,7 +71959,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
         for (const annotation of span.assetInteriorComments ?? []) {
           const rendered = formatComments(renderedMetadata(annotation.lines).join("\n"));
           if (rendered.split("\n").some((line) => /;\s*\S/.test(line))) {
-            lines.push(`  ; At asset offset ${hex11(annotation.offset - span.start)}:`, rendered);
+            lines.push(`  ; At asset offset ${hex12(annotation.offset - span.start)}:`, rendered);
           }
         }
         if (span.nativeAssembly) {
@@ -71454,10 +71967,10 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
           lines.push(
             `${anchor}:`,
             span.inlineAssembly?.trimEnd() ?? `  ${span.assetInclude}`,
-            `  assert pc() - ${anchor} == ${hex11(span.end - span.start)}`
+            `  assert pc() - ${anchor} == ${hex12(span.end - span.start)}`
           );
           for (const [name4, offset] of span.assetSymbols ?? []) {
-            lines.push(`  assert ${name4} - ${anchor} == ${hex11(offset)}`);
+            lines.push(`  assert ${name4} - ${anchor} == ${hex12(offset)}`);
           }
         } else {
           lines.push(`  ${span.assetInclude}`);
@@ -71585,7 +72098,7 @@ var emitSnes65816Source = (project, rom, directory, options, plan2) => {
             const block = Math.floor(offset / blockSize) * blockSize;
             const end = Math.min(span.end, block + blockSize);
             const name4 = `assets/raw/${block.toString(16).padStart(6, "0")}.bin`;
-            lines.push(`  incbin "../${name4}":${hex11(offset - block, 4)}..${hex11(end - block, 4)}`);
+            lines.push(`  incbin "../${name4}":${hex12(offset - block, 4)}..${hex12(end - block, 4)}`);
             offset = end;
           }
           spans.push({
@@ -72361,13 +72874,13 @@ function readSourceInputSnapshot(bytes3) {
 }
 
 // packages/disassembler/src/source-project/pins.ts
-import { createHash as createHash18 } from "node:crypto";
+import { createHash as createHash19 } from "node:crypto";
 import fs19 from "node:fs";
 import path23 from "node:path";
 function isRecord31(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-var ownerId2 = (gitDirectory) => createHash18("sha256").update(gitDirectory).digest("hex").slice(0, 24);
+var ownerId2 = (gitDirectory) => createHash19("sha256").update(gitDirectory).digest("hex").slice(0, 24);
 async function registry4(repository) {
   const common = (await sourceGit(repository.root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).stdout.toString().replace(/\n$/, "");
   return { common, directory: path23.join(common, "uttori-source", "pin-owners") };
@@ -72957,14 +73470,14 @@ var SourceOperationError = class extends Error {
 };
 
 // packages/disassembler/src/source-project/snapshot-index.ts
-import { createHash as createHash19 } from "node:crypto";
+import { createHash as createHash20 } from "node:crypto";
 import fs22 from "node:fs";
 import path26 from "node:path";
 function matchesRawBlob(root, entry, buffer, fileMode) {
   const file = path26.join(root, entry.file);
   try {
     const stat3 = fs22.lstatSync(file);
-    const hash3 = createHash19("sha1");
+    const hash3 = createHash20("sha1");
     if (entry.mode === "120000") {
       if (!stat3.isSymbolicLink()) {
         return false;
@@ -73935,7 +74448,7 @@ function synchronizeSourceResearch(project) {
 }
 
 // packages/disassembler/src/source-project/captures.ts
-import { createHash as createHash20 } from "node:crypto";
+import { createHash as createHash21 } from "node:crypto";
 import fs25 from "node:fs";
 import path29 from "node:path";
 function errorCode3(error) {
@@ -74140,7 +74653,7 @@ async function fingerprintSourceCapture(file, signal, maxBytes = DEFAULT_SOURCE_
       `Capture archive '${file}' is ${(Number(before.size) / 1024 ** 3).toFixed(2)} GiB and exceeds the project's byte budget of ${(maxBytes / 1024 ** 3).toFixed(2)} GiB (${maxBytes} bytes). Increase limits.captureBytes in .uttori/project.json to import this archive.`
     );
   }
-  const hash3 = createHash20("sha256");
+  const hash3 = createHash21("sha256");
   let bytes3 = 0;
   for await (const chunk2 of fs25.createReadStream(file, { signal })) {
     if (!Buffer.isBuffer(chunk2)) {
@@ -74473,10 +74986,10 @@ import fs28 from "node:fs";
 import path33 from "node:path";
 
 // packages/core/src/linker/envelope.ts
-import { createHash as createHash22, timingSafeEqual } from "node:crypto";
+import { createHash as createHash23, timingSafeEqual } from "node:crypto";
 
 // packages/core/src/linker/value.ts
-import { createHash as createHash21 } from "node:crypto";
+import { createHash as createHash22 } from "node:crypto";
 function stableJson(value) {
   return JSON.stringify(portableValue(value));
 }
@@ -74557,7 +75070,7 @@ function restoreValue(value, depth = 0, budget = { nodes: 0 }) {
   return value;
 }
 function artifactHash(value) {
-  return createHash21("sha256").update(value).digest("hex");
+  return createHash22("sha256").update(value).digest("hex");
 }
 function isRecord37(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -74635,7 +75148,7 @@ function decodeEnvelope(source2, magic) {
   return { metadata, payload: bytes3.slice(HEADER_SIZE + metadataSize) };
 }
 function digest(bytes3) {
-  return createHash22("sha256").update(bytes3.subarray(0, 20)).update(bytes3.subarray(HEADER_SIZE)).digest();
+  return createHash23("sha256").update(bytes3.subarray(0, 20)).update(bytes3.subarray(HEADER_SIZE)).digest();
 }
 
 // packages/core/src/linker/validation.ts
@@ -79610,7 +80123,7 @@ async function prepareSnesGeneration(options) {
 // packages/plugin-snes/src/disassembler/rom-layout/source-relocation.ts
 import fs31 from "node:fs";
 import path39 from "node:path";
-var hex12 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex13 = (value) => `$${value.toString(16).toUpperCase()}`;
 function boundary(lines, symbol, table = false) {
   if (!/^[A-Z_a-z][\w.]*$/.test(symbol)) {
     throw new Error(`Unsupported source boundary: ${symbol}`);
@@ -79639,7 +80152,7 @@ function rawLines(options, file, start, end) {
       if (!options.expansion || end > options.expectedSize) {
         throw new Error("Raw storage beyond the original ROM requires declared expansion.");
       }
-      lines.push(`  fillWith(${hex12(options.expansion.fillByte)}, ${hex12(end - offset)})`);
+      lines.push(`  fillWith(${hex13(options.expansion.fillByte)}, ${hex13(end - offset)})`);
       break;
     }
     const block = Math.floor(offset / blockSize) * blockSize;
@@ -79655,7 +80168,7 @@ function rawLines(options, file, start, end) {
     if (/[\n\r"]/.test(relative5)) {
       throw new Error("Raw include path cannot be represented in assembly.");
     }
-    lines.push(`  incbin "${relative5}":${hex12(offset - block)}..${hex12(through - block)}`);
+    lines.push(`  incbin "${relative5}":${hex13(offset - block)}..${hex13(through - block)}`);
     offset = through;
   }
   return lines;
@@ -79796,10 +80309,10 @@ function prepareSnesSourceRelocation(options) {
   const body = objectFile.lines.slice(start, end + 1);
   const suffix = objectFile.lines.slice(afterIndex);
   const writeObject = (destination, restore) => {
-    const lines = [beginMarker, `org ${hex12(options.logicalAddress(destination))}`, ...body];
+    const lines = [beginMarker, `org ${hex13(options.logicalAddress(destination))}`, ...body];
     if (restore) {
       lines.push(
-        `org ${hex12(options.logicalAddress(object8.originalStart))}`,
+        `org ${hex13(options.logicalAddress(object8.originalStart))}`,
         ...rawLines(options.build, object8.file, object8.originalStart, object8.originalEnd)
       );
     }
@@ -79813,7 +80326,7 @@ function prepareSnesSourceRelocation(options) {
         )
       );
     }
-    lines.push(`org ${hex12(options.logicalAddress(object8.originalEnd))}`, endMarker);
+    lines.push(`org ${hex13(options.logicalAddress(object8.originalEnd))}`, endMarker);
     save2(object8.file, [...prefix, ...lines, ...suffix]);
   };
   let movedLength;
@@ -79834,7 +80347,7 @@ function prepareSnesSourceRelocation(options) {
     }
     const lines = [...definition.lines];
     const sharedLayout = /\s+using\s+\w+\s*$/i.exec(lines[declaration])?.[0] ?? "";
-    lines[declaration] = `struct ${object8.startSymbol} ${hex12(options.logicalAddress(destination))}${sharedLayout}`;
+    lines[declaration] = `struct ${object8.startSymbol} ${hex13(options.logicalAddress(destination))}${sharedLayout}`;
     lines[finish] = `endstruct count ${count2} firstindex 0`;
     save2(object8.structure.file, lines);
   };
@@ -79933,7 +80446,7 @@ function prepareSnesSourceRelocation(options) {
       }
       lines.push(...rawLines(options.build, pool.file, cursor, item.start));
       cursor = item.start + item.length;
-      lines.push(`org ${hex12(options.logicalAddress(cursor))}`);
+      lines.push(`org ${hex13(options.logicalAddress(cursor))}`);
     }
     lines.push(...rawLines(options.build, pool.file, cursor, pool.end));
     const legacyPattern = poolLines.findLast((line) => /^fillbyte\s/.test(line.trim()));
@@ -80023,7 +80536,7 @@ function prepareSnesSourceRelocation(options) {
   for (let offset = 0; offset < final.output.length; offset++) {
     if (final.output[offset] !== inspected.output[offset] && !allowed.some(([allowedStart, allowedEnd]) => offset >= allowedStart && offset < allowedEnd)) {
       throw new Error(
-        `Relocation changes undeclared bytes at ${hex12(offset)}. Add the missing reference or reconcile source placement.`
+        `Relocation changes undeclared bytes at ${hex13(offset)}. Add the missing reference or reconcile source placement.`
       );
     }
   }
@@ -80387,7 +80900,7 @@ var annotationsFor2 = (result, runEvidence) => {
   );
 };
 var analyzeSpc700Aram = (image, options = {}) => {
-  const decoder5 = new Spc700Decoder();
+  const decoder6 = new Spc700Decoder();
   const source2 = new Uint8ArrayDecoderSource(image.bytes());
   const evidenceById = new Map((options.evidence ?? []).map((record7) => [record7.id, record7]));
   const annotations = (options.annotations ?? []).filter(
@@ -80537,7 +81050,7 @@ var analyzeSpc700Aram = (image, options = {}) => {
             evidence: blocked.evidence
           };
         }
-        const decoded2 = decoder5.decode({
+        const decoded2 = decoder6.decode({
           source: source2,
           offset: identity3.imageOffset,
           logicalAddress: address3,
@@ -80605,7 +81118,7 @@ import * as fs32 from "node:fs";
 import path40 from "node:path";
 
 // packages/plugin-snes/src/disassembler/runtime-code.ts
-import { createHash as createHash23 } from "node:crypto";
+import { createHash as createHash24 } from "node:crypto";
 var runtimeDecodeState = (sample) => {
   const value = (key3, max) => {
     const entry = sample.state[key3] ?? sample.state[key3.toUpperCase()];
@@ -80639,7 +81152,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
   const prefix = processor === "snes.sa1" ? "runtime:code:sa1:" : "runtime:code:";
   const sa1Board = mapper === "sa1rom" || mapper === "bigsa1rom";
   const evidencePool = new EvidencePool();
-  const decoder5 = new Cpu65816Decoder();
+  const decoder6 = new Cpu65816Decoder();
   const context = createSnesAddressContext(mapper);
   const romBytes = rom.bytes();
   const nodes = /* @__PURE__ */ new Map();
@@ -80657,7 +81170,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
     const state = runtimeDecodeState(sample);
     const mapped = sa1Board || processor === "snes.sa1" || Object.hasOwn(sample.state, "origin0");
     const origins = mapped ? sample.bytes.map((_, i) => sample.state["origin" + i] ?? null) : void 0;
-    const variant = createHash23("sha256").update(
+    const variant = createHash24("sha256").update(
       canonicalJson({
         address: sample.address,
         bytes: sample.bytes,
@@ -80674,7 +81187,7 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
       });
       continue;
     }
-    const decoded2 = decoder5.decode({
+    const decoded2 = decoder6.decode({
       source: new Uint8ArrayDecoderSource(Uint8Array.from(sample.bytes)),
       offset: 0,
       logicalAddress: sample.address,
@@ -80895,6 +81408,66 @@ var analyzeSnesRuntimeCode = (shards, rom, mapper, runtime = shards.runtime, onP
   );
   return records.toSorted((a, b) => a.id.localeCompare(b.id));
 };
+
+// packages/plugin-snes/src/disassembler/spc700-runtime-code.ts
+import { createHash as createHash25 } from "node:crypto";
+var decoder4 = new Spc700Decoder();
+function decodeCapturedSpc700(bytes3, address3, directPage) {
+  const decoded2 = decoder4.decode({
+    source: new Uint8ArrayDecoderSource(Uint8Array.from(bytes3)),
+    offset: 0,
+    logicalAddress: address3,
+    state: { directPage }
+  });
+  if (decoded2.kind === "instruction" && decoded2.instruction.size === bytes3.length)
+    return decoded2.instruction;
+}
+function analyzeSpc700RuntimeCode(rom, runtime) {
+  const nodes = /* @__PURE__ */ new Map();
+  for (const sample of runtime) {
+    if (sample.kind !== "runtime-instruction" || sample.architecture !== "snes.spc700" || sample.addressSpace !== SPC700_ARAM_ADDRESS_SPACE)
+      continue;
+    const { psw, ipl } = sample.state;
+    if (typeof psw !== "number" || typeof ipl !== "number") continue;
+    const directPage = psw & 32 ? 256 : 0;
+    const instruction = decodeCapturedSpc700(sample.bytes, sample.address, directPage);
+    if (!instruction) continue;
+    const incomingState = { directPage, ipl };
+    for (const [i] of sample.bytes.entries()) {
+      for (const key3 of ["origin" + i, "generation" + i]) {
+        const value = sample.state[key3];
+        if (typeof value === "number") incomingState[key3] = value;
+      }
+    }
+    const start = incomingState.origin0;
+    const backed = Number.isInteger(start) && start >= 0 && start + sample.bytes.length <= Math.min(rom.length, 16777216) && sample.bytes.every(
+      (byte, i) => incomingState["origin" + i] === start + i && incomingState["generation" + i] > 0 && rom.readByte(start + i) === byte
+    );
+    const id2 = "runtime:code:spc700:" + createHash25("sha256").update(JSON.stringify([sample.evidence, sample.address, sample.bytes, incomingState])).digest("hex").slice(0, 24);
+    if (nodes.has(id2)) continue;
+    nodes.set(id2, {
+      id: id2,
+      kind: "cfg-node",
+      address: sample.address,
+      addressSpace: sample.addressSpace,
+      ...backed ? { fileOffset: start } : {},
+      bytes: sample.bytes,
+      size: instruction.size,
+      opcode: instruction.opcode,
+      specificationId: instruction.specificationId,
+      mnemonic: instruction.mnemonic,
+      mode: instruction.mode,
+      incomingState,
+      outgoingState: {},
+      context: [],
+      effectiveAddresses: [],
+      entryPoint: "captured:" + sample.evidence[0],
+      evidencePath: [id2],
+      evidence: sample.evidence
+    });
+  }
+  return [...nodes.values()];
+}
 
 // packages/plugin-snes/src/disassembler/spc700-uploads.ts
 function analyzeSpc700Uploads(rom, project, limits = {}, previouslyProcessed = 0) {
@@ -81463,7 +82036,15 @@ var analyzeSnesProject = (options) => {
           rom,
           capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.superfx")
         ) : [];
-        return sa1.length || gsu.length ? cpuRecords.concat(sa1, gsu) : cpuRecords;
+        const spc = analyzeSpc700RuntimeCode(
+          rom,
+          capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.spc700")
+        );
+        const cx4 = spaces.some((space) => space.id === CX4_PROGRAM_SPACE) ? analyzeCx4RuntimeCode(
+          rom,
+          capturedStore.runtimeRecordsByKinds(["runtime-instruction"], "snes.cx4")
+        ) : [];
+        return cpuRecords.concat(sa1, gsu, spc, cx4);
       }, false);
     } finally {
       capturedStore.close();
@@ -81619,7 +82200,7 @@ var analyzeSnesProject = (options) => {
 
 // packages/plugin-snes/src/disassembler/rom-layout/source-expansion.ts
 import path41 from "node:path";
-var hex13 = (value) => `$${value.toString(16).toUpperCase()}`;
+var hex14 = (value) => `$${value.toString(16).toUpperCase()}`;
 function prepareSnesSourceExpansion(options) {
   const { build, size, expansion } = options;
   if (!build.rawBlocks || build.originalContent || size <= build.expectedSize) {
@@ -81695,11 +82276,11 @@ function prepareSnesSourceExpansion(options) {
       throw new Error("Expansion storage has no contiguous mapper-proven bank address.");
     }
     entry.lines.push(
-      `org ${hex13(options.logicalAddress(start))}`,
+      `org ${hex14(options.logicalAddress(start))}`,
       `${startSymbol}:`,
-      `  fillWith(${hex13(expansion.fillByte)}, ${hex13(end - start)})`,
+      `  fillWith(${hex14(expansion.fillByte)}, ${hex14(end - start)})`,
       `${endSymbol}:`,
-      `  db ${hex13(expansion.fillByte)}`
+      `  db ${hex14(expansion.fillByte)}`
     );
     freeSpace.push({
       id: id2,
@@ -81733,7 +82314,7 @@ function prepareSnesSourceExpansion(options) {
   }
   for (let offset = 0; offset < before.output.length; offset++) {
     if (offset !== sizeOffset && !(offset >= header + 28 && offset < header + 32) && before.output[offset] !== final.output[offset]) {
-      throw new Error(`Expansion changed unrelated existing bytes at ${hex13(offset)}.`);
+      throw new Error(`Expansion changed unrelated existing bytes at ${hex14(offset)}.`);
     }
   }
   return { size, expansion, freeSpace, edits, outputSha256: sourceContentHash(final.output) };
@@ -82454,7 +83035,7 @@ var snesSourceTarget = {
 };
 
 // packages/workflows/src/asset-interchange/record-store.ts
-import { createHash as createHash24, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash26, randomUUID as randomUUID10 } from "node:crypto";
 import fs36 from "node:fs";
 import path45 from "node:path";
 
@@ -82475,7 +83056,7 @@ function assetPath(file) {
 
 // packages/workflows/src/asset-interchange/record-store.ts
 function assetHash(bytes3) {
-  return createHash24("sha256").update(bytes3).digest("hex");
+  return createHash26("sha256").update(bytes3).digest("hex");
 }
 var storagePath = assetPath;
 var stagingPattern = /^\.staging-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
@@ -84978,10 +85559,10 @@ function createForm(table, row, modeIndex, modeDefinition) {
   });
 }
 function decodeTable(table) {
-  const forms = [];
+  const forms2 = [];
   for (const row of ca65VariantTables[table]) {
     if (row[4] === "PutBitBranch") {
-      forms.push(
+      forms2.push(
         Object.freeze({
           opcode: row[2],
           mnemonic: row[0],
@@ -85002,7 +85583,7 @@ function decodeTable(table) {
       const modeIndex = row[4] === "PutPCRel8" ? 17 : 18;
       const modeDefinition = commonModes[modeIndex];
       if (modeDefinition) {
-        forms.push(createForm(table, row, modeIndex, modeDefinition));
+        forms2.push(createForm(table, row, modeIndex, modeDefinition));
       }
       continue;
     }
@@ -85023,10 +85604,10 @@ function decodeTable(table) {
         continue;
       }
       seenModes.add(key3);
-      forms.push(createForm(table, row, modeIndex, modeDefinition));
+      forms2.push(createForm(table, row, modeIndex, modeDefinition));
     }
   }
-  return Object.freeze(forms);
+  return Object.freeze(forms2);
 }
 var mos6502DtvForms = decodeTable("6502DTV");
 var cmos65sc02Forms = decodeTable("65SC02");
@@ -85367,14 +85948,14 @@ var mutableForms = decoded.map((entry, opcode) => {
   };
 });
 var groups = /* @__PURE__ */ new Map();
-for (const form of mutableForms) {
-  const key3 = `${form.mnemonic}:${form.mode}`;
+for (const form2 of mutableForms) {
+  const key3 = `${form2.mnemonic}:${form2.mode}`;
   const group = groups.get(key3) ?? [];
-  group.push(form);
+  group.push(form2);
   groups.set(key3, group);
 }
 for (const group of groups.values()) {
-  const documented = group.find((form) => form.documented);
+  const documented = group.find((form2) => form2.documented);
   const fallback = group.length > 0 ? group[0] : void 0;
   const preferred = documented ?? fallback;
   if (preferred) {
@@ -85382,7 +85963,7 @@ for (const group of groups.values()) {
   }
 }
 var nmos6502DecodeTable = Object.freeze(
-  mutableForms.map((form) => Object.freeze({ ...form }))
+  mutableForms.map((form2) => Object.freeze({ ...form2 }))
 );
 var brkSignatureForms = Object.freeze(
   ["immediate", "zeroPage", "absolute"].map((mode3) => ({
@@ -85400,11 +85981,11 @@ var brkSignatureForms = Object.freeze(
   }))
 );
 var nmos6502Forms = Object.freeze([
-  ...nmos6502DecodeTable.filter((form) => form.documented && form.canonical),
+  ...nmos6502DecodeTable.filter((form2) => form2.documented && form2.canonical),
   ...brkSignatureForms
 ]);
 var nmos6502xForms = Object.freeze([
-  ...nmos6502DecodeTable.filter((form) => form.canonical),
+  ...nmos6502DecodeTable.filter((form2) => form2.canonical),
   ...brkSignatureForms
 ]);
 var nmos6502Cpu = Object.freeze({
@@ -85439,7 +86020,7 @@ function getCpuDecodeTable(cpu) {
   if (variantForms) {
     return variantForms;
   }
-  return nmos6502DecodeTable.filter((form) => matchesFeatures(form.availableWhen, cpu.features));
+  return nmos6502DecodeTable.filter((form2) => matchesFeatures(form2.availableWhen, cpu.features));
 }
 function getCpuAssemblyForms(cpu) {
   const variantForms = cpuVariantForms(cpu.id);
@@ -85450,18 +86031,18 @@ function getCpuAssemblyForms(cpu) {
 }
 
 // packages/plugin-65xx/src/decoder.ts
-var hex14 = (value, width2 = 2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
-var sizeOf = (form) => form.encoding.length + form.operands.reduce((sum, field) => sum + field.width, 0);
+var hex15 = (value, width2 = 2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
+var sizeOf = (form2) => form2.encoding.length + form2.operands.reduce((sum, field) => sum + field.width, 0);
 function cpu6502Specifications(cpu) {
-  return getCpuDecodeTable(cpu).map((form) => ({
-    id: `${cpu.id}:${form.opcode.toString(16).padStart(2, "0")}`,
+  return getCpuDecodeTable(cpu).map((form2) => ({
+    id: `${cpu.id}:${form2.opcode.toString(16).padStart(2, "0")}`,
     architecture: cpu.id,
-    opcode: form.encoding,
-    mnemonic: form.mnemonic,
-    mode: form.mode,
-    minimumSize: sizeOf(form),
-    maximumSize: sizeOf(form),
-    summary: form.note
+    opcode: form2.encoding,
+    mnemonic: form2.mnemonic,
+    mode: form2.mode,
+    minimumSize: sizeOf(form2),
+    maximumSize: sizeOf(form2),
+    summary: form2.note
   }));
 }
 var Cpu6502Decoder = class {
@@ -85470,7 +86051,7 @@ var Cpu6502Decoder = class {
     if (!cpu.features.has("nmos") || cpu.features.has("dtv")) {
       throw new Error("The NMOS decoder requires an NMOS 6502 or Ricoh CPU profile.");
     }
-    this.#forms = new Map(getCpuDecodeTable(cpu).map((form) => [form.opcode, form]));
+    this.#forms = new Map(getCpuDecodeTable(cpu).map((form2) => [form2.opcode, form2]));
   }
   cpu;
   #forms;
@@ -85498,16 +86079,16 @@ var Cpu6502Decoder = class {
         message: "Opcode is outside the byte source."
       };
     }
-    const form = this.#forms.get(opcode);
-    if (!form) {
+    const form2 = this.#forms.get(opcode);
+    if (!form2) {
       return {
         kind: "error",
         code: "invalidOpcode",
         offset,
-        message: `Unsupported ${this.cpu.id} opcode ${hex14(opcode)}.`
+        message: `Unsupported ${this.cpu.id} opcode ${hex15(opcode)}.`
       };
     }
-    const size = sizeOf(form);
+    const size = sizeOf(form2);
     const bytes3 = source2.readBytes(offset, size);
     if (!bytes3) {
       return {
@@ -85526,7 +86107,7 @@ var Cpu6502Decoder = class {
     const operands2 = [];
     const references = [];
     let flow = { kind: "fallthrough", fallthrough: true };
-    if (form.mode === "relative") {
+    if (form2.mode === "relative") {
       const displacement = value >= 128 ? value - 256 : value;
       const targetAddress = logicalAddress + size + displacement & 65535;
       operands2.push({
@@ -85539,35 +86120,35 @@ var Cpu6502Decoder = class {
       references.push({ kind: "branch", address: targetAddress, operandIndex: 0 });
       flow = { kind: "conditionalBranch", fallthrough: true };
     } else if (size > 1) {
-      const immediate3 = form.mode === "immediate";
+      const immediate3 = form2.mode === "immediate";
       operands2.push({ kind: immediate3 ? "immediate" : "address", value, width: size - 1 });
       if (!immediate3) {
-        const indirect = form.mode === "indirect" || form.mode === "indexedIndirectX" || form.mode === "indirectIndexedY";
+        const indirect = form2.mode === "indirect" || form2.mode === "indexedIndirectX" || form2.mode === "indirectIndexedY";
         let kind = "data";
-        if (form.mnemonic === "JSR") {
+        if (form2.mnemonic === "JSR") {
           kind = "call";
         }
-        if (form.mnemonic === "JMP") {
+        if (form2.mnemonic === "JMP") {
           kind = "jump";
         }
         references.push({ kind, address: value, indirect, operandIndex: 0 });
       }
-    } else if (form.mode === "accumulator") {
+    } else if (form2.mode === "accumulator") {
       operands2.push({ kind: "accumulator", register: "a" });
     }
-    if (form.mnemonic === "JSR") {
+    if (form2.mnemonic === "JSR") {
       flow = { kind: "call", fallthrough: true };
     }
-    if (form.mnemonic === "JMP") {
-      flow = { kind: "jump", fallthrough: false, indirect: form.mode === "indirect" };
+    if (form2.mnemonic === "JMP") {
+      flow = { kind: "jump", fallthrough: false, indirect: form2.mode === "indirect" };
     }
-    if (form.mnemonic === "RTS" || form.mnemonic === "RTI") {
+    if (form2.mnemonic === "RTS" || form2.mnemonic === "RTI") {
       flow = { kind: "return", fallthrough: false };
     }
-    if (form.mnemonic === "BRK") {
+    if (form2.mnemonic === "BRK") {
       flow = { kind: "interrupt", fallthrough: false };
     }
-    if (form.mnemonic === "JAM") {
+    if (form2.mnemonic === "JAM") {
       flow = { kind: "stop", fallthrough: false };
     }
     return {
@@ -85576,8 +86157,8 @@ var Cpu6502Decoder = class {
         architecture: this.cpu.id,
         specificationId: `${this.cpu.id}:${opcode.toString(16).padStart(2, "0")}`,
         opcode,
-        mnemonic: form.mnemonic,
-        mode: form.mode,
+        mnemonic: form2.mnemonic,
+        mode: form2.mode,
         offset,
         logicalAddress,
         bytes: bytes3,
@@ -85591,68 +86172,68 @@ var Cpu6502Decoder = class {
   }
 };
 function formatCpu6502Instruction(instruction, addressExpression) {
-  const form = getOpcodeForm(instruction.opcode);
-  if (!form.canonical) {
-    return `.byte ${[...instruction.bytes].map((byte) => hex14(byte)).join(", ")} ; ${form.mnemonic}`;
+  const form2 = getOpcodeForm(instruction.opcode);
+  if (!form2.canonical) {
+    return `.byte ${[...instruction.bytes].map((byte) => hex15(byte)).join(", ")} ; ${form2.mnemonic}`;
   }
   const operand = instruction.operands.at(0);
   const value = operand?.value ?? 0;
   let text4 = "";
   let suffix = "";
-  switch (form.mode) {
+  switch (form2.mode) {
     case "implied":
       break;
     case "accumulator":
       text4 = "A";
       break;
     case "immediate":
-      text4 = `#${hex14(value)}`;
+      text4 = `#${hex15(value)}`;
       break;
     case "relative":
-      text4 = hex14(operand.targetAddress, 4);
+      text4 = hex15(operand.targetAddress, 4);
       break;
     case "zeroPage":
-      text4 = addressExpression ?? hex14(value);
+      text4 = addressExpression ?? hex15(value);
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "zeroPageIndexedX":
-      text4 = `${addressExpression ?? hex14(value)},X`;
+      text4 = `${addressExpression ?? hex15(value)},X`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "zeroPageIndexedY":
-      text4 = `${addressExpression ?? hex14(value)},Y`;
+      text4 = `${addressExpression ?? hex15(value)},Y`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "absolute":
-      text4 = addressExpression ?? hex14(value, 4);
+      text4 = addressExpression ?? hex15(value, 4);
       suffix = ".w";
       break;
     case "absoluteIndexedX":
-      text4 = `${addressExpression ?? hex14(value, 4)},X`;
+      text4 = `${addressExpression ?? hex15(value, 4)},X`;
       suffix = ".w";
       break;
     case "absoluteIndexedY":
-      text4 = `${addressExpression ?? hex14(value, 4)},Y`;
+      text4 = `${addressExpression ?? hex15(value, 4)},Y`;
       suffix = ".w";
       break;
     case "indirect":
-      text4 = `(${addressExpression ?? hex14(value, 4)})`;
+      text4 = `(${addressExpression ?? hex15(value, 4)})`;
       suffix = ".w";
       break;
     case "indexedIndirectX":
-      text4 = `(${addressExpression ?? hex14(value)},X)`;
+      text4 = `(${addressExpression ?? hex15(value)},X)`;
       if (addressExpression) {
         suffix = ".b";
       }
       break;
     case "indirectIndexedY":
-      text4 = `(${addressExpression ?? hex14(value)}),Y`;
+      text4 = `(${addressExpression ?? hex15(value)}),Y`;
       break;
     // Other 65xx dialect modes cannot occur in an NMOS opcode table.
     case "absoluteIndexedIndirect":
@@ -85674,9 +86255,9 @@ function formatCpu6502Instruction(instruction, addressExpression) {
     case "zeroPageIndirectIndexedZ":
     case "zeroPageIndirectLong":
     case "zeroPageRelative":
-      throw new Error(`Unsupported NMOS mode ${form.mode}.`);
+      throw new Error(`Unsupported NMOS mode ${form2.mode}.`);
   }
-  return `${form.mnemonic}${suffix}${text4 ? ` ${text4}` : ""}`;
+  return `${form2.mnemonic}${suffix}${text4 ? ` ${text4}` : ""}`;
 }
 
 // packages/plugin-65xx/src/nes/mapper.ts
@@ -85949,7 +86530,7 @@ var initialNesAnalysisState = () => ({
   x: null,
   y: null
 });
-var decoder4 = new Cpu6502Decoder(ricoh2a03Cpu);
+var decoder5 = new Cpu6502Decoder(ricoh2a03Cpu);
 function decodeNesInstruction(rom, address3, state) {
   const offsets = [];
   const bytes3 = [];
@@ -85961,7 +86542,7 @@ function decodeNesInstruction(rom, address3, state) {
     offsets.push(offset);
     bytes3.push(rom.readPrg(offset));
   }
-  const result = decoder4.decode({
+  const result = decoder5.decode({
     source: new Uint8ArrayDecoderSource(bytes3),
     offset: 0,
     logicalAddress: address3
@@ -87185,7 +87766,7 @@ ${layout2}
     "source-raw.json",
     canonicalJson({ format: "uttori-source-raw", version: 1, romSha256, blockSize: 4096 })
   );
-  const decoder5 = new Cpu6502Decoder(ricoh2a03Cpu);
+  const decoder6 = new Cpu6502Decoder(ricoh2a03Cpu);
   let codeBytes = 0;
   const ranges = [];
   const main = [
@@ -87324,7 +87905,7 @@ ${layout2}
       }
       const node = byOffset.get(offset);
       if (node && !data && offset + node.size <= nextMarker && segment.name.startsWith("PRG_")) {
-        const decoded2 = decoder5.decode({
+        const decoded2 = decoder6.decode({
           source: new Uint8ArrayDecoderSource(payload.subarray(offset, offset + node.size)),
           offset: 0,
           logicalAddress: segment.origin + offset - start
@@ -87851,7 +88432,7 @@ async function prepareNesGeneration(options) {
 
 // packages/plugin-65xx/src/nes/ppu.ts
 init_src();
-import { createHash as createHash25 } from "node:crypto";
+import { createHash as createHash27 } from "node:crypto";
 import { createReadStream as createReadStream3 } from "node:fs";
 async function summarizeNesPPUCapture(file, options) {
   const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
@@ -87860,7 +88441,7 @@ async function summarizeNesPPUCapture(file, options) {
     throw new Error("NES PPU capture scope or cartridge identity mismatch.");
   }
   const hash3 = async () => {
-    const h = createHash25("sha256");
+    const h = createHash27("sha256");
     for await (const bytes3 of createReadStream3(file, { signal: options.signal })) {
       if (!Buffer.isBuffer(bytes3)) {
         throw new Error("Expected binary PPU capture data.");
@@ -89891,21 +90472,21 @@ var summaries3 = {
   STX: "Store X.",
   STY: "Store Y."
 };
-function buildInstructionCatalog(forms) {
+function buildInstructionCatalog(forms2) {
   const grouped = /* @__PURE__ */ new Map();
-  for (const form of forms) {
-    const entries3 = grouped.get(form.mnemonic) ?? [];
-    entries3.push(form);
-    grouped.set(form.mnemonic, entries3);
+  for (const form2 of forms2) {
+    const entries3 = grouped.get(form2.mnemonic) ?? [];
+    entries3.push(form2);
+    grouped.set(form2.mnemonic, entries3);
   }
   return [...grouped.entries()].toSorted(([left], [right]) => left.localeCompare(right)).map(([mnemonic, entries3]) => ({
     mnemonic,
     summary: summaries3[mnemonic] ?? (entries3.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`),
-    modes: entries3.map((form) => ({
-      mode: form.mode,
-      syntax: syntax[form.mode],
-      opcode: form.opcode,
-      size: form.encoding.length + form.operands.reduce((size, operand) => size + operand.width, 0)
+    modes: entries3.map((form2) => ({
+      mode: form2.mode,
+      syntax: syntax[form2.mode],
+      opcode: form2.opcode,
+      size: form2.encoding.length + form2.operands.reduce((size, operand) => size + operand.width, 0)
     }))
   }));
 }
@@ -90424,23 +91005,23 @@ function mappedAddressingMode(table, mode3) {
   return table[mode3];
 }
 var aliasToMnemonic = /* @__PURE__ */ new Map();
-for (const form of nmos6502DecodeTable) {
-  for (const alias of form.aliases ?? []) {
-    aliasToMnemonic.set(alias, form.mnemonic);
+for (const form2 of nmos6502DecodeTable) {
+  for (const alias of form2.aliases ?? []) {
+    aliasToMnemonic.set(alias, form2.mnemonic);
   }
 }
-var modeSize = (form) => form.encoding.length + form.operands.reduce((size, operand) => size + operand.width, 0);
+var modeSize = (form2) => form2.encoding.length + form2.operands.reduce((size, operand) => size + operand.width, 0);
 var TypedArch65xx = class {
   constructor(cpu) {
     this.cpu = cpu;
     this.forms = getCpuAssemblyForms(cpu).filter(
-      (form) => matchesFeatures(form.availableWhen, cpu.features)
+      (form2) => matchesFeatures(form2.availableWhen, cpu.features)
     );
     this.catalog = buildInstructionCatalog(this.forms);
-    for (const form of this.forms) {
-      this.formsByMnemonic.set(form.mnemonic, [
-        ...this.formsByMnemonic.get(form.mnemonic) ?? [],
-        form
+    for (const form2 of this.forms) {
+      this.formsByMnemonic.set(form2.mnemonic, [
+        ...this.formsByMnemonic.get(form2.mnemonic) ?? [],
+        form2
       ]);
     }
   }
@@ -90500,28 +91081,28 @@ var TypedArch65xx = class {
   /** Return encoded size for the resolved operand frame without emitting bytes. */
   estimate(frame) {
     const state = this.classification(frame);
-    const form = this.resolveForm(frame, this.syntax(frame), state);
-    const size = form ? modeSize(form) : 0;
-    frame.choose(form ? form.mnemonic + ":" + form.mode : "unknown", size, {
+    const form2 = this.resolveForm(frame, this.syntax(frame), state);
+    const size = form2 ? modeSize(form2) : 0;
+    frame.choose(form2 ? form2.mnemonic + ":" + form2.mode : "unknown", size, {
       cpu: this.cpu.id,
-      mode: form?.mode ?? "unknown"
+      mode: form2?.mode ?? "unknown"
     });
     return size;
   }
   resolveForm(frame, syntax2, operand) {
     const parsed = syntax2.policy65xx;
     let mnemonic = parsed.mnemonic;
-    let forms = this.formsByMnemonic.get(mnemonic);
-    if (!forms) {
+    let forms2 = this.formsByMnemonic.get(mnemonic);
+    if (!forms2) {
       const canonical2 = aliasToMnemonic.get(mnemonic);
       const aliasedForms = canonical2 ? this.formsByMnemonic.get(canonical2) : void 0;
       if (canonical2 && aliasedForms) {
         mnemonic = canonical2;
-        forms = aliasedForms;
+        forms2 = aliasedForms;
       }
     }
     const { forcedWidth } = parsed;
-    if (!forms) {
+    if (!forms2) {
       const variantArchitectures = Object.entries(variantFormsByCpuId).filter(([, entries3]) => entries3.some((entry) => entry.mnemonic === parsed.mnemonic)).map(([cpuId]) => cpuId);
       if (variantArchitectures.length > 0) {
         throw frame.error(
@@ -90529,7 +91110,7 @@ var TypedArch65xx = class {
         );
       }
       const knownOnlyOn6502x = nmos6502DecodeTable.some(
-        (form2) => form2.mnemonic === mnemonic || form2.aliases?.includes(mnemonic)
+        (form3) => form3.mnemonic === mnemonic || form3.aliases?.includes(mnemonic)
       );
       if (knownOnlyOn6502x) {
         throw frame.error(
@@ -90552,15 +91133,15 @@ var TypedArch65xx = class {
     if (this.cpu.id === "65xx.m740" && mnemonic === "JSR" && mode3 === "absolute" && operand.specialPage) {
       mode3 = "specialPage";
     }
-    if (hasOperand && forms.some((entry) => entry.mode === "relative16")) {
+    if (hasOperand && forms2.some((entry) => entry.mode === "relative16")) {
       mode3 = "relative16";
-    } else if (hasOperand && forms.some((entry) => entry.mode === "relative")) {
+    } else if (hasOperand && forms2.some((entry) => entry.mode === "relative")) {
       mode3 = "relative";
     }
-    if (!hasOperand && !forms.some((entry) => entry.mode === "implied")) {
-      if (forms.some((entry) => entry.mode === "accumulator")) {
+    if (!hasOperand && !forms2.some((entry) => entry.mode === "implied")) {
+      if (forms2.some((entry) => entry.mode === "accumulator")) {
         mode3 = "accumulator";
-      } else if (forms.some((entry) => entry.mode === "quadAccumulator")) {
+      } else if (forms2.some((entry) => entry.mode === "quadAccumulator")) {
         mode3 = "quadAccumulator";
       }
     }
@@ -90576,33 +91157,33 @@ var TypedArch65xx = class {
       const promoted = forcedWidth === 1 ? byteMode : wordMode;
       mode3 = promoted ?? mode3;
     }
-    let form = forms.find((entry) => entry.mode === mode3);
+    let form2 = forms2.find((entry) => entry.mode === mode3);
     const widened = mappedAddressingMode(directToAbsolute, mode3);
-    if (!form && widened) {
-      form = forms.find((entry) => entry.mode === widened);
+    if (!form2 && widened) {
+      form2 = forms2.find((entry) => entry.mode === widened);
     }
-    if (!form) {
-      const accepted = forms.map((entry) => entry.mode).join(", ");
+    if (!form2) {
+      const accepted = forms2.map((entry) => entry.mode).join(", ");
       throw frame.error(
         `${mnemonic} does not support addressing mode '${mode3}' on ${this.cpu.id}. Expected ${accepted}.`
       );
     }
-    return form;
+    return form2;
   }
   /** Validate the complete operand tuple before the first opcode/prefix write. */
   encode(frame, context) {
     const syntax2 = this.syntax(frame);
     const state = this.classification(frame);
-    const form = this.resolveForm(frame, syntax2, state);
-    if (!form) {
+    const form2 = this.resolveForm(frame, syntax2, state);
+    if (!form2) {
       return false;
     }
     if (frame.isRelocatable) {
-      return this.encodeModule(frame, context, syntax2, form);
+      return this.encodeModule(frame, context, syntax2, form2);
     }
-    frame.choose(form.mnemonic + ":" + form.mode, modeSize(form), {
+    frame.choose(form2.mnemonic + ":" + form2.mode, modeSize(form2), {
       cpu: this.cpu.id,
-      mode: form.mode
+      mode: form2.mode
     });
     const scalar3 = selectedScalar(syntax2);
     const generated = state.generated && (!state.native || state.value < 0 || !Number.isInteger(state.value));
@@ -90619,38 +91200,38 @@ var TypedArch65xx = class {
     const p = syntax2.policy65xx.parts;
     const expect = (count2, description) => {
       if (p.length !== count2) {
-        throw frame.error(form.mnemonic + " expects " + description + ".");
+        throw frame.error(form2.mnemonic + " expects " + description + ".");
       }
     };
     const branch = (operand, prepared, display, unbound = false) => this.readBranch(
       frame,
       operand,
-      form.relativeBaseOffset ?? modeSize(form),
-      form.codec === "relative16" ? 2 : 1,
+      form2.relativeBaseOffset ?? modeSize(form2),
+      form2.codec === "relative16" ? 2 : 1,
       prepared,
       display,
       unbound
     );
     const values = [];
-    switch (form.codec) {
+    switch (form2.codec) {
       case "none":
         break;
       case "unsigned8":
       case "unsigned16-le":
       case "unsigned24-le": {
         let width2 = 1;
-        if (form.codec === "unsigned16-le") {
+        if (form2.codec === "unsigned16-le") {
           width2 = 2;
-        } else if (form.codec === "unsigned24-le") {
+        } else if (form2.codec === "unsigned24-le") {
           width2 = 3;
         }
         const v = value(
           width2,
-          form.mnemonic + (width2 === 1 ? " operand" : " address"),
+          form2.mnemonic + (width2 === 1 ? " operand" : " address"),
           state.mode === "immediate"
         );
-        if (form.operandConstraint === "power-of-two" && (v === 0 || (v & v - 1) !== 0)) {
-          throw frame.error(form.mnemonic + " operand must be a power of two.");
+        if (form2.operandConstraint === "power-of-two" && (v === 0 || (v & v - 1) !== 0)) {
+          throw frame.error(form2.mnemonic + " operand must be a power of two.");
         }
         values.push(v);
         break;
@@ -90673,7 +91254,7 @@ var TypedArch65xx = class {
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " address",
+            form2.mnemonic + " address",
             false,
             void 0,
             p[0].display,
@@ -90685,21 +91266,21 @@ var TypedArch65xx = class {
       case "accumulator-relative8":
         expect(2, "A and a branch target");
         if (syntax2.operands[0]?.kind !== "register" || syntax2.operands[0].name !== "a") {
-          throw frame.error(form.mnemonic + " accumulator branch must use A.");
+          throw frame.error(form2.mnemonic + " accumulator branch must use A.");
         }
         values.push(branch(p[1].scalar, void 0, p[1].display, p[1].unbound));
         break;
       case "zero-page-immediate8":
         expect(2, "a zero-page address and immediate value");
         if (!p[1].immediate) {
-          throw frame.error(form.mnemonic + " second operand must be immediate.");
+          throw frame.error(form2.mnemonic + " second operand must be immediate.");
         }
         values.push(
           this.readValue(
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " address",
+            form2.mnemonic + " address",
             false,
             void 0,
             p[0].display,
@@ -90709,7 +91290,7 @@ var TypedArch65xx = class {
             frame,
             p[1].scalar,
             1,
-            form.mnemonic + " immediate",
+            form2.mnemonic + " immediate",
             true,
             void 0,
             p[1].display,
@@ -90725,7 +91306,7 @@ var TypedArch65xx = class {
               frame,
               p[i].scalar,
               2,
-              form.mnemonic + " " + ["source", "destination", "length"][i],
+              form2.mnemonic + " " + ["source", "destination", "length"][i],
               false,
               void 0,
               p[i].display,
@@ -90736,17 +91317,17 @@ var TypedArch65xx = class {
         break;
       case "immediate-unsigned8":
       case "immediate-unsigned16": {
-        const indexed = form.mode.endsWith("IndexedX");
+        const indexed = form2.mode.endsWith("IndexedX");
         expect(indexed ? 3 : 2, "an immediate value and address");
         if (!p[0].immediate) {
-          throw frame.error(form.mnemonic + " first operand must be immediate.");
+          throw frame.error(form2.mnemonic + " first operand must be immediate.");
         }
         values.push(
           this.readValue(
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " immediate",
+            form2.mnemonic + " immediate",
             true,
             void 0,
             p[0].display,
@@ -90755,8 +91336,8 @@ var TypedArch65xx = class {
           this.readValue(
             frame,
             p[1].scalar,
-            form.codec === "immediate-unsigned8" ? 1 : 2,
-            form.mnemonic + " address",
+            form2.codec === "immediate-unsigned8" ? 1 : 2,
+            form2.mnemonic + " address",
             false,
             void 0,
             p[1].display,
@@ -90766,29 +91347,29 @@ var TypedArch65xx = class {
         break;
       }
       case "special-page": {
-        const v = value(2, form.mnemonic + " special-page address");
+        const v = value(2, form2.mnemonic + " special-page address");
         if ((v & 65280) !== 65280) {
-          throw frame.error(form.mnemonic + " special-page address must be in $FF00-$FFFF.");
+          throw frame.error(form2.mnemonic + " special-page address must be in $FF00-$FFFF.");
         }
         values.push(v & 255);
         break;
       }
     }
-    context.emission.writeBytes(form.encoding);
+    context.emission.writeBytes(form2.encoding);
     for (let i = 0; i < values.length; i++) {
-      const width2 = form.operands[i].width;
+      const width2 = form2.operands[i].width;
       const mask = 2 ** (width2 * 8) - 1;
       context.emission.writeValue(values[i] & mask, width2, "little");
     }
     return true;
   }
   /** Form tables supply every field's width/order, including vendor and prefixed instructions. */
-  encodeModule(frame, context, syntax2, form) {
-    const instruction = new RelocatableInstruction(frame, context).opcode(...form.encoding);
+  encodeModule(frame, context, syntax2, form2) {
+    const instruction = new RelocatableInstruction(frame, context).opcode(...form2.encoding);
     const parts2 = syntax2.policy65xx.parts;
     const scalar3 = selectedScalar(syntax2);
     let fields2 = [scalar3];
-    switch (form.codec) {
+    switch (form2.codec) {
       case "none":
         fields2 = [];
         break;
@@ -90800,7 +91381,7 @@ var TypedArch65xx = class {
       case "three-unsigned16-le":
       case "immediate-unsigned8":
       case "immediate-unsigned16":
-        fields2 = parts2.slice(0, form.operands.length).map((part) => part.scalar);
+        fields2 = parts2.slice(0, form2.operands.length).map((part) => part.scalar);
         break;
       case "relative16":
       case "relative8":
@@ -90808,17 +91389,17 @@ var TypedArch65xx = class {
       case "unsigned16-le":
       case "unsigned24-le":
       case "unsigned8":
-        if (!syntax2.policy65xx.hasOperand && form.mnemonic === "BRK") {
+        if (!syntax2.policy65xx.hasOperand && form2.mnemonic === "BRK") {
           fields2 = [linkConstant(0)];
         }
         break;
     }
-    if (fields2.length !== form.operands.length || fields2.some((field) => !field)) {
-      throw frame.error(`${form.mnemonic} requires ${form.operands.length} encoded operands.`);
+    if (fields2.length !== form2.operands.length || fields2.some((field) => !field)) {
+      throw frame.error(`${form2.mnemonic} requires ${form2.operands.length} encoded operands.`);
     }
     for (let index = 0; index < fields2.length; index++) {
-      const field = form.operands[index];
-      const relative5 = field.relative === true || form.codec === "relative8" || form.codec === "relative16" || form.codec === "zero-page-relative8" && index === 1 || form.codec === "accumulator-relative8";
+      const field = form2.operands[index];
+      const relative5 = field.relative === true || form2.codec === "relative8" || form2.codec === "relative16" || form2.codec === "zero-page-relative8" && index === 1 || form2.codec === "accumulator-relative8";
       const encoding = {
         width: field.width,
         kind: relative5 ? "relative" : "absolute",
@@ -90832,21 +91413,21 @@ var TypedArch65xx = class {
           signed: true,
           pc: {
             section: start.section,
-            offset: frame.instructionAddress + (form.relativeBaseOffset ?? modeSize(form))
+            offset: frame.instructionAddress + (form2.relativeBaseOffset ?? modeSize(form2))
           }
         });
-      } else if (form.codec === "special-page") {
+      } else if (form2.codec === "special-page") {
         instruction.field(fields2[index], { ...encoding, minimum: 65280, maximum: 65535 });
       } else {
-        const immediate3 = form.mode === "immediate" || form.codec.startsWith("immediate-") && index === 0 || form.codec === "zero-page-immediate8" && index === 1;
+        const immediate3 = form2.mode === "immediate" || form2.codec.startsWith("immediate-") && index === 0 || form2.codec === "zero-page-immediate8" && index === 1;
         instruction.field(fields2[index], {
           ...encoding,
           minimum: immediate3 ? -(2 ** (8 * field.width - 1)) : 0,
-          constraint: form.operandConstraint === "power-of-two" ? "powerOfTwo" : void 0
+          constraint: form2.operandConstraint === "power-of-two" ? "powerOfTwo" : void 0
         });
       }
     }
-    instruction.finish(`${form.mnemonic}:${form.mode}`, { cpu: this.cpu.id, mode: form.mode });
+    instruction.finish(`${form2.mnemonic}:${form2.mode}`, { cpu: this.cpu.id, mode: form2.mode });
     return true;
   }
   /** Validate before writing, retaining a classification value only when its evaluation schedule requires it. */
@@ -91050,7 +91631,7 @@ function register65xxContributions(context) {
   for (const format2 of nesAssetFormats) {
     context.registerAssetFormat(format2);
   }
-  for (const [cpu, forms] of [
+  for (const [cpu, forms2] of [
     [nmos6502Cpu, nmos6502Forms],
     [nmos6502xCpu, nmos6502xForms],
     [ricoh2a03Cpu, nmos6502xForms],
@@ -91058,7 +91639,7 @@ function register65xxContributions(context) {
       (variantCpu) => [variantCpu, variantFormsByCpuId[variantCpu.id] ?? []]
     )
   ]) {
-    const catalog = buildInstructionCatalog(forms);
+    const catalog = buildInstructionCatalog(forms2);
     context.registerArchitecture({
       id: cpu.id,
       operandGrammar: { version: "2", parse: parse65xxOperands },
@@ -92115,7 +92696,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
         }
         const manifest = JSON.parse(contents.toString("utf8"));
         if (isRecord48(manifest) && isRecord48(manifest.files)) {
-          for (const chip of ["superfx", "sa1"]) {
+          for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
             const entry = manifest.files[chip + ".act2"];
             if (isRecord48(entry) && typeof entry.sha256 === "string") {
               companions.push({
@@ -92129,7 +92710,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
       }
       if (selected2?.kind === "instructions" && companions.length === 0 && !target.companionArchive && !operation2.recoverPartial) {
         const retained = catalogSnapshot.catalog.captures.find(
-          (entry) => (entry.profile === "full" || entry.profile === "65816-analysis-v3") && entry.archives.some(
+          (entry) => ["full", "65816-analysis-v3", "spc700-analysis-v1"].includes(entry.profile) && entry.archives.some(
             (prior) => prior.sha256 === archive.sha256 && prior.bytes === archive.bytes && prior.companionSha256 === archive.companionSha256
           )
         );
@@ -92203,7 +92784,7 @@ async function executeSourceOperation(operation2, host2 = defaultSourceHost) {
         );
       }
       for (const { chip, file, sha256: sha2564 } of companions) {
-        const name4 = chip === "sa1" ? "SA-1" : "GSU";
+        const name4 = { sa1: "SA-1", superfx: "GSU", spc700: "SPC700", cx4: "Cx4" }[chip];
         try {
           const childArchive = await fingerprintSourceCapture(
             file,
@@ -94134,7 +94715,7 @@ async function executeAssetSourceOperation(value, options = {}) {
 }
 
 // packages/game-secret-of-mana/src/room-adapter.ts
-import { createHash as createHash26 } from "node:crypto";
+import { createHash as createHash28 } from "node:crypto";
 import path63 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
@@ -94549,7 +95130,7 @@ function decodeSomRoomMetatiles(bytes3) {
   }
   return words;
 }
-function hex15(bytes3) {
+function hex16(bytes3) {
   let result = "";
   for (const byte of bytes3) {
     result += byte.toString(16).padStart(2, "0");
@@ -94742,8 +95323,8 @@ function loadSomRoomNative(room, reader) {
       },
       tilesets: {
         [`${id2}:${room.header[2]}:${room.header[1] & 127}`]: {
-          graphics: hex15(graphics2),
-          graphicsKnown: hex15(known5),
+          graphics: hex16(graphics2),
+          graphicsKnown: hex16(known5),
           colors,
           layerWords
         }
@@ -95183,7 +95764,7 @@ var somRoomSourceAdapter = {
         const before = current.source(file), original = parseRoomPreview(before);
         preview.provenance = {
           ...object5(preview.provenance),
-          romSha256: createHash26("sha256").update(expected).digest("hex")
+          romSha256: createHash28("sha256").update(expected).digest("hex")
         };
         if (canonicalJson(original) !== canonicalJson(preview)) {
           files.push({ path: file, before, after: json(preview) });
@@ -95451,7 +96032,7 @@ var somAssetSourceHost = {
 };
 
 // packages/game-secret-of-mana/src/sprite-adapter.ts
-import { createHash as createHash27 } from "node:crypto";
+import { createHash as createHash29 } from "node:crypto";
 import path65 from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -95910,7 +96491,7 @@ function observedRuns(context, selection, source2) {
   const declaration = readSomObservationDeclaration(
     JSON.parse(new TextDecoder().decode(declarationBytes))
   ), bytes3 = context.read(selection.observations.proof), project = object7(JSON.parse(new TextDecoder().decode(context.read(".uttori/project.json"))));
-  if (project.romSha256 !== declaration.romSha256 || createHash27("sha256").update(bytes3).digest("hex") !== declaration.proofSha256) {
+  if (project.romSha256 !== declaration.romSha256 || createHash29("sha256").update(bytes3).digest("hex") !== declaration.proofSha256) {
     throw new Error("Observation proof does not match its declared ROM/source identity.");
   }
   let decoded2 = bytes3;

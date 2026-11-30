@@ -132,6 +132,8 @@ export function validateCaptureMetadata(m: unknown): void {
     !(
       (m.architecture === "snes.65816" && m.addressSpace === "snes.cpu") ||
       (m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus") ||
+      (m.architecture === "snes.cx4" && m.addressSpace === "snes.cx4.program") ||
+      (m.architecture === "snes.spc700" && m.addressSpace === "snes.spc700.aram") ||
       (m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus") ||
       (m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu")
     ) ||
@@ -220,6 +222,8 @@ function assertCaptureFileHeader(value: unknown): asserts value is CaptureFileHe
     (value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !==
       (value.architecture === "65xx.2a03") ||
     (value.scope === "snes.superfx.instructions") !== (value.architecture === "snes.superfx") ||
+    (value.scope === "snes.cx4.instructions") !== (value.architecture === "snes.cx4") ||
+    (value.scope === "snes.spc700.instructions") !== (value.architecture === "snes.spc700") ||
     (value.scope === "snes.sa1.instructions") !== (value.architecture === "snes.sa1")
   ) {
     throw new Error("Capture scope and architecture disagree.");

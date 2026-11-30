@@ -39,7 +39,7 @@ export function assertTraceRecordNamespace(record, sourceSha256) {
         const pc = record.address.toString(16).toUpperCase().padStart(6, "0");
         validSuffix =
             suffix === pc ||
-                (record.architecture === "65xx.2a03" &&
+                ((record.architecture === "65xx.2a03" || record.architecture === "snes.cx4") &&
                     suffix.startsWith(`${pc}:mapping:`) &&
                     /^[\da-f]{64}$/.test(suffix.slice(pc.length + 9)));
     }

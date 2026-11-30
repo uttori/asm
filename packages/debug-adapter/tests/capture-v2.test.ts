@@ -127,6 +127,67 @@ test("GSU ACT2 authenticates the profile, physical fetch and incoming selectors"
   t.throws(decode, { message: /GSU instruction state/ });
 });
 
+test("Cx4 ACT2 requires a two-byte cache word and observed ROM origins", (t) => {
+  const bytes = Buffer.concat([chunk(), Buffer.alloc(8)]);
+  for (const offset of [48, 52, 68]) bytes.writeUInt32LE(76, offset);
+  for (const offset of [80, 84]) bytes.writeUInt32LE(5, offset);
+  bytes.writeBigUInt64LE(3n, 104);
+  bytes[112] = 2;
+  bytes.writeUInt16LE(23, 113);
+  bytes.fill(0, 115);
+  bytes.writeUInt16LE(0x6411, 115);
+  const r = 117;
+  bytes.writeUInt32LE(0x1000, r + 7);
+  bytes.writeUInt32LE(0x1001, r + 11);
+  bytes.writeUInt32LE(1, r + 15);
+  bytes.writeUInt32LE(1, r + 19);
+  const decode = () => {
+    bytes.writeUInt32LE(captureCrc32c(bytes, true), 56);
+    return decodeCaptureChunk(bytes, session, "snes.cx4.instructions").instructions[0];
+  };
+  t.deepEqual(decode().detail.bytes, [0x11, 0x64]);
+  bytes[r] = 2;
+  t.throws(decode, { message: /Cx4 cache/ });
+  bytes[r] = 0;
+  bytes.writeUInt32LE(0, r + 15);
+  t.throws(decode, { message: /Cx4 cache/ });
+  bytes.writeUInt32LE(0xffffffff, r + 7);
+  t.is(decode().detail.state.origin0, 0xffffffff);
+  bytes[112] = 1;
+  t.throws(decode, { message: /length/ });
+});
+
+test("SPC700 ACT2 distinguishes IPL, uploaded bytes and versioned ARAM", (t) => {
+  const bytes = Buffer.concat([chunk(1n, 1n, 0xbc), Buffer.alloc(14)]);
+  for (const offset of [48, 52, 68]) bytes.writeUInt32LE(82, offset);
+  for (const offset of [80, 84]) bytes.writeUInt32LE(4, offset);
+  bytes.writeBigUInt64LE(0xffc0n, 104);
+  bytes.writeUInt16LE(30, 113);
+  bytes.fill(0, 116);
+  bytes[121] = 1;
+  bytes.writeUInt32LE(0x1000000, 122);
+  bytes.fill(0xff, 126, 134);
+  const decode = () => {
+    bytes.writeUInt32LE(captureCrc32c(bytes, true), 56);
+    return decodeCaptureChunk(bytes, session, "snes.spc700.instructions").instructions[0];
+  };
+  t.is(decode().target.codec, "snes.spc700");
+  bytes[121] = 0;
+  t.throws(decode, { message: /fetch backing/ });
+  bytes.writeBigUInt64LE(0x200n, 104);
+  bytes.writeUInt32LE(0x1000, 122);
+  t.throws(decode, { message: /fetch backing/ });
+  bytes.writeUInt32LE(2, 134);
+  t.is(decode().detail.state.generation0, 2);
+  bytes.writeUInt32LE(0x80000200, 122);
+  t.is(decode().detail.state.origin0, 0x80000200);
+  bytes.writeUInt32LE(0x80000201, 122);
+  t.throws(decode, { message: /fetch backing/ });
+  bytes.writeUInt32LE(0x1000, 122);
+  bytes.writeUInt32LE(1, 138);
+  t.throws(decode, { message: /fetch backing/ });
+});
+
 test("SA-1 mapped records bind the processor, incoming vector, BW-RAM and each consumed byte", (t) => {
   const bytes = Buffer.concat([chunk(), Buffer.alloc(23)]);
   for (const offset of [48, 52, 68]) {bytes.writeUInt32LE(91, offset);}

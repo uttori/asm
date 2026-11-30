@@ -21,4 +21,6 @@ export declare const SNES_ANALYSIS_STATE_MASKS: {
  * Only valid integer P values are masked; malformed or unknown values must reach decoder fallbacks.
  */
 export declare function snesAnalysisTraceState(state: Readonly<Record<string, RuntimeStateValue>>): Readonly<Record<string, RuntimeStateValue>>;
+/** Retain only decoding state and versioned fetch identities when aggregating an SPC700 capture for analysis. */
+export declare function spc700AnalysisTraceState(state: Readonly<Record<string, RuntimeStateValue>>): Readonly<Record<string, RuntimeStateValue>>;
 //# sourceMappingURL=runtime-analysis-profile.d.ts.map

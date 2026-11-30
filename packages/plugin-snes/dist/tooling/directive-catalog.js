@@ -255,7 +255,7 @@ export const directiveCatalog = [
     {
         keyword: "arch",
         summary: "Select the active CPU architecture.",
-        syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx",
+        syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx|cx4",
         group: "layout",
         operands: [
             op("65816", "Assemble 65C816 (main SNES CPU) instructions.", "arch 65816"),
@@ -263,6 +263,7 @@ export const directiveCatalog = [
             op("spc700-raw", "Assemble a standalone SPC payload with 1:1 norom addressing.", "arch spc700-raw"),
             op("spc700-inline", "Asar-compatible implicit SPC blocks: later org starts a block.", "arch spc700-inline"),
             op("superfx", "Assemble Super FX / GSU instructions.", "arch superfx"),
+            op("cx4", "Assemble little-endian Hitachi Cx4 instruction words.", "arch cx4"),
         ],
     },
     { keyword: "lorom", summary: "Use the LoROM memory mapper.", syntax: "lorom", group: "layout" },

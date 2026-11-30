@@ -133,7 +133,7 @@ export function parseSnesDirective(
       const architecture = resolveSnesCpuName(name);
       if (!architecture) {
         throw new Error(
-          `.setcpu "${name}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx.`,
+          `.setcpu "${name}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx, cx4.`,
         );
       }
       return { operation: "cpu", architecture, alias: name.toLowerCase() };

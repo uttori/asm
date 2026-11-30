@@ -1165,6 +1165,30 @@ function readCaptureTargetPayload(codec, version, state) {
     }
     return Object.freeze({ codec, version: 2, state: snapshot });
   }
+  if (version === 1 && codec === "snes.cx4") {
+    const validByte = (origin, generation) => bounded(generation, 4294967295) && (origin === 4294967295 || generation > 0 && bounded(origin, 16777215));
+    if (Object.keys(state).length !== 8 || !bounded(state.cachePage, 1) || !bounded(state.fillBase, 16777215) || !bounded(state.p, 32767) || !bounded(state.flags, 31) || !validByte(state.origin0, state.generation0) || !validByte(state.origin1, state.generation1)) {
+      throw new Error("Invalid Cx4 cache instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state })
+    });
+  }
+  if (version === 1 && codec === "snes.spc700") {
+    const validOrigin = (v) => bounded(v, 16777279) || bounded(v, 4294967295) && (v >= 2147483648 && v <= 2147549183 || v === 4294967295);
+    if (Object.keys(state).length !== 12 || !bounded(state.ipl, 1) || !["a", "x", "y", "s", "psw"].every((key) => bounded(state[key], 255)) || ![0, 1, 2].every(
+      (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 4294967295)
+    )) {
+      throw new Error("Invalid SPC700 instruction state.");
+    }
+    return Object.freeze({
+      codec,
+      version,
+      state: Object.freeze({ ...state })
+    });
+  }
   if (version === 1 && codec === "snes.superfx") {
     const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
     const origin = (v) => bounded(v, 16777215) || bounded(v, 4294967295) && (v === 4294967295 || v >= 2147483648 && v <= 2164260863);
@@ -1240,7 +1264,7 @@ function isSa1State(state, host) {
 // packages/capture/src/capture-v2.ts
 var maxU64 = (1n << 64n) - 1n;
 var captureScope = (value) => {
-  if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
+  if (value !== "nes.cpu-bus-ppu" && value !== "nes.2a03.instructions" && value !== "snes.65816.instructions" && value !== "snes.superfx.instructions" && value !== "snes.cx4.instructions" && value !== "snes.spc700.instructions" && value !== "snes.sa1.instructions" && value !== "snes.cpu-bus" && value !== "snes.cpu-bus-transfers" && value !== "snes.cpu-bus-ppu") {
     throw new Error("Unsupported capture scope.");
   }
   return value;
@@ -1389,6 +1413,10 @@ var validateCaptureCapabilities = (value, scope = "snes.65816.instructions") => 
   if (scope === "snes.sa1.instructions" || scope === "snes.65816.instructions" && isFieldRecord(value) && value.requiredReserveBytes === 94) {
     reserve = 94;
   }
+  if (scope === "snes.cx4.instructions") reserve = 76;
+  if (scope === "snes.spc700.instructions") {
+    reserve = 84;
+  }
   if (scope === "nes.cpu-bus-ppu") {
     reserve = 128;
   }
@@ -1535,11 +1563,15 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
   }
   const nes = scope === "nes.2a03.instructions";
+  const cx4 = scope === "snes.cx4.instructions";
+  const spc = scope === "snes.spc700.instructions";
   const gsu = scope === "snes.superfx.instructions";
   const profiles = {
     "snes.65816.instructions": { id: 0, codec: "snes.65816" },
     "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
     "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+    "snes.cx4.instructions": { id: 5, codec: "snes.cx4" },
+    "snes.spc700.instructions": { id: 4, codec: "snes.spc700" },
     "snes.sa1.instructions": { id: 3, codec: "snes.sa1" }
   };
   const { id: profileId, codec } = profiles[scope];
@@ -1555,21 +1587,51 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     const hostMapping = scope === "snes.65816.instructions" && version === 2;
     const mapped = hostMapping || scope === "snes.sa1.instructions";
     let stateSize = nes ? 37 : 16;
+    if (cx4) stateSize = 23;
+    if (spc) {
+      stateSize = 30;
+    }
     if (mapped) {
       stateSize = 39;
     }
     if (b.readUInt16LE(offset) !== 1 || version !== 1 && !hostMapping || b.readUInt32LE(offset + 16) !== profileId || b.readUInt32LE(offset + 20) !== profileId) {
       throw new Error("Unsupported required capture record.");
     }
-    if (n < 1 || n > (nes || gsu ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
+    if (n < 1 || cx4 && n !== 2 || n > (nes || gsu || spc ? 3 : 4) || length !== 51 + stateSize + n || offset + length > b.length || b.readUInt16LE(offset + 49) !== stateSize) {
       throw new Error("Invalid instruction record length.");
     }
-    if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || address2 > (nes ? 0xffffn : 0xffffffn)) {
+    if (b.readBigUInt64LE(offset + 8) !== event || ordinal !== event || cx4 && address2 > 0x7fffffn || address2 > (nes || spc ? 0xffffn : 0xffffffn)) {
       throw new Error("Instruction identity disagrees with capture scope.");
     }
     const r = offset + 51 + n;
     let state;
-    if (gsu) {
+    if (cx4) {
+      state = {
+        cachePage: b[r],
+        fillBase: b.readUIntLE(r + 1, 3),
+        p: b.readUInt16LE(r + 4),
+        flags: b[r + 6],
+        origin0: b.readUInt32LE(r + 7),
+        origin1: b.readUInt32LE(r + 11),
+        generation0: b.readUInt32LE(r + 15),
+        generation1: b.readUInt32LE(r + 19)
+      };
+    } else if (spc) {
+      state = { a: b[r], x: b[r + 1], y: b[r + 2], s: b[r + 3], psw: b[r + 4], ipl: b[r + 5] };
+      for (let slot = 0; slot < 3; slot++) {
+        const origin = b.readUInt32LE(r + 6 + 4 * slot);
+        const generation = b.readUInt32LE(r + 18 + 4 * slot);
+        const pc = Number(address2) + slot & 65535;
+        const fromIpl = slot < n && pc >= 65472 && state.ipl === 1;
+        const iplOrigin = origin >= 16777216 && origin < 2147483648;
+        const ioRegister = pc >= 240 && pc <= 255;
+        if (fromIpl !== iplOrigin || iplOrigin && (generation !== 0 || origin !== 16777216 + (pc & 63)) || (slot >= n || ioRegister) && origin !== 4294967295 || origin === 4294967295 && generation !== 0 || origin < 16777216 && generation === 0 || origin >= 2147483648 && origin !== 4294967295 && origin !== 2147483648 + pc) {
+          throw new Error("Invalid SPC700 instruction fetch backing.");
+        }
+        state["origin" + slot] = origin;
+        state["generation" + slot] = generation;
+      }
+    } else if (gsu) {
       state = {
         sfr: b.readUInt16LE(r),
         sourceRegister: b[r + 2],
@@ -1899,7 +1961,7 @@ function validateCaptureMetadata(m) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
   const producer = m.producer;
-  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
+  if (!(m.architecture === "snes.65816" && m.addressSpace === "snes.cpu" || m.architecture === "snes.sa1" && m.addressSpace === "snes.sa1.bus" || m.architecture === "snes.cx4" && m.addressSpace === "snes.cx4.program" || m.architecture === "snes.spc700" && m.addressSpace === "snes.spc700.aram" || m.architecture === "snes.superfx" && m.addressSpace === "snes.superfx.bus" || m.architecture === "65xx.2a03" && m.addressSpace === "nes.cpu") || typeof m.romContentSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romContentSha256) || m.romFileSha256 !== void 0 && (typeof m.romFileSha256 !== "string" || !/^[\da-f]{64}$/.test(m.romFileSha256)) || !isRecord(producer) || typeof producer.id !== "string" || !producer.id || typeof producer.revision !== "string" || !producer.revision) {
     throw new Error("Capture requires a supported CPU scope and exact ROM/producer identity.");
   }
 }
@@ -1924,7 +1986,7 @@ function assertCaptureFileHeader(value) {
   validateCaptureMetadata(value);
   captureSession(value.session);
   captureScope(value.scope);
-  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
+  if ((value.scope === "nes.2a03.instructions" || value.scope === "nes.cpu-bus-ppu") !== (value.architecture === "65xx.2a03") || value.scope === "snes.superfx.instructions" !== (value.architecture === "snes.superfx") || value.scope === "snes.cx4.instructions" !== (value.architecture === "snes.cx4") || value.scope === "snes.spc700.instructions" !== (value.architecture === "snes.spc700") || value.scope === "snes.sa1.instructions" !== (value.architecture === "snes.sa1")) {
     throw new Error("Capture scope and architecture disagree.");
   }
   const clock = value.clock;
@@ -2215,7 +2277,7 @@ var verifyContext = async (directory, identity, scope, signal) => {
   }
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
-    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
+    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
       name
     )) {
       throw new Error("Invalid capture context artifact descriptor.");
@@ -2235,7 +2297,7 @@ var verifyContext = async (directory, identity, scope, signal) => {
     }
   }
   if (scope === "complete") {
-    for (const chip of ["superfx", "sa1"]) {
+    for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
       const present = Boolean(files[chip + ".act2"]);
       const boundaries = manifest.boundaries;
       if (!present && (!isRecord2(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
@@ -19821,7 +19883,7 @@ var AresRspDebugBackend = class {
     if (!this.#nes && "scope" in request && (request.scope === "nes.2a03.instructions" || request.scope === "nes.cpu-bus-ppu")) {
       throw new Error("NES capture requires a Famicom runtime.");
     }
-    if ("scope" in request && (request.scope === "snes.superfx.instructions" || request.scope === "snes.sa1.instructions")) {
+    if ("scope" in request && (request.scope === "snes.superfx.instructions" || request.scope === "snes.sa1.instructions" || request.scope === "snes.spc700.instructions" || request.scope === "snes.cx4.instructions")) {
       throw new Error("Cartridge instructions are recorded in the instruction context companion.");
     }
     if (request.operation === "context") {
@@ -19915,6 +19977,8 @@ var AresRspDebugBackend = class {
       const scope = negotiation2 ? request.scope ?? this.#instructionScope() : this.#captureScope;
       const scopes = {
         "snes.superfx.instructions": "superfx",
+        "snes.cx4.instructions": "cx4",
+        "snes.spc700.instructions": "spc700",
         "snes.sa1.instructions": "sa1",
         "snes.65816.instructions": "instructions",
         "nes.2a03.instructions": "instructions",

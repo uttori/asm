@@ -11,9 +11,9 @@ import {
 } from "./capture-file.js";
 import { captureU64 } from "./capture-v2.js";
 
-/** Authenticate a cartridge processor stream against the parent session, clock window and terminal count. */
+/** Authenticate a companion instruction stream against the parent session, clock window and terminal count. */
 export async function verifyCartridgeCompanion(
-  chip: "superfx" | "sa1",
+  chip: "superfx" | "sa1" | "spc700" | "cx4",
   directory: string,
   identity: Pick<CaptureFileMetadata, "romContentSha256" | "producer"> &
     Partial<Pick<CaptureFileHeader, "clock">>,
@@ -162,7 +162,7 @@ const verifyContext = async (
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
     if (
-      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
+      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
         name,
       )
     ) {
@@ -200,7 +200,7 @@ const verifyContext = async (
     }
   }
   if (scope === "complete") {
-    for (const chip of ["superfx", "sa1"] as const) {
+    for (const chip of ["superfx", "sa1", "spc700", "cx4"] as const) {
       const present = Boolean(files[chip + ".act2"]);
       const boundaries = manifest.boundaries;
       if (

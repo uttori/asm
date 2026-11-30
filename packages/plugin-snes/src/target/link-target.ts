@@ -102,7 +102,7 @@ export function createSnesLinkTarget(): LinkTargetPolicy {
       for (const module of modules) {
         for (const instruction of module.instructions) {
           if (
-            !["snes.65816", "snes.spc700", "snes.superfx"].includes(instruction.source.architecture)
+            !["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)
           ) {
             throw new LinkError(
               "snes-architecture",

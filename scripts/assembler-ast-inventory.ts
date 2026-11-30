@@ -211,6 +211,27 @@ export async function assemblerAstInventory() {
         }
       }
       for (const arch of catalog.getArchitectures()) {
+        instructionAddressingForms += catalog
+          .getInstructions(arch.id)
+          .reduce((sum, instruction) => sum + instruction.modes.length, 0);
+        if (arch.id === "snes.cx4") {
+          // Cx4 entered through the typed plugin API and has its own word-encoding fixtures.
+          add(
+            "instruction",
+            arch.id,
+            "packages/plugin-snes/src/architectures/cx4.ts",
+            "architecture parse/bind/encode contribution",
+            "B11",
+            [
+              "packages/plugin-snes/tests/cx4.test.ts",
+              "packages/plugin-snes/tests/fixtures/cx4-capture.asm",
+            ],
+            ["packages/plugin-snes/tests/cx4.test.ts"],
+            catalog.getInstructions(arch.id),
+            "@uttori/asm-plugin-snes",
+          );
+          continue;
+        }
         const snes = arch.id.startsWith("snes.");
         let milestone = "B7";
         if (arch.id === "snes.65816") {
@@ -232,9 +253,6 @@ export async function assemblerAstInventory() {
         if (arch.id === "snes.superfx") {
           fixture = "packages/plugin-snes/tests/ArchSuperFX.test.ts";
         }
-        instructionAddressingForms += catalog
-          .getInstructions(arch.id)
-          .reduce((sum, instruction) => sum + instruction.modes.length, 0);
         add(
           "instruction",
           arch.id,

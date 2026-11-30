@@ -70,6 +70,8 @@ export {
   readCaptureTargetPayload,
   type CaptureTargetPayload,
   type SnesInstructionState,
+  type Cx4InstructionState,
+  type Spc700InstructionState,
   type SuperFxInstructionState,
   type Sa1InstructionState,
   type NesInstructionState,

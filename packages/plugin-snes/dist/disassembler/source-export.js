@@ -4,6 +4,8 @@ import { parseAssetCall, Uint8ArrayDecoderSource, } from "@uttori/asm-core";
 import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { SOURCE_EXPORT_FORMAT, SOURCE_EXPORT_SCHEMA_VERSION, HalfOpenIntervalIndex, sourceExportSha256, projectSourceLabelNames, validateSourceLabelName, } from "@uttori/asm-disassembler";
 import { Cpu65816Decoder, formatCpu65816Instruction, } from "../architectures/65816-decoder.js";
+import { decodeCx4Word } from "../architectures/cx4.js";
+import { CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { formatSuperFxInstruction } from "../architectures/superfx-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { createSnesAddressContext, SNES_CPU_ADDRESS_SPACE, SNES_FILE_ADDRESS_SPACE, } from "./address-identities.js";
@@ -12,10 +14,10 @@ import { identifySnesHardwareRegister, renderSnesHardwareDefines, SNES_HARDWARE_
 import { canonicalSnesWramAddress, indexSnesRamMap, loadSnesRamMap, renderSnesRamDefines, renderSnesRamMapSchema, SNES_RAM_DEFINES_SOURCE, SNES_RAM_MAP_SCHEMA_SOURCE, SNES_RAM_MAP_SOURCE, } from "./ram-map.js";
 import { isSnesMapper, parseSnesInternalRomHeader } from "./rom-header.js";
 import { formatStructDeclaration, omitAssemblyResearchReferences, resolveStructInlineWidth, wrapAssemblyComments, } from "./source-layout.js";
-import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
-import { spc700Source } from "./spc700-source.js";
 import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
 import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
+import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
+import { spc700Source } from "./spc700-source.js";
 import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
 import { indexSnesTypedData, snesTypedDataAt, renderSnesTypedData, } from "./typed-data.js";
 /**
@@ -1026,8 +1028,7 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
                 line.identity?.addressSpace === SPC700_ARAM_ADDRESS_SPACE &&
                 line.identity.address === pc)?.name;
             const line = spc700Source(bytes, first, targetLabel);
-            if (line &&
-                records.slice(1).every((node) => spc700Source(bytes, node, targetLabel) === line)) {
+            if (line && records.slice(1).every((node) => spc700Source(bytes, node, targetLabel) === line)) {
                 candidates.set(offset, {
                     nativeAddress: first.address,
                     spcAddress: first.address,
@@ -1039,10 +1040,14 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             }
             continue;
         }
-        if (group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+        const cx4 = group.some((node) => node.addressSpace === CX4_PROGRAM_SPACE);
+        if (cx4 || group.some((node) => node.addressSpace === "snes.superfx.bus")) {
+            let processorSpace = "snes.superfx.bus";
+            if (cx4)
+                processorSpace = CX4_PROGRAM_SPACE;
             // A physical byte shared by different processors or decoder variants has no unique source spelling.
             if (group.length !== records.length ||
-                records.some((node) => node.addressSpace !== "snes.superfx.bus")) {
+                records.some((node) => node.addressSpace !== processorSpace)) {
                 continue;
             }
             const first = records[0];
@@ -1053,6 +1058,14 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             const spellings = records.map((node) => {
                 if (node.size !== first.size) {
                     return undefined;
+                }
+                if (cx4) {
+                    if (bytes.length !== 2)
+                        return undefined;
+                    const decoded = decodeCx4Word(bytes[0] | bytes[1] << 8, node.address);
+                    if (decoded.instruction.specificationId !== node.specificationId)
+                        return undefined;
+                    return decoded.source;
                 }
                 const decoded = decodeCapturedSuperFx(bytes, node.address, node.incomingState);
                 if (!decoded ||
@@ -1073,11 +1086,12 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             });
             const line = spellings[0];
             if (line && spellings.every((spelling) => spelling === line)) {
+                const cartridgeArchitecture = cx4 ? "cx4" : "superfx";
                 candidates.set(offset, {
                     nativeAddress: first.address,
                     start: offset,
                     end: offset + first.size,
-                    superFx: true,
+                    cartridgeArchitecture,
                     source: line,
                     nodeIds: records.map((entry) => entry.id),
                 });
@@ -1807,17 +1821,17 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 }
             }
             const spcAddress = span.instruction?.spcAddress;
-            // Leave ARAM before a ROM label, origin or discontinuity changes the address being defined.
+            // Keep cartridge labels and origins outside the temporary ARAM execution base.
             if (nextSpcAddress !== undefined &&
-                (spcAddress !== nextSpcAddress || nextAddress !== address || named.length)) {
+                (spcAddress !== nextSpcAddress || nextAddress !== address || named.length > 0)) {
                 lines.push("base off");
                 nextSpcAddress = undefined;
             }
             let desired = "65816";
             if (spcAddress !== undefined)
                 desired = "spc700";
-            else if (span.instruction?.superFx)
-                desired = "superfx";
+            else if (span.instruction?.cartridgeArchitecture)
+                desired = span.instruction.cartridgeArchitecture;
             if (architecture !== desired) {
                 lines.push("arch " + desired);
                 architecture = desired;

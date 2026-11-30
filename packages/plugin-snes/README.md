@@ -238,4 +238,8 @@ signature opcodes are not. Constants have no size, fields, or storage ownership.
 
 ## Typed assembly entry points
 
-The shipped 65816, SPC700 and SuperFX encoders consume target-owned operand trees for sizing and emission. Public `Arch65816`, `ArchSPC700` and `ArchSuperFX` word-array entries parse the same grammar and call those typed implementations. Old private word encoders, operand classifiers and string-expansion helpers have been removed. Plugin API v2 requires `operandGrammar` and `createTypedEncoder`; directive contributions require parsed, validated payloads. Numeric and reference values stay in stage-owned resolution frames.
+The shipped 65816, SPC700, SuperFX and Cx4 encoders consume target-owned operand trees for sizing and emission. Public `Arch65816`, `ArchSPC700` and `ArchSuperFX` word-array entries parse the same grammar and call those typed implementations. Old private word encoders, operand classifiers and string-expansion helpers have been removed. Plugin API v2 requires `operandGrammar` and `createTypedEncoder`; directive contributions require parsed, validated payloads. Numeric and reference values stay in stage-owned resolution frames.
+
+### Hitachi Cx4
+
+`arch cx4` assembles little-endian HG51B instruction words inside the active cartridge mapping. For example, `LD A,#$11`, `ADD A,#$03`, `ST R0,A` and `HALT` encode the eight bytes `11 64 03 84 60 E0 00 FC`. Use `R0` through `R15` for general-purpose registers and `REG($xx)` for a seven-bit register selector. The operand of `JMP` or `JSR` is the eight-bit target word within a program bank. `FAR` selects the bank in P, as in `JSR EQ,FAR,$20`. Capture exports preserve reserved words and alternate encodings with `dw`.

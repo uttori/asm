@@ -19314,24 +19314,24 @@ function resolveFillWithPattern(context, input2) {
 }
 function scalarPatternBytes(context, expression2) {
   const literal = expression2.type === "literal" ? expression2.value : "";
-  let hex2;
+  let hex3;
   if (/^(?:\$|0x)[\da-f]+$/i.test(literal)) {
-    hex2 = literal.replace(/^(?:\$|0x)/i, "");
+    hex3 = literal.replace(/^(?:\$|0x)/i, "");
   } else if (/^%[01]+$/.test(literal)) {
     const bits = literal.slice(1);
-    hex2 = BigInt("0b" + bits).toString(16).padStart(Math.ceil(bits.length / 4), "0");
+    hex3 = BigInt("0b" + bits).toString(16).padStart(Math.ceil(bits.length / 4), "0");
   } else if (/^\d+$/.test(literal)) {
-    hex2 = BigInt(literal).toString(16);
+    hex3 = BigInt(literal).toString(16);
   } else {
     const value = context.operandResolver.getnum(expression2);
     if (!Number.isSafeInteger(value) || value < 0) {
       throw new Error("fillWith scalar expression must resolve to a nonnegative safe integer.");
     }
-    hex2 = value.toString(16);
+    hex3 = value.toString(16);
   }
   const bytes = [];
-  for (let end = hex2.length; end > 0; end -= 2) {
-    bytes.push(Number.parseInt(hex2.slice(Math.max(0, end - 2), end), 16));
+  for (let end = hex3.length; end > 0; end -= 2) {
+    bytes.push(Number.parseInt(hex3.slice(Math.max(0, end - 2), end), 16));
   }
   return bytes;
 }
@@ -19859,20 +19859,20 @@ var parseAsarTableLine = (line, rtl, lineNumber) => {
     if (eq < 1 || eq !== line.length - 2) {
       throw invalidTableLine(lineNumber);
     }
-    const hex3 = line.slice(0, eq);
-    if (!/^[\dA-Fa-f]+$/.test(hex3)) {
+    const hex4 = line.slice(0, eq);
+    if (!/^[\dA-Fa-f]+$/.test(hex4)) {
       throw invalidTableLine(lineNumber);
     }
-    return { char: line[eq + 1], value: Number.parseInt(hex3, 16) };
+    return { char: line[eq + 1], value: Number.parseInt(hex4, 16) };
   }
   if (line[1] !== "=" || line[3] === "x" || line[3] === "X") {
     throw invalidTableLine(lineNumber);
   }
-  const hex2 = line.slice(2);
-  if (!/^[\dA-Fa-f]+$/.test(hex2)) {
+  const hex3 = line.slice(2);
+  if (!/^[\dA-Fa-f]+$/.test(hex3)) {
     throw invalidTableLine(lineNumber);
   }
-  return { char: line[0], value: Number.parseInt(hex2, 16) };
+  return { char: line[0], value: Number.parseInt(hex3, 16) };
 };
 var handleClearTable = ({ session }) => {
   session.characterMappings.clear();
@@ -21162,11 +21162,11 @@ function scalar(text, start, force) {
   const expression2 = parseDirectiveExpression(text, true, { text, offset: 0, line: 0 });
   let spelling = "expression";
   let literalBytes;
-  const hex2 = /^\$([\da-f]+)$/i.exec(text);
+  const hex3 = /^\$([\da-f]+)$/i.exec(text);
   const binary = /^%([01]+)$/.exec(text);
-  if (hex2) {
+  if (hex3) {
     spelling = "hex";
-    literalBytes = Math.max(1, Math.ceil(hex2[1].length / 2));
+    literalBytes = Math.max(1, Math.ceil(hex3[1].length / 2));
   } else if (binary) {
     spelling = "binary";
     literalBytes = Math.max(1, Math.ceil(binary[1].length / 8));
@@ -21558,28 +21558,28 @@ var InstructionResolutionFrame = class {
   selection;
   values = [];
   /** Select from typed syntax/values and copy the relevant processor state at that decision point. */
-  choose(form, size, state = null) {
-    this.assertSelection(form, size);
-    this.selection = { form, size, state: state === null ? null : copySyntaxValue(state) };
+  choose(form2, size, state = null) {
+    this.assertSelection(form2, size);
+    this.selection = { form: form2, size, state: state === null ? null : copySyntaxValue(state) };
   }
   /**
    * Record a compact tuple of JSON scalars. Numbers must be finite; objects and undefined are rejected.
    * The fresh rest array is owned by this frame, so no recursive copy or descriptor traversal is needed.
    * This preserves choose's form, size and lifetime checks; arbitrary plugin trees still use choose.
    */
-  chooseScalars(form, size, ...state) {
-    this.assertSelection(form, size);
+  chooseScalars(form2, size, ...state) {
+    this.assertSelection(form2, size);
     for (const value of state) {
       if (value !== null && typeof value !== "string" && typeof value !== "boolean" && (typeof value !== "number" || !Number.isFinite(value))) {
         throw new Error("Instruction scalar state requires finite JSON scalars.");
       }
     }
-    this.selection = { form, size, state };
+    this.selection = { form: form2, size, state };
   }
   /** Both state representations enforce the same selected-form and borrowed-frame contract. */
-  assertSelection(form, size) {
+  assertSelection(form2, size) {
     this.assertActive();
-    if (!form || !Number.isSafeInteger(size) || size < 0) {
+    if (!form2 || !Number.isSafeInteger(size) || size < 0) {
       throw new Error("Invalid resolved instruction form or byte size.");
     }
   }
@@ -35756,8 +35756,8 @@ var RelocatableInstruction = class {
     return this;
   }
   /** Relative PC anchors are assigned after the entire instruction size is known. */
-  finish(form, state = null) {
-    this.frame.choose(form, this.size, state);
+  finish(form2, state = null) {
+    this.frame.choose(form2, this.size, state);
     if (this.context) {
       if (!this.context.emission.writeRelocation) {
         throw this.frame.error("Encoder host does not support relocatable fields.");
@@ -36657,7 +36657,7 @@ function parse65816Operands(mnemonic, text) {
   }
   const body = text.trim().replace(/^#/, "").trim();
   const base = body.replace(/,\s*[sxy]$/i, "").trim();
-  const hex2 = /^\$([\da-f]+)$/i.exec(base);
+  const hex3 = /^\$([\da-f]+)$/i.exec(base);
   const hinted = /^_([\da-f]{2})[\da-f]{4}/i.exec(text.trim());
   let wholeScalar = operandScalarSyntax(body, text.indexOf(body));
   if (body.startsWith("[") || body.startsWith("(") && body.includes(".") && !whole.math) {
@@ -36688,7 +36688,7 @@ function parse65816Operands(mnemonic, text) {
       bankWord: text.includes("<:") || text.includes("bank(") || text.includes("bankbyte("),
       indexedLabel: /,\s*x$/i.test(text) && !/^[\d!#$%([]/.test(text.trim()),
       ...hinted ? { hintedBank: Number.parseInt(hinted[1], 16) } : {},
-      ...hex2 ? { hexDigits: hex2[1].length } : {},
+      ...hex3 ? { hexDigits: hex3[1].length } : {},
       ...Number.isNaN(repeat) ? {} : { impliedRepeat: repeat }
     }
   };
@@ -37291,7 +37291,7 @@ function parseSpcOperands(mnemonic, text) {
       bitBody = dotted[1].trim();
     }
     const bitHex = /^\$([\da-f]+)$/i.exec(bitBody);
-    const hex2 = /^\$([\da-f]+)$/i.exec(display);
+    const hex3 = /^\$([\da-f]+)$/i.exec(display);
     const reg = /^(a|x|y|ya|sp|p|psw|c)$/i.exec(part.text);
     parts2.push({
       ...shape ? { shape } : {},
@@ -37304,7 +37304,7 @@ function parseSpcOperands(mnemonic, text) {
       display,
       wholeDisplay: part.text,
       register: reg?.[1].toLowerCase() ?? "",
-      hexDigits: hex2?.[1].length ?? 0,
+      hexDigits: hex3?.[1].length ?? 0,
       bareHex: !reg && /^[\d$a-f]+$/i.test(part.text),
       hexPrefix: Number.parseInt(part.text.replace(/\$/g, ""), 16) || 0,
       filteredHex: Number.parseInt(part.text.replace(/[^\da-f]/gi, ""), 16) || 0,
@@ -37347,6 +37347,343 @@ function spcSyntax(value) {
 function hasPolicy2(value) {
   return "spc700" in value && typeof value.spc700 === "object" && value.spc700 !== null && "kind" in value.spc700 && value.spc700.kind === "spc700-v2";
 }
+
+// packages/plugin-snes/src/architectures/cx4.ts
+var forms = [];
+var hex = (value, width2) => "$" + value.toString(16).toUpperCase().padStart(width2, "0");
+function form(base, mnemonic, operands2 = "", field = "none", mask = 0, variable = 1023) {
+  const parts2 = operands2 ? operands2.split(",") : [];
+  forms.push({
+    base,
+    mnemonic,
+    operands: operands2,
+    field,
+    mask,
+    ignored: variable & ~mask,
+    parts: parts2,
+    slot: parts2.findIndex((part) => part.includes("%"))
+  });
+}
+form(0, "NOP");
+form(7168, "WAIT");
+form(15360, "RTS");
+form(16384, "INC", "MAR");
+form(22784, "SXB", "A", "none", 0, 255);
+form(23040, "SXW", "A", "none", 0, 255);
+form(63488, "CLEAR");
+form(64512, "HALT");
+for (const [op3, start] of [
+  ["JMP", 2048],
+  ["JSR", 10240]
+]) {
+  for (const [condition2, prefix] of ["", "EQ,", "GE,", "MI,", "VS,"].entries()) {
+    const base = start + condition2 * 1024;
+    form(base, op3, prefix + "%", "target", 255, 511);
+    form(base + 512, op3, prefix + "FAR,%", "target", 255, 511);
+  }
+}
+for (const [i, flag] of ["V", "C", "Z", "N"].entries()) {
+  form(9216 + 256 * i, "SKIP", flag + ",%", "bit", 1, 255);
+}
+for (const [op3, start] of [
+  ["CMPR", 18432],
+  ["CMP", 20480],
+  ["ADD", 32768],
+  ["SUBR", 34816],
+  ["SUB", 36864],
+  ["XNOR", 40960],
+  ["XOR", 43008],
+  ["AND", 45056],
+  ["OR", 47104]
+]) {
+  for (const [i, shift] of [0, 1, 8, 16].entries()) {
+    const prefix = shift ? "A<<" + shift + "," : "A,";
+    form(start + 256 * i, op3, prefix + "%", "register", 127, 255);
+    form(start + 1024 + 256 * i, op3, prefix + "#%", "immediate", 255, 255);
+  }
+}
+for (const [i, reg] of ["A", "MDR", "MAR", "P"].entries()) {
+  const field = reg === "P" ? "gpr" : "register";
+  form(24576 + 256 * i, "LD", reg + ",%", field, reg === "P" ? 15 : 127, 255);
+  form(25600 + 256 * i, "LD", reg + ",#%", "immediate", 255, 255);
+}
+for (const [op3, base] of [
+  ["RDRAM", 26624],
+  ["WRRAM", 59392]
+]) {
+  for (const i of [0, 1, 2]) {
+    form(base + 256 * i, op3, i + ",A", "none", 0, 255);
+    form(base + 1024 + 256 * i, op3, i + ",#%", "immediate", 255, 255);
+  }
+}
+form(28672, "RDROM", "A");
+form(29696, "RDROM", "#%", "immediate", 1023);
+form(31744, "LD", "PL,#%", "immediate", 255, 255);
+form(32e3, "LD", "PH,#%", "immediate", 127, 255);
+form(38912, "MUL", "%", "register", 127);
+form(39936, "MUL", "#%", "immediate", 255);
+for (const [i, op3] of ["SHR", "ASR", "ROR", "SHL"].entries()) {
+  form(49152 + 2048 * i, op3, "A,%", "register", 127);
+  form(50176 + 2048 * i, op3, "A,#%", "immediate", 31);
+}
+form(57344, "ST", "%,A", "register", 127, 255);
+form(57600, "ST", "%,MDR", "register", 127, 255);
+form(61440, "SWAP", "A,%", "gpr", 15);
+var byMnemonic = Map.groupBy(forms, (entry) => entry.mnemonic);
+var highBytes = Array.from(
+  { length: 256 },
+  (_, high) => forms.find((entry) => (high << 8 & ~(entry.mask | entry.ignored)) === entry.base)
+);
+var cx4Catalog = [...byMnemonic].map(([mnemonic, entries3]) => ({
+  mnemonic,
+  modes: entries3.map((entry) => ({
+    mode: hex(entry.base, 4),
+    syntax: entry.operands.replace("%", entry.field),
+    size: 2
+  }))
+}));
+function parseCx4Operands(mnemonic, text) {
+  const common = parseInstructionOperands(mnemonic, text, {
+    registers: [],
+    indexRegisters: [],
+    commaIndex: false
+  });
+  const parts2 = operandParts2(text);
+  let end = 0;
+  for (const [index, part] of parts2.entries()) {
+    if (text.slice(end, part.start).trim() !== (index ? "," : "")) {
+      return { ...common, cx4: null };
+    }
+    end = part.start + part.text.length;
+  }
+  if (text.slice(end).trim()) {
+    return { ...common, cx4: null };
+  }
+  const fixed = parts2.map((part) => part.text.toUpperCase().replace(/\s*<<\s*/g, "<<"));
+  for (const entry of byMnemonic.get(mnemonic.toUpperCase()) ?? []) {
+    if (parts2.length !== entry.parts.length || entry.parts.some((token, i) => i !== entry.slot && token !== fixed[i])) {
+      continue;
+    }
+    let value = 0;
+    let scalar3;
+    if (entry.slot >= 0) {
+      const part = parts2[entry.slot];
+      if (entry.field === "register" || entry.field === "gpr") {
+        const reg = /^r(\d{1,2})$/i.exec(part.text);
+        if (reg) {
+          value = Number(reg[1]);
+          if (value > 15) {
+            continue;
+          }
+          if (entry.field === "register") {
+            value += 96;
+          }
+        } else {
+          const selector = /^reg\(\$([\da-f]{1,2})\)$/i.exec(part.text);
+          if (!selector || entry.field === "gpr") {
+            continue;
+          }
+          value = parseInt(selector[1], 16);
+          if (value > entry.mask) {
+            continue;
+          }
+        }
+      } else {
+        const immediate3 = entry.field === "immediate";
+        if (part.text.startsWith("#") !== immediate3) {
+          continue;
+        }
+        const body = immediate3 ? part.text.slice(1).trim() : part.text;
+        if (!body) {
+          continue;
+        }
+        scalar3 = operandScalarSyntax(body, part.start + part.text.indexOf(body));
+      }
+    }
+    return {
+      ...common,
+      cx4: {
+        kind: "cx4-word",
+        base: entry.base,
+        mask: entry.mask,
+        value,
+        ...scalar3 ? { scalar: scalar3 } : {}
+      }
+    };
+  }
+  return { ...common, cx4: null };
+}
+function hasCx4Syntax(operands2) {
+  return "cx4" in operands2 && typeof operands2.cx4 === "object" && operands2.cx4 !== null && "kind" in operands2.cx4 && operands2.cx4.kind === "cx4-word";
+}
+var TypedCx4 = class {
+  /** Word fields retain their link expression until section placement. */
+  supportsRelocatable = true;
+  /** Every supported form occupies exactly two output bytes. */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /** Emit the word chosen by the same form selector used in layout. */
+  encode(frame, context) {
+    return this.run(frame, context) !== 0;
+  }
+  run(frame, context) {
+    const { operands: operands2 } = frame.instruction;
+    if (!hasCx4Syntax(operands2) || !operands2.cx4) {
+      throw frame.error("Unknown Cx4 instruction or operand form.");
+    }
+    const syntax2 = operands2.cx4;
+    const { base, mask, scalar: scalar3 } = syntax2;
+    if (frame.isRelocatable && scalar3) {
+      const field = frame.compileLink(scalar3);
+      return new RelocatableInstruction(frame, context).field(linkBinary("|", linkConstant(base), field), {
+        width: 2,
+        kind: "absolute",
+        checks: [{ expression: field, minimum: 0, maximum: mask }]
+      }).finish("cx4-word");
+    }
+    frame.choose("cx4-word", 2);
+    if (context) {
+      const value = scalar3 ? frame.evaluate(scalar3, "operand").value : syntax2.value;
+      if (!Number.isInteger(value) || value < 0 || value > mask) {
+        throw frame.error("Cx4 operand outside its encoded field.");
+      }
+      context.emission.write2(base | value);
+    }
+    return 2;
+  }
+};
+function decodeCx4Word(word2, pc, p, offset = 0) {
+  if (!Number.isInteger(word2) || word2 < 0 || word2 > 65535) {
+    throw new RangeError("Cx4 opcode must be a 16-bit word.");
+  }
+  if (!Number.isInteger(pc) || pc < 0 || pc > 8388607) {
+    throw new RangeError("Cx4 word PC must fit in 23 bits.");
+  }
+  const entry = highBytes[word2 >>> 8];
+  const value = word2 & (entry?.mask ?? 0);
+  const mnemonic = entry?.mnemonic ?? "DW";
+  let rendered = hex(value, 2);
+  if (entry?.field === "bit") {
+    rendered = String(value);
+  }
+  if (entry?.field === "gpr") {
+    rendered = "R" + value;
+  }
+  if (entry?.field === "register") {
+    rendered = value >= 96 && value <= 111 ? "R" + (value - 96) : "REG(" + rendered + ")";
+  }
+  const operands2 = entry?.operands.replace("%", rendered) ?? "";
+  const spelling = (mnemonic + " " + operands2).trimEnd();
+  let source = spelling;
+  if (!entry) {
+    source = "dw " + hex(word2, 4) + " ; reserved Cx4 word";
+  } else if (word2 & entry.ignored) {
+    source = "dw " + hex(word2, 4) + " ; " + spelling;
+  }
+  let flow = { kind: "fallthrough", fallthrough: true };
+  const references = [];
+  const decodedOperands = [];
+  if (entry?.field === "register" || entry?.field === "gpr") {
+    decodedOperands.push({ kind: "register", register: rendered, value });
+  } else if (entry?.field === "target") {
+    decodedOperands.push({ kind: "address", value });
+  } else if (entry?.field === "bit") {
+    decodedOperands.push({ kind: "bit", value });
+  } else if (entry?.field === "immediate") {
+    decodedOperands.push({ kind: "immediate", value });
+  }
+  if (entry?.field === "target") {
+    const far = Boolean(word2 & 512);
+    const conditional = /^(EQ|GE|MI|VS),/.test(operands2);
+    const call = mnemonic === "JSR";
+    flow = { kind: "jump", fallthrough: false };
+    if (call) {
+      flow = { kind: "call", fallthrough: true };
+    } else if (conditional) {
+      flow = { kind: "conditionalBranch", fallthrough: true };
+    }
+    let bank = p;
+    if (!far) {
+      bank = (pc & 255) === 255 ? void 0 : pc >>> 8;
+    }
+    let reference2 = "jump";
+    if (call) {
+      reference2 = "call";
+    } else if (conditional) {
+      reference2 = "branch";
+    }
+    references.push({
+      kind: reference2,
+      operandIndex: 0,
+      ...bank === void 0 ? { indirect: true } : { address: bank << 8 | value }
+    });
+  } else if (mnemonic === "SKIP") {
+    flow = { kind: "conditionalBranch", fallthrough: true };
+    const targetAddress = (pc & 255) < 254 ? pc + 2 : void 0;
+    decodedOperands.push({ kind: "address", targetAddress });
+    references.push({
+      kind: "branch",
+      operandIndex: 1,
+      ...targetAddress === void 0 ? { indirect: true } : { address: targetAddress }
+    });
+  } else if (mnemonic === "RTS") {
+    flow = { kind: "return", fallthrough: false, indirect: true };
+  } else if (mnemonic === "WAIT") {
+    flow = { kind: "wait", fallthrough: true };
+  } else if (mnemonic === "HALT") {
+    flow = { kind: "stop", fallthrough: false };
+  }
+  const instruction = {
+    architecture: "snes.cx4",
+    specificationId: entry ? "snes.cx4." + entry.base.toString(16) : "snes.cx4.reserved",
+    opcode: word2 & 255,
+    mnemonic,
+    mode: entry?.operands || "implied",
+    offset,
+    logicalAddress: pc,
+    bytes: Uint8Array.of(word2 & 255, word2 >>> 8),
+    size: 2,
+    operands: decodedOperands,
+    references,
+    flow,
+    effects: []
+  };
+  return { instruction, source };
+}
+var Cx4Decoder = class {
+  /** Report truncated words at the byte boundary without reading past the source. */
+  decode(context) {
+    if (!Number.isInteger(context.offset) || context.offset < 0 || context.offset >= context.source.length) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        offset: context.offset,
+        message: "Cx4 instruction starts outside the byte source."
+      };
+    }
+    const lo = context.source.readByte(context.offset), hi = context.source.readByte(context.offset + 1);
+    if (lo === void 0 || hi === void 0) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: "Incomplete Cx4 cache word.",
+        offset: context.offset,
+        requiredBytes: 2,
+        availableBytes: lo === void 0 ? 0 : 1
+      };
+    }
+    return {
+      kind: "instruction",
+      instruction: decodeCx4Word(
+        lo | hi << 8,
+        context.logicalAddress,
+        context.state?.p,
+        context.offset
+      ).instruction
+    };
+  }
+};
 
 // packages/plugin-snes/src/architectures/superfx-spec.ts
 function isSuperFxAltState(value) {
@@ -38372,12 +38709,12 @@ function generatedValue(value) {
 function isOperandExpansion(value) {
   return typeof value === "object" && value !== null && "length" in value && typeof value.length === "number" && "value" in value && typeof value.value === "number" && "generated" in value && typeof value.generated === "boolean" && "flattened" in value && typeof value.flattened === "boolean";
 }
-function chooseOperandPreparation(frame, form, parts2) {
+function chooseOperandPreparation(frame, form2, parts2) {
   const state = [];
   for (const part of parts2) {
     state.push(part.length, part.value, part.generated, part.flattened);
   }
-  frame.chooseScalars(form, 0, ...state);
+  frame.chooseScalars(form2, 0, ...state);
 }
 function preparedParts(frame) {
   const state = frame.preparation?.state;
@@ -39367,9 +39704,9 @@ function decimalHexPrefix(value) {
 var moduleRegister = (name) => name === "psw" ? "p" : name;
 var encodings2 = /* @__PURE__ */ new Map();
 for (const spec of spc700Specifications) {
-  const forms = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
-  forms.set(spec.mode, spec.opcode[0]);
-  encodings2.set(spec.mnemonic, forms);
+  const forms2 = encodings2.get(spec.mnemonic) ?? /* @__PURE__ */ new Map();
+  forms2.set(spec.mode, spec.opcode[0]);
+  encodings2.set(spec.mnemonic, forms2);
 }
 var familySets = /* @__PURE__ */ new Map();
 var families2 = (value, list3) => {
@@ -39455,7 +39792,7 @@ var TypedSpc700 = class {
           mode3 = "parentheses";
         }
       }
-      const hex2 = expanded.generated || part.hexDigits > 0;
+      const hex3 = expanded.generated || part.hexDigits > 0;
       const value = expanded.generated ? expanded.value : part.hexPrefix;
       let register5 = part.register;
       if (s?.kind === "memory" && "kind" in s.address) {
@@ -39467,9 +39804,9 @@ var TypedSpc700 = class {
         register: register5,
         mode: mode3,
         digits,
-        hex: hex2,
+        hex: hex3,
         value,
-        width: hex2 && digits <= 2 ? 1 : 2
+        width: hex3 && digits <= 2 ? 1 : 2
       };
     });
     const a = parts2.at(0), b = parts2.at(1), n = parts2.length;
@@ -40376,16 +40713,16 @@ var TypedSuperFx = class {
       if (emit && parts2.length !== 0) {
         throw frame.error(`${op3} does not take operands`);
       }
-      let size = 1, form = "implied";
+      let size = 1, form2 = "implied";
       if (hasOwn(IMPLIED_OPCODES, op3)) {
         context?.emission.write1(IMPLIED_OPCODES[op3]);
       } else {
         context?.emission.write1(PREFIXED_OPCODES[op3].prefix);
         context?.emission.write1(PREFIXED_OPCODES[op3].opcode);
         size = 2;
-        form = "prefixed";
+        form2 = "prefixed";
       }
-      frame.choose(form, size);
+      frame.choose(form2, size);
       return size;
     }
     const write = (value, width2 = 1) => {
@@ -40395,8 +40732,8 @@ var TypedSuperFx = class {
         context?.emission.write1(value);
       }
     };
-    const choose = (form, size) => {
-      frame.choose(form, size);
+    const choose = (form2, size) => {
+      frame.choose(form2, size);
       return size;
     };
     const range = (min, value, max) => {
@@ -40591,7 +40928,7 @@ var TypedSuperFx = class {
   runModule(frame, context) {
     const { mnemonic: op3, parts: parts2 } = superFxSyntax(frame.instruction.operands).superfx;
     const instruction = new RelocatableInstruction(frame, context);
-    const finish = (form) => instruction.finish(form);
+    const finish = (form2) => instruction.finish(form2);
     if (hasOwn(IMPLIED_OPCODES, op3) || hasOwn(PREFIXED_OPCODES, op3)) {
       if (parts2.length) {
         throw frame.error(`${op3} does not take operands.`);
@@ -44652,7 +44989,7 @@ async function encodeAsepriteDocument(document2, signal) {
           fields.u32(layer.tileset);
         }
         if (layer.uuid) {
-          fields.raw(Uint8Array.from(layer.uuid.match(/../g), (hex2) => Number.parseInt(hex2, 16)));
+          fields.raw(Uint8Array.from(layer.uuid.match(/../g), (hex3) => Number.parseInt(hex3, 16)));
         }
         chunks.push(chunk(8196, fields.build()));
         if (layer.userData !== void 0) {
@@ -45479,6 +45816,8 @@ function resolveSnesCpuName(name) {
       return "snes.65816";
     case "spc700":
       return "snes.spc700";
+    case "cx4":
+      return "snes.cx4";
     case "superfx":
       return "snes.superfx";
     default:
@@ -45591,7 +45930,7 @@ function parseSnesDirective(id2, { words }) {
       const architecture = resolveSnesCpuName(name);
       if (!architecture) {
         throw new Error(
-          `.setcpu "${name}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx.`
+          `.setcpu "${name}" is not available on the SNES target. Supported names: 65816, 65C816, 65802, spc700, superfx, cx4.`
         );
       }
       return { operation: "cpu", architecture, alias: name.toLowerCase() };
@@ -46195,7 +46534,7 @@ function createSnesLinkTarget() {
       );
       for (const module of modules) {
         for (const instruction of module.instructions) {
-          if (!["snes.65816", "snes.spc700", "snes.superfx"].includes(instruction.source.architecture)) {
+          if (!["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)) {
             throw new LinkError(
               "snes-architecture",
               "Unsupported processor in SNES object.",
@@ -46504,7 +46843,7 @@ var directiveCatalog2 = [
   {
     keyword: "arch",
     summary: "Select the active CPU architecture.",
-    syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx",
+    syntax: "arch 65816|spc700|spc700-raw|spc700-inline|superfx|cx4",
     group: "layout",
     operands: [
       op2("65816", "Assemble 65C816 (main SNES CPU) instructions.", "arch 65816"),
@@ -46519,7 +46858,8 @@ var directiveCatalog2 = [
         "Asar-compatible implicit SPC blocks: later org starts a block.",
         "arch spc700-inline"
       ),
-      op2("superfx", "Assemble Super FX / GSU instructions.", "arch superfx")
+      op2("superfx", "Assemble Super FX / GSU instructions.", "arch superfx"),
+      op2("cx4", "Assemble little-endian Hitachi Cx4 instruction words.", "arch cx4")
     ]
   },
   { keyword: "lorom", summary: "Use the LoROM memory mapper.", syntax: "lorom", group: "layout" },
@@ -47035,6 +47375,16 @@ var plugin = definePlugin({
       instructions: spc700Catalog
     });
     context.registerArchitecture({
+      id: "snes.cx4",
+      aliases: ["cx4"],
+      displayName: "Hitachi Cx4",
+      operandGrammar: { version: "1", parse: cachedOperandGrammar(parseCx4Operands) },
+      unknownInstructionBehavior: "throw",
+      createTypedEncoder: () => new TypedCx4(),
+      createDecoder: () => new Cx4Decoder(),
+      instructions: cx4Catalog
+    });
+    context.registerArchitecture({
       id: "snes.superfx",
       operandGrammar: { version: "2", parse: cachedOperandGrammar(parseSuperFxOperands) },
       aliases: ["superfx"],
@@ -47244,7 +47594,7 @@ var plugin = definePlugin({
       aliases: ["snes", "sfc", "snes-65816"],
       displayName: "SNES",
       defaultArchitecture: "snes.65816",
-      architectures: ["snes.65816", "snes.spc700", "snes.superfx"],
+      architectures: ["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"],
       addressSpace: "snes.cpu",
       outputFormat: "snes.sfc-output",
       directiveSets: [
@@ -52542,10 +52892,10 @@ function createForm(table, row, modeIndex, modeDefinition) {
   });
 }
 function decodeTable(table) {
-  const forms = [];
+  const forms2 = [];
   for (const row of ca65VariantTables[table]) {
     if (row[4] === "PutBitBranch") {
-      forms.push(
+      forms2.push(
         Object.freeze({
           opcode: row[2],
           mnemonic: row[0],
@@ -52566,7 +52916,7 @@ function decodeTable(table) {
       const modeIndex = row[4] === "PutPCRel8" ? 17 : 18;
       const modeDefinition = commonModes[modeIndex];
       if (modeDefinition) {
-        forms.push(createForm(table, row, modeIndex, modeDefinition));
+        forms2.push(createForm(table, row, modeIndex, modeDefinition));
       }
       continue;
     }
@@ -52587,10 +52937,10 @@ function decodeTable(table) {
         continue;
       }
       seenModes.add(key);
-      forms.push(createForm(table, row, modeIndex, modeDefinition));
+      forms2.push(createForm(table, row, modeIndex, modeDefinition));
     }
   }
-  return Object.freeze(forms);
+  return Object.freeze(forms2);
 }
 var mos6502DtvForms = decodeTable("6502DTV");
 var cmos65sc02Forms = decodeTable("65SC02");
@@ -52931,14 +53281,14 @@ var mutableForms = decoded.map((entry, opcode) => {
   };
 });
 var groups = /* @__PURE__ */ new Map();
-for (const form of mutableForms) {
-  const key = `${form.mnemonic}:${form.mode}`;
+for (const form2 of mutableForms) {
+  const key = `${form2.mnemonic}:${form2.mode}`;
   const group = groups.get(key) ?? [];
-  group.push(form);
+  group.push(form2);
   groups.set(key, group);
 }
 for (const group of groups.values()) {
-  const documented = group.find((form) => form.documented);
+  const documented = group.find((form2) => form2.documented);
   const fallback = group.length > 0 ? group[0] : void 0;
   const preferred = documented ?? fallback;
   if (preferred) {
@@ -52946,7 +53296,7 @@ for (const group of groups.values()) {
   }
 }
 var nmos6502DecodeTable = Object.freeze(
-  mutableForms.map((form) => Object.freeze({ ...form }))
+  mutableForms.map((form2) => Object.freeze({ ...form2 }))
 );
 var brkSignatureForms = Object.freeze(
   ["immediate", "zeroPage", "absolute"].map((mode3) => ({
@@ -52964,11 +53314,11 @@ var brkSignatureForms = Object.freeze(
   }))
 );
 var nmos6502Forms = Object.freeze([
-  ...nmos6502DecodeTable.filter((form) => form.documented && form.canonical),
+  ...nmos6502DecodeTable.filter((form2) => form2.documented && form2.canonical),
   ...brkSignatureForms
 ]);
 var nmos6502xForms = Object.freeze([
-  ...nmos6502DecodeTable.filter((form) => form.canonical),
+  ...nmos6502DecodeTable.filter((form2) => form2.canonical),
   ...brkSignatureForms
 ]);
 var nmos6502Cpu = Object.freeze({
@@ -52997,7 +53347,7 @@ function getCpuDecodeTable(cpu) {
   if (variantForms) {
     return variantForms;
   }
-  return nmos6502DecodeTable.filter((form) => matchesFeatures(form.availableWhen, cpu.features));
+  return nmos6502DecodeTable.filter((form2) => matchesFeatures(form2.availableWhen, cpu.features));
 }
 function getCpuAssemblyForms(cpu) {
   const variantForms = cpuVariantForms(cpu.id);
@@ -53008,18 +53358,18 @@ function getCpuAssemblyForms(cpu) {
 }
 
 // packages/plugin-65xx/src/decoder.ts
-var hex = (value, width2 = 2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
-var sizeOf = (form) => form.encoding.length + form.operands.reduce((sum, field) => sum + field.width, 0);
+var hex2 = (value, width2 = 2) => `$${value.toString(16).toUpperCase().padStart(width2, "0")}`;
+var sizeOf = (form2) => form2.encoding.length + form2.operands.reduce((sum, field) => sum + field.width, 0);
 function cpu6502Specifications(cpu) {
-  return getCpuDecodeTable(cpu).map((form) => ({
-    id: `${cpu.id}:${form.opcode.toString(16).padStart(2, "0")}`,
+  return getCpuDecodeTable(cpu).map((form2) => ({
+    id: `${cpu.id}:${form2.opcode.toString(16).padStart(2, "0")}`,
     architecture: cpu.id,
-    opcode: form.encoding,
-    mnemonic: form.mnemonic,
-    mode: form.mode,
-    minimumSize: sizeOf(form),
-    maximumSize: sizeOf(form),
-    summary: form.note
+    opcode: form2.encoding,
+    mnemonic: form2.mnemonic,
+    mode: form2.mode,
+    minimumSize: sizeOf(form2),
+    maximumSize: sizeOf(form2),
+    summary: form2.note
   }));
 }
 var Cpu6502Decoder = class {
@@ -53028,7 +53378,7 @@ var Cpu6502Decoder = class {
     if (!cpu.features.has("nmos") || cpu.features.has("dtv")) {
       throw new Error("The NMOS decoder requires an NMOS 6502 or Ricoh CPU profile.");
     }
-    this.#forms = new Map(getCpuDecodeTable(cpu).map((form) => [form.opcode, form]));
+    this.#forms = new Map(getCpuDecodeTable(cpu).map((form2) => [form2.opcode, form2]));
   }
   cpu;
   #forms;
@@ -53056,16 +53406,16 @@ var Cpu6502Decoder = class {
         message: "Opcode is outside the byte source."
       };
     }
-    const form = this.#forms.get(opcode);
-    if (!form) {
+    const form2 = this.#forms.get(opcode);
+    if (!form2) {
       return {
         kind: "error",
         code: "invalidOpcode",
         offset,
-        message: `Unsupported ${this.cpu.id} opcode ${hex(opcode)}.`
+        message: `Unsupported ${this.cpu.id} opcode ${hex2(opcode)}.`
       };
     }
-    const size = sizeOf(form);
+    const size = sizeOf(form2);
     const bytes = source.readBytes(offset, size);
     if (!bytes) {
       return {
@@ -53084,7 +53434,7 @@ var Cpu6502Decoder = class {
     const operands2 = [];
     const references = [];
     let flow = { kind: "fallthrough", fallthrough: true };
-    if (form.mode === "relative") {
+    if (form2.mode === "relative") {
       const displacement = value >= 128 ? value - 256 : value;
       const targetAddress = logicalAddress + size + displacement & 65535;
       operands2.push({
@@ -53097,35 +53447,35 @@ var Cpu6502Decoder = class {
       references.push({ kind: "branch", address: targetAddress, operandIndex: 0 });
       flow = { kind: "conditionalBranch", fallthrough: true };
     } else if (size > 1) {
-      const immediate3 = form.mode === "immediate";
+      const immediate3 = form2.mode === "immediate";
       operands2.push({ kind: immediate3 ? "immediate" : "address", value, width: size - 1 });
       if (!immediate3) {
-        const indirect = form.mode === "indirect" || form.mode === "indexedIndirectX" || form.mode === "indirectIndexedY";
+        const indirect = form2.mode === "indirect" || form2.mode === "indexedIndirectX" || form2.mode === "indirectIndexedY";
         let kind = "data";
-        if (form.mnemonic === "JSR") {
+        if (form2.mnemonic === "JSR") {
           kind = "call";
         }
-        if (form.mnemonic === "JMP") {
+        if (form2.mnemonic === "JMP") {
           kind = "jump";
         }
         references.push({ kind, address: value, indirect, operandIndex: 0 });
       }
-    } else if (form.mode === "accumulator") {
+    } else if (form2.mode === "accumulator") {
       operands2.push({ kind: "accumulator", register: "a" });
     }
-    if (form.mnemonic === "JSR") {
+    if (form2.mnemonic === "JSR") {
       flow = { kind: "call", fallthrough: true };
     }
-    if (form.mnemonic === "JMP") {
-      flow = { kind: "jump", fallthrough: false, indirect: form.mode === "indirect" };
+    if (form2.mnemonic === "JMP") {
+      flow = { kind: "jump", fallthrough: false, indirect: form2.mode === "indirect" };
     }
-    if (form.mnemonic === "RTS" || form.mnemonic === "RTI") {
+    if (form2.mnemonic === "RTS" || form2.mnemonic === "RTI") {
       flow = { kind: "return", fallthrough: false };
     }
-    if (form.mnemonic === "BRK") {
+    if (form2.mnemonic === "BRK") {
       flow = { kind: "interrupt", fallthrough: false };
     }
-    if (form.mnemonic === "JAM") {
+    if (form2.mnemonic === "JAM") {
       flow = { kind: "stop", fallthrough: false };
     }
     return {
@@ -53134,8 +53484,8 @@ var Cpu6502Decoder = class {
         architecture: this.cpu.id,
         specificationId: `${this.cpu.id}:${opcode.toString(16).padStart(2, "0")}`,
         opcode,
-        mnemonic: form.mnemonic,
-        mode: form.mode,
+        mnemonic: form2.mnemonic,
+        mode: form2.mode,
         offset,
         logicalAddress,
         bytes,
@@ -54159,21 +54509,21 @@ var summaries3 = {
   STX: "Store X.",
   STY: "Store Y."
 };
-function buildInstructionCatalog(forms) {
+function buildInstructionCatalog(forms2) {
   const grouped = /* @__PURE__ */ new Map();
-  for (const form of forms) {
-    const entries3 = grouped.get(form.mnemonic) ?? [];
-    entries3.push(form);
-    grouped.set(form.mnemonic, entries3);
+  for (const form2 of forms2) {
+    const entries3 = grouped.get(form2.mnemonic) ?? [];
+    entries3.push(form2);
+    grouped.set(form2.mnemonic, entries3);
   }
   return [...grouped.entries()].toSorted(([left], [right]) => left.localeCompare(right)).map(([mnemonic, entries3]) => ({
     mnemonic,
     summary: summaries3[mnemonic] ?? (entries3.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`),
-    modes: entries3.map((form) => ({
-      mode: form.mode,
-      syntax: syntax[form.mode],
-      opcode: form.opcode,
-      size: form.encoding.length + form.operands.reduce((size, operand) => size + operand.width, 0)
+    modes: entries3.map((form2) => ({
+      mode: form2.mode,
+      syntax: syntax[form2.mode],
+      opcode: form2.opcode,
+      size: form2.encoding.length + form2.operands.reduce((size, operand) => size + operand.width, 0)
     }))
   }));
 }
@@ -54783,23 +55133,23 @@ function mappedAddressingMode(table, mode3) {
   return table[mode3];
 }
 var aliasToMnemonic = /* @__PURE__ */ new Map();
-for (const form of nmos6502DecodeTable) {
-  for (const alias of form.aliases ?? []) {
-    aliasToMnemonic.set(alias, form.mnemonic);
+for (const form2 of nmos6502DecodeTable) {
+  for (const alias of form2.aliases ?? []) {
+    aliasToMnemonic.set(alias, form2.mnemonic);
   }
 }
-var modeSize = (form) => form.encoding.length + form.operands.reduce((size, operand) => size + operand.width, 0);
+var modeSize = (form2) => form2.encoding.length + form2.operands.reduce((size, operand) => size + operand.width, 0);
 var TypedArch65xx = class {
   constructor(cpu) {
     this.cpu = cpu;
     this.forms = getCpuAssemblyForms(cpu).filter(
-      (form) => matchesFeatures(form.availableWhen, cpu.features)
+      (form2) => matchesFeatures(form2.availableWhen, cpu.features)
     );
     this.catalog = buildInstructionCatalog(this.forms);
-    for (const form of this.forms) {
-      this.formsByMnemonic.set(form.mnemonic, [
-        ...this.formsByMnemonic.get(form.mnemonic) ?? [],
-        form
+    for (const form2 of this.forms) {
+      this.formsByMnemonic.set(form2.mnemonic, [
+        ...this.formsByMnemonic.get(form2.mnemonic) ?? [],
+        form2
       ]);
     }
   }
@@ -54859,28 +55209,28 @@ var TypedArch65xx = class {
   /** Return encoded size for the resolved operand frame without emitting bytes. */
   estimate(frame) {
     const state = this.classification(frame);
-    const form = this.resolveForm(frame, this.syntax(frame), state);
-    const size = form ? modeSize(form) : 0;
-    frame.choose(form ? form.mnemonic + ":" + form.mode : "unknown", size, {
+    const form2 = this.resolveForm(frame, this.syntax(frame), state);
+    const size = form2 ? modeSize(form2) : 0;
+    frame.choose(form2 ? form2.mnemonic + ":" + form2.mode : "unknown", size, {
       cpu: this.cpu.id,
-      mode: form?.mode ?? "unknown"
+      mode: form2?.mode ?? "unknown"
     });
     return size;
   }
   resolveForm(frame, syntax2, operand) {
     const parsed = syntax2.policy65xx;
     let mnemonic = parsed.mnemonic;
-    let forms = this.formsByMnemonic.get(mnemonic);
-    if (!forms) {
+    let forms2 = this.formsByMnemonic.get(mnemonic);
+    if (!forms2) {
       const canonical2 = aliasToMnemonic.get(mnemonic);
       const aliasedForms = canonical2 ? this.formsByMnemonic.get(canonical2) : void 0;
       if (canonical2 && aliasedForms) {
         mnemonic = canonical2;
-        forms = aliasedForms;
+        forms2 = aliasedForms;
       }
     }
     const { forcedWidth } = parsed;
-    if (!forms) {
+    if (!forms2) {
       const variantArchitectures = Object.entries(variantFormsByCpuId).filter(([, entries3]) => entries3.some((entry) => entry.mnemonic === parsed.mnemonic)).map(([cpuId]) => cpuId);
       if (variantArchitectures.length > 0) {
         throw frame.error(
@@ -54888,7 +55238,7 @@ var TypedArch65xx = class {
         );
       }
       const knownOnlyOn6502x = nmos6502DecodeTable.some(
-        (form2) => form2.mnemonic === mnemonic || form2.aliases?.includes(mnemonic)
+        (form3) => form3.mnemonic === mnemonic || form3.aliases?.includes(mnemonic)
       );
       if (knownOnlyOn6502x) {
         throw frame.error(
@@ -54911,15 +55261,15 @@ var TypedArch65xx = class {
     if (this.cpu.id === "65xx.m740" && mnemonic === "JSR" && mode3 === "absolute" && operand.specialPage) {
       mode3 = "specialPage";
     }
-    if (hasOperand && forms.some((entry) => entry.mode === "relative16")) {
+    if (hasOperand && forms2.some((entry) => entry.mode === "relative16")) {
       mode3 = "relative16";
-    } else if (hasOperand && forms.some((entry) => entry.mode === "relative")) {
+    } else if (hasOperand && forms2.some((entry) => entry.mode === "relative")) {
       mode3 = "relative";
     }
-    if (!hasOperand && !forms.some((entry) => entry.mode === "implied")) {
-      if (forms.some((entry) => entry.mode === "accumulator")) {
+    if (!hasOperand && !forms2.some((entry) => entry.mode === "implied")) {
+      if (forms2.some((entry) => entry.mode === "accumulator")) {
         mode3 = "accumulator";
-      } else if (forms.some((entry) => entry.mode === "quadAccumulator")) {
+      } else if (forms2.some((entry) => entry.mode === "quadAccumulator")) {
         mode3 = "quadAccumulator";
       }
     }
@@ -54935,33 +55285,33 @@ var TypedArch65xx = class {
       const promoted = forcedWidth === 1 ? byteMode : wordMode;
       mode3 = promoted ?? mode3;
     }
-    let form = forms.find((entry) => entry.mode === mode3);
+    let form2 = forms2.find((entry) => entry.mode === mode3);
     const widened = mappedAddressingMode(directToAbsolute, mode3);
-    if (!form && widened) {
-      form = forms.find((entry) => entry.mode === widened);
+    if (!form2 && widened) {
+      form2 = forms2.find((entry) => entry.mode === widened);
     }
-    if (!form) {
-      const accepted = forms.map((entry) => entry.mode).join(", ");
+    if (!form2) {
+      const accepted = forms2.map((entry) => entry.mode).join(", ");
       throw frame.error(
         `${mnemonic} does not support addressing mode '${mode3}' on ${this.cpu.id}. Expected ${accepted}.`
       );
     }
-    return form;
+    return form2;
   }
   /** Validate the complete operand tuple before the first opcode/prefix write. */
   encode(frame, context) {
     const syntax2 = this.syntax(frame);
     const state = this.classification(frame);
-    const form = this.resolveForm(frame, syntax2, state);
-    if (!form) {
+    const form2 = this.resolveForm(frame, syntax2, state);
+    if (!form2) {
       return false;
     }
     if (frame.isRelocatable) {
-      return this.encodeModule(frame, context, syntax2, form);
+      return this.encodeModule(frame, context, syntax2, form2);
     }
-    frame.choose(form.mnemonic + ":" + form.mode, modeSize(form), {
+    frame.choose(form2.mnemonic + ":" + form2.mode, modeSize(form2), {
       cpu: this.cpu.id,
-      mode: form.mode
+      mode: form2.mode
     });
     const scalar3 = selectedScalar(syntax2);
     const generated = state.generated && (!state.native || state.value < 0 || !Number.isInteger(state.value));
@@ -54978,38 +55328,38 @@ var TypedArch65xx = class {
     const p = syntax2.policy65xx.parts;
     const expect = (count, description) => {
       if (p.length !== count) {
-        throw frame.error(form.mnemonic + " expects " + description + ".");
+        throw frame.error(form2.mnemonic + " expects " + description + ".");
       }
     };
     const branch = (operand, prepared, display, unbound = false) => this.readBranch(
       frame,
       operand,
-      form.relativeBaseOffset ?? modeSize(form),
-      form.codec === "relative16" ? 2 : 1,
+      form2.relativeBaseOffset ?? modeSize(form2),
+      form2.codec === "relative16" ? 2 : 1,
       prepared,
       display,
       unbound
     );
     const values = [];
-    switch (form.codec) {
+    switch (form2.codec) {
       case "none":
         break;
       case "unsigned8":
       case "unsigned16-le":
       case "unsigned24-le": {
         let width2 = 1;
-        if (form.codec === "unsigned16-le") {
+        if (form2.codec === "unsigned16-le") {
           width2 = 2;
-        } else if (form.codec === "unsigned24-le") {
+        } else if (form2.codec === "unsigned24-le") {
           width2 = 3;
         }
         const v = value(
           width2,
-          form.mnemonic + (width2 === 1 ? " operand" : " address"),
+          form2.mnemonic + (width2 === 1 ? " operand" : " address"),
           state.mode === "immediate"
         );
-        if (form.operandConstraint === "power-of-two" && (v === 0 || (v & v - 1) !== 0)) {
-          throw frame.error(form.mnemonic + " operand must be a power of two.");
+        if (form2.operandConstraint === "power-of-two" && (v === 0 || (v & v - 1) !== 0)) {
+          throw frame.error(form2.mnemonic + " operand must be a power of two.");
         }
         values.push(v);
         break;
@@ -55032,7 +55382,7 @@ var TypedArch65xx = class {
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " address",
+            form2.mnemonic + " address",
             false,
             void 0,
             p[0].display,
@@ -55044,21 +55394,21 @@ var TypedArch65xx = class {
       case "accumulator-relative8":
         expect(2, "A and a branch target");
         if (syntax2.operands[0]?.kind !== "register" || syntax2.operands[0].name !== "a") {
-          throw frame.error(form.mnemonic + " accumulator branch must use A.");
+          throw frame.error(form2.mnemonic + " accumulator branch must use A.");
         }
         values.push(branch(p[1].scalar, void 0, p[1].display, p[1].unbound));
         break;
       case "zero-page-immediate8":
         expect(2, "a zero-page address and immediate value");
         if (!p[1].immediate) {
-          throw frame.error(form.mnemonic + " second operand must be immediate.");
+          throw frame.error(form2.mnemonic + " second operand must be immediate.");
         }
         values.push(
           this.readValue(
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " address",
+            form2.mnemonic + " address",
             false,
             void 0,
             p[0].display,
@@ -55068,7 +55418,7 @@ var TypedArch65xx = class {
             frame,
             p[1].scalar,
             1,
-            form.mnemonic + " immediate",
+            form2.mnemonic + " immediate",
             true,
             void 0,
             p[1].display,
@@ -55084,7 +55434,7 @@ var TypedArch65xx = class {
               frame,
               p[i].scalar,
               2,
-              form.mnemonic + " " + ["source", "destination", "length"][i],
+              form2.mnemonic + " " + ["source", "destination", "length"][i],
               false,
               void 0,
               p[i].display,
@@ -55095,17 +55445,17 @@ var TypedArch65xx = class {
         break;
       case "immediate-unsigned8":
       case "immediate-unsigned16": {
-        const indexed = form.mode.endsWith("IndexedX");
+        const indexed = form2.mode.endsWith("IndexedX");
         expect(indexed ? 3 : 2, "an immediate value and address");
         if (!p[0].immediate) {
-          throw frame.error(form.mnemonic + " first operand must be immediate.");
+          throw frame.error(form2.mnemonic + " first operand must be immediate.");
         }
         values.push(
           this.readValue(
             frame,
             p[0].scalar,
             1,
-            form.mnemonic + " immediate",
+            form2.mnemonic + " immediate",
             true,
             void 0,
             p[0].display,
@@ -55114,8 +55464,8 @@ var TypedArch65xx = class {
           this.readValue(
             frame,
             p[1].scalar,
-            form.codec === "immediate-unsigned8" ? 1 : 2,
-            form.mnemonic + " address",
+            form2.codec === "immediate-unsigned8" ? 1 : 2,
+            form2.mnemonic + " address",
             false,
             void 0,
             p[1].display,
@@ -55125,29 +55475,29 @@ var TypedArch65xx = class {
         break;
       }
       case "special-page": {
-        const v = value(2, form.mnemonic + " special-page address");
+        const v = value(2, form2.mnemonic + " special-page address");
         if ((v & 65280) !== 65280) {
-          throw frame.error(form.mnemonic + " special-page address must be in $FF00-$FFFF.");
+          throw frame.error(form2.mnemonic + " special-page address must be in $FF00-$FFFF.");
         }
         values.push(v & 255);
         break;
       }
     }
-    context.emission.writeBytes(form.encoding);
+    context.emission.writeBytes(form2.encoding);
     for (let i = 0; i < values.length; i++) {
-      const width2 = form.operands[i].width;
+      const width2 = form2.operands[i].width;
       const mask = 2 ** (width2 * 8) - 1;
       context.emission.writeValue(values[i] & mask, width2, "little");
     }
     return true;
   }
   /** Form tables supply every field's width/order, including vendor and prefixed instructions. */
-  encodeModule(frame, context, syntax2, form) {
-    const instruction = new RelocatableInstruction(frame, context).opcode(...form.encoding);
+  encodeModule(frame, context, syntax2, form2) {
+    const instruction = new RelocatableInstruction(frame, context).opcode(...form2.encoding);
     const parts2 = syntax2.policy65xx.parts;
     const scalar3 = selectedScalar(syntax2);
     let fields = [scalar3];
-    switch (form.codec) {
+    switch (form2.codec) {
       case "none":
         fields = [];
         break;
@@ -55159,7 +55509,7 @@ var TypedArch65xx = class {
       case "three-unsigned16-le":
       case "immediate-unsigned8":
       case "immediate-unsigned16":
-        fields = parts2.slice(0, form.operands.length).map((part) => part.scalar);
+        fields = parts2.slice(0, form2.operands.length).map((part) => part.scalar);
         break;
       case "relative16":
       case "relative8":
@@ -55167,17 +55517,17 @@ var TypedArch65xx = class {
       case "unsigned16-le":
       case "unsigned24-le":
       case "unsigned8":
-        if (!syntax2.policy65xx.hasOperand && form.mnemonic === "BRK") {
+        if (!syntax2.policy65xx.hasOperand && form2.mnemonic === "BRK") {
           fields = [linkConstant(0)];
         }
         break;
     }
-    if (fields.length !== form.operands.length || fields.some((field) => !field)) {
-      throw frame.error(`${form.mnemonic} requires ${form.operands.length} encoded operands.`);
+    if (fields.length !== form2.operands.length || fields.some((field) => !field)) {
+      throw frame.error(`${form2.mnemonic} requires ${form2.operands.length} encoded operands.`);
     }
     for (let index = 0; index < fields.length; index++) {
-      const field = form.operands[index];
-      const relative2 = field.relative === true || form.codec === "relative8" || form.codec === "relative16" || form.codec === "zero-page-relative8" && index === 1 || form.codec === "accumulator-relative8";
+      const field = form2.operands[index];
+      const relative2 = field.relative === true || form2.codec === "relative8" || form2.codec === "relative16" || form2.codec === "zero-page-relative8" && index === 1 || form2.codec === "accumulator-relative8";
       const encoding = {
         width: field.width,
         kind: relative2 ? "relative" : "absolute",
@@ -55191,21 +55541,21 @@ var TypedArch65xx = class {
           signed: true,
           pc: {
             section: start.section,
-            offset: frame.instructionAddress + (form.relativeBaseOffset ?? modeSize(form))
+            offset: frame.instructionAddress + (form2.relativeBaseOffset ?? modeSize(form2))
           }
         });
-      } else if (form.codec === "special-page") {
+      } else if (form2.codec === "special-page") {
         instruction.field(fields[index], { ...encoding, minimum: 65280, maximum: 65535 });
       } else {
-        const immediate3 = form.mode === "immediate" || form.codec.startsWith("immediate-") && index === 0 || form.codec === "zero-page-immediate8" && index === 1;
+        const immediate3 = form2.mode === "immediate" || form2.codec.startsWith("immediate-") && index === 0 || form2.codec === "zero-page-immediate8" && index === 1;
         instruction.field(fields[index], {
           ...encoding,
           minimum: immediate3 ? -(2 ** (8 * field.width - 1)) : 0,
-          constraint: form.operandConstraint === "power-of-two" ? "powerOfTwo" : void 0
+          constraint: form2.operandConstraint === "power-of-two" ? "powerOfTwo" : void 0
         });
       }
     }
-    instruction.finish(`${form.mnemonic}:${form.mode}`, { cpu: this.cpu.id, mode: form.mode });
+    instruction.finish(`${form2.mnemonic}:${form2.mode}`, { cpu: this.cpu.id, mode: form2.mode });
     return true;
   }
   /** Validate before writing, retaining a classification value only when its evaluation schedule requires it. */
@@ -55409,7 +55759,7 @@ function register65xxContributions(context) {
   for (const format of nesAssetFormats) {
     context.registerAssetFormat(format);
   }
-  for (const [cpu, forms] of [
+  for (const [cpu, forms2] of [
     [nmos6502Cpu, nmos6502Forms],
     [nmos6502xCpu, nmos6502xForms],
     [ricoh2a03Cpu, nmos6502xForms],
@@ -55417,7 +55767,7 @@ function register65xxContributions(context) {
       (variantCpu) => [variantCpu, variantFormsByCpuId[variantCpu.id] ?? []]
     )
   ]) {
-    const catalog = buildInstructionCatalog(forms);
+    const catalog = buildInstructionCatalog(forms2);
     context.registerArchitecture({
       id: cpu.id,
       operandGrammar: { version: "2", parse: parse65xxOperands },

@@ -88,6 +88,84 @@ sa1CaptureTest(
     }
   },
 );
+// Primary archive recorded from the two-upload SPC700 test cartridge.
+const spcOracle = process.env.UTTORI_ARES_SPC700_ORACLE_CAPTURE;
+const spcCaptureTest = spcOracle ? test.serial : test.serial.skip;
+spcCaptureTest("IPL hands execution to both generations at the same ARAM address", async (t) => {
+  const entries: number[][] = [];
+  const result = await recoverCaptureFile(
+    path.join(spcOracle! + ".context", "spc700.act2"),
+    (chunk) => {
+      if (!("instructions" in chunk)) throw new Error("Expected SPC700 instructions.");
+      for (const { address, detail } of chunk.instructions) {
+        if (address !== 0xffc0 && address !== 0x0200) continue;
+        const { origin0, origin1, generation0, generation1 } = detail.state;
+        entries.push([
+          address,
+          ...detail.bytes,
+          Number(origin0),
+          Number(origin1),
+          Number(generation0),
+          Number(generation1),
+        ]);
+      }
+    },
+  );
+  t.true(result.complete);
+  t.is(result.header.scope, "snes.spc700.instructions");
+  const ipl = [0xffc0, 0xcd, 0xef, 0x1000000, 0x1000001, 0, 0];
+  t.deepEqual(entries, [
+    ipl,
+    [0x200, 0xe8, 0x11, 0x1000, 0x1001, 1, 1],
+    ipl,
+    [0x200, 0xe8, 0x22, 0x1006, 0x1007, 2, 2],
+  ]);
+});
+
+// Primary archive from plugin-snes/tests/fixtures/cx4-capture.asm.
+const cx4Oracle = process.env.UTTORI_ARES_CX4_ORACLE_CAPTURE;
+const cx4CaptureTest = cx4Oracle ? test.serial : test.serial.skip;
+cx4CaptureTest(
+  "Cx4 replaces cache page zero and dispatches both ROM routines in order",
+  async (t) => {
+    const entries: number[][] = [];
+    const result = await recoverCaptureFile(
+      path.join(cx4Oracle! + ".context", "cx4.act2"),
+      (chunk) => {
+        if (!("instructions" in chunk)) throw new Error("Expected Cx4 instructions.");
+        for (const { address, target, detail } of chunk.instructions) {
+          if (target.codec !== "snes.cx4") throw new Error("Expected a Cx4 cache word.");
+          const { cachePage, fillBase, origin0, origin1, generation0, generation1 } = target.state;
+          entries.push([
+            address,
+            cachePage,
+            fillBase,
+            origin0,
+            origin1,
+            generation0,
+            generation1,
+            ...detail.bytes,
+          ]);
+        }
+      },
+    );
+    t.true(result.complete);
+    t.is(result.eventThrough, "8");
+    t.deepEqual(
+      entries,
+      [0x6411, 0x8403, 0xe060, 0xfc00, 0x6422, 0xac07, 0xe060, 0xfc00].map((word, i) => {
+        const pc = i % 4,
+          generation = i < 4 ? 1 : 2;
+        const base = i < 4 ? 0x9000 : 0x9200;
+        const offset = base - 0x8000 + 2 * pc;
+        return [pc, 0, base, offset, offset + 1, generation, generation, word & 255, word >>> 8];
+      }),
+    );
+    const wram = readFileSync(path.join(cx4Oracle! + ".context", "wram-end.bin"));
+    t.deepEqual([...wram.subarray(0x10, 0x12)], [0x14, 0x25]);
+  },
+);
+
 const workspace = process.env.UTTORI_ARES_WORKSPACE ?? process.cwd();
 const liveRuntimeDirectory =
   process.env.UTTORI_ARES_LIVE_RUNTIME ??

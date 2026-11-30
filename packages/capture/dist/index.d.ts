@@ -7,5 +7,5 @@ export { type NesPPUState, type CaptureNesBusAccessV2, decodeNesPPUState, decode
 export { type CaptureFileMetadata, type CaptureFileHeader, type CaptureFileTimingStage, type CaptureFileTimings, type CaptureFileSummary, validateCaptureMetadata, type CaptureRecovery, type CaptureFileReadOptions, readCaptureFileHeader, recoverCaptureFile, exportCaptureJson, type NativeCaptureFilePosition, NativeCaptureFileCursor, nativePosition, } from "./capture-file.js";
 export { verifyCaptureContext, verifyCaptureReplayContext, verifySuperFxCompanion, verifyCartridgeCompanion, } from "./capture-context.js";
 export { type CaptureInstructionDetail } from "./instruction-detail.js";
-export { readCaptureTargetPayload, type CaptureTargetPayload, type SnesInstructionState, type SuperFxInstructionState, type Sa1InstructionState, type NesInstructionState, } from "./target-payload.js";
+export { readCaptureTargetPayload, type CaptureTargetPayload, type SnesInstructionState, type Cx4InstructionState, type Spc700InstructionState, type SuperFxInstructionState, type Sa1InstructionState, type NesInstructionState, } from "./target-payload.js";
 //# sourceMappingURL=index.d.ts.map

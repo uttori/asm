@@ -115,6 +115,14 @@ export interface NesInstructionState {
 }
 /** Frozen instruction-state envelope keyed by target codec. */
 export type CaptureTargetPayload = {
+    readonly codec: "snes.cx4";
+    readonly version: 1;
+    readonly state: Cx4InstructionState;
+} | {
+    readonly codec: "snes.spc700";
+    readonly version: 1;
+    readonly state: Spc700InstructionState;
+} | {
     readonly codec: "snes.sa1";
     readonly version: 1;
     readonly state: Readonly<Sa1InstructionState>;
@@ -141,6 +149,11 @@ export type CaptureTargetPayload = {
     /** Validated CPU and mapper snapshot for the NES profile. */
     readonly state: Readonly<NesInstructionState>;
 };
+/** Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
+ * and the session-local fill generation, with zero reserved for cache contents predating capture. */
+export type Cx4InstructionState = Readonly<Record<"cachePage" | "fillBase" | "p" | "flags" | "origin0" | "origin1" | "generation0" | "generation1", number>>;
+/** Registers at dispatch plus one physical origin and session-local ARAM write generation per fetch slot. */
+export type Spc700InstructionState = Readonly<Record<"a" | "x" | "y" | "s" | "psw" | "ipl" | `origin${0 | 1 | 2}` | `generation${0 | 1 | 2}`, number>>;
 /** Each origin is a ROM offset, a RAM offset with bit 31 set, or 0xffffffff for an unknown backing. */
 export interface SuperFxInstructionState {
     /**

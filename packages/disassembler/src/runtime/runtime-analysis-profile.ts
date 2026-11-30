@@ -56,3 +56,27 @@ export function snesAnalysisTraceState(
   }
   return result;
 }
+
+/** Retain only decoding state and versioned fetch identities when aggregating an SPC700 capture for analysis. */
+export function spc700AnalysisTraceState(
+  state: Readonly<Record<string, RuntimeStateValue>>,
+): Readonly<Record<string, RuntimeStateValue>> {
+  const result: Record<string, RuntimeStateValue> = {};
+  for (const key of [
+    "ipl",
+    "psw",
+    "origin0",
+    "origin1",
+    "origin2",
+    "generation0",
+    "generation1",
+    "generation2",
+  ]) {
+    if (Object.hasOwn(state, key)) result[key] = state[key];
+  }
+  // Only PSW.P selects a different direct page. Loop counters and condition flags would fragment coverage.
+  const psw = result.psw;
+  if (typeof psw === "number" && Number.isInteger(psw) && psw >= 0 && psw <= 255)
+    result.psw = psw & 0x20;
+  return result;
+}

@@ -149,7 +149,7 @@ export class CaptureContextRecorder {
     const files: Partial<Record<string, { bytes: number; sha256: string }>> = {};
     for (const name of (await readdir(this.directory)).toSorted()) {
       if (
-        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(
+        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name,
         )
       ) {
@@ -207,8 +207,8 @@ export class CaptureContextRecorder {
     if (files["graphics.act2"] && boundaries.graphicsWindowFrames !== null) {
       throw new Error("Capture context requires full-capture graphics from the native runtime.");
     }
-    for (const chip of ["superfx", "sa1"] as const)
-      {await verifyCartridgeCompanion(
+    for (const chip of ["superfx", "sa1", "spc700", "cx4"] as const) {
+      await verifyCartridgeCompanion(
         chip,
         this.directory,
         {
@@ -221,7 +221,8 @@ export class CaptureContextRecorder {
         },
         boundaries,
         Boolean(files[chip + ".act2"]),
-      );}
+      );
+    }
     const graphicsScope = nes ? "nes.cpu-bus-ppu" : "snes.cpu-bus-ppu";
     const manifest = path.join(this.directory, "manifest.json");
     const handle = await open(`${manifest}.partial`, "wx");

@@ -12,6 +12,8 @@ export function resolveSnesCpuName(name) {
             return "snes.65816";
         case "spc700":
             return "snes.spc700";
+        case "cx4":
+            return "snes.cx4";
         case "superfx":
             return "snes.superfx";
         default:

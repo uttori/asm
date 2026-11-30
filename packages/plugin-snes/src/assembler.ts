@@ -21,6 +21,7 @@ import { cachedOperandGrammar } from "./architectures/operand-plans.js";
 import { Spc700Decoder } from "./architectures/spc700-decoder.js";
 import { spc700Specifications } from "./architectures/spc700-spec.js";
 import { parseSpcOperands } from "./architectures/spc700-syntax.js";
+import { Cx4Decoder, cx4Catalog, parseCx4Operands, TypedCx4 } from "./architectures/cx4.js";
 import { SuperFxDecoder } from "./architectures/superfx-decoder.js";
 import { superFxSpecifications } from "./architectures/superfx-spec.js";
 import { parseSuperFxOperands } from "./architectures/superfx-syntax.js";
@@ -329,6 +330,16 @@ const plugin: AssemblerPlugin<SnesTargetOptions> = definePlugin({
       instructions: spc700Catalog,
     });
     context.registerArchitecture({
+      id: "snes.cx4",
+      aliases: ["cx4"],
+      displayName: "Hitachi Cx4",
+      operandGrammar: { version: "1", parse: cachedOperandGrammar(parseCx4Operands) },
+      unknownInstructionBehavior: "throw",
+      createTypedEncoder: () => new TypedCx4(),
+      createDecoder: () => new Cx4Decoder(),
+      instructions: cx4Catalog,
+    });
+    context.registerArchitecture({
       id: "snes.superfx",
       operandGrammar: { version: "2", parse: cachedOperandGrammar(parseSuperFxOperands) },
       aliases: ["superfx"],
@@ -559,7 +570,7 @@ const plugin: AssemblerPlugin<SnesTargetOptions> = definePlugin({
       aliases: ["snes", "sfc", "snes-65816"],
       displayName: "SNES",
       defaultArchitecture: "snes.65816",
-      architectures: ["snes.65816", "snes.spc700", "snes.superfx"],
+      architectures: ["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"],
       addressSpace: "snes.cpu",
       outputFormat: "snes.sfc-output",
       directiveSets: [

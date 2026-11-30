@@ -50,6 +50,39 @@ export function readCaptureTargetPayload(codec, version, state) {
         }
         return Object.freeze({ codec, version: 2, state: snapshot });
     }
+    if (version === 1 && codec === "snes.cx4") {
+        const validByte = (origin, generation) => bounded(generation, 0xffffffff) &&
+            (origin === 0xffffffff || (generation > 0 && bounded(origin, 0xffffff)));
+        if (Object.keys(state).length !== 8 ||
+            !bounded(state.cachePage, 1) ||
+            !bounded(state.fillBase, 0xffffff) ||
+            !bounded(state.p, 0x7fff) ||
+            !bounded(state.flags, 0x1f) ||
+            !validByte(state.origin0, state.generation0) ||
+            !validByte(state.origin1, state.generation1)) {
+            throw new Error("Invalid Cx4 cache instruction state.");
+        }
+        return Object.freeze({
+            codec,
+            version,
+            state: Object.freeze({ ...state }),
+        });
+    }
+    if (version === 1 && codec === "snes.spc700") {
+        const validOrigin = (v) => bounded(v, 0x100003f) ||
+            (bounded(v, 0xffffffff) && ((v >= 0x80000000 && v <= 0x8000ffff) || v === 0xffffffff));
+        if (Object.keys(state).length !== 12 ||
+            !bounded(state.ipl, 1) ||
+            !["a", "x", "y", "s", "psw"].every((key) => bounded(state[key], 255)) ||
+            ![0, 1, 2].every((i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 0xffffffff))) {
+            throw new Error("Invalid SPC700 instruction state.");
+        }
+        return Object.freeze({
+            codec,
+            version,
+            state: Object.freeze({ ...state }),
+        });
+    }
     if (version === 1 && codec === "snes.superfx") {
         const { sfr, sourceRegister, destinationRegister, origin0, origin1, origin2 } = state;
         const origin = (v) => bounded(v, 0xffffff) ||

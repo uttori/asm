@@ -777,7 +777,7 @@ export async function executeSourceOperation(
             },
           });
       onProgress(`Selected ${selected?.kind ?? "NES graphics"} importer.`);
-      const companions: { chip: "superfx" | "sa1"; file: string; sha256: string }[] = [];
+      const companions: { chip: "superfx" | "sa1" | "spc700" | "cx4"; file: string; sha256: string }[] = [];
       if (
         archive.companionSha256 &&
         selected?.kind === "instructions" &&
@@ -790,7 +790,7 @@ export async function executeSourceOperation(
           {throw new Error("Capture context changed during import.");}
         const manifest: unknown = JSON.parse(contents.toString("utf8"));
         if (isRecord(manifest) && isRecord(manifest.files)) {
-          for (const chip of ["superfx", "sa1"] as const) {
+          for (const chip of ["superfx", "sa1", "spc700", "cx4"] as const) {
             const entry = manifest.files[chip + ".act2"];
             if (isRecord(entry) && typeof entry.sha256 === "string") {
               companions.push({
@@ -810,7 +810,7 @@ export async function executeSourceOperation(
       ) {
         const retained = catalogSnapshot.catalog.captures.find(
           (entry) =>
-            (entry.profile === "full" || entry.profile === "65816-analysis-v3") &&
+            ["full", "65816-analysis-v3", "spc700-analysis-v1"].includes(entry.profile) &&
             entry.archives.some(
               (prior) =>
                 prior.sha256 === archive.sha256 &&
@@ -901,7 +901,7 @@ export async function executeSourceOperation(
       // Reimport each authenticated stream independently. A retry can finish a companion
       // after its primary has already committed without duplicating either set of facts.
       for (const { chip, file, sha256 } of companions) {
-        const name = chip === "sa1" ? "SA-1" : "GSU";
+        const name = { sa1: "SA-1", superfx: "GSU", spc700: "SPC700", cx4: "Cx4" }[chip];
         try {
           const childArchive = await fingerprintSourceCapture(
             file,

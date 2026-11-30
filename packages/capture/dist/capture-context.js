@@ -4,7 +4,7 @@ import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { readCaptureFileHeader, recoverCaptureFile, } from "./capture-file.js";
 import { captureU64 } from "./capture-v2.js";
-/** Authenticate a cartridge processor stream against the parent session, clock window and terminal count. */
+/** Authenticate a companion instruction stream against the parent session, clock window and terminal count. */
 export async function verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal) {
     const session = boundaries[chip + "Session"];
     const through = boundaries[chip + "EventThrough"];
@@ -135,7 +135,7 @@ const verifyContext = async (directory, identity, scope, signal) => {
     }
     for (const [name, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(name)) {
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(name)) {
             throw new Error("Invalid capture context artifact descriptor.");
         }
         // Replay opens only its state, inputs, endpoint and identity; imported extras can be removed.
@@ -167,7 +167,7 @@ const verifyContext = async (directory, identity, scope, signal) => {
         }
     }
     if (scope === "complete") {
-        for (const chip of ["superfx", "sa1"]) {
+        for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
             const present = Boolean(files[chip + ".act2"]);
             const boundaries = manifest.boundaries;
             if (!present &&

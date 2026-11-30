@@ -13,7 +13,11 @@ import {
   validateRuntimeInstructionDetails,
   type RuntimeInstructionDetail,
 } from "../model/trace-detail.js";
-import { snesAnalysisTraceState, SNES_ANALYSIS_TRACE_PROFILE } from "./runtime-analysis-profile.js";
+import {
+  spc700AnalysisTraceState,
+  snesAnalysisTraceState,
+  SNES_ANALYSIS_TRACE_PROFILE,
+} from "./runtime-analysis-profile.js";
 import type { RuntimeEvidenceBatch } from "./runtime-evidence.js";
 import { TraceChunkFormatter } from "./trace-chunk-formatter.js";
 
@@ -479,6 +483,7 @@ export const createRuntimeInstructionTraceImporter = (
   const compactWdc =
     indexMode === "analysis" &&
     (artifact.architecture === "snes.65816" || artifact.architecture === "snes.sa1");
+  const compactSpc = indexMode === "analysis" && artifact.architecture === "snes.spc700";
   const maxIndexRecords = runtimeTraceIndexRecordLimit(indexMode, context.maxIndexRecords, storage);
   // Match canonicalJson({...metadata, chunks}) exactly without making one huge string.
   const envelope = canonicalJson({ ...artifact, chunks: [] });
@@ -534,6 +539,13 @@ export const createRuntimeInstructionTraceImporter = (
       const detail = chunk.details?.[eventIndex];
       const physical = detail?.state.prg0;
       let mapping: string | undefined;
+      if (artifact.architecture === "snes.cx4" && detail) {
+        // The host can replace the very same word PC and cache page from another ROM range.
+        const { cachePage, fillBase, origin0, origin1, generation0, generation1 } = detail.state;
+        mapping = sha256(
+          JSON.stringify([cachePage, fillBase, origin0, origin1, generation0, generation1]),
+        );
+      }
       if (artifact.architecture === "65xx.2a03") {
         if (!detail || typeof physical !== "number") {
           throw new Error(
@@ -572,7 +584,9 @@ export const createRuntimeInstructionTraceImporter = (
       const base = { architecture: artifact.architecture, count: 1, evidence: [] };
       // Keep bytes and decoding state together: independent sets could pair self-modified code
       // with register values that were never observed when those bytes executed.
-      const state = compactWdc ? snesAnalysisTraceState(detail.state) : detail.state;
+      let state = detail.state;
+      if (compactWdc) state = snesAnalysisTraceState(state);
+      if (compactSpc) state = spc700AnalysisTraceState(state);
       const content = JSON.stringify({ address, bytes: detail.bytes, state });
       // Full snapshots may contain large or mostly unique register objects. Fixed-size keys
       // bound per-variant key allocations without dropping any captured register fields.
@@ -694,7 +708,9 @@ export const createRuntimeInstructionTraceImporter = (
     const prepared = checkpoint(recovery);
     recovery = prepared.recovery;
     const sourceSha256 = prepared.sourceSha256;
-    const profile = compactWdc ? SNES_ANALYSIS_TRACE_PROFILE : "full";
+    let profile = "full";
+    if (compactWdc) profile = SNES_ANALYSIS_TRACE_PROFILE;
+    if (compactSpc) profile = "spc700-analysis-v1";
     storage?.onSource?.(sourceSha256, profile);
     const evidenceId = `runtime:instruction-trace:${sourceSha256}`;
     const evidenceIds = [evidenceId];

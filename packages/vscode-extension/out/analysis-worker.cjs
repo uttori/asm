@@ -4809,7 +4809,7 @@ function assertTraceRecordNamespace(record3, sourceSha256) {
   let validSuffix = /^[\da-f]{64}$/.test(suffix);
   if (record3.kind === "runtime-execution") {
     const pc = record3.address.toString(16).toUpperCase().padStart(6, "0");
-    validSuffix = suffix === pc || record3.architecture === "65xx.2a03" && suffix.startsWith(`${pc}:mapping:`) && /^[\da-f]{64}$/.test(suffix.slice(pc.length + 9));
+    validSuffix = suffix === pc || (record3.architecture === "65xx.2a03" || record3.architecture === "snes.cx4") && suffix.startsWith(`${pc}:mapping:`) && /^[\da-f]{64}$/.test(suffix.slice(pc.length + 9));
   }
   if (!record3.id.startsWith(prefix) || !validSuffix || !canonicalEquals(record3.evidence, [root.slice(0, -1)])) {
     throw new Error("Runtime record escaped its trace batch namespace or provenance.");

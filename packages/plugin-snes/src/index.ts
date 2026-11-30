@@ -37,6 +37,7 @@ export {
   spc700Specifications,
   buildSpc700Catalog,
 } from "./architectures/spc700-spec.js";
+export { Cx4Decoder, decodeCx4Word } from "./architectures/cx4.js";
 export { ArchSuperFX } from "./architectures/superfx.js";
 export {
   type SuperFxDecodeState,

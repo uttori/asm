@@ -120,7 +120,7 @@ export class CaptureContextRecorder {
         const nes = this.#metadata.architecture === "65xx.2a03";
         const files = {};
         for (const name of (await readdir(this.directory)).toSorted()) {
-            if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1)\.act2|screen-\d+\.png)$/.test(name)) {
+            if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(name)) {
                 throw new Error(`Unexpected capture context artifact: ${name}.`);
             }
             const file = path.join(this.directory, name);
@@ -172,7 +172,7 @@ export class CaptureContextRecorder {
         if (files["graphics.act2"] && boundaries.graphicsWindowFrames !== null) {
             throw new Error("Capture context requires full-capture graphics from the native runtime.");
         }
-        for (const chip of ["superfx", "sa1"]) {
+        for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
             await verifyCartridgeCompanion(chip, this.directory, {
                 ...this.#metadata,
                 clock: {

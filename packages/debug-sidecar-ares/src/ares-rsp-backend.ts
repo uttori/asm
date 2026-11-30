@@ -775,7 +775,10 @@ export class AresRspDebugBackend implements DebugBackend {
     }
     if (
       "scope" in request &&
-      (request.scope === "snes.superfx.instructions" || request.scope === "snes.sa1.instructions")
+      (request.scope === "snes.superfx.instructions" ||
+        request.scope === "snes.sa1.instructions" ||
+        request.scope === "snes.spc700.instructions" ||
+        request.scope === "snes.cx4.instructions")
     ) {
       throw new Error("Cartridge instructions are recorded in the instruction context companion.");
     }
@@ -903,6 +906,8 @@ export class AresRspDebugBackend implements DebugBackend {
       const scope = negotiation ? (request.scope ?? this.#instructionScope()) : this.#captureScope;
       const scopes = {
         "snes.superfx.instructions": "superfx",
+        "snes.cx4.instructions": "cx4",
+        "snes.spc700.instructions": "spc700",
         "snes.sa1.instructions": "sa1",
         "snes.65816.instructions": "instructions",
         "nes.2a03.instructions": "instructions",

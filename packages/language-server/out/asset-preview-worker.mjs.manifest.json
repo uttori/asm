@@ -4,7 +4,7 @@
   "source": "packages/language-server/src/asset-preview-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/asset-preview-worker.mjs.licenses.txt",
-  "sha256": "cd71b33b110255f77c1067563fd4e0b726915afbc2292947752bc68a4f20c65d",
+  "sha256": "3de7586b45414249be072f9d2be894b254a1e03059adf1a313f5f19f9564b694",
   "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
   "inputs": [
     {
@@ -261,7 +261,7 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "8486124d37811c9dc0997feb2fa0a8d4455988306ac891d0ce28b9028d6e6616"
+      "sha256": "f707128468a7652805f9500e199e907d60bafda90590ff38c6a47fbbfc767d23"
     },
     {
       "file": "packages/assets/node_modules/pako/dist/pako.mjs",
@@ -1008,6 +1008,10 @@
       "sha256": "c50090108a96de4de18cde0f8e24221626de37bcc1db96178ba3749723797ccc"
     },
     {
+      "file": "packages/plugin-snes/src/architectures/cx4.ts",
+      "sha256": "2765a5f3c1f8460a29a3cb6ff1f003dc906ba487100a51d4d9d0ffb2b5c6805d"
+    },
+    {
       "file": "packages/plugin-snes/src/architectures/operand-plans.ts",
       "sha256": "9fd320014a6449d3398bf3feb1568c4eeac5332861fe14a5a644ef6ab4dc6731"
     },
@@ -1069,7 +1073,7 @@
     },
     {
       "file": "packages/plugin-snes/src/assembler.ts",
-      "sha256": "03af186f79c3c1ae4ad52236b7a9380e19cf6d4bb06bce549c2f537a2002a970"
+      "sha256": "27dc3b922da9910e453d67aa589bd9f5194368f499fb8b815b943d855524977b"
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
@@ -1081,7 +1085,7 @@
     },
     {
       "file": "packages/plugin-snes/src/directives/cpu-name.ts",
-      "sha256": "2645fab5eb8f3b8efd8d8c31e4c6c52ef1b38cacf919a9a7fe87c04d5f057344"
+      "sha256": "77dd9de5b50033205f6a539d0f55cb725eb3da42e9084c9c70c9782884877186"
     },
     {
       "file": "packages/plugin-snes/src/directives/freespace.ts",
@@ -1097,7 +1101,7 @@
     },
     {
       "file": "packages/plugin-snes/src/directives/syntax-parser.ts",
-      "sha256": "5d21916eea3987dbba11f77c458fa19b4a6714b19580c5022c4a88afe6d3f5a2"
+      "sha256": "72a51d978bfcb88b771bc728ba1b5f7c2badbeb166a5043d17a545883a91e08a"
     },
     {
       "file": "packages/plugin-snes/src/directives/syntax.ts",
@@ -1105,7 +1109,7 @@
     },
     {
       "file": "packages/plugin-snes/src/index.ts",
-      "sha256": "f7f9426d0e90e7440d0996b3ae9acf543ce7e05e9e1022efa9426203f0df7895"
+      "sha256": "922ba75049fcc80a22f1ec7359e28f62bab408cfca39495e6dd923bf42a87bea"
     },
     {
       "file": "packages/plugin-snes/src/services/spc-runtime.ts",
@@ -1121,11 +1125,11 @@
     },
     {
       "file": "packages/plugin-snes/src/target/link-target.ts",
-      "sha256": "3bdb5d151a20a08d625c853f95c52b413e38385f637ed986ea25809c64b6f02f"
+      "sha256": "1c80425789c1d0ec129e9d0f7e0385a336ee8213505df9fb7077312ed19e049d"
     },
     {
       "file": "packages/plugin-snes/src/tooling/directive-catalog.ts",
-      "sha256": "720656c93d572ae4dfaf3a9aba042a2becb966bebc024fd32b3fec7cddbf1105"
+      "sha256": "5db161ce6de2e2cceb80ca406c69fec029ef981168ae489387fc5b243dda1671"
     },
     {
       "file": "packages/plugin-snes/src/tooling/instruction-catalog.ts",

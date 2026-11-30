@@ -65,7 +65,7 @@ export function createSnesLinkTarget() {
             ]));
             for (const module of modules) {
                 for (const instruction of module.instructions) {
-                    if (!["snes.65816", "snes.spc700", "snes.superfx"].includes(instruction.source.architecture)) {
+                    if (!["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)) {
                         throw new LinkError("snes-architecture", "Unsupported processor in SNES object.", instruction.source);
                     }
                     if (instruction.source.architecture !== "snes.65816" || instruction.size === 0) {

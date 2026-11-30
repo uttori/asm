@@ -574,7 +574,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 }
                 const manifest = JSON.parse(contents.toString("utf8"));
                 if (isRecord(manifest) && isRecord(manifest.files)) {
-                    for (const chip of ["superfx", "sa1"]) {
+                    for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
                         const entry = manifest.files[chip + ".act2"];
                         if (isRecord(entry) && typeof entry.sha256 === "string") {
                             companions.push({
@@ -590,7 +590,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
                 companions.length === 0 &&
                 !target.companionArchive &&
                 !operation.recoverPartial) {
-                const retained = catalogSnapshot.catalog.captures.find((entry) => (entry.profile === "full" || entry.profile === "65816-analysis-v3") &&
+                const retained = catalogSnapshot.catalog.captures.find((entry) => ["full", "65816-analysis-v3", "spc700-analysis-v1"].includes(entry.profile) &&
                     entry.archives.some((prior) => prior.sha256 === archive.sha256 &&
                         prior.bytes === archive.bytes &&
                         prior.companionSha256 === archive.companionSha256));
@@ -667,7 +667,7 @@ export async function executeSourceOperation(operation, host = defaultSourceHost
             // Reimport each authenticated stream independently. A retry can finish a companion
             // after its primary has already committed without duplicating either set of facts.
             for (const { chip, file, sha256 } of companions) {
-                const name = chip === "sa1" ? "SA-1" : "GSU";
+                const name = { sa1: "SA-1", superfx: "GSU", spc700: "SPC700", cx4: "Cx4" }[chip];
                 try {
                     const childArchive = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
                     if (childArchive.sha256 !== sha256) {

@@ -1,4 +1,4 @@
-import { RomImage } from "@uttori/asm-disassembler";
+import { RomImage, type RuntimeInstructionRecord } from "@uttori/asm-disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Assembler } from "../../../tests/test-assembler.js";
@@ -7,6 +7,8 @@ import {
   renderSpc700UploadSource,
   renderSuperFxRomSource,
 } from "../src/disassembler/processor-source-export.js";
+import { Spc700AramImage } from "../src/disassembler/spc700-address-space.js";
+import { analyzeSpc700RuntimeCode } from "../src/disassembler/spc700-runtime-code.js";
 import { Spc700AramImage } from "../src/disassembler/spc700-address-space.js";
 import { parseSpc700UploadStream } from "../src/disassembler/spc700-upload.js";
 import { SuperFxRomImage } from "../src/disassembler/superfx-address-space.js";
@@ -73,4 +75,51 @@ test("maximum-size SPC700 upload retains every instruction and round-trips as li
   // aliases and automatic cartridge checksums modifying bytes inside the large payload.
   const linearSource = source.replace("lorom\norg $008000", "norom\norg $000000");
   t.true(Buffer.from(assemble(linearSource)).equals(bytes));
+});
+
+test("SPC700 analysis grants ROM extents only to complete, matching uploads", (t) => {
+  const rom = new RomImage(Uint8Array.of(0xe8, 0x11, 0xe8, 0x22), { headerSize: 0 });
+  const sample = (
+    address: number,
+    value: number,
+    origin: number,
+    generation: number,
+  ): RuntimeInstructionRecord => ({
+    id: "trace",
+    kind: "runtime-instruction",
+    architecture: "snes.spc700",
+    addressSpace: "snes.spc700.aram",
+    address,
+    bytes: [0xe8, value],
+    count: 1,
+    evidence: ["capture"],
+    state: {
+      psw: 0,
+      ipl: 1,
+      origin0: origin,
+      origin1: origin + 1,
+      generation0: generation,
+      generation1: generation,
+    },
+  });
+  const uploaded = sample(0x200, 0x11, 0, 1);
+  const changed = {
+    ...uploaded,
+    state: { ...uploaded.state, origin1: 0x80000201, generation1: 2 },
+  };
+  const sameBytesRewritten = sample(0x200, 0x11, 0, 3);
+  const nodes = analyzeSpc700RuntimeCode(rom, [
+    uploaded,
+    sample(0x200, 0x22, 2, 2),
+    sample(0xffc0, 0x11, 0x1000000, 0),
+    changed,
+    sample(0x200, 0x33, 2, 4),
+    sameBytesRewritten,
+    uploaded,
+  ]);
+  t.deepEqual(
+    nodes.map((node) => node.fileOffset),
+    [0, 2, undefined, undefined, undefined, 0],
+  );
+  t.is(new Set(nodes.map((node) => node.id)).size, 6);
 });

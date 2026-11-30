@@ -7,7 +7,9 @@ export function isInstructionCaptureScope(scope) {
     return (scope === "snes.65816.instructions" ||
         scope === "nes.2a03.instructions" ||
         scope === "snes.superfx.instructions" ||
-        scope === "snes.sa1.instructions");
+        scope === "snes.sa1.instructions" ||
+        scope === "snes.cx4.instructions" ||
+        scope === "snes.spc700.instructions");
 }
 const maxU64 = (1n << 64n) - 1n;
 /**
@@ -20,6 +22,8 @@ export const captureScope = (value) => {
         value !== "nes.2a03.instructions" &&
         value !== "snes.65816.instructions" &&
         value !== "snes.superfx.instructions" &&
+        value !== "snes.cx4.instructions" &&
+        value !== "snes.spc700.instructions" &&
         value !== "snes.sa1.instructions" &&
         value !== "snes.cpu-bus" &&
         value !== "snes.cpu-bus-transfers" &&
@@ -231,6 +235,11 @@ export const validateCaptureCapabilities = (value, scope = "snes.65816.instructi
             isFieldRecord(value) &&
             value.requiredReserveBytes === 94)) {
         reserve = 94;
+    }
+    if (scope === "snes.cx4.instructions")
+        reserve = 76;
+    if (scope === "snes.spc700.instructions") {
+        reserve = 84;
     }
     if (scope === "nes.cpu-bus-ppu") {
         reserve = 128;
@@ -457,11 +466,15 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         return { ...identity, scope, events: decodeNesBusRecords(b, first, count) };
     }
     const nes = scope === "nes.2a03.instructions";
+    const cx4 = scope === "snes.cx4.instructions";
+    const spc = scope === "snes.spc700.instructions";
     const gsu = scope === "snes.superfx.instructions";
     const profiles = {
         "snes.65816.instructions": { id: 0, codec: "snes.65816" },
         "nes.2a03.instructions": { id: 1, codec: "nes.2a03" },
         "snes.superfx.instructions": { id: 2, codec: "snes.superfx" },
+        "snes.cx4.instructions": { id: 5, codec: "snes.cx4" },
+        "snes.spc700.instructions": { id: 4, codec: "snes.spc700" },
         "snes.sa1.instructions": { id: 3, codec: "snes.sa1" },
     };
     const { id: profileId, codec } = profiles[scope];
@@ -477,6 +490,11 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         const hostMapping = scope === "snes.65816.instructions" && version === 2;
         const mapped = hostMapping || scope === "snes.sa1.instructions";
         let stateSize = nes ? 37 : 16;
+        if (cx4)
+            stateSize = 23;
+        if (spc) {
+            stateSize = 30;
+        }
         if (mapped) {
             stateSize = 39;
         }
@@ -487,7 +505,8 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
             throw new Error("Unsupported required capture record.");
         }
         if (n < 1 ||
-            n > (nes || gsu ? 3 : 4) ||
+            (cx4 && n !== 2) ||
+            n > (nes || gsu || spc ? 3 : 4) ||
             length !== 51 + stateSize + n ||
             offset + length > b.length ||
             b.readUInt16LE(offset + 49) !== stateSize) {
@@ -495,12 +514,47 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         }
         if (b.readBigUInt64LE(offset + 8) !== event ||
             ordinal !== event ||
-            address > (nes ? 0xffffn : 0xffffffn)) {
+            (cx4 && address > 0x7fffffn) ||
+            address > (nes || spc ? 0xffffn : 0xffffffn)) {
             throw new Error("Instruction identity disagrees with capture scope.");
         }
         const r = offset + 51 + n;
         let state;
-        if (gsu) {
+        if (cx4) {
+            state = {
+                cachePage: b[r],
+                fillBase: b.readUIntLE(r + 1, 3),
+                p: b.readUInt16LE(r + 4),
+                flags: b[r + 6],
+                origin0: b.readUInt32LE(r + 7),
+                origin1: b.readUInt32LE(r + 11),
+                generation0: b.readUInt32LE(r + 15),
+                generation1: b.readUInt32LE(r + 19),
+            };
+        }
+        else if (spc) {
+            state = { a: b[r], x: b[r + 1], y: b[r + 2], s: b[r + 3], psw: b[r + 4], ipl: b[r + 5] };
+            for (let slot = 0; slot < 3; slot++) {
+                const origin = b.readUInt32LE(r + 6 + 4 * slot);
+                const generation = b.readUInt32LE(r + 18 + 4 * slot);
+                const pc = (Number(address) + slot) & 0xffff;
+                // IPL bypasses ARAM entirely, even if a previous upload populated the same address.
+                const fromIpl = slot < n && pc >= 0xffc0 && state.ipl === 1;
+                const iplOrigin = origin >= 0x1000000 && origin < 0x80000000;
+                const ioRegister = pc >= 0xf0 && pc <= 0xff;
+                if (fromIpl !== iplOrigin ||
+                    (iplOrigin && (generation !== 0 || origin !== 0x1000000 + (pc & 63))) ||
+                    ((slot >= n || ioRegister) && origin !== 0xffffffff) ||
+                    (origin === 0xffffffff && generation !== 0) ||
+                    (origin < 0x1000000 && generation === 0) ||
+                    (origin >= 0x80000000 && origin !== 0xffffffff && origin !== 0x80000000 + pc)) {
+                    throw new Error("Invalid SPC700 instruction fetch backing.");
+                }
+                state["origin" + slot] = origin;
+                state["generation" + slot] = generation;
+            }
+        }
+        else if (gsu) {
             state = {
                 sfr: b.readUInt16LE(r),
                 sourceRegister: b[r + 2],
