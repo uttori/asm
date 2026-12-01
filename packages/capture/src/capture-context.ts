@@ -149,6 +149,15 @@ const verifyContext = async (
     "end-clock.txt",
     "boundaries.json",
   ];
+  // The native board replays external bytes at exact CPU clocks, independently of the serial pad.
+  const hasCheckerInputs = manifest.checkerInputs !== undefined;
+  if (hasCheckerInputs) {
+    if (nes || !isRecord(manifest.checkerInputs) || manifest.checkerInputs.file !== "checker-inputs.bin" ||
+        manifest.checkerInputs.rowBytes !== 12) {
+      throw new Error("Invalid Checker input descriptor.");
+    }
+    replayFiles.push("checker-inputs.bin");
+  }
   const required = [...replayFiles];
   if (scope === "complete") {
     if (nes) {required.push("ram-start.bin", "ram-end.bin");}
@@ -162,7 +171,7 @@ const verifyContext = async (
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
     if (
-      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+      !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
         name,
       )
     ) {
@@ -191,13 +200,20 @@ const verifyContext = async (
       (name.startsWith("ram-") && (!nes || stat.size !== 2048)) ||
       (name === "start-extra.bin" && (!nes || stat.size !== 38)) ||
       (name === "end-state.bin" && (!nes || stat.size < 2048 || stat.size > 32 * 1048576)) ||
-      (name === "inputs.bin" && stat.size % 18)
+      (name === "inputs.bin" && stat.size % 18) ||
+      (name === "checker-inputs.bin" && stat.size % 12)
     ) {
       throw new Error(`Capture context artifact size/type mismatch: ${name}.`);
     }
     if ((await digestFile(file, signal)) !== artifact.sha256) {
       throw new Error(`Capture context checksum mismatch: ${name}.`);
     }
+  }
+  // Check the board declaration after verifying the regular machine.json file and its hash.
+  const machine: unknown = JSON.parse(await readFile(path.join(directory, "machine.json"), "utf8"));
+  const checker = isRecord(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+  if (checker !== hasCheckerInputs || checker !== Boolean(files["checker-inputs.bin"])) {
+    throw new Error("Checker input evidence does not match the captured board.");
   }
   if (scope === "complete") {
     for (const chip of ["superfx", "sa1", "spc700", "cx4"] as const) {

@@ -35777,6 +35777,13 @@ var init_capture_context = __esm({
         "end-clock.txt",
         "boundaries.json"
       ];
+      const hasCheckerInputs = manifest.checkerInputs !== void 0;
+      if (hasCheckerInputs) {
+        if (nes || !isRecord19(manifest.checkerInputs) || manifest.checkerInputs.file !== "checker-inputs.bin" || manifest.checkerInputs.rowBytes !== 12) {
+          throw new Error("Invalid Checker input descriptor.");
+        }
+        replayFiles.push("checker-inputs.bin");
+      }
       const required = [...replayFiles];
       if (scope === "complete") {
         if (nes) {
@@ -35792,7 +35799,7 @@ var init_capture_context = __esm({
       }
       for (const [name2, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name2
         )) {
           throw new Error("Invalid capture context artifact descriptor.");
@@ -35804,12 +35811,17 @@ var init_capture_context = __esm({
           throw new Error("Invalid capture context artifact descriptor.");
         }
         const file = import_node_path12.default.join(directory, name2), stat3 = await (0, import_promises5.lstat)(file);
-        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name2 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name2.startsWith("wram-") && (nes || stat3.size !== 131072) || name2.startsWith("ram-") && (!nes || stat3.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat3.size !== 38) || name2 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name2 === "inputs.bin" && stat3.size % 18) {
+        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name2 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name2.startsWith("wram-") && (nes || stat3.size !== 131072) || name2.startsWith("ram-") && (!nes || stat3.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat3.size !== 38) || name2 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name2 === "inputs.bin" && stat3.size % 18 || name2 === "checker-inputs.bin" && stat3.size % 12) {
           throw new Error(`Capture context artifact size/type mismatch: ${name2}.`);
         }
         if (await digestFile(file, signal) !== artifact.sha256) {
           throw new Error(`Capture context checksum mismatch: ${name2}.`);
         }
+      }
+      const machine = JSON.parse(await (0, import_promises5.readFile)(import_node_path12.default.join(directory, "machine.json"), "utf8"));
+      const checker = isRecord19(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+      if (checker !== hasCheckerInputs || checker !== Boolean(files["checker-inputs.bin"])) {
+        throw new Error("Checker input evidence does not match the captured board.");
       }
       if (scope === "complete") {
         for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
@@ -46489,7 +46501,7 @@ var CaptureContextRecorder = class {
     const nes = this.#metadata.architecture === "65xx.2a03";
     const files = {};
     for (const name2 of (await (0, import_promises11.readdir)(this.directory)).toSorted()) {
-      if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+      if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
         name2
       )) {
         throw new Error(`Unexpected capture context artifact: ${name2}.`);
@@ -46504,6 +46516,9 @@ var CaptureContextRecorder = class {
       }
       if (name2 === "inputs.bin" && stat3.size % 18) {
         throw new Error("Controller evidence has an incomplete row.");
+      }
+      if (name2 === "checker-inputs.bin" && (nes || stat3.size % 12)) {
+        throw new Error("Checker input evidence has an invalid machine or row size.");
       }
       const sha2564 = await digestFile2(file);
       const handle2 = await (0, import_promises11.open)(file, "r+");
@@ -46550,6 +46565,11 @@ var CaptureContextRecorder = class {
         Boolean(files[chip + ".act2"])
       );
     }
+    const machine = JSON.parse(await (0, import_promises11.readFile)(import_node_path20.default.join(this.directory, "machine.json"), "utf8"));
+    const checker = isRecord29(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+    if (checker !== Boolean(files["checker-inputs.bin"])) {
+      throw new Error("Checker input evidence does not match the captured board.");
+    }
     const graphicsScope = nes ? "nes.cpu-bus-ppu" : "snes.cpu-bus-ppu";
     const manifest = import_node_path20.default.join(this.directory, "manifest.json");
     const handle = await (0, import_promises11.open)(`${manifest}.partial`, "wx");
@@ -46575,6 +46595,13 @@ var CaptureContextRecorder = class {
               file: "inputs.bin",
               rowBytes: 18,
               encoding: nes ? "le-u64-clock,u64-instruction-ordinal,u8-sample-slot,u8-button-value" : "le-u64-clock,u64-instruction-ordinal,u8-port,u8-serial-bits"
+            },
+            ...checker && {
+              checkerInputs: {
+                file: "checker-inputs.bin",
+                rowBytes: 12,
+                encoding: "le-u64-clock,u24-cpu-address,u8-read-value"
+              }
             },
             visuals: {
               timing: "last-presented-frame",

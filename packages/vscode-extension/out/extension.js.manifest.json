@@ -4,7 +4,7 @@
   "source": "packages/vscode-extension/src/extension.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/extension.js.licenses.txt",
-  "sha256": "1f11132d3a2b2aac1643d05dfc9a746090858ae9c88c5feb792c638d839c10d5",
+  "sha256": "502e16dd6b59d7bf39037b8c023e52d789ddcb2ced98a68bf3030501bd3f5eca",
   "noticesSha256": "848f8214526785b5e0c35d657166e43f2672f32d132d70e9c271675d02e85a67",
   "inputs": [
     {
@@ -741,7 +741,7 @@
     },
     {
       "file": "packages/capture/src/capture-context.ts",
-      "sha256": "8f90d8c384a1b89f83aeef3b622fa853120bbfcfa4f4477df2e9e075587f6609"
+      "sha256": "8e42c5f88ded480e9221dd33047e2993c799c20a447e84960e207be87378c067"
     },
     {
       "file": "packages/capture/src/capture-file-reader.ts",
@@ -1205,7 +1205,7 @@
     },
     {
       "file": "packages/debug-adapter/src/capture-context.ts",
-      "sha256": "3663f026ed960182297a67d5f91b4d34dd5ef577b88ceae8bba483aba9aa94eb"
+      "sha256": "f0fb33dafd7053ad1954cf8455552427c129a4fdceab80aaee9d054227bbe02a"
     },
     {
       "file": "packages/debug-adapter/src/capture-file.ts",

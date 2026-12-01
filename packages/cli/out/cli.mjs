@@ -4151,6 +4151,13 @@ var init_capture_context = __esm({
         "end-clock.txt",
         "boundaries.json"
       ];
+      const hasCheckerInputs = manifest.checkerInputs !== void 0;
+      if (hasCheckerInputs) {
+        if (nes || !isRecord14(manifest.checkerInputs) || manifest.checkerInputs.file !== "checker-inputs.bin" || manifest.checkerInputs.rowBytes !== 12) {
+          throw new Error("Invalid Checker input descriptor.");
+        }
+        replayFiles.push("checker-inputs.bin");
+      }
       const required = [...replayFiles];
       if (scope === "complete") {
         if (nes) {
@@ -4166,7 +4173,7 @@ var init_capture_context = __esm({
       }
       for (const [name4, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name4
         )) {
           throw new Error("Invalid capture context artifact descriptor.");
@@ -4178,12 +4185,17 @@ var init_capture_context = __esm({
           throw new Error("Invalid capture context artifact descriptor.");
         }
         const file = path10.join(directory, name4), stat3 = await lstat2(file);
-        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name4 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name4.startsWith("wram-") && (nes || stat3.size !== 131072) || name4.startsWith("ram-") && (!nes || stat3.size !== 2048) || name4 === "start-extra.bin" && (!nes || stat3.size !== 38) || name4 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name4 === "inputs.bin" && stat3.size % 18) {
+        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name4 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name4.startsWith("wram-") && (nes || stat3.size !== 131072) || name4.startsWith("ram-") && (!nes || stat3.size !== 2048) || name4 === "start-extra.bin" && (!nes || stat3.size !== 38) || name4 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name4 === "inputs.bin" && stat3.size % 18 || name4 === "checker-inputs.bin" && stat3.size % 12) {
           throw new Error(`Capture context artifact size/type mismatch: ${name4}.`);
         }
         if (await digestFile(file, signal) !== artifact.sha256) {
           throw new Error(`Capture context checksum mismatch: ${name4}.`);
         }
+      }
+      const machine = JSON.parse(await readFile(path10.join(directory, "machine.json"), "utf8"));
+      const checker = isRecord14(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+      if (checker !== hasCheckerInputs || checker !== Boolean(files["checker-inputs.bin"])) {
+        throw new Error("Checker input evidence does not match the captured board.");
       }
       if (scope === "complete") {
         for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {

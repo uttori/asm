@@ -4,7 +4,7 @@
   "source": "packages/cli/src/index.ts",
   "target": "node26",
   "notices": "packages/cli/out/cli.mjs.licenses.txt",
-  "sha256": "4d5b202ad2898582fe4aadbe170a974d62060c00bcce393c072e2188413d5ead",
+  "sha256": "d3de718a6f91c654b1067cb062e11d17486217e4a54095e64f9a42333d142535",
   "noticesSha256": "ca4e0d436ac35c9ceee5fd7b24925145c4ffca488d016c100e75b6c46ff7e519",
   "inputs": [
     {
@@ -501,7 +501,7 @@
     },
     {
       "file": "packages/capture/src/capture-context.ts",
-      "sha256": "8f90d8c384a1b89f83aeef3b622fa853120bbfcfa4f4477df2e9e075587f6609"
+      "sha256": "8e42c5f88ded480e9221dd33047e2993c799c20a447e84960e207be87378c067"
     },
     {
       "file": "packages/capture/src/capture-file-reader.ts",

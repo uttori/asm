@@ -149,7 +149,7 @@ export class CaptureContextRecorder {
     const files: Partial<Record<string, { bytes: number; sha256: string }>> = {};
     for (const name of (await readdir(this.directory)).toSorted()) {
       if (
-        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name,
         )
       ) {
@@ -170,6 +170,10 @@ export class CaptureContextRecorder {
       }
       if (name === "inputs.bin" && stat.size % 18) {
         throw new Error("Controller evidence has an incomplete row.");
+      }
+      // Checker bus samples contain a 64-bit clock, 24-bit CPU address and one data byte.
+      if (name === "checker-inputs.bin" && (nes || stat.size % 12)) {
+        throw new Error("Checker input evidence has an invalid machine or row size.");
       }
       const sha256 = await digestFile(file);
       const handle = await open(file, "r+");
@@ -223,6 +227,11 @@ export class CaptureContextRecorder {
         Boolean(files[chip + ".act2"]),
       );
     }
+    const machine: unknown = JSON.parse(await readFile(path.join(this.directory, "machine.json"), "utf8"));
+    const checker = isRecord(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+    if (checker !== Boolean(files["checker-inputs.bin"])) {
+      throw new Error("Checker input evidence does not match the captured board.");
+    }
     const graphicsScope = nes ? "nes.cpu-bus-ppu" : "snes.cpu-bus-ppu";
     const manifest = path.join(this.directory, "manifest.json");
     const handle = await open(`${manifest}.partial`, "wx");
@@ -253,6 +262,13 @@ export class CaptureContextRecorder {
                 ? "le-u64-clock,u64-instruction-ordinal,u8-sample-slot,u8-button-value"
                 : "le-u64-clock,u64-instruction-ordinal,u8-port,u8-serial-bits",
             },
+            ...(checker && {
+              checkerInputs: {
+                file: "checker-inputs.bin",
+                rowBytes: 12,
+                encoding: "le-u64-clock,u24-cpu-address,u8-read-value",
+              },
+            }),
             visuals: {
               timing: "last-presented-frame",
               automaticIntervalFrames: 300,

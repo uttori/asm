@@ -21,7 +21,7 @@
     },
     {
       "file": "packages/capture/src/capture-context.ts",
-      "sha256": "8f90d8c384a1b89f83aeef3b622fa853120bbfcfa4f4477df2e9e075587f6609"
+      "sha256": "8e42c5f88ded480e9221dd33047e2993c799c20a447e84960e207be87378c067"
     },
     {
       "file": "packages/capture/src/capture-file-reader.ts",

@@ -177,6 +177,29 @@ test("default recording publishes complete context only after matching ACT2 boun
   await t.throwsAsync(verifyCaptureReplayContext(directory, metadata), { message: /checksum/ });
 });
 
+test("Checker reads are required and checksum-verified independently of serial pad input", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "checker-context-"));
+  t.teardown(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "checker.act2");
+  const directory = file + ".context";
+  const recorder = await LosslessCaptureFileRecorder.create({
+    ...metadata, file, format: "act2", transport: fixture().transport,
+  });
+  await writeFile(path.join(directory, "machine.json"), JSON.stringify({ checkerInputs: "panel" }));
+  const input = path.join(directory, "checker-inputs.bin");
+  const row = Buffer.alloc(12);
+  row.writeUIntLE(0x21c6, 8, 3);
+  row[11] = 0xdf;
+  await writeFile(input, row);
+  await recorder.stop();
+  await t.notThrowsAsync(verifyCaptureReplayContext(directory, metadata));
+  row[11] = 0xff;
+  await writeFile(input, row);
+  await t.throwsAsync(verifyCaptureReplayContext(directory, metadata), { message: /checksum/ });
+  await rm(input);
+  await t.throwsAsync(verifyCaptureReplayContext(directory, metadata), { code: "ENOENT" });
+});
+
 test("a runtime that cuts graphics short cannot publish a full-capture context manifest", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "capture-context-"));
   t.teardown(() => rm(root, { recursive: true, force: true }));
