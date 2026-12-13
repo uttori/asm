@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { SqliteAnalysisStore } from "@uttori/asm-disassembler/storage";
 import type { ExecutionContext } from "ava";
+
+import { SqliteAnalysisStore } from "#disassembler/storage";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { type RuntimeInstructionRecord } from "../../src/index.js";

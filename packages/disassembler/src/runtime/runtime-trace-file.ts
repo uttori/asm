@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 
 import { DEFAULT_RUNTIME_TRACE_MAX_BYTES } from "../internal/capture-limits.js";
 import {

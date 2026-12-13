@@ -20,7 +20,7 @@ export type RootAnalysisCacheIdentity = {
     target: string;
     /** CPU architecture string paired with the target. */
     architecture: string;
-    /** Include search paths that affect which files enter the graph. */
+    /** Include directories in search order. The first matching file enters the graph. */
     includePaths: readonly string[];
     /** Converter IDs and versions invalidate cached analysis even when files are unchanged. */
     converterIdentity: string;
@@ -56,7 +56,7 @@ export declare class RootAnalysisCache {
      * @param root Absolute root source path.
      * @param identity Current assembler identity.
      * @param hashFile Content hasher.
-     * @param allowMtime False for live overlays whose disk timestamp cannot establish freshness.
+     * @param allowMtime False for live overlays and explicitly reported disk changes that require hashing.
      * @returns The cached artifacts, or undefined on miss.
      */
     read(root: string, identity: RootAnalysisCacheIdentity, hashFile: (file: string) => string | undefined, allowMtime?: (file: string) => boolean): CachedRootAnalysis | undefined;

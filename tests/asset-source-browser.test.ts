@@ -1,10 +1,11 @@
 import path from "node:path";
 import vm from "node:vm";
 
-import { encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
-import { encodeFrameAtlas } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { createSomSpriteInterchange } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
 import { build } from "esbuild";
+
+import { encodeAsepriteDocument } from "#assets/aseprite";
+import { encodeFrameAtlas } from "#assets/secret-of-mana/som-frame-atlas";
+import { createSomSpriteInterchange } from "#assets/secret-of-mana/som-sprite-interchange";
 
 import { test } from "./ava-helper.js";
 import { spriteFixture } from "./fixtures/sprite-source.js";
@@ -39,9 +40,9 @@ test("browser bundle assembles saved Aseprite and portable bindings without Node
       resolveDir: process.cwd(),
       sourcefile: "browser-asset-source.ts",
       contents: `
-      import { Assembler, MemoryAssemblyFileProvider, PluginManager } from "@uttori/asm-core";
-      import snes from "@uttori/asm-plugin-snes";
-      import som from "@uttori/asm-game-secret-of-mana";
+      import { Assembler, MemoryAssemblyFileProvider, PluginManager } from "#core";
+      import snes from "#plugin-snes";
+      import som from "#game-secret-of-mana";
       globalThis.assetSourceResult = (async () => {
         const manager = new PluginManager();
         await manager.activatePlugins([{plugin:snes},{plugin:som}]);
@@ -55,6 +56,8 @@ test("browser bundle assembles saved Aseprite and portable bindings without Node
     `,
     },
     bundle: true,
+    // Use the browser conditions in the root import map, outside the editor source path overrides.
+    tsconfig: "tsconfig.base.json",
     platform: "browser",
     conditions: ["browser"],
     format: "esm",

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { SourceOperationError } from "@uttori/asm-disassembler/source-project";
+import { SourceOperationError } from "#disassembler/source-project";
 /** Validate the worker result while retaining only bounded metadata across a large queue. */
 function summarize(capture, result) {
     if (typeof result !== "object" ||

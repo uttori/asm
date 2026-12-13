@@ -1,5 +1,5 @@
-import { type ResearchSymbolChange, type AddressSpaceDescriptor, type ResearchAnalysisChange, type ResearchAnalysisRecord } from "@uttori/asm-disassembler";
-import { type SourceProject } from "@uttori/asm-disassembler/source-project";
+import { type ResearchSymbolChange, type AddressSpaceDescriptor, type ResearchAnalysisChange, type ResearchAnalysisRecord } from "#disassembler";
+import { type SourceProject } from "#disassembler/source-project";
 /** Omit the selection to list declarations; a selected change returns a proposal without saving it. */
 export type SourceResearchRequest = {
     readonly kind?: "symbols";

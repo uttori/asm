@@ -1,22 +1,22 @@
 # Core and Node loader contracts
 
-Use Node.js 26+ for packages and standalone hosts. The VS Code extension uses its editor's
-bundled runtime. Published entry points contain JavaScript and TypeScript declarations with JSDoc.
+Use Node.js 26+ for development and standalone hosts. The VS Code extension uses its editor's
+bundled runtime. These private module entry points provide JavaScript and TypeScript declarations for contributors. The npm CLI has no import API.
 
-## Public entry points
+## Private entry points
 
-| Entry point                                             | Intended use                                                                                            |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `@uttori/asm-core`                                      | `Assembler`, file providers, diagnostics, architecture/decoder types, syntax, source maps, and tooling  |
-| `@uttori/asm-core/canonical-json`                       | Canonical JSON values, compact equality, and pretty durable/review text                                 |
-| `@uttori/asm-core/plugin`                               | Plugin definitions, contribution contracts, `PluginManager`, environments, state, and structured errors |
-| `@uttori/asm-core/debug-map`                            | Debug-map serialization, validation, source mapping, and binary identity                                |
-| `@uttori/asm-core/frontend`                             | Source analysis and lowering services, `ProgramModelBuilder`, and program-model contracts for hosts     |
-| `@uttori/asm-core/tooling`                              | Node workspace indexing, symbol navigation, and directive/instruction catalogs                          |
-| `@uttori/asm-core/linker`                               | Node object/library codecs and the deterministic section linker                                         |
-| `@uttori/asm-plugin-loader-node`                        | Configuration validation/discovery and trusted Node plugin loading                                      |
-| `@uttori/asm-plugin-loader-node/asm-config.schema.json` | Editor JSON schema                                                                                      |
-| `@uttori/asm-plugin-loader-node/build-configuration`    | `uttori-build` manifest parsing and module-derived recipe selection                                     |
+| Entry point                                          | Intended use                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `#core`                                              | `Assembler`, file providers, diagnostics, architecture/decoder types, syntax, source maps, and tooling  |
+| `#core/canonical-json`                               | Canonical JSON values, compact equality, and pretty durable/review text                                 |
+| `#core/plugin`                                       | Plugin definitions, contribution contracts, `PluginManager`, environments, state, and structured errors |
+| `#core/debug-map`                                    | Debug-map serialization, validation, source mapping, and binary identity                                |
+| `#core/frontend`                                     | Source analysis and lowering services, `ProgramModelBuilder`, and program-model contracts for hosts     |
+| `#core/tooling`                                      | Node workspace indexing, symbol navigation, and directive/instruction catalogs                          |
+| `#core/linker`                                       | Node object/library codecs and the deterministic section linker                                         |
+| `#plugin-loader-node`                                | Configuration validation/discovery and trusted Node plugin loading                                      |
+| `packages/plugin-loader-node/asm-config.schema.json` | Editor JSON schema                                                                                      |
+| `#plugin-loader-node/build-configuration`            | `uttori-build` manifest parsing and module-derived recipe selection                                     |
 
 The core root also exposes `pluginApi` (the `/plugin` namespace) and the main plugin runtime
 classes/functions. Import plugin types, `OwnedContribution`, and `PluginSessionStateStore` from
@@ -27,12 +27,16 @@ should use the assembler and manager. Package-internal `src/` and `dist/` paths 
 ## Host lifecycle
 
 ```ts
-import { Assembler } from "@uttori/asm-core";
-import { NodePluginLoader } from "@uttori/asm-plugin-loader-node";
+import { Assembler } from "#core";
+import { NodePluginLoader } from "#plugin-loader-node";
+import { createBundledPlugins } from "#workflows/bundled-plugins";
 
 const loader = new NodePluginLoader();
 try {
-  const loaded = await loader.loadProjectEnvironment({ cwd: process.cwd() });
+  const loaded = await loader.loadProjectEnvironment({
+    cwd: process.cwd(),
+    bundledPlugins: createBundledPlugins(),
+  });
   const session = new Assembler({
     environment: loaded.environment,
     target: loaded.target,

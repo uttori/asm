@@ -28,7 +28,7 @@ sei
 ```
 
 2. Select **Uttori SNES** as the language mode if it was not detected.
-3. Run **Assembly: Build Binary**. The default target writes `main.sfc` and `main.sfc.debug.json`.
+3. Run **Assembly: Build Binary**. The default target writes `main.sfc` and `main.sfc.debug.json.gz`. Assembly and gzip compression run in a dedicated worker so navigation stays available during the build. The debugger also reads legacy plain JSON maps.
 
 This example demonstrates assembly. It is not a bootable game. For NES / 6502 projects, configure the 65xx plugin and target in `uttori-asm.config.json`. Use `asm.configFile` when that file is nested.
 
@@ -121,6 +121,10 @@ Apply appears after preview when the checkout is clean, and is retired when the 
 
 Source overlays and hover show compact information from a matching build map. Instruction documentation is unchanged. The default **compact** preset shows file/CPU locations and available execution observations. **Authoring** adds emitted bytes and resolved operands without requiring a disassembly project; **disassembly** adds the available resolved operand to the compact hover.
 
+All three presets show addresses and source reference counts on label lines, including unused labels. For example, `$0000 / $808000 · refs 2` means that two operands refer to the label at file offset zero and CPU address `$808000`. Each label has its own count even when several labels share an address. A standalone label owns no bytes. Run **Build Binary** once to add label information to older maps.
+
+When `base` or a linker placement assigns a different runtime address, `${output_offsets}` shows the file offset followed by the load and runtime addresses. For example, `$3074A / $C3074A → $0200` means the byte at file offset `$3074A` is stored at cartridge address `$C3074A` and runs at `$0200`. Labels, instructions and data share this format. Rebuild older maps once to include both addresses.
+
 Run **Assembly: Choose Editor Information Preset**, **Configure Inline Fields**, or **Inspect Line Information**. The eye button beside Build Binary toggles inline information independently of hover and removes a replaced legacy visibility setting at the same scope. The **Inline** status bar item reports whether information is off, loading, displayed, or unavailable. Click it or run **Assembly: Show Inline Source Information Status** for exact source/dependency hash or size mismatches, missing maps, unsaved files, and provider errors. Detailed state, memory, evidence, and CFG records are available in the inspector, with bounded previews and pages.
 
 Configure the project in `.vscode/settings.json`, for example:
@@ -129,8 +133,8 @@ Configure the project in `.vscode/settings.json`, for example:
 {
   "asm.editorInfo.preset": "authoring",
   "asm.editorInfo.inline.parts": [
-    "${output_offset_cpu}",
-    "${output_offset_file}",
+    "${output_offsets}",
+    "refs ${label_reference_count}",
     "${output_bytes}",
     "operand=${operand_value}"
   ],
@@ -140,12 +144,13 @@ Configure the project in `.vscode/settings.json`, for example:
   "asm.editorInfo.inline.color": "#FFA65C",
   "asm.editorInfo.hover.rows": [
     "Output Offsets: ${output_offsets}",
+    "Label References: ${label_reference_count}",
     "Execution Observations: ${execution_observations}"
   ]
 }
 ```
 
-Available fields are `output_offsets`, `output_offset_cpu`, `output_offset_file`, `output_bytes`, `output_size`, `operand_value`, `operand_values`, `execution_observations`, `execution_counts`, `execution_count_cpu`, and explicit `project_state.FIELD` / `runtime_state.FIELD` values. CPU locations are logical addresses; file offsets use the map's output coordinates, including output-format headers where mapped. `execution_counts` follows the file / CPU order of `output_offsets`; qualified counts are never summed across aliases. Missing observations are unavailable, distinct from a known zero count.
+Available fields are `output_offsets`, `output_offset_cpu`, `output_offset_file`, `label_reference_count`, `output_bytes`, `output_size`, `operand_value`, `operand_values`, `execution_observations`, `execution_counts`, `execution_count_cpu`, and explicit `project_state.FIELD` / `runtime_state.FIELD` values. File offsets include output-format headers where mapped. The single-address fields keep the original map coordinates. `execution_counts` lists file observations first, then CPU observations. Showing a relocation adds no execution count. Counts stay separate across aliases, and missing observations remain distinct from zero.
 
 Missing fields remove the whole part/row and its separator. An empty parts/rows array displays nothing. `$${` escapes a literal `${`. Templates do not execute expressions or accept per-variable color directives. The default inline limit is 120 characters, byte previews contain up to eight bytes, and hover accepts up to eight rows. Explicit legacy visibility/column settings remain supported when their replacements are unset.
 

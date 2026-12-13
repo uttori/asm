@@ -1,12 +1,15 @@
-import type { AssetInput } from "@uttori/asm-assets";
-import { readAssetPng } from "@uttori/asm-assets/image";
+import type { AssetInput } from "#assets";
+import { readAssetPng } from "#assets/image";
 
-/** Pack glyphs left to right, then top to bottom. Bits continue across row boundaries within
+/**
+ * Pack glyphs left to right, then top to bottom. Bits continue across row boundaries within
  * a glyph. Optional startByte and byteLength select the physical extent of a surviving fragment.
  */
 export function convertSomFont(source: AssetInput, options: Readonly<Record<string, unknown>>) {
   const png = readAssetPng(source.bytes);
-  if (png.colorType !== 3) throw new Error("SoM fonts require an indexed PNG.");
+  if (png.colorType !== 3) {
+    throw new Error("SoM fonts require an indexed PNG.");
+  }
   const image = png.toIndexed({ copy: false });
   const { width, height, indexes } = image;
   const { glyphWidth, glyphHeight, glyphCount } = options;
@@ -34,10 +37,14 @@ export function convertSomFont(source: AssetInput, options: Readonly<Record<stri
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const pixel = indexes[y * width + x];
-      if (pixel === 0) continue;
+      if (pixel === 0) {
+        continue;
+      }
       const glyph = Math.floor(y / glyphHeight) * columns + Math.floor(x / glyphWidth);
       // Reject ink in unused cells so an edited glyph cannot silently disappear.
-      if (pixel !== 1 || glyph >= glyphCount) throw new Error("Invalid ink or cell in SoM font.");
+      if (pixel !== 1 || glyph >= glyphCount) {
+        throw new Error("Invalid ink or cell in SoM font.");
+      }
       const bit = (glyph * glyphHeight + (y % glyphHeight)) * glyphWidth + (x % glyphWidth);
       packed[Math.floor(bit / 8)] |= 0x80 >> (bit % 8);
     }

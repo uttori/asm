@@ -5,19 +5,19 @@ Build binaries, inspect evidence, regenerate source, and verify byte-identical R
 
 ## Requirements
 
-- Node.js 26 or newer for npm packages, standalone tools, and development.
+- Node.js 26 or newer for the CLI, standalone tools, and development.
 - VS Code 1.145.0 or newer for the extension. It uses the editor's embedded runtime.
 - Live debugging requires a separately installed, manifest-matched ares runtime.
 
 Support starts at the versions currently declared in the package manifests and moves forward.
 Earlier Node/editor releases and earlier development project formats are outside the support baseline.
-See the [release gates](TESTING.md#release-candidate-evidence-checklist) and the ares sidecar runtime
+See the [release gates](CONTRIBUTING.md#npm-release) and the ares sidecar runtime
 setup for validation requirements and platform limits.
 
 ## Quick Start
 
 ```sh
-npm install --save-dev @uttori/asm-cli
+npm install -g uttori-asm
 ```
 
 Create `main.asm`:
@@ -36,31 +36,34 @@ npx uttori-asm main.asm main.sfc --debug
 
 This writes a one-byte assembly example and its debug map. It is not a bootable game.
 The CLI defaults to SNES. Use [project configuration](packages/plugin-loader-node/CONFIGURATION.md) for other targets.
-Packages expose compiled ESM and TypeScript declarations. No TypeScript loader is required.
+The single `uttori-asm` package provides the command line and two configuration schemas.
+Use `snes`, `65xx` or `secret-of-mana` in the `plugins` list. These built-ins load on demand.
+The game plugin requires the SNES target. List `snes` before `secret-of-mana`.
 
 For editor setup, see the [VS Code extension](packages/vscode-extension/README.md).
 
-## Packages
+## Internal Modules
 
-| Package                                                         | Purpose                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------- |
-| [asm-cli](packages/cli/README.md)                               | Assembly, evidence, Git source and saved asset workflows      |
-| [asm-workflows](packages/workflows/README.md)                   | Shared source and asset operations for Node hosts             |
-| [asm-capture](packages/capture/README.md)                       | ACT2 archive contracts, readers, recovery and target payloads |
-| [asm-assets](packages/assets/README.md)                         | Standalone PNG, WAVE, data, and native conversion             |
-| [asm-core](packages/core/README.md)                             | Assembly engine, analysis, and plugin contracts               |
-| [asm-disassembler](packages/disassembler/README.md)             | SQLite projects, evidence, transactions, and declarations     |
-| [asm-plugin-loader-node](packages/plugin-loader-node/README.md) | Project configuration and trusted plugin loading              |
-| [asm-plugin-snes](packages/plugin-snes/README.md)               | SNES, 65816, SPC700, and Super FX                             |
-| [asm-plugin-65xx](packages/plugin-65xx/README.md)               | 6502-family, raw, ca65-style, and NES targets                 |
-| [asm-debug-adapter](packages/debug-adapter/README.md)           | Debugger contracts, DAP, replay, and sidecar protocol         |
-| [asm-debug-sidecar-ares](packages/debug-sidecar-ares/README.md) | ares process host and debugger translator                     |
+The root [import map](package.json) defines private imports such as `#core` for this checkout.
+In pre-release projects, replace scoped plugin names in configuration files, `--plugin`
+arguments and `--plugin-option` keys with the bundled names above. There are no compatibility aliases.
+See the [release procedure](CONTRIBUTING.md#npm-release) for packaging and checks.
 
-The [language server](packages/language-server/README.md),
-[VS Code extension](packages/vscode-extension/README.md), and
-[plugin example](packages/plugin-author/README.md), and
-[Secret of Mana integration](packages/game-secret-of-mana/README.md) are private npm workspaces.
-The extension is distributed separately as a VSIX/Marketplace extension.
+| Module                                                      | Purpose                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------- |
+| [cli](packages/cli/README.md)                               | Assembly, evidence, Git source and saved asset workflows      |
+| [workflows](packages/workflows/README.md)                   | Shared source and asset operations for Node hosts             |
+| [capture](packages/capture/README.md)                       | ACT2 archive contracts, readers, recovery and target payloads |
+| [assets](packages/assets/README.md)                         | Standalone PNG, WAVE, data, and native conversion             |
+| [core](packages/core/README.md)                             | Assembly engine, analysis, and plugin contracts               |
+| [disassembler](packages/disassembler/README.md)             | SQLite projects, evidence, transactions, and declarations     |
+| [plugin-loader-node](packages/plugin-loader-node/README.md) | Project configuration and trusted plugin loading              |
+| [plugin-snes](packages/plugin-snes/README.md)               | SNES, 65816, SPC700, and Super FX                             |
+| [plugin-65xx](packages/plugin-65xx/README.md)               | 6502-family, raw, ca65-style, and NES targets                 |
+| [debug-adapter](packages/debug-adapter/README.md)           | Debugger contracts, DAP, replay, and sidecar protocol         |
+| [debug-sidecar-ares](packages/debug-sidecar-ares/README.md) | ares process host and debugger translator                     |
+
+The [language server](packages/language-server/README.md), [VS Code extension](packages/vscode-extension/README.md), [plugin example](packages/plugin-author/README.md), and [Secret of Mana integration](packages/game-secret-of-mana/README.md) are also developed here. The VS Code extension is distributed separately as a VSIX / Marketplace extension.
 
 ## Documentation
 

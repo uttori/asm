@@ -1,16 +1,16 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { ANALYSIS_PROJECT_FORMAT, ANALYSIS_PROJECT_SCHEMA_VERSION, RomImage, SA1_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, openAnalysisProjectStore, analysisProjectRevision, assertAnalysisProjectRevision, commitAnalysisProjectViewUpdate, validateAnalysisProject, validateProjectRom, publishAnalysisProject, } from "@uttori/asm-disassembler";
-import { validateSourceCodeWithdrawals, } from "@uttori/asm-disassembler/source-project";
+import { ANALYSIS_PROJECT_FORMAT, ANALYSIS_PROJECT_SCHEMA_VERSION, RomImage, SA1_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_FIELDS, SNES_ANALYSIS_STATE_MASKS, openAnalysisProjectStore, analysisProjectRevision, assertAnalysisProjectRevision, commitAnalysisProjectViewUpdate, validateAnalysisProject, validateProjectRom, publishAnalysisProject, } from "#disassembler";
+import { validateSourceCodeWithdrawals, } from "#disassembler/source-project";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { analyzeSnes65816 } from "./65816-analysis.js";
 import { createSnesAddressContext, SNES_CPU_ADDRESS_SPACE, SNES_FILE_ADDRESS_SPACE, SNES_SRAM_ADDRESS_SPACE_DESCRIPTOR, SNES_WRAM_ADDRESS_SPACE_DESCRIPTOR, } from "./address-identities.js";
 import { lostCodeRanges } from "./code-preservation.js";
+import { analyzeCx4RuntimeCode, CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { importDizRaw } from "./dizraw-import.js";
 import { detectSnesRom, isSnesMapper, } from "./rom-header.js";
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
-import { analyzeCx4RuntimeCode, CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { analyzeSpc700RuntimeCode } from "./spc700-runtime-code.js";
 import { analyzeSpc700Uploads } from "./spc700-uploads.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
@@ -440,13 +440,17 @@ export const analyzeSnesProject = (options) => {
         const staticConflicts = analysis.records.reduce((total, record) => total + Number(record.kind === "conflict"), 0);
         progress("analyze", `Static pass ${analysis.status}: ${count(analysis.processedWorkItems)} work items, ${count(analysis.coverage.instructionCount)} instructions, ${count(staticConflicts)} conflicts. Phase 5/6: decoding captured instruction variants.`);
         const romBytes = rom.bytes();
-        // recordsFor creates detached publication records owned by this analysis. Attach bytes to those
-        // records directly so the static CFG can be collected without another copy of every code node.
+        // Call contexts share immutable ROM bytes. A width change at the same offset must still
+        // get its own slice, and captured instructions below retain their observed bytes.
+        const bytesByOffset = new Map();
         for (const record of analysis.records) {
             if (record.kind === "cfg-node" && record.fileOffset !== undefined) {
-                Object.assign(record, {
-                    bytes: Array.from(romBytes.subarray(record.fileOffset, record.fileOffset + record.size)),
-                });
+                let bytes = bytesByOffset.get(record.fileOffset);
+                if (bytes?.length !== record.size) {
+                    bytes = Array.from(romBytes.subarray(record.fileOffset, record.fileOffset + record.size));
+                    bytesByOffset.set(record.fileOffset, bytes);
+                }
+                Object.assign(record, { bytes });
             }
         }
         return {
@@ -493,12 +497,9 @@ export const analyzeSnesProject = (options) => {
         maxWorkItems: options.maxWorkItems,
         maxCallDepth: options.maxCallDepth,
     }, result.processedWorkItems);
-    const analysisRecords = [
-        ...editableRecords,
-        ...result.records,
-        ...uploads.records,
-        ...capturedRecords,
-    ];
+    // Allocate the final list once. Growing it by spread can keep several multi-million-slot
+    // backing arrays live while the complete static and captured graphs are resident.
+    const analysisRecords = new Array().concat(editableRecords, result.records, uploads.records, capturedRecords);
     const incomplete = result.status === "incomplete" || uploads.incompleteReasons.length > 0;
     let withdrawnCode;
     if (incomplete) {

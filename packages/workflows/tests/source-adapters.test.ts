@@ -2,12 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Assembler } from "@uttori/asm-core";
-import {
-  create65xxAssemblerEnvironment,
-  createNes65xxTargetOptions,
-} from "@uttori/asm-plugin-65xx";
-import { createSnesAssemblerEnvironment } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { create65xxAssemblerEnvironment, createNes65xxTargetOptions } from "#plugin-65xx";
+import { createSnesAssemblerEnvironment } from "#plugin-snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -57,7 +54,7 @@ test("Asar modules derive and publish a combined recipe, then relink after their
   fs.writeFileSync(
     path.join(root, "compiler.json"),
     JSON.stringify({
-      plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+      plugins: [{ module: "snes", options: { checksumEnabled: false } }],
       target: "snes.sfc",
     }),
   );
@@ -146,7 +143,7 @@ test("ca65 modules reuse configured segments, exports, imports, load/run overlay
   fs.writeFileSync(
     path.join(root, "compiler.json"),
     JSON.stringify({
-      plugins: [{ module: "@uttori/asm-plugin-65xx", options: { linkerConfig } }],
+      plugins: [{ module: "65xx", options: { linkerConfig } }],
       target: "65xx.nes",
     }),
   );

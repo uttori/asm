@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
-import { lostCodeRanges, assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "@uttori/asm-disassembler/source-project";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore, validateProjectRom } from "#disassembler";
+import { lostCodeRanges, assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, } from "#disassembler/source-project";
 import { loadNesRom } from "./project.js";
 import { verifyNesSourceBuild } from "./source-build.js";
 import { exportNesSource } from "./source-export.js";

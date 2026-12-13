@@ -6,11 +6,9 @@ import {
   acquireSourceOperationLease,
   applySourceFileTransaction,
   readSourceFileTransaction,
-} from "@uttori/asm-disassembler/source-project";
-import {
-  executeAssetOperation,
-  somSpriteSourceAdapter,
-} from "@uttori/asm-game-secret-of-mana/workflows";
+} from "#disassembler/source-project";
+import { somAssetSourceHost } from "#game-secret-of-mana/source-host";
+import { executeAssetOperation, somSpriteSourceAdapter } from "#game-secret-of-mana/workflows";
 import {
   AssetInterchangeService,
   AssetRecordStore,
@@ -18,14 +16,19 @@ import {
   cleanupAssetInterchange,
   recoverAssetInterchange,
   readAssetRetentionPolicy,
-} from "@uttori/asm-workflows/asset-interchange";
+} from "#workflows/asset-interchange";
 
-import { test } from "./ava-helper.js";
+import { gitTest, test } from "./ava-helper.js";
 import { spriteSourceFixture } from "./fixtures/sprite-source.js";
 
-test("explicit cleanup retains referenced exports and requires the exact reviewed inventory", async (t) => {
+gitTest("explicit cleanup retains referenced exports and requires the exact reviewed inventory", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
-  const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter);
+  const service = new AssetInterchangeService(
+    fixture.directory,
+    somSpriteSourceAdapter,
+    undefined,
+    somAssetSourceHost,
+  );
   const first = path.join(fixture.directory, ".uttori-local/first.aseprite");
   const manifest = await service.export(fixture.selection, {
     document: first,
@@ -75,9 +78,14 @@ test("explicit cleanup retains referenced exports and requires the exact reviewe
   });
 });
 
-test("explicit staging cleanup preserves complete records, documents and unselected crash leftovers", async (t) => {
+gitTest("explicit staging cleanup preserves complete records, documents and unselected crash leftovers", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
-  const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter),
+  const service = new AssetInterchangeService(
+      fixture.directory,
+      somSpriteSourceAdapter,
+      undefined,
+      somAssetSourceHost,
+    ),
     document = path.join(fixture.directory, ".uttori-local/retained.aseprite"),
     manifest = await service.export(fixture.selection, { document, manifest: document + ".json" }),
     review = await service.review(manifest, document),
@@ -136,7 +144,7 @@ test("explicit staging cleanup preserves complete records, documents and unselec
   );
 });
 
-test("staging cleanup rechecks names and bytes under the operation lease before any retirement", async (t) => {
+gitTest("staging cleanup rechecks names and bytes under the operation lease before any retirement", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
   const root = path.join(fixture.directory, ".uttori-local/asset-interchange/exports"),
     stageId = `.staging-${randomUUID()}`,
@@ -178,7 +186,7 @@ test("staging cleanup rechecks names and bytes under the operation lease before 
   t.false(fs.existsSync(stage));
 });
 
-test("cleanup rejects references naming a staging directory before retiring any selected content", async (t) => {
+gitTest("cleanup rejects references naming a staging directory before retiring any selected content", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
   const root = path.join(fixture.directory, ".uttori-local/asset-interchange"),
     stageId = `.staging-${randomUUID()}`,
@@ -229,7 +237,7 @@ test("retention policies require explicit store-scoped staging identities", (t) 
   t.throws(() => readAssetRetentionPolicy({ exports: [], reviews: [id] }));
 });
 
-test("recovery preserves dirty drafts and rechecks the journal under the operation lock", async (t) => {
+gitTest("recovery preserves dirty drafts and rechecks the journal under the operation lock", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
   const file = "source/original.bin",
     before = fs.readFileSync(path.join(fixture.directory, file)),

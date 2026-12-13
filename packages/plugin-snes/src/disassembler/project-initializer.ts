@@ -18,6 +18,7 @@ import {
   type AnalysisProject,
   type AnalysisProjectManifest,
   type AnalysisProjectShards,
+  type AnalysisRecord,
   type AnalysisTargetOverrideRecord,
   type AnalysisTargetSetRecord,
   type ImportReport,
@@ -27,11 +28,11 @@ import {
   type ResearchSnapshot,
   type CaptureAddedCode,
   type AnalysisControlFlowNodeRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
   validateSourceCodeWithdrawals,
   type SourceCodeWithdrawal,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { analyzeSnes65816, type Snes65816EntryPoint } from "./65816-analysis.js";
@@ -43,6 +44,7 @@ import {
   SNES_WRAM_ADDRESS_SPACE_DESCRIPTOR,
 } from "./address-identities.js";
 import { lostCodeRanges } from "./code-preservation.js";
+import { analyzeCx4RuntimeCode, CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { importDizRaw } from "./dizraw-import.js";
 import {
   detectSnesRom,
@@ -52,7 +54,6 @@ import {
 } from "./rom-header.js";
 import { analyzeSnesRuntimeCode } from "./runtime-code.js";
 import { SPC700_ARAM_ADDRESS_SPACE_DESCRIPTOR } from "./spc700-address-space.js";
-import { analyzeCx4RuntimeCode, CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { analyzeSpc700RuntimeCode } from "./spc700-runtime-code.js";
 import { analyzeSpc700Uploads } from "./spc700-uploads.js";
 import { SUPERFX_ROM_ADDRESS_SPACE_DESCRIPTOR } from "./superfx-address-space.js";
@@ -624,7 +625,9 @@ export const analyzeSnesProject = (
   let addedRuntimeSeeds = 0;
   for (const candidate of rankedRuntime) {
     // SA-1 bank selectors may change between visits. The captured-byte pass resolves these PCs.
-    if (sa1Board) {break;}
+    if (sa1Board) {
+      break;
+    }
     // RAM PCs are decoded from captured bytes below, not queued as ROM seeds.
     if (snesRomAddressSpace.toOutputOffset(candidate.address, addressContext) < 0) {
       continue;
@@ -685,13 +688,17 @@ export const analyzeSnesProject = (
       `Static pass ${analysis.status}: ${count(analysis.processedWorkItems)} work items, ${count(analysis.coverage.instructionCount)} instructions, ${count(staticConflicts)} conflicts. Phase 5/6: decoding captured instruction variants.`,
     );
     const romBytes = rom.bytes();
-    // recordsFor creates detached publication records owned by this analysis. Attach bytes to those
-    // records directly so the static CFG can be collected without another copy of every code node.
+    // Call contexts share immutable ROM bytes. A width change at the same offset must still
+    // get its own slice, and captured instructions below retain their observed bytes.
+    const bytesByOffset = new Map<number, readonly number[]>();
     for (const record of analysis.records) {
       if (record.kind === "cfg-node" && record.fileOffset !== undefined) {
-        Object.assign(record, {
-          bytes: Array.from(romBytes.subarray(record.fileOffset, record.fileOffset + record.size)),
-        });
+        let bytes = bytesByOffset.get(record.fileOffset);
+        if (bytes?.length !== record.size) {
+          bytes = Array.from(romBytes.subarray(record.fileOffset, record.fileOffset + record.size));
+          bytesByOffset.set(record.fileOffset, bytes);
+        }
+        Object.assign(record, { bytes });
       }
     }
     return {
@@ -768,12 +775,14 @@ export const analyzeSnesProject = (
     },
     result.processedWorkItems,
   );
-  const analysisRecords = [
-    ...editableRecords,
-    ...result.records,
-    ...uploads.records,
-    ...capturedRecords,
-  ];
+  // Allocate the final list once. Growing it by spread can keep several multi-million-slot
+  // backing arrays live while the complete static and captured graphs are resident.
+  const analysisRecords = new Array<AnalysisRecord>().concat(
+    editableRecords,
+    result.records,
+    uploads.records,
+    capturedRecords,
+  );
   const incomplete = result.status === "incomplete" || uploads.incompleteReasons.length > 0;
   let withdrawnCode: AnalyzeSnesProjectResult["withdrawnCode"];
   if (incomplete) {

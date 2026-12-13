@@ -3,11 +3,17 @@ import fs from "node:fs";
 import { Session } from "node:inspector/promises";
 import path from "node:path";
 
-import type { SourceResearchResult } from "@uttori/asm-workflows/source";
-import { sourceContentHash, sourceGit, parseSourceProject, type SourceMergePreview } from "@uttori/asm-disassembler/source-project";
-import { readResearchInputs, type ProjectLabel } from "@uttori/asm-disassembler";
-import type { PreparedSnesGeneration, SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import * as vscode from "vscode";
+
+import { readResearchInputs, type ProjectLabel } from "#disassembler";
+import {
+  sourceContentHash,
+  sourceGit,
+  parseSourceProject,
+  type SourceMergePreview,
+} from "#disassembler/source-project";
+import type { PreparedSnesGeneration, SnesSourceBuild } from "#plugin-snes/disassembler";
+import type { SourceResearchResult } from "#workflows/source";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

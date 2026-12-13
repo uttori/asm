@@ -1,4 +1,4 @@
-import { captureCrc32c, type CapturePositionV2 } from "@uttori/asm-capture";
+import { captureCrc32c, type CapturePositionV2 } from "#capture";
 
 /** Synthetic bus stream identity and native negotiation contract, shared by archive/RSP tests. */
 export const busSession = "0123456789abcdef0123456789abcdef";

@@ -1,4 +1,4 @@
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import { openAnalysisProjectStore } from "#disassembler";
 
 /**
  * Validated source catalog and manifest returned by the SQLite source projection, without

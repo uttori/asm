@@ -2,7 +2,7 @@ import {
   runTypedEncoderEntry,
   type ArchitectureEncoderContext,
   type InstructionDescriptor,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { cpu65816Catalog } from "../tooling/instruction-catalog.js";
 import { parse65816Operands } from "./65816-syntax.js";

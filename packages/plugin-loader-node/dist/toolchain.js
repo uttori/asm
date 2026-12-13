@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 /**
  * Accepts a JSON object. Arrays and null are not package manifests.
  * @param value Parsed JSON.
@@ -66,6 +66,14 @@ export function fingerprintNodeToolchain(moduleFiles, bundles = []) {
         }
         const dependencies = dependencyMap(parsed.dependencies, root);
         const optionalDependencies = dependencyMap(parsed.optionalDependencies, root);
+        // The development package also contains unrelated projects, captures and build outputs.
+        // Only the compiler modules in its private import map participate in the source toolchain.
+        const localModules = parsed.name === "uttori-asm" &&
+            parsed.private === true &&
+            isRecord(parsed.imports) &&
+            fs.existsSync(path.join(root, "packages/plugin-loader-node/src/toolchain.ts"))
+            ? new Set(Object.keys(parsed.imports).map((alias) => alias.slice(1).split("/")[0]))
+            : undefined;
         const files = [];
         const visit = (directory) => {
             for (const entry of fs
@@ -87,6 +95,18 @@ export function fingerprintNodeToolchain(moduleFiles, bundles = []) {
                     "docs",
                 ].includes(entry.name)) {
                     continue;
+                }
+                if (localModules) {
+                    const relative = path.relative(root, directory);
+                    if (!relative && entry.name !== "package.json" && entry.name !== "packages") {
+                        continue;
+                    }
+                    if (relative === "packages" && !localModules.has(entry.name)) {
+                        continue;
+                    }
+                    if (path.dirname(relative) === "packages" && !["src", "dist"].includes(entry.name)) {
+                        continue;
+                    }
                 }
                 const file = path.join(directory, entry.name);
                 if (entry.isDirectory()) {

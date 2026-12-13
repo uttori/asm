@@ -1,4 +1,4 @@
-import type { InstructionResolutionFrame, TypedArchitectureEncoder, TypedEncoderContext } from "@uttori/asm-core";
+import type { InstructionResolutionFrame, TypedArchitectureEncoder, TypedEncoderContext } from "#core";
 /** Native GSU instruction selection. Values are invocation-local and never stored on syntax nodes. */
 export declare class TypedSuperFx implements TypedArchitectureEncoder {
     readonly asarMoveShortAddress: () => boolean;

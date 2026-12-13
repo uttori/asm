@@ -1,4 +1,4 @@
-import { rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { rewriteIndexedPng } from "#assets/image";
 
 import { readAssetPng } from "../png.js";
 import type { AssetInput } from "../registry.js";

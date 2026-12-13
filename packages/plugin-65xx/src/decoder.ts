@@ -7,7 +7,7 @@ import type {
   DecodedOperand,
   DecodedReference,
   InstructionFlow,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { getCpuDecodeTable, getOpcodeForm, nmos6502Cpu } from "./instructions/opcodes.js";
 import type { CpuDefinition, InstructionForm } from "./instructions/schema.js";

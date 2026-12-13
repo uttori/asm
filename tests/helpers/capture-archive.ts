@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 
-import type { CaptureFileHeader } from "@uttori/asm-capture";
-import { captureCrc32c } from "@uttori/asm-capture";
+import type { CaptureFileHeader } from "#capture";
+import { captureCrc32c } from "#capture";
 
 /** Fixed synthetic identity shared by generated ACT2 frames. No game assets are needed. */
 const session = "0123456789abcdef0123456789abcdef";

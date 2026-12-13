@@ -1,9 +1,10 @@
 /** Evidence discovery follows the selected source worktree, including external private stores. */
 import * as path from "node:path";
 
-import { ANALYSIS_PROJECT_MANIFEST } from "@uttori/asm-disassembler";
-import { readSourceProjectLocalInputs } from "@uttori/asm-disassembler/source-project";
 import { workspace } from "vscode";
+
+import { ANALYSIS_PROJECT_MANIFEST } from "#disassembler";
+import { readSourceProjectLocalInputs } from "#disassembler/source-project";
 
 /** Skip dependency trees and local copies during automatic project discovery. */
 export const ANALYSIS_PROJECT_EXCLUDE = "**/{node_modules,.git,Local Only}/**";

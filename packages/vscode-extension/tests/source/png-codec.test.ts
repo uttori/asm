@@ -7,7 +7,7 @@ import { PngCodec } from "../../src/assets/png-codec.js";
 
 /**
  * Protocol stub keyed by the first byte: 0 replies with the worker thread id, 1 reports an error,
- * 2 crashes the worker, 3 replies with an invalid decode result, and 4 decodes a 1×1 image.
+ * 2 crashes the worker, 3 replies with an invalid decode result, and 4 decodes a 1x1 image.
  */
 const WORKER_SOURCE = `
 import { parentPort, threadId } from "node:worker_threads";

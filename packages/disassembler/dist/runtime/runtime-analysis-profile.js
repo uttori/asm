@@ -1,7 +1,23 @@
 /** Versioned retention contract: paired opcode bytes, decoder state, exact counts and memory facts. */
 export const SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
 /** Aliases remain distinct so missing, invalid and conflicting values keep decoder fallback behavior. */
-export const SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+export const SNES_ANALYSIS_STATE_FIELDS = [
+    "p",
+    "P",
+    "e",
+    "E",
+    "db",
+    "DB",
+    "d",
+    "D",
+    // Import and SQLite grouping must preserve the same port values and completed transactions.
+    "dsp1Ports",
+    "dsp1Firmware",
+    "dsp1Multiply",
+    "st018Ports",
+    "st018Firmware",
+    "st018Checksum",
+];
 /** On SA-1 boards a logical PC alone cannot identify a ROM byte. Keep fetch and dispatch evidence through compaction. */
 export const SA1_ANALYSIS_STATE_FIELDS = [
     ...SNES_ANALYSIS_STATE_FIELDS,
@@ -62,13 +78,15 @@ export function spc700AnalysisTraceState(state) {
         "generation1",
         "generation2",
     ]) {
-        if (Object.hasOwn(state, key))
+        if (Object.hasOwn(state, key)) {
             result[key] = state[key];
+        }
     }
     // Only PSW.P selects a different direct page. Loop counters and condition flags would fragment coverage.
     const psw = result.psw;
-    if (typeof psw === "number" && Number.isInteger(psw) && psw >= 0 && psw <= 255)
+    if (typeof psw === "number" && Number.isInteger(psw) && psw >= 0 && psw <= 255) {
         result.psw = psw & 0x20;
+    }
     return result;
 }
 //# sourceMappingURL=runtime-analysis-profile.js.map

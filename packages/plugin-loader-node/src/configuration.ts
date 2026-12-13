@@ -1,7 +1,7 @@
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 
-import { PluginError } from "@uttori/asm-core/plugin";
+import { PluginError } from "#core/plugin";
 
 import type { PluginModuleRequest, ProjectConfiguration } from "./types.js";
 

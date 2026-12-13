@@ -1,4 +1,4 @@
-import { AddressToLineMapping } from "@uttori/asm-core";
+import { AddressToLineMapping } from "#core";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

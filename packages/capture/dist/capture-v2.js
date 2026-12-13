@@ -236,8 +236,9 @@ export const validateCaptureCapabilities = (value, scope = "snes.65816.instructi
             value.requiredReserveBytes === 94)) {
         reserve = 94;
     }
-    if (scope === "snes.cx4.instructions")
+    if (scope === "snes.cx4.instructions") {
         reserve = 76;
+    }
     if (scope === "snes.spc700.instructions") {
         reserve = 84;
     }
@@ -490,8 +491,9 @@ export function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructi
         const hostMapping = scope === "snes.65816.instructions" && version === 2;
         const mapped = hostMapping || scope === "snes.sa1.instructions";
         let stateSize = nes ? 37 : 16;
-        if (cx4)
+        if (cx4) {
             stateSize = 23;
+        }
         if (spc) {
             stateSize = 30;
         }

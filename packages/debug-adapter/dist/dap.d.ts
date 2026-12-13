@@ -1,4 +1,4 @@
-import { type DebugMap } from "@uttori/asm-core/debug-map";
+import { type DebugMap } from "#core/debug-map";
 import type { DebugAddress, DebugBackend } from "./contracts.js";
 /** Minimal DAP request shape accepted by the adapter. */
 export interface DapRequest {

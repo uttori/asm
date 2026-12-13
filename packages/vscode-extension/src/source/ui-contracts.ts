@@ -1,7 +1,8 @@
-import { type SourceMergePreview } from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
-import { SNES_MAPPERS } from "@uttori/asm-plugin-snes/disassembler";
 import { TreeItem, TreeItemCollapsibleState, window } from "vscode";
+
+import { type SourceMergePreview } from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
+import { SNES_MAPPERS } from "#plugin-snes/disassembler";
 
 /** Narrow UI payloads to plain objects before field validation. */
 export function isRecord(value: unknown): value is Record<string, unknown> {

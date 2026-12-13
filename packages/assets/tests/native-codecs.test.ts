@@ -1,6 +1,6 @@
-import { decodeBrrPcm, encodeBrrPcm } from "@uttori/asm-assets/audio";
-import { compressSomLz, decompressSomLz } from "@uttori/asm-assets/secret-of-mana/lz";
-import { decodePlanarTiles, encodePlanarTiles, type PlanarDepth } from "@uttori/asm-assets/snes";
+import { decodeBrrPcm, encodeBrrPcm } from "#assets/audio";
+import { compressSomLz, decompressSomLz } from "#assets/secret-of-mana/lz";
+import { decodePlanarTiles, encodePlanarTiles, type PlanarDepth } from "#assets/snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import { loadNativeCodecs, nativeCodecs, selectNativeBackend } from "../src/native/index.js";

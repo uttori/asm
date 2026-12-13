@@ -1,5 +1,5 @@
-import { Assembler } from "@uttori/asm-core";
-import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import { Assembler } from "#core";
+import { encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
 import { create65xxAssemblerEnvironment, createNesLinkTarget } from "../src/index.js";

@@ -237,7 +237,7 @@ test("native map layout validates cell counts, dimensions and format fallbacks",
     [1, 1, "full"],
     [1, 1, "unknown"],
   ] as const) {
-    t.throws(() => encodeMode7MapLayout([0], width, height, layout), { message: /128×128/ });
+    t.throws(() => encodeMode7MapLayout([0], width, height, layout), { message: /128x128/ });
   }
   const fallback = {
     ...snesNativeEncoders.find((item) => item.id === "snes.tile.2bpp")!,

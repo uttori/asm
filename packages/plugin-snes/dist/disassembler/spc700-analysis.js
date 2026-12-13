@@ -1,5 +1,5 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { readAnalysisTargetState, analyzeStaticControlFlow, } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { readAnalysisTargetState, analyzeStaticControlFlow, } from "#disassembler";
 import { Spc700Decoder } from "../architectures/spc700-decoder.js";
 import { coverageRecord, effectiveAddressRecords, incompleteReasonRecords, spc700StateRecord, } from "./analysis-record-values.js";
 import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
@@ -155,7 +155,7 @@ const recordsFor = (result, runEvidence, prefix, uploadOffset) => [
         kind: "cfg-node",
         addressSpace: SPC700_ARAM_ADDRESS_SPACE,
         address: node.address,
-        ...(node.fileOffset === undefined ? {} : { fileOffset: uploadOffset + node.fileOffset }),
+        fileOffset: uploadOffset + node.fileOffset,
         size: node.size,
         opcode: node.opcode,
         specificationId: node.specificationId,

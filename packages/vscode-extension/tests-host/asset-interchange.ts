@@ -3,12 +3,13 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { decodeAsepriteDocument, encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
+import * as vscode from "vscode";
+
+import { decodeAsepriteDocument, encodeAsepriteDocument } from "#assets/aseprite";
 import {
   readAssetExportManifest,
   readAssetImportReview,
-} from "@uttori/asm-workflows/asset-interchange/public-records";
-import * as vscode from "vscode";
+} from "#workflows/asset-interchange/public-records";
 
 /** Exact fixture bytes supply the oracle independently of the worker's normal source conversion. */
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");

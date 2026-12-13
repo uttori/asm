@@ -6,4 +6,4 @@ export type {
   SourceAnalysisOptions,
   SourceCaptureResult,
   SourceTargetCaptureOptions,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";

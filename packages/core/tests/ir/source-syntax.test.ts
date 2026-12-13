@@ -6,8 +6,18 @@ import {
   runWithInternalInstrumentation,
 } from "../../src/internal-instrumentation.js";
 import { createNormalizedCommand } from "../../src/ir/normalized-command.js";
-import { copySyntaxValue, type SyntaxValue } from "../../src/ir/source-syntax.js";
-import { syntaxRecord, syntaxNumber } from "../../src/ir/syntax-codec.js";
+import {
+  copySyntaxValue,
+  isImmutableSyntaxValue,
+  type SyntaxValue,
+} from "../../src/ir/source-syntax.js";
+import {
+  immutableSyntaxCodec,
+  syntaxCodec,
+  syntaxNumber,
+  syntaxObject,
+  syntaxRecord,
+} from "../../src/ir/syntax-codec.js";
 import type { ProgramModel } from "../../src/services/program-model-builder.js";
 
 const forbidden = [
@@ -24,11 +34,16 @@ test("immutable built-ins share checked syntax while mutable transports are rech
   const original = { nested: { value: 7 } };
   const received: unknown[] = [];
   const registry = new DirectiveRegistry();
+  let validations = 0;
+  const validate = (value: unknown): value is typeof original => {
+    validations++;
+    return shape(value);
+  };
   const register = () =>
     registry.registerImmutableTyped(
       "borrowed",
       () => original,
-      shape,
+      validate,
       (payload) => received.push(payload),
     );
   register();
@@ -44,21 +59,26 @@ test("immutable built-ins share checked syntax while mutable transports are rech
   if (syntax.error !== undefined) {
     throw new Error(syntax.error);
   }
+  t.is(validations, 1);
   t.true(Object.isFrozen(syntax.payload));
   t.true(shape(syntax.payload) && Object.isFrozen(syntax.payload.nested));
   original.nested.value = 99;
   t.false(Object.isFrozen(original));
   registry.executeSyntax(syntax, command);
+  t.is(validations, 2);
   // Replacing the codec must still validate and borrow the same immutable occurrence.
   register();
   registry.executeSyntax(syntax, command);
+  t.is(validations, 3);
   t.is(received[0], syntax.payload);
   t.is(received[1], syntax.payload);
   t.deepEqual(received[0], { nested: { value: 7 } });
   const transport = { ...syntax, payload: { nested: { value: 8 } } };
   registry.executeSyntax(transport, command);
+  t.is(validations, 4);
   transport.payload.nested.value = 9;
   registry.executeSyntax(transport, command);
+  t.is(validations, 5);
   t.deepEqual(received.slice(2), [{ nested: { value: 8 } }, { nested: { value: 9 } }]);
   t.true(Object.isFrozen(received[2]));
   let reads = 0;
@@ -249,6 +269,52 @@ test("plugin payload copies retain independent node and nesting limits", (t) => 
   }
   t.notThrows(() => copySyntaxValue(nested));
   t.throws(() => copySyntaxValue([nested]), { message: /128 nesting levels/ });
+});
+
+test("syntax codecs normalize parser output and preserve ownership and depth limits", (t) => {
+  const { keyword, command, words, source } = createNormalizedCommand(
+    "fixture",
+    "fixture",
+    ["fixture"],
+    "fixture.asm",
+    0,
+    false,
+  );
+  const input = { keyword, text: command, words, source };
+  let nested: SyntaxValue = null;
+  for (let depth = 0; depth < 128; depth++) {
+    nested = [nested];
+  }
+
+  for (const [createCodec, immutable] of [
+    [syntaxCodec, false],
+    [immutableSyntaxCodec, true],
+  ] as const) {
+    const entries = [-0, undefined];
+    // The last slot is a hole, distinct from the explicit undefined in the preceding slot.
+    entries.length = 3;
+    const data = { safe: true };
+    const original = { entries, omitted: undefined, ["__proto__"]: data };
+    const codec = createCodec<Record<string, unknown>>("1", () => original, syntaxObject);
+    const payload = codec.read(codec.parse(input));
+    t.deepEqual(payload, { entries: [0, null, null], ["__proto__"]: { safe: true } });
+    t.true(Object.hasOwn(payload, "__proto__"));
+    t.is(Object.getPrototypeOf(payload), Object.prototype);
+    t.not(payload, original);
+    t.not(payload.entries, entries);
+    t.not(payload.__proto__, data);
+    t.false(Object.isFrozen(original));
+    t.false(Object.isFrozen(entries));
+    t.false(Object.isFrozen(data));
+    t.is(Object.isFrozen(payload), immutable);
+    t.is(Object.isFrozen(payload.entries), immutable);
+    t.is(Object.isFrozen(payload.__proto__), immutable);
+    t.is(isImmutableSyntaxValue(payload), immutable);
+    t.deepEqual(createCodec<unknown>("1", () => nested, Array.isArray).parse(input), nested);
+    t.throws(() => createCodec<unknown>("1", () => [nested], Array.isArray).parse(input), {
+      message: /128 nesting levels/,
+    });
+  }
 });
 
 test("syntax copying retains own nonenumerable data and never invokes accessors or prototype setters", (t) => {

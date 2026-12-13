@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { DebugMap } from "@uttori/asm-core/debug-map";
+import type { DebugMap } from "#core/debug-map";
 
 /**
  * Portable debug map and local artifact/root paths used to rank source layouts; the configured

@@ -3,7 +3,7 @@ import {
   parseExpressionNode,
   type ExpressionNode,
   type OperandScalar,
-} from "@uttori/asm-core";
+} from "#core";
 
 /** Syntax-time policy for width inference. No instruction execution interprets source spelling. */
 export interface ExpansionPlan {
@@ -202,9 +202,9 @@ export function expansionPlan(input: string, start: number): ExpansionPlan {
  * Share immutable syntax for repeated instruction text within one plugin environment.
  * The bounded cache owns no symbols, values or source-file coordinates; all spans are operand-local.
  */
-export function cachedOperandGrammar<
-  T extends import("@uttori/asm-core").ParsedInstructionOperands,
->(parse: (mnemonic: string, text: string) => T): (mnemonic: string, text: string) => T {
+export function cachedOperandGrammar<T extends import("#core").ParsedInstructionOperands>(
+  parse: (mnemonic: string, text: string) => T,
+): (mnemonic: string, text: string) => T {
   const cache = new Map<string, T>();
   return (mnemonic, text) => {
     const key = JSON.stringify([mnemonic, text]);

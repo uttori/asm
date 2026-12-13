@@ -1,6 +1,6 @@
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { acquireSourceOperationLease, assertNoSourceOperation, readSourceFileTransaction, recoverSourceFileTransaction, sourceRepository, } from "@uttori/asm-disassembler/source-project";
+import { canonicalJson } from "#core/canonical-json";
+import { acquireSourceOperationLease, assertNoSourceOperation, readSourceFileTransaction, recoverSourceFileTransaction, sourceRepository, } from "#disassembler/source-project";
 import { digest, locator, object, readAssetExportManifest, readAssetImportReview, } from "./public-records.js";
 import { assetHash, AssetRecordStore, readAssetStagingId } from "./record-store.js";
 /** Bound and canonicalize selections so ordering cannot change the cleanup review identity. */

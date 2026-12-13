@@ -1,4 +1,4 @@
-import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "@uttori/asm-core";
+import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "#core";
 /** ALT selector carried by the GSU status register. */
 export type SuperFxAltState = 0 | 1 | 2 | 3;
 /**

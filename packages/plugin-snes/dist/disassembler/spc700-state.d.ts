@@ -1,4 +1,4 @@
-import type { StaticInstruction } from "@uttori/asm-disassembler";
+import type { StaticInstruction } from "#disassembler";
 import type { Spc700DecodeState } from "../architectures/spc700-decoder.js";
 /** Abstract value for the PSW.P-selected direct-page base. */
 export type Spc700DirectPageValue = {

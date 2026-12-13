@@ -59,6 +59,8 @@ export interface DirectiveRuntimeHost {
   symbolScope: SymbolScopeService;
   /** Whether address-to-line metadata should be recorded for emissions. */
   collectSourceMetadata: boolean;
+  /** Count expanded data references at their use site, after a define has split into operands. */
+  countExpressionLabels?(expression: ExpressionNode): void;
   /** Record a source line mapping at the normalized base address. */
   addAddressToLine(address: number): void;
   /** Expand define references in directive parameter text. */
@@ -252,6 +254,7 @@ export class DirectiveRuntimeService {
       } else if (estimateOnly) {
         estimatedItems++;
       } else {
+        this.host.countExpressionLabels?.(entry.expression);
         this.writeDataExpression(statement.width, entry.expression);
       }
     }

@@ -1,4 +1,4 @@
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { PluginSessionCapabilities } from "#core/plugin";
 
 import { isFreespaceAvailable } from "../asar/compatibility.js";
 import type { SnesSessionState } from "../session-state.js";

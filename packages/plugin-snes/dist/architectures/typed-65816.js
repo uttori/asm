@@ -1,4 +1,4 @@
-import { RelocatableInstruction, linkConstant, linkBinary, isReferenceExpressionNode, } from "@uttori/asm-core";
+import { RelocatableInstruction, linkConstant, linkBinary, isReferenceExpressionNode, } from "#core";
 import { classify65816, prepare65816, read65816, prepared65816 } from "./65816-resolution.js";
 import { cpu65816Modes, cpu65816Specifications } from "./65816-spec.js";
 import { syntax65816 } from "./65816-syntax.js";

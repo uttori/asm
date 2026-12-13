@@ -1,4 +1,4 @@
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 
 import { verifyRuntimeCaptureCompanion } from "./capture-companion.js";
 import {
@@ -20,7 +20,7 @@ export const createRuntimeBusCaptureSource = async (
   file: string,
   options: RuntimeTraceFileOptions = {},
 ): Promise<RuntimeBusTraceSource> => {
-  const { readCaptureFileHeader, recoverCaptureFile } = await import("@uttori/asm-capture");
+  const { readCaptureFileHeader, recoverCaptureFile } = await import("#capture");
   const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
   options.signal?.throwIfAborted();
   const header = await readCaptureFileHeader(file, limits);

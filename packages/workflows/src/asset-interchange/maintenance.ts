@@ -1,13 +1,13 @@
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import {
   acquireSourceOperationLease,
   assertNoSourceOperation,
   readSourceFileTransaction,
   recoverSourceFileTransaction,
   sourceRepository,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import type { AssetSourceHost } from "./contracts.js";
 import {

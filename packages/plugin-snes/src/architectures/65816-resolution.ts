@@ -1,4 +1,4 @@
-import type { InstructionResolutionFrame, OperandScalar } from "@uttori/asm-core";
+import type { InstructionResolutionFrame, OperandScalar } from "#core";
 
 import type { Syntax65816 } from "./65816-syntax.js";
 import {

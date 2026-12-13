@@ -1,5 +1,5 @@
-import { type SourceGenerationOptions as PrepareNesGenerationOptions, type PreparedSourceGeneration as PreparedNesGeneration } from "@uttori/asm-disassembler/source-project";
-export type { SourceGenerationOptions as PrepareNesGenerationOptions, PreparedSourceGeneration as PreparedNesGeneration, } from "@uttori/asm-disassembler/source-project";
+import { type SourceGenerationOptions as PrepareNesGenerationOptions, type PreparedSourceGeneration as PreparedNesGeneration } from "#disassembler/source-project";
+export type { SourceGenerationOptions as PrepareNesGenerationOptions, PreparedSourceGeneration as PreparedNesGeneration, } from "#disassembler/source-project";
 /** Exact render options include recipe contents and the pristine-asset selection, not host paths. */
 export declare function nesGenerationOptionsHash(options: Pick<PrepareNesGenerationOptions, "sourceRoot" | "recipes" | "pristineAssets" | "codeWithdrawals" | "assembly">): string;
 /**

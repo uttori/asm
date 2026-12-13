@@ -4,12 +4,6 @@
  * Providers repair normalized analysis spans against raw editor text without rebuilding the index.
  */
 
-import type {
-  AssemblySymbolDefinition,
-  AssemblySymbolKind,
-  AssemblySymbolReference,
-} from "@uttori/asm-core";
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
 import {
   Range,
   SemanticTokenModifiers,
@@ -18,6 +12,9 @@ import {
   SemanticTokensBuilder,
   SemanticTokensLegend,
 } from "vscode-languageserver";
+
+import type { AssemblySymbolDefinition, AssemblySymbolKind, AssemblySymbolReference } from "#core";
+import type { WorkspaceIndex } from "#core/tooling";
 
 import { assetCallOnLine } from "../asset-language.js";
 import { locationRange, resolveDefinition } from "../core.js";

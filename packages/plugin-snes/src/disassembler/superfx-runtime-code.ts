@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import type {
-  AnalysisControlFlowNodeRecord,
-  RomImage,
-  RuntimeEvidenceRecord,
-} from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import type { AnalysisControlFlowNodeRecord, RomImage, RuntimeEvidenceRecord } from "#disassembler";
 
 import { SuperFxDecoder, type SuperFxDecodeState } from "../architectures/superfx-decoder.js";
 import { isSuperFxAltState } from "../architectures/superfx-spec.js";
@@ -24,8 +20,9 @@ export function decodeCapturedSuperFx(
     !isSuperFxAltState(alt) ||
     typeof sourceRegister !== "number" ||
     typeof destinationRegister !== "number"
-  )
-    {return undefined;}
+  ) {
+    return undefined;
+  }
   const decodeState: SuperFxDecodeState = {
     alt,
     sourceRegister,
@@ -55,10 +52,13 @@ export function analyzeSuperFxRuntimeCode(
       sample.kind !== "runtime-instruction" ||
       sample.architecture !== "snes.superfx" ||
       sample.addressSpace !== "snes.superfx.bus"
-    )
-      {continue;}
+    ) {
+      continue;
+    }
     const { sfr, sourceRegister, destinationRegister } = sample.state;
-    if (typeof sfr !== "number") {continue;}
+    if (typeof sfr !== "number") {
+      continue;
+    }
     const incomingState = {
       alt: (sfr >>> 8) & 3,
       with: (sfr >>> 12) & 1,
@@ -66,7 +66,9 @@ export function analyzeSuperFxRuntimeCode(
       destinationRegister,
     };
     const instruction = decodeCapturedSuperFx(sample.bytes, sample.address, incomingState);
-    if (!instruction) {continue;}
+    if (!instruction) {
+      continue;
+    }
     const origins = sample.bytes.map((_, i) => sample.state["origin" + i]);
     const start = origins[0];
     const backed =

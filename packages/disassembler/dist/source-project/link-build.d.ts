@@ -1,5 +1,5 @@
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
-import { type LinkOptions, type LinkResult } from "@uttori/asm-core/linker";
+import type { AssemblyLinkRecipe } from "#core";
+import { type LinkOptions, type LinkResult } from "#core/linker";
 /** Paths select one immutable artifact set. Consumers open current.json once and use only these paths. */
 export interface LinkedBuildReceipt {
     /** Receipt format discriminator. */

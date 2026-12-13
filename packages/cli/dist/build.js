@@ -1,6 +1,5 @@
 import path from "node:path";
-import somPlugin from "@uttori/asm-game-secret-of-mana";
-import { createAssemblyBuildHost, executeAssemblyBuildOperation, } from "@uttori/asm-workflows/build";
+import { gamePlugins } from "./plugins.js";
 /** New workflows are explicit commands; bare source invocations and assemble retain absolute Asar semantics. */
 export const assemblyBuildUsage = `uttori-asm assemble-object <source.asm> [output.uobj] --module <id> [--config <config.json>] [--source-adapter <asar|ca65>]
 uttori-asm library <output.ulib> <object.uobj> [more-objects...]
@@ -70,7 +69,6 @@ export function parseAssemblyBuildArguments(argv, directory) {
     }
     throw new Error("Choose a valid assembly build command and its required arguments.");
 }
-const host = createAssemblyBuildHost([["@uttori/asm-game-secret-of-mana", somPlugin]]);
 /** Emit a compact structured receipt for scripts; failures preserve the previously selected linked build. */
 export async function runAssemblyBuildCli(argv) {
     const delimiter = argv.indexOf("--");
@@ -81,9 +79,10 @@ export async function runAssemblyBuildCli(argv) {
     }
     try {
         const operation = parseAssemblyBuildArguments(argv, process.cwd());
+        const { createAssemblyBuildHost, executeAssemblyBuildOperation } = await import("#workflows/build");
         const result = await executeAssemblyBuildOperation(operation, {
             onProgress: (message) => console.error(message),
-        }, host);
+        }, createAssemblyBuildHost(gamePlugins));
         console.log(JSON.stringify(result, null, 2));
         return 0;
     }

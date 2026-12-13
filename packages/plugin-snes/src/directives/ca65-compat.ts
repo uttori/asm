@@ -1,4 +1,4 @@
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { PluginSessionCapabilities } from "#core/plugin";
 /**
  * ca65-compatible directives for the SNES plugin.
  *

@@ -1,4 +1,4 @@
-import type { AddressToLineMapping } from "@uttori/asm-core";
+import type { AddressToLineMapping } from "#core";
 import { type SnesMovableObject, type SnesRelocationReference } from "./relocate.js";
 /** A source-linked build failure. Offsets refer to headerless ROM bytes. */
 export interface SnesLayoutDiagnostic {

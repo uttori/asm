@@ -1,4 +1,4 @@
-import { parseExpressionNode } from "@uttori/asm-core";
+import { parseExpressionNode } from "#core";
 
 /**
  * Operand-list splitters used by architecture registration and encoders.

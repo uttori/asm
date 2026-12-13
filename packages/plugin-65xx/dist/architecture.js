@@ -1,4 +1,4 @@
-import { runTypedEncoderEntry, } from "@uttori/asm-core";
+import { runTypedEncoderEntry, } from "#core";
 import { parse65xxOperands } from "./operands/syntax.js";
 import { TypedArch65xx } from "./typed-architecture.js";
 /**

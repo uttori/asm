@@ -1,4 +1,4 @@
-export { readAssemblyBuildManifest, type AssemblyBuildManifest, } from "@uttori/asm-plugin-loader-node/build-configuration";
+export { readAssemblyBuildManifest, type AssemblyBuildManifest, } from "#plugin-loader-node/build-configuration";
 /** Shared CLI/worker request. Assembly never changes mode implicitly based on source text or file suffix. */
 export type AssemblyBuildOperation = {
     readonly directory: string;
@@ -33,7 +33,7 @@ export interface AssemblyArtifactResult {
     /** Byte length or payload size bound. */
     readonly bytes: number;
     /** Replaceable source/target layout suggested by this module; payload ownership remains in the object. */
-    readonly linkRecipe?: import("@uttori/asm-core").AssemblyLinkRecipe;
+    readonly linkRecipe?: import("#core").AssemblyLinkRecipe;
 }
 /** Editor-compatible artifact pair plus retained linker reports. Every path belongs to one immutable set. */
 export interface AssemblyLinkedResult {

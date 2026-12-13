@@ -407,6 +407,32 @@ test("disk cache reuses a full-pass analysis when file hashes match", (t) => {
   }
 });
 
+test("workspace index hashes reported disk edits even when source size and mtime match", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "snes-asm-dirty-source-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, "main.asm");
+  const timestamp = new Date(1_700_000_000_000);
+  fs.writeFileSync(file, "org $8000\nBeforeLabel:\n  nop\n");
+  fs.utimesSync(file, timestamp, timestamp);
+  const before = fs.statSync(file);
+  const index = new WorkspaceIndex(
+    snesWorkspaceIndexOptions({ entryPoints: [file], cacheDir: path.join(directory, "cache") }),
+  );
+  index.reindex();
+  t.true(index.getSymbols(file).some((symbol) => symbol.name === "BeforeLabel"));
+
+  fs.writeFileSync(file, "org $8000\nEditedLabel:\n  nop\n");
+  fs.utimesSync(file, timestamp, timestamp);
+  const after = fs.statSync(file);
+  t.is(after.mtimeMs, before.mtimeMs);
+  t.is(after.size, before.size);
+  index.invalidateFile(file);
+  index.reindex();
+  t.is(index.lastReindexAnalyzedRoots, 1);
+  t.true(index.getSymbols(file).some((symbol) => symbol.name === "EditedLabel"));
+  t.false(index.getSymbols(file).some((symbol) => symbol.name === "BeforeLabel"));
+});
+
 const lower = (name: string): string => name.toLowerCase();
 
 test("workspace index name buckets follow symbol order and track symbol list changes", (t) => {
@@ -456,4 +482,32 @@ test("workspace index snapshots copy by default and may share or adopt owned rec
   const adopted = WorkspaceIndex.fromSnapshot(options, copied, index.overlay, { owned: true });
   t.is(adopted.allSymbols[0], copied.symbols[0]);
   t.deepEqual(adopted.getSymbolsNamed("Owned"), defensive.getSymbolsNamed("Owned"));
+});
+
+test("a hydrated workspace invalidates the asset owner even with a pending root", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "snes-asm-hydrated-asset-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const owner = path.join(directory, "owned.asm");
+  const other = path.join(directory, "other.asm");
+  const pending = path.join(directory, "pending.asm");
+  const binary = path.join(directory, "native.bin");
+  fs.writeFileSync(owner, 'org $008000\nData: includeAsset("native.bin", "raw")\n');
+  fs.writeFileSync(other, "org $008000\nOther:\n  nop\n");
+  fs.writeFileSync(binary, Uint8Array.of(1, 2, 3));
+  const index = new WorkspaceIndex(snesWorkspaceIndexOptions({ entryPoints: [owner, other] }));
+  index.reindex();
+
+  const hydrated = WorkspaceIndex.fromSnapshot(
+    snesWorkspaceIndexOptions({ entryPoints: [owner, other, pending] }),
+    index.snapshot(),
+    index.overlay,
+  );
+  t.true(hydrated.rootDependsOnFile(owner, binary));
+  t.false(hydrated.rootDependsOnFile(other, binary));
+  fs.unlinkSync(binary);
+  hydrated.invalidateFile(binary);
+  hydrated.reindex();
+  t.is(hydrated.lastReindexAnalyzedRoots, 1);
+  t.is(hydrated.lastReindexCachedRoots, 1);
+  t.true(hydrated.getDiagnostics(owner).some(({ message }) => message.includes("native.bin")));
 });

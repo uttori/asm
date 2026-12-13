@@ -2,8 +2,8 @@ import {
   type AssemblyModuleOptions,
   type AssemblyLinkRecipe,
   Uint8ArrayDecoderSource,
-} from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   projectSourceLabelNames,
   HalfOpenIntervalIndex,
@@ -11,8 +11,8 @@ import {
   type ProjectComment,
   type IntervalAnnotation,
   type AnalysisControlFlowNodeRecord,
-} from "@uttori/asm-disassembler";
-import { type SourceGenerationFile } from "@uttori/asm-disassembler/source-project";
+} from "#disassembler";
+import { type SourceGenerationFile } from "#disassembler/source-project";
 
 import { Cpu6502Decoder, formatCpu6502Instruction } from "../decoder.js";
 import { ricoh2a03Cpu } from "../instructions/opcodes.js";
@@ -231,7 +231,7 @@ export function exportNesSource(
   add(
     "uttori-asm.config.json",
     canonicalJson({
-      plugins: [{ module: "@uttori/asm-plugin-65xx", options: targetOptions }],
+      plugins: [{ module: "65xx", options: targetOptions }],
       target: "65xx.nes",
       architecture: "65xx.2a03",
       entryPoints: ["main.asm"],

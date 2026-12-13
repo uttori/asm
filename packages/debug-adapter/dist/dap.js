@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
-import { debugMapRangesForAddress, debugMapRangesForSource, validateDebugMap, } from "@uttori/asm-core/debug-map";
+import { debugMapRangesForAddress, debugMapRangesForSource, validateDebugMap, } from "#core/debug-map";
 import { evaluateDebugExpression, formatDebugExpressionValue } from "./debug-expression.js";
 /** Coerces unknown JSON numbers to safe integers with a fallback. */
 const numeric = (value, fallback = 0) => typeof value === "number" && Number.isSafeInteger(value) ? value : fallback;
@@ -1345,5 +1345,5 @@ export class DapMessageParser {
         this.#end += chunk.length;
     }
 }
-import { validateCaptureRequest } from "@uttori/asm-capture";
+import { validateCaptureRequest } from "#capture";
 //# sourceMappingURL=dap.js.map

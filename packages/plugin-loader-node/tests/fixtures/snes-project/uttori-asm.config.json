@@ -1,7 +1,7 @@
 {
   "plugins": [
     {
-      "module": "@uttori/asm-plugin-snes",
+      "module": "snes",
       "options": {
         "checksumEnabled": false,
         "checksumMode": "simple"

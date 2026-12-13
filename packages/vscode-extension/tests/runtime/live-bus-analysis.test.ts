@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { NativeCaptureFilePosition } from "@uttori/asm-capture";
-import { createRuntimeBusCaptureSource } from "@uttori/asm-disassembler";
 import { build } from "esbuild";
+
+import type { NativeCaptureFilePosition } from "#capture";
+import { createRuntimeBusCaptureSource } from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { captureFixtureHeader } from "../../../../tests/helpers/capture-archive.js";

@@ -1,4 +1,4 @@
-import type { ParsedInstructionOperands, ParsedOperand, OperandScalar } from "@uttori/asm-core";
+import type { ParsedInstructionOperands, ParsedOperand, OperandScalar } from "#core";
 import { type ExpansionPlan } from "./operand-plans.js";
 /** SPC punctuation and permissive literal readers are compiled once, before numeric execution. */
 export interface SpcOperand {

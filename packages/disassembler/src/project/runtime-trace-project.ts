@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import {
+  type AddressSpaceDescriptor,
   type AnalysisProjectShards,
   type RuntimeExecutionRecord,
   type ImportReport,
@@ -160,7 +161,7 @@ export async function importRuntimeTraceSourceIntoProject(
     const expected = analysisProjectRevision(manifest);
     // Publish the processor address space atomically with its first facts, including in older projects.
     const architecture = source.metadata.architecture;
-    const processorSpaces = {
+    const processorSpaces: Readonly<Record<string, AddressSpaceDescriptor | undefined>> = {
       "snes.cx4": {
         id: "snes.cx4.program",
         name: "Cx4 program (word addresses)",
@@ -180,9 +181,11 @@ export async function importRuntimeTraceSourceIntoProject(
         addressBits: 16,
         kind: "memory",
       },
-    } as const;
-    if (Object.hasOwn(processorSpaces, architecture)) {
-      const space = processorSpaces[architecture as keyof typeof processorSpaces];
+    };
+    const space = Object.hasOwn(processorSpaces, architecture)
+      ? processorSpaces[architecture]
+      : undefined;
+    if (space) {
       if (manifest.target !== "snes.sfc" || source.metadata.addressSpace !== space.id) {
         throw new Error(
           `A ${architecture} instruction capture requires a SNES project and address space ${space.id}.`,

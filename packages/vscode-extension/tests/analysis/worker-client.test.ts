@@ -3,6 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import test from "ava";
+import { build } from "esbuild";
+
 import {
   ANALYSIS_PROJECT_FORMAT,
   ANALYSIS_PROJECT_SCHEMA_VERSION,
@@ -11,9 +14,7 @@ import {
   loadAnalysisProject,
   publishAnalysisProject,
   type AnalysisProject,
-} from "@uttori/asm-disassembler";
-import test from "ava";
-import { build } from "esbuild";
+} from "#disassembler";
 
 import { AnalysisWorkerClient } from "../../src/analysis/worker-client.js";
 

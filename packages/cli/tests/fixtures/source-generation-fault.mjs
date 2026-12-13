@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import { Assembler } from "@uttori/asm-core";
+import { Assembler } from "#core";
 
 const [directory, phase, mode] = process.argv.slice(2);
 const abort = new AbortController();

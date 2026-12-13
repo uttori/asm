@@ -1,4 +1,4 @@
-import { type AddressToLineMapping } from "@uttori/asm-core";
+import { type AddressToLineMapping } from "#core";
 import type { LoadedSnesStructMap } from "./struct-map.js";
 /** Exact source codec required for every ROM binding of one project-defined layout. */
 export interface SnesAssetRequirement {

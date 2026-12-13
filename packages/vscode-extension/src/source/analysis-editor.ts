@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { Uri, window, workspace } from "vscode";
+
 import {
   readAnalysisTargetState,
   isResearchMapping,
@@ -7,9 +9,8 @@ import {
   type IntervalAnnotation,
   type ResearchAnalysisChange,
   type ResearchAnalysisRecord,
-} from "@uttori/asm-disassembler";
-import type { SourceResearchResult } from "@uttori/asm-workflows/source";
-import { Uri, window, workspace } from "vscode";
+} from "#disassembler";
+import type { SourceResearchResult } from "#workflows/source";
 
 import type { SourceProcessClient } from "./process-client.js";
 import { editSourceResearch, type ResearchEditorContext } from "./research-editor.js";

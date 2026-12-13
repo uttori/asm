@@ -1,4 +1,4 @@
-import { RelocatableInstruction, linkBinary, linkConstant } from "@uttori/asm-core";
+import { RelocatableInstruction, linkBinary, linkConstant } from "#core";
 import { encodeSuperFxMoveShortAddress } from "../asar/compatibility.js";
 import { chooseOperandPreparation, expandOperandPlan, generatedValue, preparedParts, } from "./operand-values.js";
 import { hasOwn, IMPLIED_OPCODES, PREFIXED_OPCODES, SHORT_BRANCH_OPCODES, REGISTER_OPS, IMMEDIATE_OPS, INDIRECT_OPS, } from "./superfx-encodings.js";

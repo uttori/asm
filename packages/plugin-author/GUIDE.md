@@ -1,64 +1,48 @@
 # Write an assembler plugin
 
-Requires Node.js 26+. The [example workspace](https://github.com/uttori/asm/blob/master/packages/plugin-author/README.md) demonstrates
+Requires Node.js 26+. The [example module](https://github.com/uttori/asm/blob/master/packages/plugin-author/README.md) demonstrates
 an encoder, decoder, target, directive, and per-session state. Run its documented command before
 adapting it.
 
-## Create a standalone package
+## Bundle the example
 
-Copy `packages/plugin-author/src/index.ts` and `main.asm` into a new project. Use a unique package
-name and install `@uttori/asm-core` as a runtime dependency, plus TypeScript and Node declarations
-as development dependencies. For testing, also install `@uttori/asm-cli` and
-`@uttori/asm-plugin-loader-node`.
+The npm package exposes the CLI. The example uses private module types and helpers.
+After `npm ci`, run the following from the repository root to include the runtime helpers in
+one ESM file. The CLI loads external JavaScript without a TypeScript loader.
 
-Use a standalone compiler configuration instead of the repository's relative `extends`:
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2024",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
-    "declaration": true,
-    "outDir": "dist",
-    "rootDir": "src",
-    "types": ["node"],
-    "noEmitOnError": true
-  },
-  "include": ["src/**/*.ts"]
-}
+```sh
+npx esbuild packages/plugin-author/src/index.ts --bundle --platform=node --format=esm \
+  --target=node26 --conditions=uttori-source --outfile=example.mjs
 ```
 
-Set `"type": "module"`, `"engines": { "node": ">=26" }`, and export
-`"types": "./dist/index.d.ts"` plus `"import": "./dist/index.js"` under `exports["."]` in
-`package.json`. Add `"build": "tsc -p tsconfig.json"` and `"prepack": "npm run build"` scripts,
-and include `dist`, `README.md`, and your license in the package's `files` list.
+Copy `example.mjs` and `packages/plugin-author/main.asm` into a separate project with a
+local `uttori-asm` installation. Run the example and check that the output is one byte, `0x42`.
+
+```sh
+npx uttori-asm main.asm main.bin --plugin ./example.mjs --target example.raw
+```
 
 ## Configure and run
 
-Build the plugin, then create `uttori-asm.config.json`:
+To save the selection, put this in `uttori-asm.config.json` next to `example.mjs` and run
+`npx uttori-asm main.asm main.bin`.
 
 ```json
 {
-  "$schema": "./node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json",
-  "plugins": [{ "module": "./dist/index.js", "options": { "byte": 66 } }],
+  "$schema": "./node_modules/uttori-asm/asm-config.schema.json",
+  "plugins": [{ "module": "./example.mjs", "options": { "byte": 66 } }],
   "target": "example.raw",
   "architecture": "example.byte"
 }
 ```
 
-```sh
-npm run build
-npx uttori-asm main.asm main.bin --config uttori-asm.config.json
-```
-
-The unchanged example writes exactly `0x42`. After publishing, consumers replace the local module
-path with your package name.
+Give your own plugin and contributions unique IDs. If you package it separately, export
+the bundled JavaScript and include the required license notices. Check that it works in
+a project outside this checkout.
 
 ## Contracts to preserve
 
-- Default-export an `AssemblerPlugin` created with `definePlugin()` from `@uttori/asm-core/plugin`.
+- Default-export an `AssemblerPlugin` created with `definePlugin()` from `#core/plugin`.
   Declare a unique manifest ID, version, and `PLUGIN_API_VERSION`.
 - Validate options before activation. Name every contribution and alias to avoid collisions.
 - Register immutable contributions during activation. Allocate mutable state through session slots.
@@ -70,7 +54,7 @@ path with your package name.
   provenance text. Mutable state belongs in session slots, never in cached syntax.
 - Release external resources through the plugin disposal contract. Hosts dispose sessions before
   disposing the manager/environment they own.
-- Import public core entry points. Do not import files from another package's internal source tree.
+- Use declared private aliases when building here. Do not import files from another module's internal source tree.
 
 Before publishing, test malformed options, repeated sessions, decoder bounds, encode/decode vectors,
 and disposal. Run `npm pack`, install that archive in a separate project, and repeat the one-byte

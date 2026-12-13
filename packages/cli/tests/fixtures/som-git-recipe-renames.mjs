@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import { sourceContentHash, sourceGit } from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
 import { TextDocumentEdit } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
+
+import { WorkspaceIndex } from "#core/tooling";
+import { sourceContentHash, sourceGit } from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 import { snesWorkspaceIndexOptions } from "../../../../tests/test-assembler.js";
 import { pathToUri, uriToPath } from "../../../language-server/src/providers.ts";
@@ -81,12 +82,6 @@ try {
   report.base = (await sourceGit(clone, ["rev-parse", "HEAD"])).stdout.toString().trim();
   await sourceGit(clone, ["worktree", "add", "-b", branch, root, report.base]);
   added = true;
-  fs.mkdirSync(path.join(root, "node_modules"));
-  fs.symlinkSync(
-    path.join(application, "node_modules/@uttori"),
-    path.join(root, "node_modules/@uttori"),
-    "dir",
-  );
   fs.mkdirSync(path.join(root, ".uttori-local"));
   fs.writeFileSync(
     path.join(root, ".uttori-local/project.json"),

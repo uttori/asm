@@ -1,4 +1,4 @@
-import { somPreviewAdapters } from "@uttori/asm-game-secret-of-mana/preview";
+import { somPreviewAdapters } from "#game-secret-of-mana/preview";
 
 import {
   convertAssetPreview as convert,

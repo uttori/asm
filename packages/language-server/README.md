@@ -1,6 +1,6 @@
-# @uttori/asm-language-server
+# Language server
 
-Private Language Server Protocol workspace bundled with the VS Code extension. Provides diagnostics, completion, hover, symbols, definitions, references, rename, semantic tokens, and build requests. It is not published as a standalone npm package.
+Language Server Protocol implementation bundled with the VS Code extension. Provides diagnostics, completion, hover, symbols, definitions, references, rename, semantic tokens, and build requests. It is not published as a standalone npm package.
 
 ## Build & Run
 

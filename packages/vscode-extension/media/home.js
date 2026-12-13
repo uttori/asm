@@ -247,7 +247,7 @@ function renderIncoming(data) {
       const stats = el(
         "span",
         "home-file-stats",
-        `+${file.additions ?? 0} −${file.deletions ?? 0}`,
+        `+${file.additions ?? 0} -${file.deletions ?? 0}`,
       );
       stats.setAttribute("aria-hidden", "true");
       row.append(stats);

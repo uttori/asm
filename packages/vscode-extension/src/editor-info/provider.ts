@@ -3,17 +3,25 @@ import { constants, open, readFile, stat } from "node:fs/promises";
 import * as path from "node:path";
 
 import {
+  parseDebugMapBytes,
+  DEBUG_MAP_FILE_SUFFIX,
   DEBUG_MAP_FORMAT,
   DEBUG_MAP_SCHEMA_VERSION,
   validateDebugMap,
   type DebugMap,
   type DebugMapRange,
+  type DebugMapLabel,
   type DebugMapInstruction,
-} from "@uttori/asm-core/debug-map";
-import type { InstructionAnalysisAnnotation } from "@uttori/asm-disassembler";
-import type { InstructionExecutionSummaryRow } from "@uttori/asm-disassembler/storage";
+} from "#core/debug-map";
+import type { InstructionAnalysisAnnotation } from "#disassembler";
+import type { InstructionExecutionSummaryRow } from "#disassembler/storage";
 
-import type { EditorLocation, InformationRequirements, LineInformation } from "./format.js";
+import {
+  isDebugMapLabel,
+  type EditorLocation,
+  type InformationRequirements,
+  type LineInformation,
+} from "./format.js";
 
 /** Fields the information provider reads from an analysis manifest. */
 export interface EditorProjectManifest {
@@ -57,6 +65,8 @@ function isStoredDebugMap(value: unknown): value is Parameters<typeof validateDe
     typeof value.target === "string" &&
     Array.isArray(value.sources) &&
     Array.isArray(value.ranges) &&
+    (value.labels === undefined ||
+      (Array.isArray(value.labels) && value.labels.every(isDebugMapLabel))) &&
     (value.instructions === undefined || Array.isArray(value.instructions)) &&
     (value.assets === undefined || Array.isArray(value.assets))
   );
@@ -98,7 +108,7 @@ async function readStoredDebugMap(file: string): Promise<unknown> {
     if ((await handle.stat()).size !== bytes.length) {
       throw new Error("Debug map changed during inspection.");
     }
-    return JSON.parse(bytes.toString("utf8"));
+    return await parseDebugMapBytes(bytes, DEBUG_MAP_MAX_BYTES);
   } finally {
     await handle.close();
   }
@@ -155,13 +165,22 @@ interface OutputIdentity {
   readonly mtimeMs: number;
 }
 
+/** Share the viewport index while keeping label points out of byte-range queries. */
+type SourceRecord = DebugMapRange | DebugMapLabel;
+
+/** One viewport row can contain both declarations and bytes from a trailing statement. */
+interface VisibleLine {
+  readonly ranges: DebugMapRange[];
+  readonly labels: DebugMapLabel[];
+}
+
 /** The identity and line indexes retained from an accepted debug map. */
 interface Artifact {
   readonly file: string;
   readonly map: Pick<DebugMap, "fingerprint" | "output" | "target">;
   readonly output?: OutputIdentity;
   readonly sources: ReadonlyMap<number, string>;
-  readonly lines: ReadonlyMap<string, ReadonlyMap<number, readonly DebugMapRange[]>>;
+  readonly lines: ReadonlyMap<string, ReadonlyMap<number, readonly SourceRecord[]>>;
   readonly instructions: ReadonlyMap<string, readonly DebugMapInstruction[]>;
 }
 
@@ -311,7 +330,7 @@ export class EditorInformationProvider {
    * @returns Whether this file can invalidate known source facts or map discovery.
    */
   tracks(file: string): boolean {
-    return this.#trackedFiles.has(path.resolve(file)) || file.endsWith(".debug.json");
+    return this.#trackedFiles.has(path.resolve(file)) || DEBUG_MAP_FILE_SUFFIX.test(file);
   }
 
   /** Worker responses publish dependency paths so the UI watcher can invalidate without reading maps. */
@@ -466,7 +485,7 @@ export class EditorInformationProvider {
           continue;
         }
         let output: OutputIdentity | undefined;
-        const outputFile = file.replace(/\.debug\.json$/, "");
+        const outputFile = file.replace(DEBUG_MAP_FILE_SUFFIX, "");
         if (outputFile !== file) {
           tracked.add(outputFile);
           try {
@@ -498,24 +517,26 @@ export class EditorInformationProvider {
             /* An analysis project may still validate this map's ROM identity below. */
           }
         }
-        const lines = new Map<string, Map<number, DebugMapRange[]>>();
-        for (const range of map.ranges) {
-          const source = sources.get(range.sourceId);
+        const lines = new Map<string, Map<number, SourceRecord[]>>();
+        const indexLine = (record: SourceRecord): void => {
+          const source = sources.get(record.sourceId);
           if (!source) {
-            continue;
+            return;
           }
           let byLine = lines.get(source);
           if (!byLine) {
             byLine = new Map();
             lines.set(source, byLine);
           }
-          let entries = byLine.get(range.line);
+          let entries = byLine.get(record.line);
           if (!entries) {
             entries = [];
-            byLine.set(range.line, entries);
+            byLine.set(record.line, entries);
           }
-          entries.push(range);
-        }
+          entries.push(record);
+        };
+        map.ranges.forEach(indexLine);
+        map.labels?.forEach(indexLine);
         const instructions = new Map<string, DebugMapInstruction[]>();
         for (const instruction of map.instructions ?? []) {
           const key = `${instruction.sourceId}:${instruction.line}`;
@@ -648,11 +669,33 @@ export class EditorInformationProvider {
       if (!byLine) {
         continue;
       }
-      const ranges = [...byLine]
-        .filter(([line]) => visible.some((range) => line >= range.start && line <= range.end))
-        .flatMap(([, entries]) => entries)
-        .slice(0, 2000);
-      if (!ranges.length) {
+      // Apply the viewport budget to both kinds of records. Only real byte owners can
+      // supply previews, execution counts or state, even if a label shares their address.
+      const lines = new Map<number, VisibleLine>();
+      const ranges: DebugMapRange[] = [];
+      let remaining = 2000;
+      for (const [line, records] of byLine) {
+        if (!visible.some((range) => line >= range.start && line <= range.end)) {
+          continue;
+        }
+        const row: VisibleLine = { ranges: [], labels: [] };
+        for (const record of records) {
+          if ("start" in record) {
+            ranges.push(record);
+            row.ranges.push(record);
+          } else {
+            row.labels.push(record);
+          }
+          if (--remaining === 0) {
+            break;
+          }
+        }
+        lines.set(line, row);
+        if (!remaining) {
+          break;
+        }
+      }
+      if (!lines.size) {
         continue;
       }
       const matching = projects.filter(
@@ -665,7 +708,7 @@ export class EditorInformationProvider {
         continue;
       }
       let snippets: ReadonlyMap<string, Uint8Array> | undefined;
-      if (requirements.bytes && artifact.output) {
+      if (requirements.bytes && artifact.output && ranges.length) {
         snippets = await readOutputSnippets(artifact.output, ranges);
         if (epoch !== this.#epoch) {
           return new Map();
@@ -719,41 +762,45 @@ export class EditorInformationProvider {
             }
           }
         }
-        const lines = new Set(ranges.map((range) => range.line));
-        for (const line of lines) {
+        const fileSpaces = project?.manifest.addressSpaces
+          .filter((space) => space.kind === "file")
+          .map((space) => space.id) ?? ["output.file"];
+        for (const [line, row] of lines) {
           const entries = [
-            ...new Map(
-              ranges
-                .filter((range) => range.line === line)
-                .map((range) => [rangeKey(range), range]),
-            ).values(),
+            ...new Map(row.ranges.map((range) => [rangeKey(range), range])).values(),
           ];
           const locations = new Map<string, EditorLocation>();
-          const fileSpaces = project?.manifest.addressSpaces
-            .filter((space) => space.kind === "file")
-            .map((space) => space.id) ?? ["output.file"];
           let limited = false;
           const annotations = new Map<string, InstructionAnalysisAnnotation>();
           const spans = new Map<string, { start: number; end: number }>();
+          // Deduplicate shared locations before observed counts replace the unqualified entries.
+          const addLocation = (addressSpace: string, address: number, offset?: number): void => {
+            if (offset !== undefined) {
+              for (const fileSpace of fileSpaces) {
+                locations.set(`${fileSpace}:${offset}`, {
+                  addressSpace: fileSpace,
+                  address: offset,
+                  file: true,
+                });
+              }
+            }
+            locations.set(`${addressSpace}:${address}`, {
+              addressSpace,
+              address,
+              file: fileSpaces.includes(addressSpace),
+            });
+          };
+          for (const label of row.labels) {
+            addLocation(label.addressSpace, label.address, label.outputOffset);
+          }
           for (const range of entries) {
             if (range.outputStart !== undefined && range.outputEnd !== undefined) {
               spans.set(`${range.outputStart}:${range.outputEnd}`, {
                 start: range.outputStart,
                 end: range.outputEnd,
               });
-              for (const addressSpace of fileSpaces) {
-                locations.set(`${addressSpace}:${range.outputStart}`, {
-                  addressSpace,
-                  address: range.outputStart,
-                  file: true,
-                });
-              }
             }
-            locations.set(`${range.addressSpace}:${range.start}`, {
-              addressSpace: range.addressSpace,
-              address: range.start,
-              file: fileSpaces.includes(range.addressSpace),
-            });
+            addLocation(range.addressSpace, range.start, range.outputStart);
           }
           for (const range of entries) {
             const summary = requirements.counts
@@ -792,11 +839,12 @@ export class EditorInformationProvider {
           // Each map instruction object appears once even when one line owns several output spans.
           const info: LineInformation = {
             identity,
-            label: project?.directory ?? artifact.file.replace(/\.debug\.json$/, ""),
+            label: project?.directory ?? artifact.file.replace(DEBUG_MAP_FILE_SUFFIX, ""),
             ranges: entries,
+            ...(row.labels.length ? { labels: row.labels } : {}),
             locations: [...locations.values()],
             instructions: [...new Set(instructions)],
-            ...(requirements.bytes && artifact.output ? { bytes } : {}),
+            ...(snippets && spans.size ? { bytes } : {}),
             ...(spans.size ? { outputSize } : {}),
             ...(requirements.state ? { annotations: [...annotations.values()] } : {}),
             limited,

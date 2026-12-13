@@ -1,4 +1,4 @@
-import type { AssemblyModule, AssemblyModuleOptions, AssemblyLinkRecipe } from "@uttori/asm-core";
+import type { AssemblyModule, AssemblyModuleOptions, AssemblyLinkRecipe } from "#core";
 
 import type { StaticAnalysisIncompleteReason } from "../analysis/static-analysis.js";
 import type { completeCaptureImportNotes } from "../project/capture-notes.js";

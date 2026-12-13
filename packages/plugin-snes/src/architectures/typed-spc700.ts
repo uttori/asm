@@ -6,7 +6,7 @@ import {
   type InstructionResolutionFrame,
   type TypedArchitectureEncoder,
   type TypedEncoderContext,
-} from "@uttori/asm-core";
+} from "#core";
 
 import {
   expandOperandPlan,
@@ -887,7 +887,7 @@ export class TypedSpc700 implements TypedArchitectureEncoder {
         name = expectedShape.address.expression.name;
       }
       const width = name === "addr" ? 2 : 1;
-      let kind: import("@uttori/asm-core").RelocationEncoding["kind"] = "absolute";
+      let kind: import("#core").RelocationEncoding["kind"] = "absolute";
       if (name === "label") {
         kind = "relative";
       }

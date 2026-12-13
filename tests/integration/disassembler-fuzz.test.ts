@@ -8,8 +8,8 @@ import {
   type ArchitectureDecodeResult,
   type ArchitectureDecoder,
   type DecodedInstruction,
-} from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   DEBUG_SIDECAR_PROTOCOL,
   DEBUG_SIDECAR_PROTOCOL_VERSION,
@@ -18,7 +18,7 @@ import {
   encodeDebugSidecarMessage,
   type DebugSidecarMessage,
   type DebugSidecarProtocolLimits,
-} from "@uttori/asm-debug-adapter";
+} from "#debug-adapter";
 import {
   ANALYSIS_PROJECT_FORMAT,
   ANALYSIS_PROJECT_SCHEMA_VERSION,
@@ -32,7 +32,7 @@ import {
   type AnalysisProject,
   type AnalysisProjectManifest,
   type RuntimeInstructionTraceArtifact,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
   Cpu65816Decoder,
   Spc700Decoder,
@@ -40,7 +40,7 @@ import {
   type Cpu65816DecodeState,
   type Spc700DecodeState,
   type SuperFxDecodeState,
-} from "@uttori/asm-plugin-snes";
+} from "#plugin-snes";
 
 import { test } from "../ava-helper.js";
 import { FuzzRandom, fuzzSeed, type FuzzJson } from "../fuzz-helpers.js";

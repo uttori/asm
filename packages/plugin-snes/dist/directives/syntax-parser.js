@@ -1,4 +1,4 @@
-import { parseDirectiveExpression, syntaxArray, syntaxBoolean, syntaxExpression, syntaxLiteral, syntaxNumber, syntaxOptional, syntaxRecord, syntaxString, syntaxUnion, } from "@uttori/asm-core/plugin";
+import { parseDirectiveExpression, syntaxArray, syntaxBoolean, syntaxExpression, syntaxLiteral, syntaxNumber, syntaxOptional, syntaxRecord, syntaxString, syntaxUnion, } from "#core/plugin";
 import { parseSpcBlock, parseEndSpcBlock } from "../services/spc-runtime.js";
 import { resolveSnesCpuName } from "./cpu-name.js";
 /** Builds a syntax literal guard for a fixed directive operation keyword. */

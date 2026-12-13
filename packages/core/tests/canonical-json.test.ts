@@ -3,7 +3,7 @@ import {
   canonicalJson,
   canonicalJsonCompact,
   canonicalValue,
-} from "@uttori/asm-core/canonical-json";
+} from "#core/canonical-json";
 
 import { test } from "../../../tests/ava-helper.js";
 

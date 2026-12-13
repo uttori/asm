@@ -6,15 +6,15 @@ import {
   type Assembler,
   type AssemblyLinkRecipe,
   type AssemblyModuleOptions,
-} from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   artifactHash,
   assertLinkRecipe,
   encodeObject,
   linkObjects,
   type LinkResult,
-} from "@uttori/asm-core/linker";
+} from "#core/linker";
 
 import { assertSourcePath } from "./git.js";
 
@@ -261,6 +261,14 @@ export function sourceMappingFromLink(
             outputStart: range.outputStart - outputBias,
             outputEnd: range.outputEnd! - outputBias,
           }),
+    }),
+  );
+  mapping.labels = (map.labels ?? []).map(({ sourceId, ...label }) =>
+    Object.assign(label, {
+      fileIdx: sourceId,
+      ...(label.outputOffset === undefined
+        ? {}
+        : { outputOffset: label.outputOffset - outputBias }),
     }),
   );
   mapping.instructions = (map.instructions ?? []).map(({ sourceId, ...instruction }) =>

@@ -1,5 +1,5 @@
-import { extractIndexedRegion, pngImporter, renderIndexedPlacements, } from "@uttori/asm-assets/image";
-import { encodePlanarTiles } from "@uttori/asm-assets/snes";
+import { extractIndexedRegion, pngImporter, renderIndexedPlacements } from "#assets/image";
+import { encodePlanarTiles } from "#assets/snes";
 import { validateFrameComposition } from "./som-frame-composition.js";
 import { spritePaletteColors } from "./som-sprite-palettes.js";
 /**

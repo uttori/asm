@@ -177,29 +177,16 @@ const splitIdentifier = (identifier: string): string[] =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Derive the allowed plugin import paths from the core package public exports. */
-const coreExportSpecifiers = (root: string): Set<string> => {
-  const packageFile = path.join(root, "packages/core/package.json");
-  const parsed: unknown = JSON.parse(fs.readFileSync(packageFile, "utf8"));
-  if (!isRecord(parsed) || typeof parsed.name !== "string") {
-    throw new Error("Core package.json is missing a name.");
+/** Check imports against the same private entry points that Node resolves. */
+function coreExportSpecifiers(root: string): Set<string> {
+  const manifest: unknown = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  if (!isRecord(manifest) || !isRecord(manifest.imports)) {
+    throw new Error("Missing root import map.");
   }
-  const exportsValue = parsed.exports;
-  if (exportsValue !== undefined && !isRecord(exportsValue)) {
-    throw new Error("Core package.json exports must be an object.");
-  }
-  const packageJson = {
-    name: parsed.name,
-    ...(exportsValue === undefined ? {} : { exports: exportsValue }),
-  };
-  const specifiers = new Set<string>();
-  for (const exportPath of Object.keys(packageJson.exports ?? { ".": true })) {
-    specifiers.add(
-      exportPath === "." ? packageJson.name : `${packageJson.name}/${exportPath.slice(2)}`,
-    );
-  }
-  return specifiers;
-};
+  return new Set(
+    Object.keys(manifest.imports).filter((key) => key === "#core" || key.startsWith("#core/")),
+  );
+}
 
 /** Check production ownership in a repository root, defaulting to the current workspace. */
 function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundaryViolation[] {
@@ -222,7 +209,7 @@ function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundary
         ? path.resolve(path.dirname(file), imported.module)
         : undefined;
       if (
-        imported.module.startsWith("@uttori/asm-plugin-") ||
+        imported.module.startsWith("#plugin-") ||
         (resolvedImport !== undefined &&
           pluginSources.some((pluginSource) => isWithin(resolvedImport, pluginSource)))
       ) {
@@ -288,8 +275,8 @@ function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundary
       if (
         !facade &&
         (reachesFacade ||
-          imported.module === "@uttori/asm-disassembler" ||
-          imported.module.startsWith("@uttori/asm-disassembler/"))
+          imported.module === "#disassembler" ||
+          imported.module.startsWith("#disassembler/"))
       ) {
         violations.push({
           code: "DISASSEMBLER_INTERNAL_FACADE",
@@ -310,7 +297,7 @@ function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundary
         }
       }
       if (
-        imported.module.startsWith("@uttori/asm-plugin-") ||
+        imported.module.startsWith("#plugin-") ||
         (resolvedImport !== undefined &&
           pluginSources.some((pluginSource) => isWithin(resolvedImport, pluginSource)))
       ) {
@@ -331,7 +318,7 @@ function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundary
         ? path.resolve(path.dirname(file), imported.module)
         : undefined;
       const usesPrivatePackagePath =
-        imported.module.startsWith("@uttori/asm-core/") && !allowedCoreImports.has(imported.module);
+        imported.module.startsWith("#core/") && !allowedCoreImports.has(imported.module);
       const reachesCoreSource =
         resolvedImport !== undefined && isWithin(resolvedImport, coreSource);
       if (usesPrivatePackagePath || reachesCoreSource) {
@@ -351,7 +338,7 @@ function collectPackageBoundaryViolations(root = process.cwd()): PackageBoundary
       if (
         /(?:instruction|directive)-catalog/i.test(imported.module) ||
         /(?:^|\/)plugin-[^/]+(?:\/|$)/.test(imported.module) ||
-        imported.module.startsWith("@uttori/asm-plugin-") ||
+        imported.module.startsWith("#plugin-") ||
         imported.names.some((name) => STATIC_CATALOG_IMPORTS.has(name))
       ) {
         violations.push({
@@ -376,16 +363,18 @@ const boundaryFixture = (): string => {
     fs.writeFileSync(resolved, contents);
   };
   write(
-    "packages/core/package.json",
+    "package.json",
     JSON.stringify({
-      name: "@uttori/asm-core",
-      exports: { ".": "./src/index.ts", "./plugin": "./src/plugin/index.ts" },
+      imports: {
+        "#core": "./packages/core/src/index.ts",
+        "#core/plugin": "./packages/core/src/plugin/index.ts",
+      },
     }),
   );
   write("packages/core/src/index.ts", "export const core = true;\n");
   write("packages/disassembler/src/index.ts", "export const disassembler = true;\n");
-  write("packages/plugin-example/src/index.ts", 'import "@uttori/asm-core/plugin";\n');
-  write("packages/language-server/src/providers.ts", 'import { core } from "@uttori/asm-core";\n');
+  write("packages/plugin-example/src/index.ts", 'import "#core/plugin";\n');
+  write("packages/language-server/src/providers.ts", 'import { core } from "#core";\n');
   return root;
 };
 
@@ -398,7 +387,7 @@ test("package boundary checker rejects core plugin imports and SNES identifiers"
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(root, "packages/core/src/index.ts"),
-    'import snes from "@uttori/asm-plugin-snes";\nexport const mapper = "lorom";\n',
+    'import snes from "#plugin-snes";\nexport const mapper = "lorom";\n',
   );
 
   const codes = new Set(collectPackageBoundaryViolations(root).map((violation) => violation.code));
@@ -411,7 +400,7 @@ test("package boundary checker rejects private core imports from plugins", (t) =
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(root, "packages/plugin-example/src/index.ts"),
-    'import { Assembler } from "@uttori/asm-core/assembler";\n',
+    'import { Assembler } from "#core/assembler";\n',
   );
 
   t.deepEqual(
@@ -425,7 +414,7 @@ test("package boundary checker keeps the generic disassembler independent of tar
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(
     path.join(root, "packages/disassembler/src/index.ts"),
-    'import snes from "@uttori/asm-plugin-snes";\n',
+    'import snes from "#plugin-snes";\n',
   );
 
   t.deepEqual(
@@ -459,7 +448,7 @@ test("disassembler boundaries reject upward type imports and internal facade imp
   write("model/invalid.ts", 'import type { Store } from "../storage/sqlite-store.js";\n');
   write("storage/invalid.ts", 'export { commit } from "../project/project-transaction.js";\n');
   write("runtime/invalid.ts", 'import "../index.js";\n');
-  write("analysis/invalid.ts", 'import("@uttori/asm-disassembler");\n');
+  write("analysis/invalid.ts", 'import("#disassembler");\n');
   write("research-inputs/invalid.ts", 'import { engine } from "../analysis/static-analysis.js";\n');
   const codes = collectPackageBoundaryViolations(root).map(({ code }) => code);
   t.is(codes.filter((code) => code === "DISASSEMBLER_AREA_DEPENDENCY").length, 3);

@@ -2,5 +2,5 @@
 export { PROJECT_CONFIG_FILENAME, discoverProjectConfigurationPath, readProjectConfiguration, validateProjectConfiguration, type LoadedConfigurationFile, } from "./configuration.js";
 export { NodePluginLoader, loadProjectEnvironment, isPluginPathSpecifier } from "./loader.js";
 export { fingerprintNodeToolchain, type ToolchainFingerprint } from "./toolchain.js";
-export type { PluginModuleRequest, ProjectConfiguration, ProjectConfigurationDefaults, ProjectConfigurationOverrides, NormalizedPluginModuleRequest, NormalizedProjectConfiguration, LoadedProjectEnvironment, LoadProjectEnvironmentOptions, } from "./types.js";
+export type { BundledPlugin, PluginModuleRequest, ProjectConfiguration, ProjectConfigurationDefaults, ProjectConfigurationOverrides, NormalizedPluginModuleRequest, NormalizedProjectConfiguration, LoadedProjectEnvironment, LoadProjectEnvironmentOptions, } from "./types.js";
 //# sourceMappingURL=index.d.ts.map

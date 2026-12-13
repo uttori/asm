@@ -14,9 +14,9 @@ const context: SessionCreationContext = { targetId: "tgt.main", targetOptions: {
 const slotKey = { id: "slot.a" } as SessionStateKey<Slot>;
 const otherKey = { id: "slot.missing" } as SessionStateKey<Slot>;
 
-const owned = (
+const owned = <T>(
   contributionId: string,
-  value: SessionStateContribution<Slot>,
+  value: SessionStateContribution<T>,
   registrationOrder = 0,
 ): OwnedContribution<SessionStateContribution<unknown>> => ({
   pluginId: "fixture.plugin",
@@ -89,6 +89,15 @@ test("PluginSessionStateStore creates, gets, clones, restores, and resets slots"
 
   store.dispose();
   store.dispose();
+});
+
+test("an active plugin state slot can hold undefined", (t) => {
+  const slot = { id: "slot.undefined" } as SessionStateKey<undefined>;
+  const store = new PluginSessionStateStore(
+    [owned(slot.id, { id: slot.id, create: () => undefined, clone: () => undefined })],
+    context,
+  );
+  t.is(store.get(slot), undefined);
 });
 
 test("PluginSessionStateStore wraps factory, lookup, clone, reset, and dispose failures", (t) => {

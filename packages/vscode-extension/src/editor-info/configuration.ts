@@ -5,25 +5,33 @@ import { compileTemplate, type InformationTemplate } from "./format.js";
 /** Built-in editor information template bundles keyed by preset name. */
 export const INFORMATION_PRESETS = {
   compact: {
-    parts: ["${output_offsets}", "exec ${execution_counts}"],
+    parts: ["${output_offsets}", "refs ${label_reference_count}", "exec ${execution_counts}"],
     rows: [
       "Output Offsets: ${output_offsets}",
+      "Label References: ${label_reference_count}",
       "Execution Observations: ${execution_observations}",
     ],
   },
   authoring: {
-    parts: ["${output_offsets}", "${output_bytes}", "operand=${operand_value}"],
+    parts: [
+      "${output_offsets}",
+      "refs ${label_reference_count}",
+      "${output_bytes}",
+      "operand=${operand_value}",
+    ],
     rows: [
       "Output Offsets: ${output_offsets}",
+      "Label References: ${label_reference_count}",
       "Output Bytes: ${output_bytes}",
       "Output Size: ${output_size}",
       "Resolved Operand: ${operand_value}",
     ],
   },
   disassembly: {
-    parts: ["${output_offsets}", "exec ${execution_counts}"],
+    parts: ["${output_offsets}", "refs ${label_reference_count}", "exec ${execution_counts}"],
     rows: [
       "Output Offsets: ${output_offsets}",
+      "Label References: ${label_reference_count}",
       "Execution Observations: ${execution_observations}",
       "Resolved Operand: ${operand_value}",
     ],

@@ -1,4 +1,4 @@
-import type { DebugBackendCapabilities } from "@uttori/asm-debug-adapter";
+import type { DebugBackendCapabilities } from "#debug-adapter";
 /** Backend identifier advertised by the ares RSP sidecar during negotiation. */
 export declare const ARES_RSP_BACKEND_ID: "ares-rsp";
 /** Architecture id of the SNES main CPU. */

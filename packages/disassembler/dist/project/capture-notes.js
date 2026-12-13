@@ -1,7 +1,7 @@
 /** Generated import reports live beside private evidence; capture archives are disposable inputs. */
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { durableReplace } from "../internal/durable-files.js";
 /** Hash-only filenames keep private archive paths out of reports and prevent path traversal. */
 function notesPath(directory, sha256) {
@@ -78,8 +78,13 @@ export function readCaptureImportNotes(directory, sha256) {
     return notes;
 }
 /** Record the first successful import only; reimports retain the original analysis comparison. */
-export function writeCaptureImportNotes(directory, report) {
-    if (readCaptureImportNotes(directory, report.sourceSha256)) {
+export function writeCaptureImportNotes(directory, report, assetNote) {
+    const prior = readCaptureImportNotes(directory, report.sourceSha256);
+    if (prior) {
+        // A later import can add a verified device report without replacing the original analysis comparison.
+        if (assetNote && !prior.notes.includes(assetNote)) {
+            durableReplace(notesPath(directory, report.sourceSha256), canonicalJson({ ...prior, notes: [...prior.notes, assetNote] }));
+        }
         return;
     }
     const notes = {
@@ -91,6 +96,7 @@ export function writeCaptureImportNotes(directory, report) {
         notes: [
             ...Object.entries(report.imported).map(([field, count]) => `${count.toLocaleString("en-US")} ${field} imported`),
             ...report.warnings,
+            ...(assetNote ? [assetNote] : []),
             ...report.unsupported.map((loss) => `${loss.field}: ${loss.reason} (${loss.count})`),
         ],
     };

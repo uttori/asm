@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { acquireFileLease, durableReplace } from "../internal/durable-files.js";
 import { sourceContentHash, assertSourcePath } from "../internal/source-inputs.js";
 import { validateEditableMetadataRecord } from "../model/metadata-validation.js";

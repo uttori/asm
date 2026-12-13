@@ -1,4 +1,4 @@
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+import { parseInstructionOperands } from "#core/plugin";
 import { expansionPlan, operandParts, operandScalarSyntax, } from "./operand-plans.js";
 /** Numbered mnemonics and dotted selectors remain distinct so their precedence survives binding. */
 export function parseSpcOperands(mnemonic, text) {

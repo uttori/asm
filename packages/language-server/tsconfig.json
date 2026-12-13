@@ -13,7 +13,10 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["node"],
-    "customConditions": ["uttori-source"]
+    "customConditions": ["uttori-source"],
+    "rootDir": "../..",
+    "declaration": false,
+    "declarationMap": false
   },
   "include": ["src/**/*.ts"]
 }

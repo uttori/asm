@@ -1,4 +1,4 @@
-import { type AnalysisRecord, type AnalysisProjectShards, type RomImage, type RuntimeEvidenceRecord } from "@uttori/asm-disassembler";
+import { type AnalysisRecord, type AnalysisProjectShards, type RomImage, type RuntimeEvidenceRecord } from "#disassembler";
 import type { SnesMapper } from "./rom-header.js";
 /**
  * Decode captured code from any CPU bus location, including WRAM and cartridge RAM.

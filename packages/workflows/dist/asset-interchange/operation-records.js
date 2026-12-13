@@ -1,4 +1,4 @@
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS } from "#assets/limits";
 import { number, object, text } from "./public-records.js";
 /** Validate the lightweight IPC boundary before worker file reads; paths and draft metadata have separate bounded work. */
 export function readAssetOperation(value) {

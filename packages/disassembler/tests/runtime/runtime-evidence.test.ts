@@ -1,4 +1,4 @@
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

@@ -9,7 +9,8 @@ import {
   PLUGIN_API_VERSION,
   PluginError,
   type AssemblerPlugin,
-} from "@uttori/asm-core";
+} from "#core";
+import { createBundledPlugins } from "#workflows/bundled-plugins";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -219,15 +220,14 @@ test("explicit modules append after configuration plugins without reordering", a
   await loaded.dispose();
 });
 
-test("workspace 65xx package specifiers use Node ESM resolution", async (t) => {
+test("configured 65xx uses the bundled target without a project installation", async (t) => {
   const loader = new NodePluginLoader();
   const loaded = await loader.loadProjectEnvironment({
     cwd: path.join(fixtures, "package-project"),
+    bundledPlugins: createBundledPlugins(),
   });
-  t.is(loaded.configuration.plugins[0]!.pluginId, "uttori.asm-plugin-65xx");
-  t.true(
-    loaded.configuration.plugins[0]!.resolvedModule.endsWith("packages/plugin-65xx/src/index.ts"),
-  );
+  t.is(loaded.configuration.plugins[0]!.pluginId, "uttori.65xx");
+  t.is(loaded.configuration.plugins[0]!.resolvedModule, "bundled:65xx");
   t.deepEqual(
     [...assemble(loaded, "org $8000\nlda #$42\nsta $20\nnop")],
     [0xa9, 0x42, 0x85, 0x20, 0xea],
@@ -248,6 +248,43 @@ test("host-provided bundled plugins win over Node resolution", async (t) => {
   t.is(loaded.configuration.plugins[0]!.resolvedModule, "bundled:bundled:fixture");
   t.deepEqual([...assemble(loaded, "org 0\nfix")], [0x6b]);
   await loaded.dispose();
+});
+
+test("only requested built-in factories run and failed imports never fall back to disk", async (t) => {
+  const requested: string[] = [];
+  const bundledPlugins = new Map([
+    [
+      "bundled:fixture",
+      async () => {
+        requested.push("fixture");
+        return (await import("./fixtures/relative-plugin.mjs")).default as AssemblerPlugin;
+      },
+    ],
+    [
+      "65xx",
+      async () => {
+        requested.push("65xx");
+        throw new Error("factory failed");
+      },
+    ],
+  ]);
+  const loaded = await loadProjectEnvironment({
+    cwd: path.join(fixtures, "bundled-project"),
+    bundledPlugins,
+  });
+  t.teardown(() => loaded.dispose());
+  t.deepEqual(requested, ["fixture"]);
+  t.deepEqual([...assemble(loaded, "org 0\nfix")], [0x6b]);
+
+  // A factory failure must keep its own diagnostic, even if no external module exists.
+  await t.throwsAsync(
+    loadProjectEnvironment({
+      cwd: path.join(fixtures, "package-project"),
+      bundledPlugins,
+    }),
+    { message: /built-in plugin could not be loaded/ },
+  );
+  t.deepEqual(requested, ["fixture", "65xx"]);
 });
 
 test("overrides beat project configuration and host defaults", async (t) => {
@@ -340,7 +377,11 @@ test("one environment is cached per normalized snapshot and replacement disposes
         lifecycle: [],
         defaultOutputExtension: ".bin",
       });
-      return { dispose: () => void disposals++ };
+      return {
+        dispose: () => {
+          disposals++;
+        },
+      };
     },
   });
   const project = await fs.mkdtemp(path.join(os.tmpdir(), "uttori-asm-loader-cache-"));
@@ -397,14 +438,15 @@ test("load failures name the configuration entry and resolved module", async (t)
   const invalidOptions = await t.throwsAsync(
     optionsLoader.loadProjectEnvironment({
       cwd: fixtures,
-      pluginModules: [{ module: "@uttori/asm-plugin-snes", options: { checksumMode: "broken" } }],
+      bundledPlugins: createBundledPlugins(),
+      pluginModules: [{ module: "snes", options: { checksumMode: "broken" } }],
       overrides: { target: "snes.sfc" },
     }),
     { instanceOf: PluginError },
   );
   t.is(invalidOptions.code, "PLUGIN_CONFIGURATION_INVALID");
-  t.is(invalidOptions.pluginId, "uttori.asm-plugin-snes");
-  t.regex(invalidOptions.message, /pluginmodules\[0].*packages\/plugin-snes\/src\/index\.ts/i);
+  t.is(invalidOptions.pluginId, "uttori.snes");
+  t.regex(invalidOptions.message, /pluginmodules\[0].*bundled:snes/i);
 });
 
 test("duplicate resolved modules are rejected before activation", async (t) => {

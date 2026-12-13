@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore } from "#disassembler";
 import {
   sourceFilePublicationEpoch,
   readSourceLinkBuild,
@@ -16,57 +16,18 @@ import {
   type SourceProjectInspection,
   type SourceTargetDescriptor,
   type SourceTargetCaptureOptions,
-} from "@uttori/asm-disassembler/source-project";
-import {
-  loadNesRom,
-  type BuildNesSourceOptions,
-  buildNesSource,
-  inspectNesSource,
-  prepareNesGeneration,
-  analyzeNesProject,
-  importNesPPUCapture,
-  nesGenerationOptionsHash,
-  initializeNesSourceProject,
-} from "@uttori/asm-plugin-65xx/disassembler";
-/** Declared target bounds and CPU assumptions are Git inputs; absence never implies proof. */
-interface SourceLayout {
-  readonly format: "uttori-nes-layout";
-  readonly version: 1;
-  readonly romSha256: string;
-  readonly size: number;
-  readonly states: readonly unknown[];
-  readonly extents: readonly unknown[];
-}
+} from "#disassembler/source-project";
 
-/** Require a layout object whose ROM hash matches the opened project. */
-function assertSourceLayout(value: unknown, romSha256: string): asserts value is SourceLayout {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("format" in value) ||
-    value.format !== "uttori-nes-layout" ||
-    !("version" in value) ||
-    value.version !== 1 ||
-    !("romSha256" in value) ||
-    value.romSha256 !== romSha256 ||
-    !("size" in value) ||
-    typeof value.size !== "number" ||
-    !Number.isSafeInteger(value.size) ||
-    value.size <= 0 ||
-    !("states" in value) ||
-    !isUnknownArray(value.states) ||
-    !("extents" in value) ||
-    !isUnknownArray(value.extents)
-  ) {
-    throw new Error("Invalid NES source layout contract.");
-  }
-}
+import { importNesPPUCapture } from "./ppu-project.js";
+import { analyzeNesProject, loadNesRom } from "./project.js";
+import { buildNesSource, inspectNesSource, type BuildNesSourceOptions } from "./source-build.js";
+import { nesGenerationOptionsHash, prepareNesGeneration } from "./source-generation.js";
+import { initializeNesSourceProject } from "./source-initialize.js";
+import { assertNesSourceLayout, type NesSourceLayout } from "./source-layout-contract.js";
 
 /** True for a plain object that can hold JSON object fields. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-/** True when the value is an array whose elements still need their own checks. */
-const isUnknownArray = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 /** True when every element is a string. */
 const isStringArray = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -85,7 +46,7 @@ async function withSourceBuild<T>(
   signal: AbortSignal | undefined,
   run: (
     options: BuildNesSourceOptions,
-    layout: SourceLayout,
+    layout: NesSourceLayout,
     environmentInputs: ReadonlyMap<string, Uint8Array>,
   ) => T,
 ): Promise<T> {
@@ -111,7 +72,7 @@ async function withSourceBuild<T>(
   const layout: unknown = JSON.parse(
     Buffer.from(readEnvironment(path.join(root, project.configuration.layout))).toString("utf8"),
   );
-  assertSourceLayout(layout, project.configuration.romSha256);
+  assertNesSourceLayout(layout, project.configuration.romSha256);
   const configFile = path.join(root, project.configuration.buildConfig);
   const configurationBytes = readEnvironment(configFile);
   const configuration: unknown = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));

@@ -40,14 +40,18 @@ const fixture = (t: { teardown(callback: () => void): void }) => {
   return { directory, root, cache, hash, payload };
 };
 
-test("root analysis reuses unchanged timestamps and treats include path order as equivalent", (t) => {
+test("root analysis reuses unchanged timestamps only with matching include search order", (t) => {
   const { root, cache } = fixture(t);
   t.deepEqual(
-    cache.read(root, { ...identity, includePaths: ["b", "a"] }, () => {
+    cache.read(root, identity, () => {
       t.fail("an unchanged timestamp should avoid hashing");
       return undefined;
     }),
     analysis,
+  );
+  t.is(
+    cache.read(root, { ...identity, includePaths: ["b", "a"] }, () => "unused"),
+    undefined,
   );
   cache.invalidate(root);
   t.is(

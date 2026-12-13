@@ -10,8 +10,8 @@ import {
   verifySourceGeneration,
   SOURCE_INPUT_ARCHIVE_FILE,
   SOURCE_INPUT_SNAPSHOT_FILE,
-} from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 const application = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const clone = path.join(application, "experiments/secret-of-mana-git-workflow-full");

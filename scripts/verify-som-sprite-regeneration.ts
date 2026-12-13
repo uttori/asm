@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { executeSourceOperation, inspectSourceProject } from "@uttori/asm-workflows/source";
-import { sourceGit, sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { sourceGit, sourceContentHash } from "#disassembler/source-project";
+import { executeSourceOperation, inspectSourceProject } from "#workflows/source";
 
 /** Private full-ROM proof, restricted to a separately prepared verification clone with an imported edit. */
 async function main(): Promise<void> {

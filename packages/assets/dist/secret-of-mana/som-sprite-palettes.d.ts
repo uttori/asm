@@ -46,7 +46,7 @@ export declare function spritePaletteBytes(catalog: SpritePaletteCatalog, id: st
 /** Overlapping display views must agree on each physical ROM word; neither can silently win. */
 export declare function validateSpritePaletteAliases(catalog: SpritePaletteCatalog): void;
 /**
- * Show stored colors as 8×8 swatches with a one-pixel grid and source grouping.
+ * Show stored colors as 8x8 swatches with a one-pixel grid and source grouping.
  * @param catalog Shared palette catalogue.
  * @param id Six-digit ROM address.
  * @returns Swatch image.

@@ -7,7 +7,7 @@ import {
   validateDebugMap,
   type DebugMap,
   type DebugMapRange,
-} from "@uttori/asm-core/debug-map";
+} from "#core/debug-map";
 
 import type {
   DebugAddress,
@@ -1610,4 +1610,4 @@ export class DapMessageParser {
     this.#end += chunk.length;
   }
 }
-import { validateCaptureRequest } from "@uttori/asm-capture";
+import { validateCaptureRequest } from "#capture";

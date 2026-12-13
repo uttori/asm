@@ -1,7 +1,7 @@
-import type { AssemblerPlugin, PluginActivationContext } from "@uttori/asm-core/plugin";
+import type { AssemblerPlugin, PluginActivationContext } from "#core/plugin";
 /** Flat 16-bit raw binary target (`65xx`, `6502-raw` aliases). */
 export declare const RAW_65XX_TARGET_ID = "65xx.raw";
-/** Identity map: logical address − origin = file offset. */
+/** Identity map: logical address - origin = file offset. */
 export declare const FLAT_65XX_ADDRESS_SPACE_ID = "65xx.flat16";
 /** Output format that writes the raw image with no header. */
 export declare const RAW_65XX_OUTPUT_FORMAT_ID = "65xx.raw-output";
@@ -45,7 +45,7 @@ declare const plugin: AssemblerPlugin<Readonly<Record<string, unknown>>>;
  * @param options Raw-target options (`origin`, ...).
  * @returns Frozen assembler environment.
  */
-export declare function create65xxAssemblerEnvironment(options?: unknown): Promise<import("@uttori/asm-core").AssemblerEnvironment>;
+export declare function create65xxAssemblerEnvironment(options?: unknown): Promise<import("#core").AssemblerEnvironment>;
 export default plugin;
 export { Cpu6502Decoder, cpu6502Specifications, formatCpu6502Instruction } from "./decoder.js";
 export { type NesSection, NesCartridge } from "./nes/cartridge.js";

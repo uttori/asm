@@ -108,7 +108,7 @@ export function samplePlotPng(
 /**
  * Draw bounded min/max PCM buckets without changing the audio used for playback.
  * @param samples Signed source or decoded PCM16 frames.
- * @returns A 256×64 PNG waveform thumbnail.
+ * @returns A 256x64 PNG waveform thumbnail.
  */
 export function waveformPreviewPng(samples: Int16Array): Uint8Array {
   const width = 256;
@@ -135,7 +135,7 @@ export function waveformPreviewPng(samples: Int16Array): Uint8Array {
 
 /**
  * Render one indexed tile to an owned RGBA buffer for a caller-owned PNG writer.
- * @param tile Display-order indexes for one 8×8 tile.
+ * @param tile Display-order indexes for one 8x8 tile.
  * @param palette RGBA8 entries in index order.
  * @returns Owned row-major RGBA8 pixels.
  */
@@ -144,7 +144,7 @@ export function tileRgba(
   palette: readonly (readonly [number, number, number, number])[],
 ): Uint8Array {
   if (tile.length !== 8 || tile.some((row) => row.length !== 8)) {
-    throw new RangeError("Preview tile must be 8×8.");
+    throw new RangeError("Preview tile must be 8x8.");
   }
   const rgba = new Uint8Array(8 * 8 * 4);
   tile.forEach((row, y) =>

@@ -26,13 +26,13 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
-      - name: Type-check workspaces and scripts
+      - name: Type-check modules and scripts
         run: npm run typecheck
       - name: Generate declarations without shell-specific cleanup
-        run: npm run make-types --workspaces --if-present
+        run: npm run make-types
       - name: Build and smoke-test sidecars
         run: npm run sidecar:build && npm run sidecar:smoke
       - name: Run neutral protocol and backend tests
         run: npm test -- packages/debug-adapter/tests packages/debug-sidecar-ares/tests
-      - name: Check package boundaries and tarballs
+      - name: Check module boundaries and isolated CLI installation
         run: npm run check:boundaries && npm run pack:check

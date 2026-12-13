@@ -1,4 +1,4 @@
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import type { AssetFormatContribution } from "#core/plugin";
 /** Predict native coefficients from the displayed PNG. The extraction tool uses the same predictor to retain only its residuals. */
 export declare function predictTitleForest(png: Uint8Array, weights: number[]): {
     colors: number[][];

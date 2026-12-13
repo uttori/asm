@@ -1,9 +1,5 @@
-import { Assembler, Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import {
-  isResearchMapping,
-  matchesResearchMapping,
-  type ProjectLabel,
-} from "@uttori/asm-disassembler";
+import { Assembler, Uint8ArrayDecoderSource } from "#core";
+import { isResearchMapping, matchesResearchMapping, type ProjectLabel } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

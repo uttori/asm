@@ -2,16 +2,16 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { quantizeAnimationEvidence, } from "@uttori/asm-assets/animation-evidence";
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
-import { planSomAtlasImport } from "@uttori/asm-assets/secret-of-mana/som-atlas-interchange";
-import { bindFrameAtlasPalette, encodeFrameAtlas, inspectFrameAtlas, readFrameAtlasSelection, readFrameLayout, frameAtlasSegmentOrder, } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { readSomObservationDeclaration, resolveSomObservationEvidence, } from "@uttori/asm-assets/secret-of-mana/som-observation-evidence";
-import { inspectSpritePaletteUsers, planSpritePaletteWords, } from "@uttori/asm-assets/secret-of-mana/som-palette-edit";
-import { createSomSpriteInterchange, } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
-import { parseSpritePaletteCatalog, spritePaletteBytes, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { assertSourcePath, } from "@uttori/asm-disassembler/source-project";
+import { quantizeAnimationEvidence } from "#assets/animation-evidence";
+import { ASSET_LIMITS } from "#assets/limits";
+import { planSomAtlasImport } from "#assets/secret-of-mana/som-atlas-interchange";
+import { bindFrameAtlasPalette, encodeFrameAtlas, inspectFrameAtlas, readFrameAtlasSelection, readFrameLayout, frameAtlasSegmentOrder, } from "#assets/secret-of-mana/som-frame-atlas";
+import { readSomObservationDeclaration, resolveSomObservationEvidence, } from "#assets/secret-of-mana/som-observation-evidence";
+import { inspectSpritePaletteUsers, planSpritePaletteWords, } from "#assets/secret-of-mana/som-palette-edit";
+import { createSomSpriteInterchange, } from "#assets/secret-of-mana/som-sprite-interchange";
+import { parseSpritePaletteCatalog, spritePaletteBytes, } from "#assets/secret-of-mana/som-sprite-palettes";
+import { canonicalJson } from "#core/canonical-json";
+import { assertSourcePath } from "#disassembler/source-project";
 import { convertBossImage } from "./assembly.js";
 /** Accepts a plain object; arrays and null are rejected. */
 function isObject(value) {

@@ -2,7 +2,7 @@ import {
   runTypedEncoderEntry,
   type ArchitectureEncoderContext,
   type InstructionDescriptor,
-} from "@uttori/asm-core";
+} from "#core";
 
 import type { CpuDefinition, InstructionForm } from "./instructions/schema.js";
 import { parse65xxOperands } from "./operands/syntax.js";

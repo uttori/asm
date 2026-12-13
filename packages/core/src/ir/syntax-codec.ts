@@ -1,7 +1,7 @@
 import type { ExpressionNode } from "./expression-node.js";
 import {
   copySyntaxValue,
-  immutableSyntaxValue,
+  immutableSyntaxFromJson,
   type SyntaxGrammar,
   type SyntaxParseInput,
   type SyntaxValue,
@@ -48,11 +48,18 @@ export function syntaxRecord<S extends Record<string, SyntaxGuard<unknown>>>(
     if (!syntaxObject(value)) {
       return false;
     }
-    const fields = value;
-    return (
-      Object.keys(fields).every((key) => Object.hasOwn(shape, key)) &&
-      Object.entries(shape).every(([key, guard]) => guard(fields[key]))
-    );
+    // Reject extra keys before reading any guards. The caller's schema may change between calls.
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(shape, key)) {
+        return false;
+      }
+    }
+    for (const [key, guard] of Object.entries(shape)) {
+      if (!guard(value[key])) {
+        return false;
+      }
+    }
+    return true;
   };
 }
 /** Builds a guard that succeeds when any member guard accepts the value. */
@@ -235,7 +242,7 @@ export function immutableSyntaxCodec<T>(
   return {
     version,
     parse(input) {
-      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse(input))));
+      return immutableSyntaxFromJson(JSON.stringify(parse(input)));
     },
     validate: guard,
     read(payload) {

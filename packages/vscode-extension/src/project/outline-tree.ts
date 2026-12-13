@@ -1,4 +1,3 @@
-import type { ProjectOutlineKind, ProjectOutlineNode } from "@uttori/asm-core/tooling";
 /**
  * Native TreeView of the workspace include graph and per-file outline.
  * @see https://code.visualstudio.com/api/extension-guides/tree-view
@@ -15,6 +14,8 @@ import {
 } from "vscode";
 import type { DocumentSymbol, LanguageClient } from "vscode-languageclient/node";
 import { SymbolKind } from "vscode-languageserver-types";
+
+import type { ProjectOutlineKind, ProjectOutlineNode } from "#core/tooling";
 
 /**
  * Outline row joining include-graph nodes with document symbols; source ranges use zero-based

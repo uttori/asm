@@ -5,8 +5,8 @@ import * as path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
-import { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { WorkspaceIndex } from "#core/tooling";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 import { EXTERNAL_FIXTURES } from "../fixtures/fixture-manifest.ts";
 import { runWithInternalInstrumentation } from "../packages/core/src/internal-instrumentation.js";

@@ -134,8 +134,8 @@ export type AssemblerOptions = {
     baseImage?: number[] | Uint8Array;
     /** Borrowed synchronous provider. Defaults to NodeAssemblyFileProvider and is not disposed by the session. */
     fileProvider?: AssemblyFileProvider;
-    /** Collect byte-to-source metadata for debug maps. Defaults to true. */
-    collectSourceMetadata?: boolean;
+    /** Defaults to true. "debug-map" records emission metadata but skips the navigation symbol index. */
+    collectSourceMetadata?: boolean | "debug-map";
 };
 /** Controls recovery-oriented analysis performed in an isolated temporary session. */
 export type ProgramAnalysisOptions = {
@@ -358,6 +358,10 @@ export declare class Assembler {
     readonly includeEdges: AssemblyIncludeEdge[];
     /** Whether byte-to-source metadata is collected during emission. */
     readonly collectSourceMetadata: boolean;
+    /** Honor the active metadata switch while allowing artifact builds to skip navigation records. */
+    private get collectToolingSymbols();
+    /** Build-only sessions walk source references just once, without retaining navigation records. */
+    private get collectSourceReferences();
     /** When false, `incsrc`/`include` record an edge but do not parse the included file. */
     followIncludes: boolean;
     private activeStageExecutionState;
@@ -497,24 +501,35 @@ export declare class Assembler {
      * @param [options.line] Optional source line override.
      * @param [options.span] Optional precise source span.
      * @param [options.containerName] Optional owning container name.
+     * @param [options.operandEnd] Exclusive end column of this instruction's operands.
      */
     recordSymbolReference(kind: AssemblySymbolReferenceKind, name: string, options?: {
         file?: string;
         line?: number;
         span?: SourceSpan;
         containerName?: string;
+        operandEnd?: number;
     }): void;
     /**
      * Avoid rebuilding an already-recorded static occurrence. These fields match reference deduplication;
      * hierarchy and struct-container selection stay outside this shortcut because they can change later.
      */
     private recordStableSymbolReference;
+    /** Repeated anonymous spellings identify different targets in each section and macro stream. */
+    private relativeLabelKey;
+    /** Capture the definition cursor before any trailing instruction, data or origin change. */
+    recordLabelLocation(name: string, relative?: boolean): void;
+    /** Retain one counter per binding, even when thousands of operands target the same label. */
+    private countLabelReference;
     /**
-     * Collects expression references.
-     * @param expression The expression.
-     * @param [fallbackSpan] The fallback span.
+     * Count bound operands only in final emission. Width probes and layout passes may read
+     * the same value repeatedly, and splitting a scoped name would also count its parent.
      */
+    countExpressionLabels(expression: ExpressionNode): void;
+    /** Directive expressions use the same syntax for navigation and build metadata. */
     collectExpressionReferences(expression: ExpressionNode | undefined, fallbackSpan?: SourceSpan): void;
+    /** Physical navigation keeps the authored spelling even when a define changes the operand. */
+    private collectNavigationReferences;
     /**
      * Records one reference per struct-path segment so `obj.timer` can target
      * the struct root and the field independently.
@@ -745,10 +760,10 @@ export declare class Assembler {
     beforeWrite(logicalAddress: number, width: number): void;
     /**
      * Records one emitted byte against the active command source.
-     * @param logicalAddress Logical byte address.
+     * @param loadAddress Normalized bus address passed to the output mapper.
      * @param outputOffset Physical output offset, or a negative value when unmapped.
      */
-    recordSourceWrite(logicalAddress: number, outputOffset: number): void;
+    recordSourceWrite(loadAddress: number, outputOffset: number): void;
     /** Record the actual typed field encoding without splitting or overlapping its row's byte ownership. */
     recordStructField(reference: string, expression: string, offset: number, width: number): void;
     /**

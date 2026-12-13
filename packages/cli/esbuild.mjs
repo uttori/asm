@@ -1,4 +1,5 @@
 import { chmodSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +12,7 @@ const build = withBundleNotices(esbuild);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(here, "out/cli.mjs");
 
-await build({
+const result = await build({
   entryPoints: [path.join(here, "src/index.ts")],
   outfile,
   bundle: true,
@@ -23,6 +24,20 @@ await build({
   banner: { js: "#!/usr/bin/env node" },
   logLevel: "info",
 });
+
+if (!result.metafile) {
+  throw new Error("Missing CLI dependency inventory");
+}
+
+// Only explicitly requested user plugins may resolve at runtime. A workspace symlink
+// can otherwise make an accidental external dependency invisible to local CLI tests.
+for (const output of Object.values(result.metafile.outputs)) {
+  for (const dependency of output.imports) {
+    if (dependency.external && !isBuiltin(dependency.path)) {
+      throw new Error(`Unbundled CLI dependency: ${dependency.path}`);
+    }
+  }
+}
 
 chmodSync(outfile, 0o755);
 

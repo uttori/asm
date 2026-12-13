@@ -1,5 +1,5 @@
 /** Pure sorted indexes for projecting native instruction annotations into debug-map spans. */
-import type { InstructionAnalysisAnnotation } from "@uttori/asm-disassembler";
+import type { InstructionAnalysisAnnotation } from "#disassembler";
 
 /** Debug-map fields required for an exact logical/output range join. */
 export interface InstructionAnnotationRange {

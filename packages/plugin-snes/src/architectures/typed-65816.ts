@@ -6,7 +6,7 @@ import {
   type InstructionResolutionFrame,
   type TypedArchitectureEncoder,
   type TypedEncoderContext,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { classify65816, prepare65816, read65816, prepared65816 } from "./65816-resolution.js";
 import { cpu65816Modes, cpu65816Specifications } from "./65816-spec.js";
@@ -860,7 +860,7 @@ export class Typed65816 implements TypedArchitectureEncoder {
       mode = "dpi";
       width = 1;
     }
-    let kind: import("@uttori/asm-core").RelocationEncoding["kind"] = "absolute";
+    let kind: import("#core").RelocationEncoding["kind"] = "absolute";
     if (width === 1 && mode !== "sr" && mode !== "sriy") {
       kind = "directPage";
     }
@@ -869,7 +869,7 @@ export class Typed65816 implements TypedArchitectureEncoder {
     }
     // Plain indirect JMP/JML fetch their pointers from bank zero; indexed indirect calls use PBR.
     const addressWidth = mode === "ind" || mode === "indlong" ? 16 : 24;
-    let operand: import("@uttori/asm-core").LinkExpression | typeof shape.address = shape.address;
+    let operand: import("#core").LinkExpression | typeof shape.address = shape.address;
     // Asar's near data syntax writes the low word without a DBR declaration. Preserve that
     // established meaning while retaining checked near control flow and native module semantics.
     if (frame.sourceAdapter === "asar" && kind === "dataBank") {

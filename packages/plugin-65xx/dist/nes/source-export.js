@@ -1,6 +1,6 @@
-import { Uint8ArrayDecoderSource, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { projectSourceLabelNames, HalfOpenIntervalIndex, } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { projectSourceLabelNames, HalfOpenIntervalIndex, } from "#disassembler";
 import { Cpu6502Decoder, formatCpu6502Instruction } from "../decoder.js";
 import { ricoh2a03Cpu } from "../instructions/opcodes.js";
 import { NES_CHR_CODEC, NES_TEXT_CODEC, nesChrPng, decodeNesText, nesTextMap } from "./assets.js";
@@ -162,7 +162,7 @@ export function exportNesSource(rom, nodes, romSha256, research = {}, exportOpti
         linkerConfig: `MEMORY {\n${memory}\n}\nSEGMENTS {\n${layout}\n}\n`,
     };
     add("uttori-asm.config.json", canonicalJson({
-        plugins: [{ module: "@uttori/asm-plugin-65xx", options: targetOptions }],
+        plugins: [{ module: "65xx", options: targetOptions }],
         target: "65xx.nes",
         architecture: "65xx.2a03",
         entryPoints: ["main.asm"],

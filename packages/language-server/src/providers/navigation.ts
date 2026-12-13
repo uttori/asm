@@ -4,12 +4,6 @@
  * Providers repair normalized analysis spans against raw editor text without rebuilding the index.
  */
 
-import type {
-  AssemblySymbolDefinition,
-  AssemblySymbolReference,
-  ParsedAssetCall,
-} from "@uttori/asm-core";
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
 import {
   Location,
   LocationLink,
@@ -18,6 +12,9 @@ import {
   TextEdit,
   WorkspaceEdit,
 } from "vscode-languageserver";
+
+import type { AssemblySymbolDefinition, AssemblySymbolReference, ParsedAssetCall } from "#core";
+import type { WorkspaceIndex } from "#core/tooling";
 
 import { locationRange, resolveDefinition, findReferences } from "../core.js";
 import { assetDefinitionLocation } from "./asset-definition.js";

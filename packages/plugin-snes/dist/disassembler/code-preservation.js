@@ -1,3 +1,3 @@
 /** Shared physical-code coverage check, retained here for existing SNES consumers. */
-export { lostCodeRanges } from "@uttori/asm-disassembler/source-project";
+export { lostCodeRanges } from "#disassembler/source-project";
 //# sourceMappingURL=code-preservation.js.map

@@ -153,8 +153,10 @@ export type CaptureTargetPayload =
       readonly state: Readonly<NesInstructionState>;
     };
 
-/** Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
- * and the session-local fill generation, with zero reserved for cache contents predating capture. */
+/**
+ * Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
+ * and the session-local fill generation, with zero reserved for cache contents predating capture.
+ */
 export type Cx4InstructionState = Readonly<
   Record<
     | "cachePage"
@@ -254,51 +256,101 @@ export function readCaptureTargetPayload(
   state: Readonly<Record<string, unknown>>,
 ): CaptureTargetPayload {
   if ((codec === "snes.sa1" && version === 1) || (codec === "snes.65816" && version === 2)) {
-    if (!isSa1State(state, codec === "snes.65816"))
-      {throw new Error("Invalid SA-1 mapped instruction state.");}
+    if (!isSa1State(state, codec === "snes.65816")) {
+      throw new Error("Invalid SA-1 mapped instruction state.");
+    }
     const snapshot = Object.freeze({ ...state });
-    if (codec === "snes.sa1") {return Object.freeze({ codec, version: 1, state: snapshot });}
+    if (codec === "snes.sa1") {
+      return Object.freeze({ codec, version: 1, state: snapshot });
+    }
     return Object.freeze({ codec, version: 2, state: snapshot });
   }
   if (version === 1 && codec === "snes.cx4") {
-    const validByte = (origin: unknown, generation: unknown) =>
-      bounded(generation, 0xffffffff) &&
-      (origin === 0xffffffff || (generation > 0 && bounded(origin, 0xffffff)));
+    const { cachePage, fillBase, p, flags, origin0, origin1, generation0, generation1 } = state;
+    // Only a recorded fill generation can attribute a byte to a physical ROM origin.
+    const validByte = (origin: unknown, generation: number): origin is number =>
+      origin === 0xffffffff || (generation > 0 && bounded(origin, 0xffffff));
     if (
       Object.keys(state).length !== 8 ||
-      !bounded(state.cachePage, 1) ||
-      !bounded(state.fillBase, 0xffffff) ||
-      !bounded(state.p, 0x7fff) ||
-      !bounded(state.flags, 0x1f) ||
-      !validByte(state.origin0, state.generation0) ||
-      !validByte(state.origin1, state.generation1)
+      !bounded(cachePage, 1) ||
+      !bounded(fillBase, 0xffffff) ||
+      !bounded(p, 0x7fff) ||
+      !bounded(flags, 0x1f) ||
+      !bounded(generation0, 0xffffffff) ||
+      !bounded(generation1, 0xffffffff) ||
+      !validByte(origin0, generation0) ||
+      !validByte(origin1, generation1)
     ) {
       throw new Error("Invalid Cx4 cache instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state }) as Cx4InstructionState,
+      state: Object.freeze({
+        cachePage,
+        fillBase,
+        p,
+        flags,
+        origin0,
+        origin1,
+        generation0,
+        generation1,
+      }),
     });
   }
   if (version === 1 && codec === "snes.spc700") {
-    const validOrigin = (v: unknown) =>
+    const {
+      a,
+      x,
+      y,
+      s,
+      psw,
+      ipl,
+      origin0,
+      origin1,
+      origin2,
+      generation0,
+      generation1,
+      generation2,
+    } = state;
+    // A fetch origin can encode cartridge/ IPL bytes, ARAM, or the unknown sentinel.
+    const validOrigin = (v: unknown): v is number =>
       bounded(v, 0x100003f) ||
       (bounded(v, 0xffffffff) && ((v >= 0x80000000 && v <= 0x8000ffff) || v === 0xffffffff));
     if (
       Object.keys(state).length !== 12 ||
-      !bounded(state.ipl, 1) ||
-      !["a", "x", "y", "s", "psw"].every((key) => bounded(state[key], 255)) ||
-      ![0, 1, 2].every(
-        (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 0xffffffff),
-      )
+      !bounded(ipl, 1) ||
+      !bounded(a, 255) ||
+      !bounded(x, 255) ||
+      !bounded(y, 255) ||
+      !bounded(s, 255) ||
+      !bounded(psw, 255) ||
+      !validOrigin(origin0) ||
+      !validOrigin(origin1) ||
+      !validOrigin(origin2) ||
+      !bounded(generation0, 0xffffffff) ||
+      !bounded(generation1, 0xffffffff) ||
+      !bounded(generation2, 0xffffffff)
     ) {
       throw new Error("Invalid SPC700 instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state }) as Spc700InstructionState,
+      state: Object.freeze({
+        a,
+        x,
+        y,
+        s,
+        psw,
+        ipl,
+        origin0,
+        generation0,
+        origin1,
+        generation1,
+        origin2,
+        generation2,
+      }),
     });
   }
   if (version === 1 && codec === "snes.superfx") {
@@ -394,23 +446,28 @@ function isSa1State(
   if (
     Object.keys(state).length !== 21 ||
     !Object.entries(snesLimits).every(([key, max]) => bounded(state[key], max))
-  )
-    {return false;}
+  ) {
+    return false;
+  }
   if (
     !["cxb", "dxb", "exb", "fxb"].every(
       (key) => bounded(state[key], 0x87) && (state[key] & 0x78) === 0,
     )
-  )
-    {return false;}
+  ) {
+    return false;
+  }
   if (
     !bounded(state.bwbank, host ? 31 : 255) ||
     !bounded(state.bitmap2bpp, 1) ||
     !bounded(state.vectorEntry, host ? 0 : 3)
-  )
-    {return false;}
+  ) {
+    return false;
+  }
   return ["origin0", "origin1", "origin2", "origin3"].every((key) => {
     const origin = state[key];
-    if (!bounded(origin, 0xffffffff)) {return false;}
+    if (!bounded(origin, 0xffffffff)) {
+      return false;
+    }
     return (
       origin <= 0xffffff ||
       origin === 0xffffffff ||

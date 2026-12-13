@@ -1,4 +1,4 @@
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS } from "#assets/limits";
 
 import type { AssetSourceDraft } from "./contracts.js";
 import { number, object, text } from "./public-records.js";

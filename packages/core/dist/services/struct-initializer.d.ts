@@ -22,21 +22,26 @@ export type StructInitializerValue = {
     /** Parsed initializer expression evaluated during struct emission. */
     expression: ExpressionNode;
 };
-/** An unevaluated field with UTF-16 offsets into the original brace-delimited literal. */
-export type StructInitializerEntry = {
+/** Field spelling and UTF-16 offsets into the original brace-delimited literal. */
+type StructInitializerField = {
     /** Field path name including dotted struct members. */
     name: string;
-    /** Scalar or array initializer values for the field. */
-    value: StructInitializerValue | StructInitializerValue[];
     /** Start of the field identifier, including dotted field paths. */
     start: number;
-    /** Scalar/array element offsets, in the same order as their expressions. */
+    /** Original spelling and offset of each scalar or array element. */
     expressions: {
         text: string;
         start: number;
     }[];
 };
-/** Parse the same record grammar as emission while retaining exact editor locations. */
+/** An initializer field with values ready for evaluation during emission. */
+export type StructInitializerEntry = StructInitializerField & {
+    /** Scalar or array initializer values for the field. */
+    value: StructInitializerValue | StructInitializerValue[];
+};
+/** Read a complete fixed initializer before publishing any reference locations. */
+export declare function scanStructInitializerFields(text: string): StructInitializerField[];
+/** Parse fixed-layout values with emitter semantics and retain their source offsets. */
 export declare function parseStructInitializerEntries(text: string): StructInitializerEntry[];
 /**
  * Only named record statements gain implicit brace continuation, not legacy source.
@@ -44,4 +49,5 @@ export declare function parseStructInitializerEntries(text: string): StructIniti
  * @returns Whether another physical line is needed to close the literal.
  */
 export declare function isOpenStructInitializer(text: string): boolean;
+export {};
 //# sourceMappingURL=struct-initializer.d.ts.map

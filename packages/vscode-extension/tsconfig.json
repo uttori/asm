@@ -1,4 +1,5 @@
 {
+  "extends": "../../tsconfig.editor-paths.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "ESNext",

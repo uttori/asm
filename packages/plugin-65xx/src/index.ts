@@ -4,15 +4,15 @@ import {
   NATIVE_SYNTAX_PROFILE,
   PLUGIN_API_VERSION,
   PluginManager,
-} from "@uttori/asm-core";
+} from "#core";
 import type {
   AssemblerPlugin,
   DirectiveContribution,
   PluginActivationContext,
   TargetAddressSpace,
   TargetFactoryContext,
-} from "@uttori/asm-core/plugin";
-import type { DirectiveDescriptor } from "@uttori/asm-core/tooling";
+} from "#core/plugin";
+import type { DirectiveDescriptor } from "#core/tooling";
 
 import {
   CA65_65XX_SESSION_STATE_ID,
@@ -60,7 +60,7 @@ import { TypedArch65xx } from "./typed-architecture.js";
 
 /** Flat 16-bit raw binary target (`65xx`, `6502-raw` aliases). */
 export const RAW_65XX_TARGET_ID = "65xx.raw";
-/** Identity map: logical address − origin = file offset. */
+/** Identity map: logical address - origin = file offset. */
 export const FLAT_65XX_ADDRESS_SPACE_ID = "65xx.flat16";
 /** Output format that writes the raw image with no header. */
 export const RAW_65XX_OUTPUT_FORMAT_ID = "65xx.raw-output";
@@ -256,7 +256,7 @@ function createFlat65xxAddressSpace({ options }: TargetFactoryContext): TargetAd
  * @param architecture Architecture id being selected.
  */
 function updatePredicates(
-  session: import("@uttori/asm-core/plugin").PluginSessionCapabilities,
+  session: import("#core/plugin").PluginSessionCapabilities,
   architecture: string,
 ): void {
   // Several execution profiles share one ca65 predicate; assign each symbol exactly once.
@@ -564,7 +564,7 @@ const plugin: AssemblerPlugin<Readonly<Record<string, unknown>>> = definePlugin<
   Readonly<Record<string, unknown>>
 >({
   manifest: {
-    id: "uttori.asm-plugin-65xx",
+    id: "uttori.65xx",
     name: "Uttori ASM 65xx",
     version: "1.0.0",
     apiVersion: PLUGIN_API_VERSION,

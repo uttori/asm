@@ -1,4 +1,4 @@
-import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "@uttori/asm-core";
+import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "#core";
 /** Width or emulation flag value observed during linear disassembly. */
 export type Cpu65816FlagState = 0 | 1 | boolean | "unknown";
 /**

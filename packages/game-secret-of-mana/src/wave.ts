@@ -1,5 +1,5 @@
-import type { AssetInput } from "@uttori/asm-assets";
-import { byteAnchorRegions, encodeScalarArray } from "@uttori/asm-assets/data";
+import type { AssetInput } from "#assets";
+import { byteAnchorRegions, encodeScalarArray } from "#assets/data";
 
 /** Native storage limits and plot settings shared by the assembler and the editor. */
 interface WaveLayout {

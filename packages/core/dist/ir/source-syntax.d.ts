@@ -135,6 +135,8 @@ export interface SyntaxGrammar {
 export declare function copySyntaxValue(value: unknown): SyntaxValue;
 /** Detach and freeze a bounded JSON tree; never freeze caller-owned parser or transport objects. */
 export declare function immutableSyntaxValue(value: unknown): SyntaxValue;
+/** Decode and freeze an owned JSON payload without copying its tree again. */
+export declare function immutableSyntaxFromJson(json: string): SyntaxValue;
 /** Object.freeze alone cannot prove recursive immutability or prior structural validation. */
 export declare function isImmutableSyntaxValue(value: unknown): value is SyntaxValue;
 //# sourceMappingURL=source-syntax.d.ts.map

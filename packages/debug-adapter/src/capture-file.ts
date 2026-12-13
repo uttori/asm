@@ -21,7 +21,7 @@ import {
   type CaptureFileTimingStage,
   type CaptureFileSummary,
   type NativeCaptureFilePosition,
-} from "@uttori/asm-capture";
+} from "#capture";
 
 import { CaptureContextRecorder, type CaptureContextOptions } from "./capture-context.js";
 /** Yields briefly so native capture pumps can make progress between chunks. */

@@ -98,7 +98,7 @@ const readLayout = (raw) => {
     if (withinBlock.length !== 4 ||
         new Set(withinBlock).size !== 4 ||
         withinBlock.some((index) => index < 0)) {
-        throw new Error("withinBlock must contain each 2×2 quadrant once.");
+        throw new Error("withinBlock must contain each 2x2 quadrant once.");
     }
     if (Object.keys(raw).some((key) => !["tileOrder", "blockSize", "blockOrder", "blockRows", "withinBlock"].includes(key))) {
         throw new Error("Unknown block layout option.");
@@ -354,7 +354,7 @@ function tileCoordinates(width, height, layout) {
     }
     else {
         if (width % 2 || height % 2) {
-            throw new Error("2×2 block layout requires complete tile blocks.");
+            throw new Error("2x2 block layout requires complete tile blocks.");
         }
         const blockY = Array.from({ length: height / 2 }, (_, index) => index);
         if (layout.blockRows === "bottom-to-top") {
@@ -387,7 +387,7 @@ function mapOrder(width, height, layout) {
         return Array.from({ length: width * height }, (_, index) => index);
     }
     if (![32, 64].includes(width) || ![32, 64].includes(height)) {
-        throw new Error("BG screen-block tilemap requires 32×32, 64×32, 32×64, or 64×64 cells.");
+        throw new Error("BG screen-block tilemap requires 32x32, 64x32, 32x64, or 64x64 cells.");
     }
     const order = [];
     for (let by = 0; by < height; by += 32) {
@@ -402,7 +402,7 @@ function mapOrder(width, height, layout) {
     return order;
 }
 /**
- * Encode logical BG cells in hardware's 32×32 screen-block storage order.
+ * Encode logical BG cells in hardware's 32x32 screen-block storage order.
  * @param logical Logical row-major entries; indexes may repeat.
  * @param width Width in map cells, 32 or 64.
  * @param height Height in map cells, 32 or 64.
@@ -440,7 +440,7 @@ export function decodeBgScreenMap(bytes, width, height) {
     return logical;
 }
 /**
- * Validate a complete 128×128 Mode 7 map or an explicit partial upload rectangle.
+ * Validate a complete 128x128 Mode 7 map or an explicit partial upload rectangle.
  * @param indexes Row-major tile indexes.
  * @param width Width in cells.
  * @param height Height in cells.
@@ -457,7 +457,7 @@ export function encodeMode7MapLayout(indexes, width, height, layout) {
         indexes.length !== width * height ||
         (layout === "full" && (width !== 128 || height !== 128)) ||
         (layout !== "full" && layout !== "partial")) {
-        throw new Error("Mode 7 map requires full 128×128 dimensions or a declared partial rectangle.");
+        throw new Error("Mode 7 map requires full 128x128 dimensions or a declared partial rectangle.");
     }
     return encodeMode7Map(indexes);
 }
@@ -532,7 +532,7 @@ function imageModel(document) {
 function encodeImage(document, rawOptions, resources, format) {
     const image = imageModel(document);
     if (image.width % 8 !== 0 || image.height % 8 !== 0) {
-        throw new Error(`Image ${image.width}×${image.height} requires dimensions divisible by 8.`);
+        throw new Error(`Image ${image.width}x${image.height} requires dimensions divisible by 8.`);
     }
     const mode7 = format === "snes.tile.mode7";
     const depth = mode7 ? 8 : Number(format.slice("snes.tile.".length, -3));
@@ -622,7 +622,7 @@ function encodeImage(document, rawOptions, resources, format) {
         throw new Error("Mode 7 map has no palette bank, priority, or flip bits.");
     }
     if (mode7 && options.tilemap.layout === "screen-blocks") {
-        throw new Error("Mode 7 maps use row-major storage; full 128×128 maps are a separate contract.");
+        throw new Error("Mode 7 maps use row-major storage; full 128x128 maps are a separate contract.");
     }
     const mapIndexes = mapOrder(widthTiles, heightTiles, options.tilemap.layout);
     const tilemapBytes = mode7

@@ -1,4 +1,3 @@
-import { PNG_EDITOR_BACKUP_BYTES } from "@uttori/asm-assets/limits";
 import {
   EventEmitter,
   RelativePattern,
@@ -13,6 +12,8 @@ import {
   type ExtensionContext,
   type WebviewPanel,
 } from "vscode";
+
+import { PNG_EDITOR_BACKUP_BYTES } from "#assets/limits";
 
 import { renderWebviewTemplate } from "../webview-template.js";
 import type { BinaryDrafts } from "./binary-drafts.js";

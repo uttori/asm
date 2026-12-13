@@ -1,6 +1,33 @@
+import * as fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import test from "ava";
 
-import { runtimeBindingFromLaunch } from "../../src/runtime/binding.js";
+import { runtimeBindingFromLaunch, runtimeExecutable } from "../../src/runtime/binding.js";
+
+test("a runtime app link must resolve to the selected macOS executable", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-app-link-"));
+  t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+  const runtimeDirectory = path.join(root, "runtime");
+  const app = path.join(root, "Applications", "ares.app");
+  const binary = path.join("Contents", "MacOS", "ares");
+  const installed = path.join(app, binary);
+  const linkedApp = path.join(runtimeDirectory, "desktop-ui", "ares.app");
+  const binding = { backend: "ares" as const, runtimeManifest: "manifest.json", runtimeDirectory };
+  fs.mkdirSync(path.dirname(installed), { recursive: true });
+  fs.writeFileSync(installed, "");
+  fs.mkdirSync(path.dirname(linkedApp), { recursive: true });
+  t.is(runtimeExecutable({ ...binding, emulator: app }), installed);
+  fs.symlinkSync(app, linkedApp, "junction");
+  for (const emulator of [installed, app]) {
+    t.is(runtimeExecutable({ ...binding, emulator }), path.join(linkedApp, binary));
+  }
+  const other = path.join(root, "Other.app", binary);
+  fs.mkdirSync(path.dirname(other), { recursive: true });
+  fs.writeFileSync(other, "");
+  t.is(runtimeExecutable({ ...binding, emulator: other }), other);
+});
 
 const launch = {
   type: "uttori-asm",

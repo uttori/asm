@@ -4,7 +4,7 @@
  * MEMORY / SEGMENTS / SYMBOLS support is shared by the flat NES assembler
  * and the portable link-recipe adapter. Parsing itself never places sections.
  */
-import { compileLinkExpression, parseExpressionNode, } from "@uttori/asm-core";
+import { compileLinkExpression, parseExpressionNode, } from "#core";
 /** Preserve declaration order and RAM/load/run distinctions without assigning object contributions. */
 export function ld65LinkRecipe(config, target = "65xx.nes") {
     const symbols = [];

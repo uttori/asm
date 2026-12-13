@@ -1,4 +1,4 @@
-import type { DecodedInstruction } from "@uttori/asm-core";
+import type { DecodedInstruction } from "#core";
 
 /** CPU register definition. Read/write aliases can have different meanings at the same address. */
 export interface NesHardwareSymbol {

@@ -1,10 +1,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 
-import type { NativeCaptureFilePosition } from "@uttori/asm-capture";
-import type {
-  RuntimeBusProjectImportResult,
-  RuntimeBusTraceProgress,
-} from "@uttori/asm-disassembler";
+import type { NativeCaptureFilePosition } from "#capture";
+import type { RuntimeBusProjectImportResult, RuntimeBusTraceProgress } from "#disassembler";
 
 import type { LiveBusStart, LiveBusProfile } from "./live-bus-analysis-process.js";
 

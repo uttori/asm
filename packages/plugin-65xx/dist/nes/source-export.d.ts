@@ -1,6 +1,6 @@
-import { type AssemblyModuleOptions, type AssemblyLinkRecipe } from "@uttori/asm-core";
-import { type ProjectLabel, type ProjectComment, type IntervalAnnotation, type AnalysisControlFlowNodeRecord } from "@uttori/asm-disassembler";
-import { type SourceGenerationFile } from "@uttori/asm-disassembler/source-project";
+import { type AssemblyModuleOptions, type AssemblyLinkRecipe } from "#core";
+import { type ProjectLabel, type ProjectComment, type IntervalAnnotation, type AnalysisControlFlowNodeRecord } from "#disassembler";
+import { type SourceGenerationFile } from "#disassembler/source-project";
 import type { NesCartridge } from "./cartridge.js";
 /** One physical output segment, independent of the runtime mapper selection. */
 export interface NesSourceSegment {

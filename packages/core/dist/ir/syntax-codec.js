@@ -1,4 +1,4 @@
-import { copySyntaxValue, immutableSyntaxValue, } from "./source-syntax.js";
+import { copySyntaxValue, immutableSyntaxFromJson, } from "./source-syntax.js";
 /** Accepts any string syntax payload field. */
 export const syntaxString = (value) => typeof value === "string";
 /** Accepts finite numeric syntax payload fields. */
@@ -27,9 +27,18 @@ export function syntaxRecord(shape) {
         if (!syntaxObject(value)) {
             return false;
         }
-        const fields = value;
-        return (Object.keys(fields).every((key) => Object.hasOwn(shape, key)) &&
-            Object.entries(shape).every(([key, guard]) => guard(fields[key])));
+        // Reject extra keys before reading any guards. The caller's schema may change between calls.
+        for (const key of Object.keys(value)) {
+            if (!Object.hasOwn(shape, key)) {
+                return false;
+            }
+        }
+        for (const [key, guard] of Object.entries(shape)) {
+            if (!guard(value[key])) {
+                return false;
+            }
+        }
+        return true;
     };
 }
 /** Builds a guard that succeeds when any member guard accepts the value. */
@@ -168,7 +177,7 @@ export function immutableSyntaxCodec(version, parse, guard) {
     return {
         version,
         parse(input) {
-            return immutableSyntaxValue(JSON.parse(JSON.stringify(parse(input))));
+            return immutableSyntaxFromJson(JSON.stringify(parse(input)));
         },
         validate: guard,
         read(payload) {

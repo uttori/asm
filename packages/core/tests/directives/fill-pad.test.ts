@@ -1,6 +1,5 @@
 import { test } from "../../../../tests/ava-helper.js";
 import { Assembler } from "../../../../tests/test-assembler.js";
-import { Assembler } from "../../../../tests/test-assembler.js";
 import {
   handleFill,
   handleFillPattern,

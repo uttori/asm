@@ -1,6 +1,6 @@
 import { parentPort } from "node:worker_threads";
 
-import { pngImporter, rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { pngImporter, rewriteIndexedPng } from "#assets/image";
 
 /** Narrow worker messages to plain objects before reading fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {

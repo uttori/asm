@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource, type DecodedInstruction } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource, type DecodedInstruction } from "#core";
 import {
   readAnalysisTargetState,
   analyzeStaticControlFlow,
@@ -15,7 +15,7 @@ import {
   type StaticEffectiveAddress,
   type StaticInstruction,
   type StaticTargetOverride,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { Spc700Decoder } from "../architectures/spc700-decoder.js";
 import {
@@ -276,7 +276,7 @@ const recordsFor = (
     kind: "cfg-node",
     addressSpace: SPC700_ARAM_ADDRESS_SPACE,
     address: node.address,
-    ...(node.fileOffset === undefined ? {} : { fileOffset: uploadOffset + node.fileOffset }),
+    fileOffset: uploadOffset + node.fileOffset,
     size: node.size,
     opcode: node.opcode,
     specificationId: node.specificationId,

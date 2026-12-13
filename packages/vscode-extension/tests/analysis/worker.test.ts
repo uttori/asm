@@ -9,10 +9,10 @@ import {
   RomImage,
   publishAnalysisProject,
   type AnalysisProject,
-} from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
+} from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../../tests/ava-helper.js";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -248,7 +248,7 @@ test.serial("analysis worker navigation, evidence and missing payloads throw clo
   }
 });
 
-test.serial(
+gitTest.serial(
   "worker queries follow terminal branch changes for an external evidence store",
   async (t) => {
     const directory = tempProject(t);

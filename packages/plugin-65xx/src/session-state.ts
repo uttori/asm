@@ -1,4 +1,4 @@
-import type { SessionStateKey } from "@uttori/asm-core/plugin";
+import type { SessionStateKey } from "#core/plugin";
 
 import type { Ld65Config } from "./linker-config.js";
 

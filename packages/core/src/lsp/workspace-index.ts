@@ -61,6 +61,23 @@ export type WorkspaceIndexConfiguration = Omit<WorkspaceIndexOptions, "environme
 /** Cached complete analysis artifact for one configured root file. */
 export type RootAnalysis = CachedRootAnalysis;
 
+/** Track the same source and asset paths for root invalidation and cache fingerprints. */
+function collectRootFiles(
+  root: string,
+  includeEdges: readonly AssemblyIncludeEdge[],
+  assetDependencies: RootAnalysis["assetDependencies"],
+): Set<string> {
+  const files = new Set([root]);
+  for (const edge of includeEdges) {
+    files.add(edge.fromFile);
+    files.add(edge.toFile);
+  }
+  for (const assetFile of Object.keys(assetDependencies)) {
+    files.add(assetFile);
+  }
+  return files;
+}
+
 /** Shared by worker producers, transport validation and snapshot hydration. */
 export const WORKSPACE_ANALYSIS_SNAPSHOT_VERSION = 5 as const;
 
@@ -211,7 +228,7 @@ export class WorkspaceIndex {
   /**
    * Files that appear as fromFile or toFile in any full-pass root's include
    * edges, plus the roots themselves. Used by {@link isCoveredByFullPass} so
-   * it can answer in O(1) instead of O(roots × edges).
+   * it can answer in O(1) instead of O(roots x edges).
    */
   #coveredByFullPass = new Set<string>();
 
@@ -337,7 +354,7 @@ export class WorkspaceIndex {
       index.rootAnalyses.set(root, analysis);
       index.#rootFileSets.set(
         root,
-        new Set([root, ...analysis.includeEdges.flatMap((edge) => [edge.fromFile, edge.toFile])]),
+        collectRootFiles(root, analysis.includeEdges, analysis.assetDependencies),
       );
     }
     index.includeEdges = [...snapshot.includeEdges];
@@ -696,15 +713,10 @@ export class WorkspaceIndex {
       const result = this.analyzeRoot(root, { followIncludes: true });
       if (result) {
         this.rootAnalyses.set(root, result);
-        const fileSet = new Set<string>([root]);
-        for (const edge of result.includeEdges) {
-          fileSet.add(edge.fromFile);
-          fileSet.add(edge.toFile);
-        }
-        for (const assetFile of Object.keys(result.assetDependencies)) {
-          fileSet.add(assetFile);
-        }
-        this.#rootFileSets.set(root, fileSet);
+        this.#rootFileSets.set(
+          root,
+          collectRootFiles(root, result.includeEdges, result.assetDependencies),
+        );
         if (this.lastRootServedFromCache) {
           cachedRoots += 1;
         } else {
@@ -760,11 +772,12 @@ export class WorkspaceIndex {
     );
 
     if (followIncludes && this.cache) {
+      // Editor buffers and reported disk changes can both preserve the saved timestamp.
       const cached = this.cache.read(
         root,
         this.cacheIdentity(),
         (file) => this.hashFile(file),
-        (file) => !this.overlay.has(file),
+        (file) => !this.overlay.has(file) && !this.dirtyFiles.has(file),
       );
       if (cached) {
         this.lastRootServedFromCache = true;
@@ -924,6 +937,11 @@ export class WorkspaceIndex {
    * @returns The mutable analysis bucket.
    */
   bucketFor(file: string): FileAnalysis {
+    // Existing keys are canonical paths. Reuse those buckets without normalizing every occurrence.
+    const existing = this.fileAnalysis.get(file);
+    if (existing) {
+      return existing;
+    }
     const resolved = path.resolve(file);
     let bucket = this.fileAnalysis.get(resolved);
     if (!bucket) {
@@ -1037,14 +1055,7 @@ export class WorkspaceIndex {
     includeEdges: AssemblyIncludeEdge[],
     assetDependencies: Readonly<Record<string, "binary" | "resource">> = {},
   ): { fileHashes: Record<string, string>; fileMtimes: Record<string, number> } | undefined {
-    const files = new Set<string>([root]);
-    for (const edge of includeEdges) {
-      files.add(edge.fromFile);
-      files.add(edge.toFile);
-    }
-    for (const file of Object.keys(assetDependencies)) {
-      files.add(file);
-    }
+    const files = collectRootFiles(root, includeEdges, assetDependencies);
     const fileHashes: Record<string, string> = {};
     const fileMtimes: Record<string, number> = {};
     for (const file of [...files].toSorted()) {

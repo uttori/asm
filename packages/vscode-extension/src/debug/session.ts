@@ -2,32 +2,6 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { validateCaptureResult, type NativeCaptureFilePosition } from "@uttori/asm-capture";
-import { validateDebugMap, type DebugMap } from "@uttori/asm-core/debug-map";
-import {
-  DebugSidecarClient,
-  DebugAdapterSession,
-  NodeStdioSidecarTransport,
-  ReplayDebugBackend,
-  SidecarDebugBackend,
-  createDebugMapReplayScript,
-  createDebugSidecarSessionToken,
-  type DebugBackend,
-  type DebugAdapterSessionOptions,
-  type DapProtocolMessage,
-  type DapRequest,
-  type ReplayScript,
-  LosslessCaptureFileRecorder,
-  NativeCaptureFileRecorder,
-} from "@uttori/asm-debug-adapter";
-import { ARES_RSP_BACKEND_ID, ARES_RSP_CAPABILITIES } from "@uttori/asm-debug-sidecar-ares/profile";
-import { parseAresRuntimeManifest } from "@uttori/asm-debug-sidecar-ares/runtime-manifest";
-import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, RomImage } from "@uttori/asm-disassembler";
-import {
-  parseSourceProject,
-  readSourceProjectLocalInputs,
-} from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import {
   DebugAdapterInlineImplementation,
   EventEmitter,
@@ -51,8 +25,36 @@ import {
   type OutputChannel,
 } from "vscode";
 
+import { validateCaptureResult, type NativeCaptureFilePosition } from "#capture";
+import { parseDebugMapBytes, validateDebugMap, type DebugMap } from "#core/debug-map";
+import {
+  DebugSidecarClient,
+  DebugAdapterSession,
+  NodeStdioSidecarTransport,
+  ReplayDebugBackend,
+  SidecarDebugBackend,
+  createDebugMapReplayScript,
+  createDebugSidecarSessionToken,
+  type DebugBackend,
+  type DebugAdapterSessionOptions,
+  type DapProtocolMessage,
+  type DapRequest,
+  type ReplayScript,
+  LosslessCaptureFileRecorder,
+  NativeCaptureFileRecorder,
+} from "#debug-adapter";
+import { ARES_RSP_BACKEND_ID, ARES_RSP_CAPABILITIES } from "#debug-sidecar-ares/profile";
+import { parseAresRuntimeManifest } from "#debug-sidecar-ares/runtime-manifest";
+import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, RomImage } from "#disassembler";
+import { parseSourceProject, readSourceProjectLocalInputs } from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
+
 import { isAcceptedDebugMap, isStoredDebugMap } from "../analysis/debug-maps.js";
-import { missingRuntimePath, runtimeBindingFromLaunch } from "../runtime/binding.js";
+import {
+  missingRuntimePath,
+  runtimeBindingFromLaunch,
+  runtimeExecutable,
+} from "../runtime/binding.js";
 import {
   onDidChangeRuntimeCapture,
   runtimeCapturePhase,
@@ -321,7 +323,7 @@ export const liveDebugConfiguration = (
   ...(artifacts.debugMapFingerprint ? { debugMapFingerprint: artifacts.debugMapFingerprint } : {}),
   sourceRoot: folder?.uri.fsPath ?? path.dirname(artifacts.outputPath),
   runtimeManifest: binding.runtimeManifest,
-  emulator: binding.emulator,
+  emulator: runtimeExecutable(binding),
   runtimeDirectory: binding.runtimeDirectory,
   ...(binding.saveDirectory ? { saveDirectory: binding.saveDirectory } : {}),
   ...(binding.aresSystem ? { aresSystem: binding.aresSystem } : {}),
@@ -719,7 +721,7 @@ const startRuntimeTraceWithLease = async (): Promise<void> => {
         "Famicom supports lossless instructions and lossless PPU bus capture; select either mode.",
       );
     }
-    let captureScope: import("@uttori/asm-capture").CaptureScopeV2 = nes
+    let captureScope: import("#capture").CaptureScopeV2 = nes
       ? "nes.2a03.instructions"
       : "snes.65816.instructions";
     if (bus) {
@@ -1229,12 +1231,22 @@ const loadConfiguration = async (
   const configuration = debugConfiguration(session);
   const folder = session.workspaceFolder;
   const program = resolvedPath(configuration.program, folder);
-  const mapFile = resolvedPath(configuration.debugMap, folder);
-  const [file, mapText] = await Promise.all([
+  const requestedMap = resolvedPath(configuration.debugMap, folder);
+  // Existing launch profiles may name either generation of the default sidecar. An explicitly
+  // named file wins when present; only try its conventional sibling when that file is missing.
+  const legacy = `${program}.debug.json`;
+  let mapFile = requestedMap;
+  if (!fs.existsSync(requestedMap)) {
+    if (requestedMap === legacy) {
+      mapFile = legacy + ".gz";
+    } else if (requestedMap === legacy + ".gz") {
+      mapFile = legacy;
+    }
+  }
+  const [file, parsedMap] = await Promise.all([
     fs.promises.readFile(program),
-    fs.promises.readFile(mapFile, "utf8"),
+    fs.promises.readFile(mapFile).then((bytes) => parseDebugMapBytes(bytes)),
   ]);
-  const parsedMap: unknown = JSON.parse(mapText);
   if (!isStoredDebugMap(parsedMap)) {
     throw new Error("Invalid debug map.");
   }
@@ -1375,29 +1387,37 @@ class InlineDebugAdapter implements DebugAdapter {
   }
 }
 
+/** Build the launch folder's configured entry. A reported build failure cancels the launch. */
+type BuildForLaunch = (folder: WorkspaceFolder) => Promise<BuiltDebugArtifacts | undefined>;
+
 /**
- * Resolve opt-in Git source builds, or supply replay defaults while preserving explicit paths.
+ * Resolve opt-in builds and local runtimes, preserving explicit paths for prebuilt launches.
  * @see https://code.visualstudio.com/api/references/vscode-api#DebugConfigurationProvider
  */
 class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
-  constructor(private readonly context?: ExtensionContext) {}
+  constructor(
+    private readonly context?: ExtensionContext,
+    private readonly buildForLaunch?: BuildForLaunch,
+  ) {}
 
   /**
    * Supplies a usable map-backed replay launch when `launch.json` is initially empty.
    * @param folder Selected workspace folder.
    * @param configuration Partial configuration.
-   * @returns Completed configuration, or undefined when the source build failed.
+   * @returns Completed configuration, or undefined on build failure or cancelled runtime selection.
    */
   async resolveDebugConfiguration(
     folder: WorkspaceFolder | undefined,
     configuration: DebugConfiguration,
   ): Promise<DebugConfiguration | undefined> {
     // Resolve F5 from one successful build receipt, never from a legacy fixed output filename.
-    if (configuration.sourceProject === true || configuration.sourceOriginal === true) {
+    const gitSource = configuration.sourceProject === true || configuration.sourceOriginal === true;
+    if (gitSource || configuration.buildBeforeLaunch === true) {
       if (!folder || !workspace.isTrusted) {
-        throw new Error("Select and trust a Git source workspace before debugging it.");
+        throw new Error("Select and trust a workspace before debugging it.");
       }
-      const sourceRoot = await findSourceRoot(folder.uri.fsPath);
+      // A standalone assembly folder may be nested inside an unrelated Git source project.
+      const sourceRoot = gitSource ? await findSourceRoot(folder.uri.fsPath) : undefined;
       const root = sourceRoot ?? folder.uri.fsPath;
       let artifacts: BuiltDebugArtifacts;
       if (configuration.sourceOriginal === true) {
@@ -1444,7 +1464,7 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
           debugMapPath,
           outputSha256: project.target === "snes.sfc" ? project.romSha256 : fullHash,
         };
-      } else {
+      } else if (configuration.sourceProject === true) {
         const built = await commands.executeCommand<SnesSourceBuild | undefined>(
           "asm.source.buildProject",
           folder.uri,
@@ -1458,8 +1478,17 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
           outputSha256: built.verification.outputSha256,
           debugMapFingerprint: built.debugMapFingerprint,
         };
+      } else {
+        if (!this.buildForLaunch) {
+          throw new Error("The assembly builder is unavailable.");
+        }
+        const built = await this.buildForLaunch(folder);
+        if (!built) {
+          return undefined;
+        }
+        artifacts = built;
       }
-      // Legacy explicit live profiles already carry their runtime; generated profiles use the binding.
+      // Portable profiles reuse this folder's private runtime or prompt on the first launch.
       let live: DebugConfiguration | undefined;
       if (this.context && configuration.backend === "ares" && !configuration.runtimeManifest) {
         const resource = Uri.file(root);
@@ -1515,7 +1544,7 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
       name:
         typeof configuration.name === "string" ? configuration.name : "Debug Uttori ASM (Replay)",
       program,
-      debugMap: configuredMap ?? `${program}.debug.json`,
+      debugMap: configuredMap ?? `${program}.debug.json.gz`,
       sourceRoot: configuredSourceRoot ?? root,
     };
   }
@@ -1609,6 +1638,7 @@ const updateCaptureContext = () =>
  * Registers the Uttori ASM debug configuration and inline adapter factories.
  * @param extensionRoot Absolute installed extension root containing bundled sidecars.
  * @param context Storage for the machine-local emulator binding.
+ * @param buildForLaunch Bundled workspace builder used by buildBeforeLaunch profiles.
  * @returns Extension subscriptions.
  * @see https://code.visualstudio.com/api/references/vscode-api#debug.registerDebugConfigurationProvider
  * @see https://code.visualstudio.com/api/references/vscode-api#debug.registerDebugAdapterDescriptorFactory
@@ -1617,6 +1647,7 @@ const updateCaptureContext = () =>
 export const registerDebugging = (
   extensionRoot: string,
   context?: ExtensionContext,
+  buildForLaunch?: BuildForLaunch,
 ): readonly { dispose(): unknown }[] => {
   debuggingExtensionRoot = extensionRoot;
   // The same state drives tree rows and contributed toolbar/command enablement.
@@ -1634,7 +1665,7 @@ export const registerDebugging = (
     output,
     debug.registerDebugConfigurationProvider(
       UTTORI_ASM_DEBUG_TYPE,
-      new UttoriDebugConfigurationProvider(context),
+      new UttoriDebugConfigurationProvider(context, buildForLaunch),
     ),
     debug.registerDebugAdapterDescriptorFactory(
       UTTORI_ASM_DEBUG_TYPE,

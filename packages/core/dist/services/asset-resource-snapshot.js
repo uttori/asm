@@ -71,38 +71,44 @@ export function resolveAssetResourceSnapshot(format, source, options, host) {
         ];
         let added = false;
         for (const request of requests) {
+            // One stable string key keeps the resource, path and parent indexes in lockstep.
+            const key = request.key;
+            if (!isName(key)) {
+                throw new Error(`Asset format '${format.id}' returned invalid resource dependencies.`);
+            }
             let parent;
             if (request.relativeTo !== undefined) {
                 parent = paths[request.relativeTo];
                 if (!parent) {
-                    throw new Error(`Resource '${request.key}' has an undiscovered relativeTo key.`);
+                    throw new Error(`Resource '${key}' has an undiscovered relativeTo key.`);
                 }
             }
             const resolved = host.resolve(request.path, parent);
             if (!resolved) {
-                throw new Error(`Resource '${request.key}' cannot find '${request.path}'.`);
+                throw new Error(`Resource '${key}' cannot find '${request.path}'.`);
             }
             // Aliases are permitted, but following a binding back to an ancestor would hide a recursive source dependency.
             for (let ancestor = request.relativeTo; ancestor; ancestor = parents.get(ancestor)) {
                 if (paths[ancestor] === resolved) {
-                    throw new Error(`Resource dependency cycle at '${request.key}'.`);
+                    throw new Error(`Resource dependency cycle at '${key}'.`);
                 }
             }
             const mediaType = request.mediaType ?? host.mediaType(resolved);
-            if (Object.hasOwn(paths, request.key)) {
-                if (paths[request.key] !== resolved ||
-                    parents.get(request.key) !== request.relativeTo ||
-                    resources[request.key].mediaType !== mediaType) {
-                    throw new Error(`Conflicting resource identity '${request.key}'.`);
+            if (Object.hasOwn(paths, key)) {
+                if (paths[key] !== resolved ||
+                    parents.get(key) !== request.relativeTo ||
+                    resources[key].mediaType !== mediaType) {
+                    throw new Error(`Conflicting resource identity '${key}'.`);
                 }
                 continue;
             }
-            if (Object.keys(paths).length >= 1024) {
+            // Every installed key has a parent entry, including aliases and parentless resources.
+            if (parents.size >= 1024) {
                 throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
             }
-            paths[request.key] = resolved;
-            parents.set(request.key, request.relativeTo);
-            resources[request.key] = { bytes: host.read(resolved), mediaType };
+            paths[key] = resolved;
+            parents.set(key, request.relativeTo);
+            resources[key] = { bytes: host.read(resolved), mediaType };
             added = true;
         }
         if (!added) {

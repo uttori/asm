@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { indexedSourceCodecs, } from "@uttori/asm-assets/source-codecs";
-import { applySourceFileTransaction, assertSourcePath, sourceContentHash, } from "@uttori/asm-disassembler/source-project";
+import { indexedSourceCodecs } from "#assets/source-codecs";
+import { applySourceFileTransaction, assertSourcePath, sourceContentHash, } from "#disassembler/source-project";
 import { savedAssetSourceHost } from "./asset-interchange/service.js";
 import { editAssetCall, locateAssetCall } from "./asset-source-edits.js";
 import { assetSourceAssemblyInventory } from "./asset-source-inventory.js";

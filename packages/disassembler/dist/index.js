@@ -29,6 +29,7 @@ export { RESEARCH_COLLECTIONS, RESEARCH_INPUT_LIMIT_NAMES, validateResearchSnaps
 export { changeResearchSymbol, renameResearchSymbol, } from "./research-inputs/symbols.js";
 export { changeResearchAnalysis, } from "./research-inputs/analysis.js";
 export { HalfOpenIntervalIndex } from "./internal/interval-index.js";
+export { readDeviceAssets } from "./runtime/device-assets.js";
 export { createRuntimeCaptureSource } from "./runtime/capture-instruction-source.js";
 export { createRuntimeBusCaptureSource } from "./runtime/capture-bus-source.js";
 export { openRuntimeCaptureSource } from "./runtime/capture-source.js";

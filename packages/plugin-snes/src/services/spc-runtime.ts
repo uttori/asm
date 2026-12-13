@@ -1,5 +1,5 @@
-import type { ExpressionNode } from "@uttori/asm-core";
-import { parseDirectiveExpression, type PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { ExpressionNode } from "#core";
+import { parseDirectiveExpression, type PluginSessionCapabilities } from "#core/plugin";
 
 import { shouldAutoCloseSpcblock } from "../asar/compatibility.js";
 import type { SnesSessionState } from "../session-state.js";

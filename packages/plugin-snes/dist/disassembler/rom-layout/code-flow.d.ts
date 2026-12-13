@@ -1,4 +1,4 @@
-import type { AddressToLineMapping } from "@uttori/asm-core";
+import type { AddressToLineMapping } from "#core";
 import type { SnesInstructionStateContract, SnesLayoutDiagnostic, SnesPlacementContract } from "./check.js";
 /**
  * Prove contiguous, single-entry 65816 leaf blocks from emitted bytes, not a declaration alone.

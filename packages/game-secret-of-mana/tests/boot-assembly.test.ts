@@ -1,10 +1,10 @@
-import { createIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng } from "#assets/image";
 import {
   createSomLzTokenPlan,
   compressSomLzWithTokens,
   decompressSomLz,
-} from "@uttori/asm-assets/secret-of-mana/som-lz";
-import { createSnesAssemblerEnvironment } from "@uttori/asm-plugin-snes";
+} from "#assets/secret-of-mana/som-lz";
+import { createSnesAssemblerEnvironment } from "#plugin-snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import { bootAssemblyFormat, createBootEnvironment } from "../src/boot-assembly.js";
@@ -12,19 +12,20 @@ import { bootNightTilesFormat } from "../src/boot-night-tiles.js";
 import { somPreviewAdapters } from "../src/preview.js";
 import { titleForestFormat } from "../src/title-forest.js";
 
+const assemblyFile = (text: string) => ({
+  mediaType: "text/plain",
+  bytes: new TextEncoder().encode(text),
+});
+
 test("boot assembly resolves only snapshotted includes and emits addresses at its WRAM base", async (t) => {
   const format = bootAssemblyFormat(await createSnesAssemblerEnvironment());
-  const file = (text: string) => ({
-    mediaType: "text/plain",
-    bytes: new TextEncoder().encode(text),
-  });
-  const source = file(
+  const source = assemblyFile(
     'norom\norg $000000\nbase $7E8000\nincsrc "../registers.asm"\nStart:\n  LDA.b #Setting\n  dw (Start & $FFFF)',
   );
   const options = { includes: { "../registers.asm": "../shared/registers.asm" } };
   t.deepEqual(format.resourcePaths?.(options), ["../shared/registers.asm"]);
   const result = format.convert(source, options, {
-    "../shared/registers.asm": file("Setting = $42"),
+    "../shared/registers.asm": assemblyFile("Setting = $42"),
   });
   t.deepEqual(Array.from(result.outputs.bytes.bytes), [0xa9, 0x42, 0x00, 0x80]);
   t.throws(() => format.convert(source, {}, {}), { message: /registers.asm/ });

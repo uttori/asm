@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource, type DecodedInstruction } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource, type DecodedInstruction } from "#core";
 import {
   analyzeStaticControlFlow,
   type StaticAnalysisAdapter,
@@ -7,7 +7,7 @@ import {
   type StaticInstruction,
   type StaticTargetOverride,
   type IntervalAnnotation,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { Cpu6502Decoder } from "../decoder.js";
 import { ricoh2a03Cpu } from "../instructions/opcodes.js";

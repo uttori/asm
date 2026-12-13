@@ -9,8 +9,8 @@ import {
   createDebugMap,
   type AssemblerEnvironment,
   type AddressToLineMapping,
-} from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   publishSourceBuild,
   sourceBuildCoverage,
@@ -22,7 +22,7 @@ import {
   linkSourceAssembly,
   sourceMappingFromLink,
   type SourceModuleInspection,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import {
   verifySnesAssetSymbolPlacements,

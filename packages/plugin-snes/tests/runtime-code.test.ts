@@ -12,7 +12,7 @@ import {
   type AnalysisProjectShards,
   type RuntimeEvidenceRecord,
   type RuntimeStateValue,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { analyzeSnesRuntimeCode } from "../src/disassembler/runtime-code.js";

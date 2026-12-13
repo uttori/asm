@@ -70,7 +70,7 @@ function draw() {
   if (!state) {
     return;
   }
-  // CSS zoom keeps the backing surface bounded to one megapixel even at 16×.
+  // CSS zoom keeps the backing surface bounded to one megapixel even at 16x.
   canvas.width = state.width;
   canvas.height = state.height;
   canvas.style.width = `${state.width * zoom}px`;
@@ -450,7 +450,7 @@ window.addEventListener(
       selected = Math.min(selected, state.palette.length - 1);
       pending = false;
       stroke = undefined;
-      el("size").textContent = `${state.width} × ${state.height}`;
+      el("size").textContent = `${state.width} x ${state.height}`;
       el("error").textContent = data.diskIssue ?? "";
       el("guidance").hidden = !data.regions;
       paletteGroups();

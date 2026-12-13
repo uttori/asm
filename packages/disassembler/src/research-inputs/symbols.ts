@@ -1,4 +1,4 @@
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { assertSourcePath } from "../internal/source-inputs.js";
 import { projectSourceLabelNames, validateSourceLabelName } from "../model/project-labels.js";

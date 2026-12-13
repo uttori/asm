@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { createDebugMap, validateDebugMap } from "@uttori/asm-core/debug-map";
 import type { WorkspaceConfiguration } from "vscode";
+
+import { canonicalJson } from "#core/canonical-json";
+import { createDebugMap, validateDebugMap } from "#core/debug-map";
 
 function isLineInformation(value: object): value is LineInformation {
   return (
@@ -51,12 +53,13 @@ import {
 } from "../../src/editor-info/provider.js";
 import { EditorInformationWorker } from "../../src/editor-info/worker-client.js";
 
-const fixture = (t: { teardown(callback: () => void): void }) => {
+const fixture = (
+  t: { teardown(callback: () => void): void },
+  source = "lorom\norg $808000\nRAM_EASTER_EGG_COUNTER = $7E002B\nLDA.w RAM_EASTER_EGG_COUNTER & $FFFF,x\nRTS\n",
+) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-information-"));
   t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
   const file = path.join(directory, "main.asm");
-  const source =
-    "lorom\norg $808000\nRAM_EASTER_EGG_COUNTER = $7E002B\nLDA.w RAM_EASTER_EGG_COUNTER & $FFFF,x\nRTS\n";
   fs.writeFileSync(file, source);
   const assembler = new Assembler();
   assembler.assembleSource(source, file);
@@ -78,6 +81,110 @@ const fixture = (t: { teardown(callback: () => void): void }) => {
   fs.writeFileSync(mapFile, JSON.stringify(map));
   return { directory, file, output, map, mapFile, plainOutput };
 };
+
+test("bundled worker displays label addresses and reference counts independently of byte ownership", async (t) => {
+  const { directory, file, mapFile, output, plainOutput } = fixture(
+    t,
+    "lorom\norg $808000\nStart:\nAlias:\nbra Start\nTail: nop\ndl Tail,Start\nEnd:\n",
+  );
+  t.deepEqual(output, plainOutput);
+  const worker = new EditorInformationWorker(
+    path.resolve("packages/vscode-extension/out/editor-information-worker.cjs"),
+    {
+      discoverMaps: async () => [{ file: mapFile, sourceRoots: [directory] }],
+      projects: async () => [],
+      request: async () => {
+        throw new Error("Label references need no analysis project.");
+      },
+    },
+  );
+  t.teardown(() => worker.dispose());
+  for (const preset of Object.values(INFORMATION_PRESETS)) {
+    const parts = preset.parts.map(compileTemplate);
+    const requirements = templateRequirements(parts);
+    const rows = await worker.lines(file, [{ start: 3, end: 6 }], requirements, new Set());
+    const render = (line: number) => renderInformation(rows.get(line)!, parts, " · ", 120);
+    t.is(render(3), "$0000 / $808000 · refs 2");
+    t.is(render(4), "$0000 / $808000 · refs 0");
+    t.deepEqual(rows.get(3)![0].ranges, []);
+    t.is(rows.get(4)![0].bytes, undefined);
+    t.is(informationField("label_reference_count", rows.get(5)![0]), undefined);
+    t.is(
+      render(6),
+      requirements.bytes ? "$0002 / $808002 · refs 1 · EA" : "$0002 / $808002 · refs 1",
+    );
+    t.false(rows.has(8));
+    const last = await worker.lines(file, [{ start: 8, end: 8 }], requirements, new Set());
+    t.is(renderInformation(last.get(8)!, parts, " · ", 120), "$0009 / $808009 · refs 0");
+  }
+});
+
+test("relocated SPC700 lines show the file offset, cartridge address and runtime address once", async (t) => {
+  const { directory, file, mapFile, output, plainOutput } = fixture(
+    t,
+    [
+      "hirom",
+      "org $C3074A",
+      "arch spc700",
+      "base $0200",
+      "Init:",
+      "CLRP",
+      "Next: DI",
+      "dw Init",
+      "End:",
+      "base off",
+      "arch 65816",
+      "Table: db $42",
+    ].join("\n"),
+  );
+  t.deepEqual(output, plainOutput);
+  const worker = new EditorInformationWorker(
+    path.resolve("packages/vscode-extension/out/editor-information-worker.cjs"),
+    {
+      discoverMaps: async () => [{ file: mapFile, sourceRoots: [directory] }],
+      projects: async () => [],
+      request: async () => {
+        throw new Error("Relocations come from the build map.");
+      },
+    },
+  );
+  t.teardown(() => worker.dispose());
+  const parts = INFORMATION_PRESETS.compact.parts.map(compileTemplate);
+  const rows = await worker.lines(
+    file,
+    [{ start: 5, end: 12 }],
+    templateRequirements(parts),
+    new Set(),
+  );
+  const render = (line: number) => renderInformation(rows.get(line)!, parts, " · ", 120);
+  t.is(render(5), "$3074A / $C3074A → $0200 · refs 1");
+  t.is(render(6), "$3074A / $C3074A → $0200");
+  t.is(render(7), "$3074B / $C3074B → $0201 · refs 0");
+  t.is(render(8), "$3074C / $C3074C → $0202");
+  t.is(render(9), "$3074E / $C3074E → $0204 · refs 0");
+  t.is(render(12), "$3074E / $C3074E · refs 0");
+  const label = rows.get(5)![0];
+  t.is(informationField("output_offset_cpu", label), "$0200");
+  t.is(informationField("output_offset_file", label), "$3074A");
+  t.is(
+    renderTemplate(compileTemplate(INFORMATION_PRESETS.compact.rows[0]), label),
+    "Output Offsets: $3074A / $C3074A → $0200",
+  );
+  // A map made before the relocation field existed can only prove the original two coordinates.
+  const legacy = { ...label.labels![0] };
+  delete legacy.relocation;
+  t.is(informationField("output_offsets", { ...label, labels: [legacy] }), "$3074A / $0200");
+
+  const instruction = rows.get(6)![0];
+  const observed = {
+    ...instruction,
+    locations: instruction.locations.map((location) =>
+      Object.assign({}, location, { executionCount: location.file ? 0 : 19 }),
+    ),
+  };
+  t.is(informationField("output_offsets", observed), "$3074A / $C3074A → $0200");
+  t.is(informationField("execution_counts", observed), "0 / 19");
+});
 
 test("real source information worker returns only requested lines and invalidates changed inputs", async (t) => {
   const { directory, file, mapFile } = fixture(t);
@@ -140,12 +247,14 @@ test("build snapshots supply bytes and the actual masked encoder value without a
   const { directory, file, mapFile, map, output, plainOutput } = fixture(t);
   t.deepEqual(output, plainOutput, "collecting metadata cannot change output bytes");
   t.deepEqual(validateDebugMap(map, output), []);
+  const compressed = mapFile + ".gz";
+  fs.writeFileSync(compressed, gzipSync(fs.readFileSync(mapFile)));
   let discovered = 0;
   let requests = 0;
   const provider = new EditorInformationProvider({
     discoverMaps: async () => {
       discovered++;
-      return [{ file: mapFile, sourceRoots: [directory] }];
+      return [{ file: compressed, sourceRoots: [directory] }];
     },
     projects: async () => [],
     request: async () => {
@@ -175,7 +284,9 @@ test("build snapshots supply bytes and the actual masked encoder value without a
     0,
     "bytes are read on demand and never from a replaced output",
   );
-  t.true((await provider.diagnostics(file, new Set())).some((reason) => /Output differs/.test(reason)));
+  t.true(
+    (await provider.diagnostics(file, new Set())).some((reason) => /Output differs/.test(reason)),
+  );
   t.is(discovered, 2);
   fs.writeFileSync(mapFile.replace(/\.debug\.json$/, ""), output);
   provider.invalidate();

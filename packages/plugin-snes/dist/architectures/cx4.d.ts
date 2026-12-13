@@ -1,4 +1,4 @@
-import { type ArchitectureDecodeContext, type ArchitectureDecodeResult, type DecodedInstruction, type InstructionDescriptor, type InstructionResolutionFrame, type OperandScalar, type ParsedInstructionOperands, type TypedArchitectureEncoder, type TypedEncoderContext } from "@uttori/asm-core";
+import { type ArchitectureDecodeContext, type ArchitectureDecodeResult, type DecodedInstruction, type InstructionDescriptor, type InstructionResolutionFrame, type OperandScalar, type ParsedInstructionOperands, type TypedArchitectureEncoder, type TypedEncoderContext } from "#core";
 /** Supported Cx4 mnemonic and operand forms for editor completion and signature help. */
 export declare const cx4Catalog: InstructionDescriptor[];
 /** Portable result of matching the Cx4 operand grammar. A null form reports an invalid spelling. */

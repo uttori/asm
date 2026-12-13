@@ -1,5 +1,5 @@
 {
-  "extends": "../tsconfig.base.json",
+  "extends": ["../tsconfig.base.json", "../tsconfig.editor-paths.json"],
   "include": ["./*.ts", "../fixtures/fixture-manifest.ts", "./bundle-notices.mjs"],
   "compilerOptions": {
     "declaration": false,

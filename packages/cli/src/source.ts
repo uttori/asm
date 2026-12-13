@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { executeSourceOperation } from "@uttori/asm-game-secret-of-mana/source-host";
-import { SNES_MAPPERS, type SnesMapper } from "@uttori/asm-plugin-snes/disassembler";
-import { readSourceOperation } from "@uttori/asm-workflows/source";
-import { type SourceResearchRequest } from "@uttori/asm-workflows/source";
+import { isSnesMapper, type SnesMapper } from "#plugin-snes/config";
+import type { SourceResearchRequest, SourceOperation } from "#workflows/source";
 
 /** Read a project contract JSON file, rejecting payloads larger than 8 MiB. */
 function readJson(file: string): unknown {
@@ -19,9 +17,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** True when the token is one of the SNES mapper identifiers the source workflow accepts. */
-function isSnesMapper(value: string): value is SnesMapper {
-  return SNES_MAPPERS.some((mapper) => mapper === value);
+/** Keep Git, storage and game adapters out of the help and argument validation paths. */
+async function executeSourceOperation(operation: SourceOperation) {
+  const host = await import("#game-secret-of-mana/source-host");
+  return host.executeSourceOperation(operation);
 }
 
 const DIRECT_SOURCE_ACTIONS = [
@@ -223,6 +222,7 @@ export async function runSourceCli(argv: readonly string[]): Promise<number> {
     return 1;
   }
   try {
+    const { readSourceOperation } = await import("#workflows/source");
     const started = performance.now();
     const importFiles = argv.slice(2).filter((value) => value !== "--recover-partial");
     const result = await executeSourceOperation(

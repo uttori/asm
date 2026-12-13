@@ -1,5 +1,5 @@
 import type { DataStructHost } from "./data-struct-engine.js";
-/** Visit scalar expressions with offsets into the literal for editor reference attribution. */
+/** Visit scalar expressions at UTF-16 offsets into the literal for editor reference attribution. */
 export declare function visitDataTypeExpressions(initializer: string, visitor: (text: string, offset: number) => void): void;
 /** Address-free layouts are reused across distinct instances and reinstalled in source order each pass. */
 export declare class DataTypeEngine {

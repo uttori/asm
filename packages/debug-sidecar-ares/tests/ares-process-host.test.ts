@@ -2,8 +2,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { DEBUG_SIDECAR_SESSION_ENV, type DebugSubscription } from "@uttori/asm-debug-adapter";
 import test, { type ExecutionContext } from "ava";
+
+import { DEBUG_SIDECAR_SESSION_ENV, type DebugSubscription } from "#debug-adapter";
 
 import {
   ARES_RUNTIME_MANIFEST_VERSION,

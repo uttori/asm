@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS } from "#assets/limits";
 
 import type { AssetSourceAdapter, AssetSourceHost, AssetStructureCodec } from "./contracts.js";
 import { cleanupAssetInterchange, recoverAssetInterchange } from "./maintenance.js";

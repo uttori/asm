@@ -1,6 +1,14 @@
+import {
+  DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH,
+  DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS,
+} from "./defaults.js";
+export {
+  DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH,
+  DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS,
+} from "./defaults.js";
 import { createHash } from "node:crypto";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { EvidencePool } from "../model/evidence-pool.js";
 import { matchesResearchMapping, type ResearchMapping } from "../model/research-mapping.js";
@@ -153,12 +161,6 @@ export interface StaticTargetOverride {
   /** Evidence identifiers justifying this override. */
   readonly evidence: readonly string[];
 }
-
-/** Default work-item budget when `analyzeStaticControlFlow` omits `maxWorkItems`. */
-export const DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS = 1_000_000;
-
-/** Default call-context depth when `analyzeStaticControlFlow` omits `maxCallDepth`. */
-export const DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH = 16;
 
 /**
  * Deterministic worklist caps.

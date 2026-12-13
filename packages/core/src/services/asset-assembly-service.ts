@@ -379,12 +379,16 @@ export class AssetAssemblyService {
     const fields = this.lastEmission?.fields;
     // Layout stages need only the cached length and must not resolve a forward operand.
     if (!session.canEmitBytes || !fields?.length) {
-      for (const byte of bytes) {session.write1(byte);}
+      for (const byte of bytes) {
+        session.write1(byte);
+      }
       return;
     }
     const overrides = fields.flatMap<PreparedAssetBinding>(
       ({ reference, offset, scalar, binding }) => {
-        if (!scalar || !binding) {return [];}
+        if (!scalar || !binding) {
+          return [];
+        }
         const signBit = 2 ** (8 * scalar.width - 1);
         const minimum = scalar.signed ? -signBit : 0;
         const maximum = scalar.signed ? signBit - 1 : signBit * 2 - 1;
@@ -412,7 +416,9 @@ export class AssetAssemblyService {
     }
     let cursor = 0;
     for (const override of overrides) {
-      while (cursor < override.offset) {session.write1(bytes[cursor++]);}
+      while (cursor < override.offset) {
+        session.write1(bytes[cursor++]);
+      }
       if ("expression" in override) {
         session.writeRelocation(override.expression, override.encoding);
       } else {
@@ -424,7 +430,9 @@ export class AssetAssemblyService {
       }
       cursor += override.encoding.width;
     }
-    while (cursor < bytes.length) {session.write1(bytes[cursor++]);}
+    while (cursor < bytes.length) {
+      session.write1(bytes[cursor++]);
+    }
   }
 
   /**

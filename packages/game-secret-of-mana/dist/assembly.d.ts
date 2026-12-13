@@ -1,7 +1,7 @@
-export { readBossNativeReference } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
-import type { AssetInput, AssetOutput } from "@uttori/asm-assets";
+export { readBossNativeReference } from "#assets/secret-of-mana/som-boss-image";
+import type { AssetInput, AssetOutput } from "#assets";
 /** Normalize authoring representations before the independent native boss codec. Builds never write source data. */
-export declare function convertBossImage(source: AssetInput, options: Readonly<Record<string, unknown>>, resources?: Readonly<Record<string, AssetInput>>, sourceCodecs?: import("@uttori/asm-assets/source-codecs").AssetSourceCodecRegistry<import("@uttori/asm-assets/indexed-document").IndexedDocument>): {
+export declare function convertBossImage(source: AssetInput, options: Readonly<Record<string, unknown>>, resources?: Readonly<Record<string, AssetInput>>, sourceCodecs?: import("#assets/source-codecs").AssetSourceCodecRegistry<import("../../assets/src/indexed-document.ts").IndexedDocument>): {
     primaryOutput: string;
     outputs: {
         graphics: {
@@ -57,7 +57,7 @@ export declare function decodeActor3bppNative(bytes: Uint8Array): number[][][];
 export declare function encodeActor3bppNative(tiles: readonly (readonly (readonly number[])[])[]): Uint8Array<ArrayBuffer>;
 /** Indexed PNGs in native tile order preserve all eight source indexes. */
 export declare const SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
-/** Read an 8×8 tile grid in row-major order within its allocated tile count. */
+/** Read an 8x8 tile grid in row-major order within its allocated tile count. */
 export declare function convertSomPacked3bpp(source: AssetInput, expectedTiles: unknown): {
     image: import("@uttori/data-tools/image/data-image-png").IndexedImage;
     bytes: Uint8Array<ArrayBuffer>;
@@ -78,7 +78,7 @@ export declare const somTitleLayout: Readonly<{
     withinBlock: "tl-bl-br-tr";
 }>;
 /** Install native SoM policy with independently registered source representations, including future editor codecs. */
-export declare function createSomAssetPlugin(sourceCodecs?: import("@uttori/asm-assets/source-codecs").AssetSourceCodecRegistry<import("@uttori/asm-assets/indexed-document").IndexedDocument>): import("@uttori/asm-core/plugin").AssemblerPlugin<unknown>;
-declare const _default: import("@uttori/asm-core/plugin").AssemblerPlugin<unknown>;
+export declare function createSomAssetPlugin(sourceCodecs?: import("#assets/source-codecs").AssetSourceCodecRegistry<import("../../assets/src/indexed-document.ts").IndexedDocument>): import("#core/plugin").AssemblerPlugin<unknown>;
+declare const _default: import("#core/plugin").AssemblerPlugin<unknown>;
 export default _default;
 //# sourceMappingURL=assembly.d.ts.map

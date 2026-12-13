@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { AddressToLineMapping } from "@uttori/asm-core";
+import type { AddressToLineMapping } from "#core";
 
 import { sourceContentHash } from "../internal/source-inputs.js";
 

@@ -3,21 +3,16 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
-import { parseCliArguments, type CliArguments } from "@uttori/asm-cli";
-import { loadAnalysisProjectSnapshot } from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
+import { loadAnalysisProjectSnapshot } from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
 
 const consumer = process.cwd();
-const executable = path.resolve(
-  path.dirname(fileURLToPath(import.meta.resolve("@uttori/asm-cli"))),
-  "../out/cli.mjs",
-);
-// Stay beneath the external consumer installation so fixture plugins resolve its real npm packages.
+const runGitTests = !process.argv.includes("--skip-git");
+// The test driver can inspect fixtures with private libraries. Its children have only the staged CLI.
+const executable = path.join(consumer, "node_modules/uttori-asm/out/cli.mjs");
 const scratch = fs.mkdtempSync(path.join(consumer, "cli paths with spaces "));
-const parsed: CliArguments = parseCliArguments(["assemble", "--", "--literal.asm", "output.sfc"]);
-assert.equal(parsed.input, "--literal.asm");
 
 /** Launch the shipped executable with literal argv, never shell interpolation. */
 const invoke = (args: string[], expected = 0): ReturnType<typeof spawnSync> => {
@@ -118,6 +113,84 @@ try {
     assert.match(String(invoke([command, "missing"], 1).stderr), /--rom is required/);
   }
 
+  // Saved built-in module names must work without packages in the project or its ancestors.
+  const raw = path.join(scratch, "raw.asm");
+  fs.writeFileSync(raw, "org $8000\nlda #$12\nsta $34\n");
+  const plugin = "65xx";
+  const options = {
+    plugins: [{ module: plugin, options: { origin: 32768 } }],
+    target: "65xx.raw",
+    architecture: "65xx.6502",
+  };
+  fs.writeFileSync(path.join(scratch, "raw.json"), JSON.stringify(options));
+  invoke([raw, "raw.bin", "--config", "raw.json"]);
+  invoke([
+    "assemble",
+    raw,
+    "flags.bin",
+    "--plugin",
+    plugin,
+    "--target",
+    options.target,
+    "--architecture",
+    options.architecture,
+    "--plugin-option",
+    plugin + ":origin=32768",
+  ]);
+  for (const file of ["raw.bin", "flags.bin"]) {
+    assert.equal(fs.readFileSync(path.join(scratch, file)).toString("hex"), "a9128534");
+  }
+  assert.match(
+    String(invoke([raw, "--plugin", "missing-plugin"], 1).stderr),
+    /PLUGIN_MODULE_NOT_FOUND/,
+  );
+  fs.writeFileSync(path.join(scratch, "example.asm"), "org 0\nmark\nbyte\n");
+  invoke(["example.asm", "example.bin", "--plugin", "../example.mjs", "--target", "example.raw"]);
+  assert.deepEqual([...fs.readFileSync(path.join(scratch, "example.bin"))], [0x42]);
+
+  // A third-party package belongs to the project. It must resolve from the configuration
+  // directory even when the CLI and the working directory are both elsewhere.
+  const projectPlugins = path.join(scratch, "configured", "node_modules", "example-plugin");
+  fs.mkdirSync(projectPlugins, { recursive: true });
+  fs.copyFileSync(path.join(consumer, "example.mjs"), path.join(projectPlugins, "entry.mjs"));
+  fs.writeFileSync(
+    path.join(projectPlugins, "package.json"),
+    JSON.stringify({
+      name: "example-plugin",
+      exports: { import: "./entry.mjs" },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(scratch, "configured", "plugins.json"),
+    JSON.stringify({
+      plugins: [{ module: "example-plugin", options: { byte: 67 } }],
+      target: "example.raw",
+    }),
+  );
+  invoke(["example.asm", "configured.bin", "--config", "configured/plugins.json"]);
+  assert.deepEqual([...fs.readFileSync(path.join(scratch, "configured.bin"))], [0x43]);
+
+  if (runGitTests) {
+    // Compare the native source host and the bare assembler on the same generated iNES project.
+    const nes = Buffer.alloc(16 + 16384 + 8192);
+    nes.set([0x4e, 0x45, 0x53, 0x1a, 1, 1]);
+    nes.set([0xa9, 1, 0x8d, 0, 0x20, 0x60], 16);
+    for (const vector of [0x3ffa, 0x3ffc, 0x3ffe]) {
+      nes.writeUInt16LE(0x8000, 16 + vector);
+    }
+    fs.writeFileSync(path.join(scratch, "fixture.nes"), nes);
+    invoke(["source", "init", "nes-project", "fixture.nes"]);
+    const nesBuild = JSON.parse(String(invoke(["source", "build", "nes-project"]).stdout));
+    assert.deepEqual(fs.readFileSync(nesBuild.outputFile), nes);
+    invoke([
+      "nes-project/source/main.asm",
+      "direct.nes",
+      "--config",
+      "nes-project/source/uttori-asm.config.json",
+    ]);
+    assert.deepEqual(fs.readFileSync(path.join(scratch, "direct.nes")), nes);
+  }
+
   const source = path.join(scratch, "main file.asm");
   const sourceText = "norom\norg $000000\ndb $42\n";
   fs.writeFileSync(source, sourceText);
@@ -186,12 +259,33 @@ try {
       "--max-work-items=100",
       "--max-call-depth=8",
     ]);
+    const trace = path.join(scratch, "trace.json");
+    fs.writeFileSync(
+      trace,
+      JSON.stringify({
+        format: "uttori-asm-instruction-trace",
+        schemaVersion: 1,
+        architecture: "snes.65816",
+        addressSpace: "snes.cpu",
+        romContentSha256: created.manifest.rom.contentSha256,
+        producer: { id: "cli-test", revision: "fixture" },
+        chunks: [
+          { sequenceStart: 1, addresses: [0x808000, 0x808001], droppedEvents: 0, active: false },
+        ],
+      }),
+    );
+    invoke(["evidence-import", project, "--rom", rom, "--instruction-trace", trace]);
+    // The remaining checks for this ROM initialize a repository and merge source edits.
+    if (!runGitTests) {
+      continue;
+    }
     const analyzed = loadAnalysisProjectSnapshot(project);
     invoke(["source", "init", exported, rom, "--mapper", "lorom"]);
     const build = JSON.parse(String(invoke(["source", "build", exported]).stdout));
     assert.deepEqual(fs.readFileSync(build.outputFile), fs.readFileSync(rom).subarray(headerSize));
     const entry = path.join(exported, "source/main.asm");
     fs.appendFileSync(entry, "; keep my local edit\n");
+    const editedEntry = fs.readFileSync(entry);
     // Regeneration is deterministic: unchanged inputs reproduce the accepted generation, and
     // applying it again leaves both HEAD and the uncommitted edit untouched.
     const reproduced = JSON.parse(String(invoke(["source", "prepare", exported]).stdout));
@@ -199,7 +293,7 @@ try {
     const initialHead = (await sourceGit(exported, ["rev-parse", "HEAD"])).stdout.toString();
     invoke(["source", "apply", exported, reproduced.generation.commit]);
     assert.equal((await sourceGit(exported, ["rev-parse", "HEAD"])).stdout.toString(), initialHead);
-    assert.ok(fs.readFileSync(entry, "utf8").endsWith("; keep my local edit\n"));
+    assert.deepEqual(fs.readFileSync(entry), editedEntry);
     // A committed research label changes the generation; Apply integrates the previewed edit.
     const projectId = JSON.parse(
       fs.readFileSync(path.join(exported, ".uttori/project.json"), "utf8"),
@@ -242,7 +336,8 @@ try {
     invoke(["source", "apply", exported, prepared.generation.commit]);
     const applied = JSON.parse(String(invoke(["source", "status", exported]).stdout));
     assert.equal(applied.phase, "verified");
-    assert.ok(fs.readFileSync(entry, "utf8").endsWith("; keep my local edit\n"));
+    // A real merge can check out the preserved edit with CRLF when core.autocrlf is enabled.
+    assert.match(fs.readFileSync(entry, "utf8"), /; keep my local edit\r?\n$/);
     assert.equal((await sourceGit(exported, ["status", "--porcelain"])).stdout.toString(), "");
     assert.match(
       fs.readFileSync(path.join(exported, "source/banks/bank-000.asm"), "utf8"),
@@ -279,12 +374,12 @@ try {
 
   // Both session and plugin disposal fail. runCli must still attempt plugin cleanup and return 1.
   const cleanupSource = path.join(scratch, "cleanup.asm");
-  fs.writeFileSync(cleanupSource, "org 0\nemit\n");
+  fs.writeFileSync(cleanupSource, "org 0\ntypedmark 1\n");
   const failingPlugin = path.join(scratch, "cleanup-plugin.mjs");
   fs.writeFileSync(
     failingPlugin,
     `
-    import base from ${JSON.stringify(new URL("./contract-plugin.mjs", import.meta.url).href)};
+    import base from ${JSON.stringify(pathToFileURL(path.join(consumer, "contract-plugin.mjs")).href)};
     export default { ...base, async activate(context) {
       const owned = await base.activate({ ...context, registerLifecycle(contribution) {
         context.registerLifecycle({ ...contribution, create(host) {
@@ -297,45 +392,23 @@ try {
     }};
   `,
   );
-  const api = spawnSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      `
-    import assert from "node:assert/strict";
-    import { runCli } from "@uttori/asm-cli";
-    const previous = process.exitCode;
-    const result = await runCli(process.argv.slice(1));
-    assert.equal(result, 1);
-    assert.equal(process.exitCode, previous);
-    console.log("API_RETURNED_FAILURE");
-  `,
-      cleanupSource,
-      output,
-      "--plugin",
-      failingPlugin,
-      "--target",
-      "consumer.target",
-    ],
-    { cwd: scratch, encoding: "utf8", timeout: 30_000 },
+  const cleanup = invoke(
+    [cleanupSource, output, "--plugin", failingPlugin, "--target", "consumer.target"],
+    1,
   );
-  assert.equal(api.status, 0, `${api.stderr}\n${api.stdout}`);
-  assert.match(api.stderr, /SESSION_CLEANUP_ATTEMPTED/);
-  assert.match(api.stderr, /PLUGIN_CLEANUP_ATTEMPTED/);
-  assert.match(api.stdout, /Success: Output written/);
-  assert.match(api.stdout, /API_RETURNED_FAILURE/);
+  assert.match(String(cleanup.stderr), /SESSION_CLEANUP_ATTEMPTED/);
+  assert.match(String(cleanup.stderr), /PLUGIN_CLEANUP_ATTEMPTED/);
+  assert.match(String(cleanup.stdout), /Success: Output written/);
   assert.deepEqual([...fs.readFileSync(output)], [1]);
 
   const waitingPlugin = path.join(scratch, "waiting-plugin.mjs");
   fs.writeFileSync(
     waitingPlugin,
     `
-    import plugin from "@uttori/asm-plugin-snes";
     console.log("CLI_TEST_READY");
     setInterval(() => {}, 1000);
     await new Promise(() => {});
-    export default plugin;
+    export default {};
   `,
   );
   fs.writeFileSync(output, "before interruption");

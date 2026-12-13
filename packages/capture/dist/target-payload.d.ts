@@ -149,8 +149,10 @@ export type CaptureTargetPayload = {
     /** Validated CPU and mapper snapshot for the NES profile. */
     readonly state: Readonly<NesInstructionState>;
 };
-/** Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
- * and the session-local fill generation, with zero reserved for cache contents predating capture. */
+/**
+ * Cache page and byte-addressed fill base at dispatch. Each byte carries its ROM offset (or 0xffffffff)
+ * and the session-local fill generation, with zero reserved for cache contents predating capture.
+ */
 export type Cx4InstructionState = Readonly<Record<"cachePage" | "fillBase" | "p" | "flags" | "origin0" | "origin1" | "generation0" | "generation1", number>>;
 /** Registers at dispatch plus one physical origin and session-local ARAM write generation per fetch slot. */
 export type Spc700InstructionState = Readonly<Record<"a" | "x" | "y" | "s" | "psw" | "ipl" | `origin${0 | 1 | 2}` | `generation${0 | 1 | 2}`, number>>;

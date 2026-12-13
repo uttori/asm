@@ -1,2 +1,2 @@
 /** Compatibility name; source generation and research share one bounded Git blob reader. */
-export { readSourceBlobs as readGenerationBlobs } from "@uttori/asm-disassembler/source-project";
+export { readSourceBlobs as readGenerationBlobs } from "#disassembler/source-project";

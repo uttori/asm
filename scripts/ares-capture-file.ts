@@ -1,5 +1,4 @@
-import { exportCaptureJson, recoverCaptureFile } from "@uttori/asm-capture";
-
+import { exportCaptureJson, recoverCaptureFile } from "#capture";
 
 const [operation, file, destination] = process.argv.slice(2);
 if (!file || !["inspect", "export"].includes(operation)) {

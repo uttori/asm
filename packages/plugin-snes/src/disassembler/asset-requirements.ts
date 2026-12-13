@@ -1,4 +1,4 @@
-import { parseAssetCall, type AddressToLineMapping } from "@uttori/asm-core";
+import { parseAssetCall, type AddressToLineMapping } from "#core";
 
 import type { LoadedSnesStructMap } from "./struct-map.js";
 

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { createIndexedPng, readAssetPng, rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng, readAssetPng, rewriteIndexedPng } from "#assets/image";
 
 import { benchmarkStatistics } from "./benchmark-report.js";
 

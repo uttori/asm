@@ -2,11 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createRuntimeBusCaptureSource } from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
 import { build } from "esbuild";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { createRuntimeBusCaptureSource } from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
+
+import { gitTest, test } from "../../../../tests/ava-helper.js";
 import {
   captureFixtureHeader,
   writeCaptureFixture,
@@ -78,7 +79,7 @@ const bytes = Buffer.concat([
   busJsonFrame("END2", busPosition("7", "1", "complete")),
 ]);
 
-test("ACT2 bus import runs in a bounded worker and reports channel activity without source regeneration", async (t) => {
+gitTest("ACT2 bus import runs in a bounded worker and reports channel activity without source regeneration", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-bus-worker-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   const file = path.join(root, "bus.act2");

@@ -190,17 +190,19 @@ await build({
   logLevel: "info",
 });
 
-// Analysis runs in a sibling worker so protocol requests can use the last complete snapshot.
-await build({
-  entryPoints: [path.resolve(here, "../language-server/src/index-worker.ts")],
-  outfile: path.join(here, "server/index-worker.mjs"),
-  bundle: true,
-  conditions: ["uttori-source"],
-  platform: "node",
-  format: "esm",
-  target: editorRuntime,
-  banner: {
-    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
-  },
-  logLevel: "info",
-});
+// Keep indexing and assembly off the protocol thread in both shipped runtimes.
+for (const name of ["index-worker", "build-worker"]) {
+  await build({
+    entryPoints: [path.resolve(here, `../language-server/src/${name}.ts`)],
+    outfile: path.join(here, `server/${name}.mjs`),
+    bundle: true,
+    conditions: ["uttori-source"],
+    platform: "node",
+    format: "esm",
+    target: editorRuntime,
+    banner: {
+      js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+    },
+    logLevel: "info",
+  });
+}

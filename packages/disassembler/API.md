@@ -31,7 +31,7 @@ back. Prepare asynchronous inputs first. Calls cannot nest transactions or outli
 `false` selects a deferred read snapshot, not an enforced read-only connection. Long-lived readers
 can retain WAL pages. Lock contention waits up to five seconds before SQLite reports failure.
 
-Advanced `SqliteAnalysisStore` exports from `@uttori/asm-disassembler/storage` remain public for
+Advanced `SqliteAnalysisStore` exports from `#disassembler/storage` remain public for
 bounded queries and host integrations.
 Opening validates the physical format, not all records. Raw table replacement requires an active
 transaction but does not perform semantic validation or publish a revision/pointer automatically.
@@ -90,7 +90,7 @@ Complete runtime arrays retain their semantic shape and sort by ID. Streaming co
 depend on physical row order.
 
 Use the store APIs, which register all codecs and own cache lifetime. Low-level Node SQLite readers
-must call `registerRuntimeHistory(database)` from `@uttori/asm-disassembler/storage` before preparing runtime views and call its returned cache
+must call `registerRuntimeHistory(database)` from `#disassembler/storage` before preparing runtime views and call its returned cache
 reset at transaction boundaries. Query the `runtime` view with `analysis_json(payload)` for semantic
 JSON; raw SQLite JSON functions cannot decode UAR/1. `runtime_fact_locations` exposes coordinate-only
 queries without reading or decompressing history payloads. Only SQLite storage format 4 is supported.
@@ -272,11 +272,11 @@ generation commits, verify their payload and original-ROM equality, then integra
 three-way merges. `sourceContentHash()` and byte-comparison helpers support verification; target
 plugins render assembly and perform build/layout checks. Ordinary working files remain editable.
 Git source-project services, including `openSourceProject()`, `previewSourceGeneration()` and
-`sourceGit()`, are exported from `@uttori/asm-disassembler/source-project`.
+`sourceGit()`, are exported from `#disassembler/source-project`.
 
 ## Source build conversion progress
 
-`sourceBuildCoverage()` (from `@uttori/asm-disassembler/source-project`) counts the unique original-ROM input slices still consumed from the declared raw-block directory. Repeated and relocated includes count once, unused raw blocks contribute nothing, and added ROM capacity does not change the original-ROM denominator. Instructions, structured data, headers and converted assets account for the other bytes.
+`sourceBuildCoverage()` (from `#disassembler/source-project`) counts the unique original-ROM input slices still consumed from the declared raw-block directory. Repeated and relocated includes count once, unused raw blocks contribute nothing, and added ROM capacity does not change the original-ROM denominator. Instructions, structured data, headers and converted assets account for the other bytes.
 
 Successful source builds publish a compact `summary.json` beside the selected build receipt. Analysis Coverage reads those saved totals and verifies input freshness in the background. Source and asset drafts are marked stale. The sidebar displays build conversion progress only; Sources, runtime annotations and command-palette evidence inspection query their own bounded data when needed.
 
@@ -284,7 +284,7 @@ Successful source builds publish a compact `summary.json` beside the selected bu
 
 Analysis interval annotations retain `codecId`, `codecVersion`, JSON-safe options, and optional plugin provenance. An optional compression reference records capacity, bank, and fill policy. These declarations contain no extracted bytes and do not invoke conversion during project load. Unknown IDs remain readable. `resolveProjectNativeAssetId()` identifies known v1 `snes.asset.*` declarations for analysis display without changing the stored ID, version, or options; other versions remain unresolved.
 
-The disassembler owns ROM identity, interval classification, raw source export, and revision-checked project publication. It no longer exports a runtime asset codec, range planner, compressor, or preview registry. New source assets use [`includeAsset`](https://github.com/uttori/asm/blob/master/packages/plugin-snes/ASSET-INCLUSION.md) and standalone byte conversion uses [`@uttori/asm-assets`](https://github.com/uttori/asm/blob/master/packages/assets/README.md). Source export continues to preserve unclassified ROM bytes as raw data; a declaration does not automatically authorize an edited ROM range or reencode a cartridge stream.
+The disassembler owns ROM identity, interval classification, raw source export, and revision-checked project publication. It no longer exports a runtime asset codec, range planner, compressor, or preview registry. New source assets use [`includeAsset`](https://github.com/uttori/asm/blob/master/packages/plugin-snes/ASSET-INCLUSION.md) and standalone byte conversion uses [`#assets`](https://github.com/uttori/asm/blob/master/packages/assets/README.md). Source export continues to preserve unclassified ROM bytes as raw data; a declaration does not automatically authorize an edited ROM range or reencode a cartridge stream.
 
 For implementation ownership, schema-change steps, transaction invariants, importer rules, and test
 gates, read the [architecture guide](https://github.com/uttori/asm/blob/master/packages/disassembler/ARCHITECTURE.md) and repository
@@ -325,8 +325,8 @@ available. VACUUM remains explicit after large deletions. It does not run after 
 
 ## Implementation ownership
 
-The public entries are `@uttori/asm-disassembler`, `@uttori/asm-disassembler/storage` and
-`@uttori/asm-disassembler/source-project`. Physical source and declaration paths follow
+The public entries are `#disassembler`, `#disassembler/storage` and
+`#disassembler/source-project`. Physical source and declaration paths follow
 [the internal module boundaries](ARCHITECTURE.md#internal-module-boundaries). Project APIs own
 validation/revision-checked publication; the SQLite facade owns bounded physical queries. Source
 integrity/publication accepts explicit verified inputs. Shared evidence inspection computes provenance

@@ -8,7 +8,7 @@ import {
 } from "../src/atlas-interchange.js";
 import { indexedPngAtlasCodec } from "../src/atlas-png.js";
 
-/** A different game profile: 3×5 pixels, slot two transparency, and native index remapping. */
+/** A different game profile: 3x5 pixels, slot two transparency, and native index remapping. */
 function fixture() {
   const document: AtlasDocument = {
     width: 4,

@@ -42,6 +42,9 @@ Both streaming and native-file sinks create `<capture>.act2.context/` beside the
 
 - On a Super FX cartridge the instruction context also records `superfx.act2`. Each event carries the GSU pipeline address, consumed bytes, incoming SFR and register selectors, and the physical origin of each fetch. The companion shares the parent master-clock window. Its session, final event count and file hash are verified on import. A cartridge with an idle GSU produces an empty complete stream.
 - On a Hitachi Cx4 cartridge, the instruction context records `cx4.act2`. The 23-bit program address counts words. Each dispatch identifies the selected cache page, its byte-addressed fill base, the little-endian word, P and flags, and the physical ROM origin and fill generation of each byte. Import distinguishes refills at the same word PC. Source generation emits `arch cx4` when both bytes came from the same observed fill, are consecutive in ROM, and match the cartridge. Cache contents already present at capture start and fills from writable memory retain execution coverage with unknown ROM origin.
+- For DSP-1 and DSP-1B firmware, an S-CPU instruction context includes `dsp1-ports.bin`. Its 25-byte little-endian rows hold the master clock and instruction ordinal (8 bytes each), caller PC and effective bus address (3 bytes each), transferred byte, pre-access SR high byte, and flags (bit 0 selects SR, bit 1 indicates a write, bit 2 indicates an owning CPU instruction). The machine descriptor identifies the loaded firmware by SHA-256 and the native terminal counts the rows. Import preserves ordered port bytes within each owning instruction. For multiply command `$00` it joins the two Q15 operands and the observed result across instructions. Prepare and Preview annotate the verified cartridge caller. A partial window or interrupted exchange yields no complete multiply claim.
+- ST018 S-CPU instruction captures include `st018-ports.bin`. Each 27-byte little-endian row contains the SNES master clock and primary instruction ordinal (u64 each), PC and effective address (u32 each), transferred byte, pre-access bridge status, and flags. Bit 1 marks a write, bit 2 marks an owning S-CPU instruction, and bit 3 identifies an ARM transfer. An ARM row records the execute-stage PC and canonical latch address. Unowned host transfers have PC zero. The machine descriptor hashes the actual concatenated ARM program and data ROMs. The native terminal supplies the row count, including zero for an idle board.
+- Import retains ordered S-CPU bytes, latch status, caller and firmware identity. For stock firmware it recognizes command `$F6` when ARM dispatch at `$1C0` takes the byte and four writes at `$788` each reach a ready, CPU-owned output read. It attaches the full checksum to the final read. Empty reads, reset, overwritten latches, another consumer, and incomplete windows cannot establish a completed response. Other firmware and commands retain the observed game-side port evidence.
 - On an SA-1 cartridge, the instruction context records `sa1.act2` on `snes.sa1.bus`. Both CPUs record one resolved origin per fetched byte and their 65816 state before dispatch. The SA-1 companion also identifies the first instruction after reset, NMI and IRQ. The bank latches describe the dispatch boundary. The origins describe the individual memory reads, including reads across a mapping change.
 
 Use **Assembly: Add Capture Milestone** (`asm.trace.mark`) to pause and label a scene such
@@ -81,10 +84,6 @@ bus history, and bus archives do not establish executed instruction bytes or upd
 On a Super FX cartridge, import the primary ACT2 with its context beside it and run **Analyze** and **Prepare and Preview**. Verified cartridge instructions appear inside `arch superfx` blocks. A GSU instruction fetched from RAM or a cache byte of unknown origin remains runtime evidence. When an ALT-dependent mnemonic would assemble an extra prefix, its consumed bytes carry the decoded mnemonic as a comment. A bare CPU recording has no GSU companion.
 
 For SA-1, import the primary recording with its context, then run **Analyze** and **Prepare and Preview**. Generated source uses standard 65816 mnemonics and marks spans with `; Executed by SA-1` or `; Executed by S-CPU and SA-1`. Mutable I-RAM, BW-RAM, packed pixels, unknown fetches and instructions spanning discontiguous ROM locations remain in the runtime evidence. Existing CPU-only recordings on these boards lack the physical fetches needed to attribute execution to a particular bank.
-
-The [SA-1 test cartridge](../plugin-snes/tests/fixtures/sa1-capture.asm) exercises two bank assignments at the same PC, code copied into I-RAM, both accumulator widths and all three vectors. Set `UTTORI_ARES_SA1_ORACLE_CAPTURE` to its primary ACT2 path to run the corresponding ares live test.
-
-The remaining processors are listed in the [SNES coprocessor capture plan](SNES-COPROCESSOR-CAPTURE-PLAN.md).
 
 ## Record and import
 
@@ -199,7 +198,22 @@ and configured heap limits. Native recording remains available for later offline
 Dense captures can outpace analysis indefinitely, so the backlog limit stops analysis instead of
 allowing unbounded growth. Native allocation and filesystem buffers are outside the JavaScript heap.
 
+## Decompressor and S-DSP assets
+
+Record an S-CPU instruction capture with its default context. During `uttori-asm source import <project> <capture.act2>`, the importer checks the native event count, time window, ROM identity and stream digest. The capture's import note points to `.uttori-local/evidence/device-assets/<companion-sha256>.json`. Each report includes the source, archive, companion and native stream hashes. Paths inside the report resolve relative to that JSON file.
+
+- **S-DD1 and SPC7110.** Each observed decoder start has a logical source, headerless ROM input ranges, output count, prefix and SHA-256. S-DD1 adds its channel, requested byte count and four mapping registers. SPC7110 adds its latched table bytes and offsets when observed, mode, seek in rows and initial stride. The first host read identifies a CPU caller when observed. Paired DMA destinations count writes per channel and B-bus address. Input ranges include lookahead and may contain repeated reads. Each range identifies the exact compressed bytes by digest. Retained extracts live under `compressed/`. The project's original raw source assets still supply these bytes to the assembler.
+- **S-DSP.** Each key-on identifies a voice, source number and consumed ARAM directory pointer. Each completed BRR block consists of the observed header and four pairs of payload bytes. A complete contiguous decode from the witnessed start through the first END header produces a content-addressed `brr/<sha256>.brr`. The report records consumed end/loop pointers separately. Truncated or changing samples keep partial observations. A voice already playing at capture start becomes attributable at its next witnessed key-on. A ROM origin for a sample requires independent upload provenance.
+- **Retention.** Counts span the entire window. A report keeps the first 64 decoder starts and 64 key-ons, up to 256 input ranges per retained transfer, a 32-byte output prefix, and the first 256 complete blocks and end-pointer reads per retained voice playback. Complete BRR extraction can span one 64 KiB ARAM image even when the block list is clipped. Distinct compressed files have a combined 4 MiB budget per report. Further retained ranges still have their offsets and hashes. `unretainedOutputBytes` counts output read before a witnessed start or after the transfer-example limit. The archive and raw context can be removed after import.
+
+The optional native companion `device-assets.bin` uses 33-byte little-endian rows in capture order. Each starts with the primary master clock and instruction ordinal (u64 each), then an event kind (u8) and four u32 fields. The sealed `deviceAssetRows` count distinguishes an empty stream from an incomplete one. Earlier contexts omit both fields.
+
 ## Native tests
+
+For the SA-1 live test, set `UTTORI_ARES_SA1_ORACLE_CAPTURE` to the primary ACT2
+recording from `packages/plugin-snes/tests/fixtures/sa1-capture.asm`. The cartridge
+exercises bank switching at the same PC, code copied into I-RAM, both accumulator
+widths and all three vectors.
 
 Native capture producers live in `fixtures/external/ares`. Run `gdb-capture`, `gdb-polling`,
 `gdb-states`, and `gdb-famicom` CTest from that checkout after configuring with

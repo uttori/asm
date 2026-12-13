@@ -1,14 +1,14 @@
 import { AddressToLineMapping } from "../addressToLine.js";
 import { createDebugMap } from "../debug-map.js";
 import type { LinkExpression } from "../ir/link-expression.js";
-import type { AssemblyModule } from "../relocatable.js";
+import type { AssemblyFixup, AssemblyModule } from "../relocatable.js";
 import { allocateSections } from "./layout.js";
 import { decodeLibrary } from "./library.js";
 import { decodeObject } from "./object.js";
 import { assertLinkRecipe } from "./recipe.js";
 import { applyRelocations } from "./relocations.js";
 import { allocationKey, LinkSymbols } from "./symbols.js";
-import { LinkError, type LinkOptions, type LinkResult } from "./types.js";
+import { LinkError, type LinkAllocation, type LinkOptions, type LinkResult } from "./types.js";
 import { artifactHash, stableJson } from "./value.js";
 
 /** Link-result schema version stamped into emitted artifacts. */
@@ -37,6 +37,13 @@ export function linkObjects(options: LinkOptions): LinkResult {
       pending.push(name);
     }
   };
+  // Count external uses only in selected objects. Import declarations, recipe expressions and
+  // encoder range checks can require a symbol without adding a source reference to it.
+  const externalReferences = new Map<string, number>();
+  const reference = (name: string): void => {
+    externalReferences.set(name, (externalReferences.get(name) ?? 0) + 1);
+    request(name);
+  };
   const accept = (module: AssemblyModule): void => {
     if (module.target !== recipe.target) {
       throw new LinkError(
@@ -50,7 +57,7 @@ export function linkObjects(options: LinkOptions): LinkResult {
     moduleIds.add(module.id);
     for (const symbol of module.symbols) {
       if (symbol.value) {
-        externalNames(symbol.value, request);
+        externalNames(symbol.value, reference);
       }
       if (symbol.visibility === "import") {
         request(symbol.name);
@@ -68,7 +75,7 @@ export function linkObjects(options: LinkOptions): LinkResult {
       exports.set(symbol.name, module.id);
     }
     for (const fixup of module.fixups) {
-      externalNames(fixup.expression, request);
+      externalNames(fixup.expression, reference);
       for (const check of fixup.encoding.checks ?? []) {
         externalNames(check.expression, request);
       }
@@ -159,7 +166,7 @@ export function linkObjects(options: LinkOptions): LinkResult {
   );
   return {
     output: layout.output,
-    debugMap: linkedDebugMap(modules, symbols, layout.output, recipe.target),
+    debugMap: linkedDebugMap(modules, symbols, layout.output, recipe.target, externalReferences),
     inputSha256,
     symbols: finalSymbols,
     allocations: layout.allocations,
@@ -185,12 +192,26 @@ function externalNames(expression: LinkExpression, accept: (name: string) => voi
   }
 }
 
+/** Only final placement determines where the image lives. Uninitialized sections have no load bytes. */
+function relocationAt(allocation: LinkAllocation, offset: number) {
+  if (allocation.outputOffset === undefined || allocation.loadAddress === allocation.runAddress) {
+    return {};
+  }
+  return {
+    relocation: {
+      loadAddress: allocation.loadAddress + offset,
+      runAddress: allocation.runAddress + offset,
+    },
+  };
+}
+
 /** Build the existing debugger format entirely from object receipts, without reading source paths again. */
 function linkedDebugMap(
   modules: readonly AssemblyModule[],
   symbols: LinkSymbols,
   output: Uint8Array,
   target: string,
+  externalReferences: ReadonlyMap<string, number>,
 ): ReturnType<typeof createDebugMap> {
   const mapping = new AddressToLineMapping();
   const sourceIds = new Map<string, number>();
@@ -226,6 +247,28 @@ function linkedDebugMap(
     for (const dependency of module.dependencies) {
       sourceId(module, dependency.path);
     }
+    // Labels use the final run address and independent load offset, including for BSS and
+    // end-of-section markers where there is no byte range from which to infer either one.
+    const exported = new Set(
+      module.symbols.filter((s) => s.visibility === "export").map((s) => s.name),
+    );
+    for (const label of module.labels ?? []) {
+      const allocation = symbols.allocations.get(allocationKey(module.id, label.section))!;
+      const imported = exported.has(label.name) ? (externalReferences.get(label.name) ?? 0) : 0;
+      mapping.labels.push({
+        fileIdx: sourceId(module, label.source.file),
+        line: label.source.line,
+        name: label.name,
+        architecture: label.source.architecture,
+        addressSpace: allocation.addressSpace,
+        address: allocation.runAddress + label.offset,
+        ...relocationAt(allocation, label.offset),
+        referenceCount: label.referenceCount + imported,
+        ...(allocation.outputOffset === undefined
+          ? {}
+          : { outputOffset: allocation.outputOffset + label.offset }),
+      });
+    }
     for (const range of module.ranges) {
       const allocation = symbols.allocations.get(allocationKey(module.id, range.section))!;
       mapping.ranges.push({
@@ -235,6 +278,7 @@ function linkedDebugMap(
         addressSpace: allocation.addressSpace,
         start: allocation.runAddress + range.offset,
         end: allocation.runAddress + range.offset + range.size,
+        ...relocationAt(allocation, range.offset),
         ...(allocation.outputOffset === undefined
           ? {}
           : {
@@ -243,7 +287,7 @@ function linkedDebugMap(
             }),
       });
     }
-    const fixups = new Map<string, (typeof module.fixups)[number][]>();
+    const fixups = new Map<string, AssemblyFixup[]>();
     for (const fixup of module.fixups) {
       const entries = fixups.get(fixup.section) ?? [];
       entries.push(fixup);
@@ -316,7 +360,7 @@ function linkedDebugMap(
 
 /** Binary search keeps operand attribution bounded when a section contains many data-table relocations. */
 function instructionOperands(
-  fixups: readonly import("../relocatable.js").AssemblyFixup[],
+  fixups: readonly AssemblyFixup[],
   start: number,
   size: number,
   symbols: LinkSymbols,

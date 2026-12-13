@@ -1,4 +1,4 @@
-import { type OperandScalar, type ParsedInstructionOperands, type ParsedOperand } from "@uttori/asm-core";
+import { type OperandScalar, type ParsedInstructionOperands, type ParsedOperand } from "#core";
 /** Syntax-time policy for width inference. No instruction execution interprets source spelling. */
 export interface ExpansionPlan {
     /** Primary operand expression classified for width inference. */

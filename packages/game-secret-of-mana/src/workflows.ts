@@ -3,12 +3,12 @@ import {
   registerAssetAdapter,
   type AssetOperationOptions,
   type AssetSourceHost,
-} from "@uttori/asm-workflows/asset-interchange";
+} from "#workflows/asset-interchange";
 import {
   executeAssetSourceOperation as convert,
   createAssetSourceConversionService as create,
   type AssetSourceConversionAdapter,
-} from "@uttori/asm-workflows/asset-source";
+} from "#workflows/asset-source";
 
 import { somRoomSourceAdapter } from "./room-adapter.js";
 import { somSourceConversionAdapter } from "./source-adapter.js";

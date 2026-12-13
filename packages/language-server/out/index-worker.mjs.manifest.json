@@ -4,8 +4,8 @@
   "source": "packages/language-server/src/index-worker.ts",
   "target": "node26",
   "notices": "packages/language-server/out/index-worker.mjs.licenses.txt",
-  "sha256": "b16bcc661a521c2dc196204f35e810ce9feca868eb82131021e7e3f1e7c1f0e5",
-  "noticesSha256": "7774c2c66c32b47aed894fedd8be0b9bf464b4eab0a5e0bbe06d7af9a807d318",
+  "sha256": "ed1b8121f42983c72cb3857d8b41394bc774dab2fc7bbdd5311e167ba84ba9cf",
+  "noticesSha256": "822f90480d591d5202335a37e66e64cd2bb38c90a178166e95c3e87d4b3f6444",
   "inputs": [
     {
       "file": "node_modules/@uttori/data-tools/dist/audio/audio-wav.js",
@@ -40,10 +40,6 @@
       "sha256": "2182593c50e8822d5dbfa3a78fe68fde05106cddd7c46f9e9010a5b411904a9a"
     },
     {
-      "file": "node_modules/@uttori/data-tools/node_modules/pako/dist/pako.mjs",
-      "sha256": "1e22e9ce4302e5376e507e82425d5385c0d7d7e00485cc9c2e1870782ea4033b"
-    },
-    {
       "file": "node_modules/debug/src/browser.js",
       "sha256": "19920671f5902f64ad8ea11767fa50ea9d7a71ae0b7dff7ba5693c0075afc763"
     },
@@ -66,6 +62,10 @@
     {
       "file": "node_modules/ms/index.js",
       "sha256": "e5f0b6a946a9b2b356a28557728410717df54ea2f599edb619f9839df6b7b0e9"
+    },
+    {
+      "file": "node_modules/pako/dist/pako.mjs",
+      "sha256": "45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d"
     },
     {
       "file": "node_modules/semver/classes/comparator.js",
@@ -261,11 +261,11 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "f707128468a7652805f9500e199e907d60bafda90590ff38c6a47fbbfc767d23"
+      "sha256": "70d845658bf782d047664ebb70d46515c2d44928e6eafab6442a1ebfefba72c5"
     },
     {
-      "file": "packages/assets/node_modules/pako/dist/pako.mjs",
-      "sha256": "1e22e9ce4302e5376e507e82425d5385c0d7d7e00485cc9c2e1870782ea4033b"
+      "file": "package.json",
+      "sha256": "7e65d4f450a3afa967e078532cfa7cb324db765f612b870347424c6129da8e74"
     },
     {
       "file": "packages/assets/src/aseprite-binary.ts",
@@ -289,7 +289,7 @@
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
-      "sha256": "00aca286c388d05d890fa107befb854fa6a38500e2abb53986651338cc59aa7a"
+      "sha256": "c9bab5bb71edfc230f42f96f8f09bbb61f3aaa5eb3d5f0560f7d053ac53f9d32"
     },
     {
       "file": "packages/assets/src/data-scalar.ts",
@@ -301,7 +301,7 @@
     },
     {
       "file": "packages/assets/src/data-tagged.ts",
-      "sha256": "6b6c43b10854281167862f1f18430fd2b59aa2e14192d4caccb62c8aacea0eba"
+      "sha256": "42204fbf0f622259edf014afdea5477f48b7c1276c2e16462fbdd6575b010e4c"
     },
     {
       "file": "packages/assets/src/data-text.ts",
@@ -309,11 +309,11 @@
     },
     {
       "file": "packages/assets/src/data.ts",
-      "sha256": "77f0c5e89c4304d99cd070c269978bb6b6663cb5d4c520f411a86576d5f5d2e6"
+      "sha256": "b33d1fe961bb7c0f506dd622aa0e9963ccd743b262e8209ac1483018fef4895b"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "2c0d341eaf429111ab5a68497b054bc7b647ed3419ed1cd1148783682bbe25ca"
+      "sha256": "14ff03df37dbef6b61d36164f838d76eeb416ff55c4b9149d9251e61e48f3737"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -349,7 +349,7 @@
     },
     {
       "file": "packages/assets/src/native/wasm-binary.ts",
-      "sha256": "4d8b3470072c3574054047c2011b7b41da89fe4385fc399178970ab73d9087df"
+      "sha256": "0dc4d0b50c3ac13e42be4da4d44b3d2768b4331376f52e5daa251011999f624b"
     },
     {
       "file": "packages/assets/src/png-edit.ts",
@@ -401,31 +401,31 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-atlas.ts",
-      "sha256": "62311c72145663982eaa980ff387940fb25d908f746a86dbfb220529aad1f5be"
+      "sha256": "e6a68177c41773acba88d6dbb0e311d99c77166f67bb76e2345ec7f29255352f"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-composition.ts",
-      "sha256": "9755f1fe987c33c9a6283fbac322f16137040fc5986028e432c32268552f7dc2"
+      "sha256": "650afb9afa8c3a59da02bc758ff5a82f859705fb2fe5ec9095b1c0bac128fada"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-frame-edit.ts",
-      "sha256": "fe512a735fca9c28cd9a9e2e226f3a9229307375fd05ee572436a1cbd812a7f1"
+      "sha256": "c007de8bcd2018d025c43ba780f86892e29f3b7b46976ca71f351f151fd7a47b"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-lz.ts",
-      "sha256": "ce729f0ae98ec2806f0a9825402a2644ed40b1bc01abd46eeabbd261d62baef6"
+      "sha256": "4176eac5002a3974f8e566f1bed7b1103ef10a71651e6b829a058d60e6a14e86"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-palette-edit.ts",
-      "sha256": "8e3a93e18f85741e0b6c76420bbc7cd24d53ca7b74ba3d0ed03020e02667f4a0"
+      "sha256": "9cc749488e45d1324a1d3d4eb32e616e6a1c2ba8016e595c52746e36ad531fe0"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-assets.ts",
-      "sha256": "0af5feaf3f8933ad6a8e874882d4d97580a1de37b000fb99ed84460549da6932"
+      "sha256": "8a9d3244a718235569a35ef8862d83a9e9cd13de5e415a36c37d4c010fa12053"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-room-composition.ts",
-      "sha256": "73ecbc03381d7b9a96bb44afa8b2532cf9904b6b656e170d903fa940d64ce192"
+      "sha256": "bda5bbfca0c930f421597eb2ee243f055422948301161be30a8abe8aa932bbac"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-source.ts",
@@ -437,7 +437,7 @@
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-sprite-palettes.ts",
-      "sha256": "de7c6c1ae2c12a99f71d79d545e5cd53183f566bfee7997aee08ba7c59eecb60"
+      "sha256": "95f777ba936d948c02853ad3b5331224915fa3046d9aba75b2ed371c41f5483d"
     },
     {
       "file": "packages/assets/src/secret-of-mana/som-world-rle.ts",
@@ -445,7 +445,7 @@
     },
     {
       "file": "packages/assets/src/snes.ts",
-      "sha256": "e3d56e86aab28332411c551ed45edd663741118a9699247112201845edca9ae1"
+      "sha256": "c02f136add1855376c273a82871db3f96b9a7d7432aca44bfe9836b07f596af7"
     },
     {
       "file": "packages/assets/src/source-binding.ts",
@@ -461,7 +461,7 @@
     },
     {
       "file": "packages/assets/src/validation.ts",
-      "sha256": "1f611a1ed459aef243cc6ef05dc1ed00bc1a2e8b95f52f6de55629d31865a8ce"
+      "sha256": "b43a19af563a709d91ebf20f4ef1dcfa94387e01a8cdbe49a90db005166d7931"
     },
     {
       "file": "packages/core/src/address-width.ts",
@@ -469,7 +469,7 @@
     },
     {
       "file": "packages/core/src/addressToLine.ts",
-      "sha256": "7b3b46c912b176021b02e170dfb1fe838d0b970693f7c096e1baec71788472b1"
+      "sha256": "6ccaa3e16e0b56b43b239dea4b6b5b18033e16bcc369e9d74cbbb16c6c44d2dd"
     },
     {
       "file": "packages/core/src/architecture-registry.ts",
@@ -481,7 +481,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "39c056a478e340f5413f8260e767ef20e25234051f33d464d9741d4e000f902b"
+      "sha256": "8da4504f4a95aca96af5851803a6230d259135bb0a4c9b1dcc1c9d76c1a9c193"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -493,7 +493,7 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
+      "sha256": "8e40d9f5214f8282256226f77139e8a1c41337425380975f6d2e50d6a0c40fca"
     },
     {
       "file": "packages/core/src/decoder-types.ts",
@@ -501,7 +501,7 @@
     },
     {
       "file": "packages/core/src/diagnostics.ts",
-      "sha256": "4a90af535c66ec6683d32a9aea88d85e4a9f599719aedaa309b157811b98cc18"
+      "sha256": "a99a15d2170404c8a9a5aa3e642b7341475c99e9c8d990f1d1bb601a26b632dd"
     },
     {
       "file": "packages/core/src/directive-groups.ts",
@@ -513,7 +513,7 @@
     },
     {
       "file": "packages/core/src/directives/fill-pad.ts",
-      "sha256": "c4c0d3d44a41b7a81aaaeffd8ff1df55c245a04c095336358ab3a345d730ecf7"
+      "sha256": "e3901c28694144b764cd2fc715726ea0a9a3fecbcc14bbaeba9db369e4fe8f6a"
     },
     {
       "file": "packages/core/src/directives/flow-control.ts",
@@ -537,7 +537,7 @@
     },
     {
       "file": "packages/core/src/directives/registry.ts",
-      "sha256": "f944b86c207f3cecc51d6247e0d41ef7a1272cdcf959b3c3fa2907daefade214"
+      "sha256": "b2777898c35d231fd05e27d555bbe834c790d6b785b9c4caef32ff468f20a3b8"
     },
     {
       "file": "packages/core/src/directives/struct-binary.ts",
@@ -553,7 +553,7 @@
     },
     {
       "file": "packages/core/src/index.ts",
-      "sha256": "0e7cd6eab0c461db3eea9603d9a64c2c2b40977a2e35352a33b81303ba309057"
+      "sha256": "8585175f7cd1d84d28a2d7091922d5ef194e9763edf9d96270350e60c783ad7e"
     },
     {
       "file": "packages/core/src/internal-instrumentation.ts",
@@ -593,7 +593,7 @@
     },
     {
       "file": "packages/core/src/ir/expression-node.ts",
-      "sha256": "973e08a7e6c0e90bc3220fa8b1486c75ae6eea63e905d547ed34676de3218f49"
+      "sha256": "cf112fd76a93642ce6d55690343039faa61ae2be910daf603a4a455049ec5ae9"
     },
     {
       "file": "packages/core/src/ir/expression-occurrence.ts",
@@ -613,7 +613,7 @@
     },
     {
       "file": "packages/core/src/ir/instruction-references.ts",
-      "sha256": "0d1c106366fe977130fc3307c54eb811acda7e205bd8de2090a00ce070500012"
+      "sha256": "eaaf91a977bad002917698fb3a03071e8d113eff2d144fd02a6d54868d184146"
     },
     {
       "file": "packages/core/src/ir/link-expression.ts",
@@ -629,7 +629,7 @@
     },
     {
       "file": "packages/core/src/ir/normalized-command.ts",
-      "sha256": "200cac4c48cdd18ac625e792f257c8cd6bb7fae92e92ccf801247cf0fbd3ed16"
+      "sha256": "f7f811f71183f4078086ed6ae2139833ef466918f851923bbf93d8a9b45d0b25"
     },
     {
       "file": "packages/core/src/ir/parsed-operand.ts",
@@ -637,7 +637,7 @@
     },
     {
       "file": "packages/core/src/ir/reference-path.ts",
-      "sha256": "13c9a524b107637926378d25309c0932eb92be58cb5c53df461b888b8777800b"
+      "sha256": "6b3fa22676ce463e47a16fe0963e91b8f4667a522209d808f2370bbd7db3b96a"
     },
     {
       "file": "packages/core/src/ir/reference-plan.ts",
@@ -657,7 +657,7 @@
     },
     {
       "file": "packages/core/src/ir/source-syntax.ts",
-      "sha256": "c27a0d9fa33957ff9204bcba3100ef9924ff4e529e2083d72db519a470e17d6b"
+      "sha256": "f604320e346f624596fb372cc1365becf9f9cfda3611ade31def6af692cf00e4"
     },
     {
       "file": "packages/core/src/ir/statement-node.ts",
@@ -665,7 +665,7 @@
     },
     {
       "file": "packages/core/src/ir/syntax-codec.ts",
-      "sha256": "a057f04648b7db66c0cc6f43ab4c33e3f1a971aeaf2901f63e87759ad5dd6d3c"
+      "sha256": "816f658f885ef7766aa8258b1dbd7279b0fcc6782f0a762283c1d999cbc697a7"
     },
     {
       "file": "packages/core/src/linker.ts",
@@ -673,7 +673,7 @@
     },
     {
       "file": "packages/core/src/linker/driver.ts",
-      "sha256": "67d6f992f8481c19e774c301173b68c83b7fe68fcf7a7198a9fb0e23ff304b22"
+      "sha256": "3125ba0421a7409e74b7f46d204587dad33c523db748a8ab135bf4622df5510a"
     },
     {
       "file": "packages/core/src/linker/envelope.ts",
@@ -681,7 +681,7 @@
     },
     {
       "file": "packages/core/src/linker/layout.ts",
-      "sha256": "4a1cd12c209e3b0f4e28638e2e131184c3fb72c5ebd242ee7d41b8ca305bac41"
+      "sha256": "e03c3ed6768c47cc38560ae2fd02bfd98df8d41fe514db303aedff15fa0e0f73"
     },
     {
       "file": "packages/core/src/linker/library.ts",
@@ -709,7 +709,7 @@
     },
     {
       "file": "packages/core/src/linker/validation.ts",
-      "sha256": "6888e8ac6eacdaddf7514dd9eb6f5f1c590f4fb8c2df618e139bc5436d07ed1c"
+      "sha256": "53e3094aad5f6b6bc23475cfdff328aeef0158c1398f92743e3cde6e3e816a77"
     },
     {
       "file": "packages/core/src/linker/value.ts",
@@ -717,7 +717,7 @@
     },
     {
       "file": "packages/core/src/lsp/catalog.ts",
-      "sha256": "a46ec1a884425cccfd5996f1982e8156a70d3d483e2f5014e041f1dd0f30ef9f"
+      "sha256": "f45cf4a9636648a1ddfcab2d8ef2fdff3b5812cb40cfef3eb06450e2d5deb2bd"
     },
     {
       "file": "packages/core/src/lsp/directive-catalog.ts",
@@ -745,11 +745,11 @@
     },
     {
       "file": "packages/core/src/lsp/root-analysis-cache.ts",
-      "sha256": "4715f723c081a5691e3d4e2ba69d1110cf39144815d2f46c81d9e91d2356ce51"
+      "sha256": "b0e10c899adfb04e2f36e88644663536839521081e440cebc3b541f220c86869"
     },
     {
       "file": "packages/core/src/lsp/workspace-index.ts",
-      "sha256": "6ab2ca6b74a42660c0ea5ce08dfffb0e5144e0039f0457f4041e73446f1227dd"
+      "sha256": "410232f0bfa0c00a78503280f6aee97b7cb7471769e13e036936d70ac44ec67e"
     },
     {
       "file": "packages/core/src/mathcore.ts",
@@ -761,7 +761,7 @@
     },
     {
       "file": "packages/core/src/plugin/contracts.ts",
-      "sha256": "9c3d78c38012aeb1418de3b69f42c6657ab79377ea1bcd70620dabf766ae437f"
+      "sha256": "201a41359a22a55b62b7fcfa75ec9b84b9a9e3111f5c0c3f6fe1df4397277d23"
     },
     {
       "file": "packages/core/src/plugin/diagnostics.ts",
@@ -781,15 +781,15 @@
     },
     {
       "file": "packages/core/src/plugin/session-state.ts",
-      "sha256": "6404c695047e1ac007deb71ff97be5b9d844a503e5d14e2d3e7a740db1ffdbcb"
+      "sha256": "e9139cf9cea1ab15736f96d67612c235d88132be576079eae1f4e2d105a4eeee"
     },
     {
       "file": "packages/core/src/plugin/syntax-snapshot.ts",
-      "sha256": "aeb9c309c16016b11eb07d7646eb419edec83714965dcb9fc2a8c27b64dc3dca"
+      "sha256": "996822667d55ce7e5e943f894dcd7e2f7ee7f47fc71c8b3539484e8cec4bbc74"
     },
     {
       "file": "packages/core/src/relocatable.ts",
-      "sha256": "1da612e69b995d65808351555b3948f75919789e4b91d2e5fe1250e2aeda41da"
+      "sha256": "782536a93d7cf5ae04e65cb22eb4c490dce63076f82f836f614a072de486bfb9"
     },
     {
       "file": "packages/core/src/services/asar-module-layout.ts",
@@ -805,19 +805,19 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "e2e0aaa43c4b5150538847b4c5a351bfdeda6612c3b584e861c16cf05173bf85"
+      "sha256": "37262be8551e3d9861d06bd01d3e05a61b0a485c9f33475aa8e723c2c3348e58"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
-      "sha256": "647a8646fcad8c9ba3aa67aa4738f02945f659c729822072bae0489ae1effc5e"
+      "sha256": "634827c71a9e17ab8da000442e47d8a685060f7a438c686671cca68db987f834"
     },
     {
       "file": "packages/core/src/services/command-lowering-service.ts",
-      "sha256": "a258cf77f804c8405f9d4af839ea5269083b12ca4e14eb3c4e69d483459739f9"
+      "sha256": "c239dcda6895403441d50d8859a8fd81b6378aaa9c91366df98c7167611b4a12"
     },
     {
       "file": "packages/core/src/services/command-text-service.ts",
-      "sha256": "89bea3e3725f8f99c2f8162ffe39705f8b96b1a893406993ea12cbb6baf3f169"
+      "sha256": "db0360de7fbb467bec569ff48a77d311612e2b66714b847fbcab82d10c474c39"
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
@@ -825,7 +825,7 @@
     },
     {
       "file": "packages/core/src/services/data-type-engine.ts",
-      "sha256": "2c48db2466ea2ef4ba099ff706e1641af0d0d2381837b1d5fa1824192f8e928a"
+      "sha256": "02cfc4f7460a4081897108e57bd5f52e446f647d71a59fe4c9c4604154dc703f"
     },
     {
       "file": "packages/core/src/services/define-engine.ts",
@@ -833,7 +833,7 @@
     },
     {
       "file": "packages/core/src/services/directive-runtime-service.ts",
-      "sha256": "aeace22a5df5ac708acbcd49da96ea4efe3af47d57211c7dabd64801e0b12aa2"
+      "sha256": "9fa46e757063fb47b1d406eb01bb1b3b476d8a0b9acd7af038a6bc574a5940e5"
     },
     {
       "file": "packages/core/src/services/front-end-command-service.ts",
@@ -849,7 +849,7 @@
     },
     {
       "file": "packages/core/src/services/module-assembly.ts",
-      "sha256": "37bfe32de16125c116b1a58fd08cefe6fe39b96d679ab9bb68d2f789511df563"
+      "sha256": "e7e7d03726bf0722a27f1f2f070a26be9f179144e5315f224c40779b9f1e7e78"
     },
     {
       "file": "packages/core/src/services/module-file-provider.ts",
@@ -877,11 +877,11 @@
     },
     {
       "file": "packages/core/src/services/struct-engine.ts",
-      "sha256": "23729dc44c04bde1092814ec8af57b545f5620ae450521649a4de6db94fb7fe3"
+      "sha256": "6eefdc2822a11aec3f00dd90b09b73ae2c6761d7f8a093ffb30df3951b496578"
     },
     {
       "file": "packages/core/src/services/struct-initializer.ts",
-      "sha256": "13d668a22d5c8fb7f0f10f69bb0db437ff7b386644fe8ea4d49189ce585ecffe"
+      "sha256": "fca4a29cbff45da4a78b97b5dba6f77d04f2d3f5315c81999813a2ef83cc43b3"
     },
     {
       "file": "packages/core/src/services/struct-metadata.ts",
@@ -889,7 +889,7 @@
     },
     {
       "file": "packages/core/src/services/symbol-scope-service.ts",
-      "sha256": "efa1557edb443ad448e39c9425ed9ab8a3f6a30e2a46ef694928a83ce04e36e8"
+      "sha256": "4b0ff0255172efed357bd6ddebb54ecd4246308e811c2ace213808e7f6dad7ae"
     },
     {
       "file": "packages/core/src/services/text-encoding-engine.ts",
@@ -901,7 +901,7 @@
     },
     {
       "file": "packages/core/src/source-location.ts",
-      "sha256": "bfe665fc92249df031a8f11f614a45ab570071cd45c9be8b7be4846248268e23"
+      "sha256": "cfa70247478446e5eb307c6c67f0fb4cecf62a46610d6a1a927afc2985fe9d10"
     },
     {
       "file": "packages/core/src/source-provenance.ts",
@@ -921,91 +921,91 @@
     },
     {
       "file": "packages/game-secret-of-mana/src/assembly.ts",
-      "sha256": "f1844cc997992bd9979ac25468b21992d08af3a4ca1ba4f503b95bbd54f99b51"
+      "sha256": "b869dbfe35b07faf1b239951c884c6edb809ee21a463dfaed21f399cf5365adf"
     },
     {
       "file": "packages/game-secret-of-mana/src/boot-assembly.ts",
-      "sha256": "6faf4f71c816439b8d5dbd9e8b0b71b8f6d87a17b1a88ef2cdc5ea57599ee8c5"
+      "sha256": "8c225c9f2a056363faeb01ed3ac0f0141c8e5794f7aa27ecb0273f2184825e62"
     },
     {
       "file": "packages/game-secret-of-mana/src/boot-night-tiles.ts",
-      "sha256": "bc42fbbcdb486813b7d53fc78b4604b600a2e8599e3fbe45d3aa483b40f3da12"
+      "sha256": "584b15b51040c627800dbe9751babebaa7b310e4b24add182818533d20b6ca28"
     },
     {
       "file": "packages/game-secret-of-mana/src/boot-palette.ts",
-      "sha256": "f1ec48e5f843cc1d2989300afbeea2c9b1980fd70a6f3f0fc8fe20c4a404e9cb"
+      "sha256": "0e36190afe8d3d55b397bb36227aa9b2abe8f94ac0e48dec07196c5ca8d5f0c1"
     },
     {
       "file": "packages/game-secret-of-mana/src/boot-tilemap.ts",
-      "sha256": "3f757d64a2b3a003f99e789bbbd81c396ed019e474b1aecc5f1510ea8063a5ff"
+      "sha256": "3376e7f4990f1c0818438eef3209e76e063067a6f343368cc5b6f9bf52454c6a"
     },
     {
       "file": "packages/game-secret-of-mana/src/font.ts",
-      "sha256": "54d22408406482844aef1dbd9643cd776a8b93b6b50fe7bae0cdc44d0b17d793"
+      "sha256": "8fc196a93917fb1445e69f36b205d57ac0bcad29b1fa2811906810700cc816de"
     },
     {
       "file": "packages/game-secret-of-mana/src/title-forest.ts",
-      "sha256": "9d0f8d622e2e2dee805093bdf9783441c3fd759934fd08dba989e7e7715a9af5"
+      "sha256": "1d4b5aa8e0cc5fcb8954589e6579591abb59b53b4e7e6b54b60c68684619c118"
     },
     {
       "file": "packages/game-secret-of-mana/src/wave.ts",
-      "sha256": "cec4ce972bef1733af00a3c1715f70bb0f5ece9a8a0ea635ea8da17f5f29e599"
+      "sha256": "0d606c1e3b97410232c2549528acd833ff67ad0883c180500fc04fe3dc05c67e"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-assets.ts",
-      "sha256": "311f1aa2030ac05a6036af84d22cef36b6652291c5fa741aa86893774b9324e2"
+      "sha256": "54cc79fd45c0a94ed90da0d8bbd5d7f162cd95ea0540403490962f99f51c435e"
     },
     {
       "file": "packages/game-secret-of-mana/src/world-overview.ts",
-      "sha256": "2aedadf77838ec9041f1c17b29a11b3b68958f7b0715794848eb188f33b9bd4a"
+      "sha256": "8c10dd177c387dc041d2649585bde6f050269bff2626cdc23a09a183c64e091a"
     },
     {
       "file": "packages/language-server/esbuild.mjs",
-      "sha256": "f53ddd8308ba4ee8a6083ffdc76c80ef91f3398000315dba678e0c5bb5d14484"
+      "sha256": "3fa921ff7eb3fecbcae9f092d474dd0a402e2b934deacc1fa331480f41c1c65b"
     },
     {
       "file": "packages/language-server/src/bundled-plugins.ts",
-      "sha256": "cab4e2ecfc1fd21e9330014fb764971da96557cf8a3cb653f5fd1de0bead8b43"
+      "sha256": "5c8813f3274b4a21edb730ab8813cbec8d1b56d68f54693987412fe009838772"
     },
     {
       "file": "packages/language-server/src/index-worker.ts",
-      "sha256": "82a9f3c79984f66473837a4015a842a9052eceece4d9feb0d47d93280d64741c"
+      "sha256": "b0f9d60420c8662ecdd5bb775f830ffa54741f08c6a69bd24b8197e423e7aa76"
     },
     {
       "file": "packages/language-server/src/project-environment.ts",
-      "sha256": "d38504b3e15f296b886ce1a52d47d6ae15344c0ae7d249837a1034a4fdb0e2f5"
+      "sha256": "348ec1f342bb95bb29678282494573b82cafff48eb10865b77d27a80606d04f0"
     },
     {
       "file": "packages/plugin-65xx/src/architecture.ts",
-      "sha256": "61eecbd23ce61c03d55795c3e34e2346b4077896ab3786764eebacd620112b09"
+      "sha256": "b170d403e2f2dc48ed37a661841948973a65f8da697d456efe2178c0ae8b2961"
     },
     {
       "file": "packages/plugin-65xx/src/ca65-profile.ts",
-      "sha256": "53084dafb6fc26d49a6607b4007ad26ce69206ca7f3761550942f3f90c67f2e5"
+      "sha256": "76e6a36605aec095ffbb6e056b9bac7496ae8eef041e2bdcdbcb8e574eb6cac2"
     },
     {
       "file": "packages/plugin-65xx/src/decoder.ts",
-      "sha256": "987b65de83f54b9cca9189fe618905b85c862038f78be9b0de0c0cc4d0e0b822"
+      "sha256": "50d210746688fb0b7753ca7341d3b83c9da168e24a8878c08d9face36bc2b4b9"
     },
     {
       "file": "packages/plugin-65xx/src/directives/ca65-syntax.ts",
-      "sha256": "dbff0068c5b66a685b82373136cd062e8e69ae12d450e417ccf6ad4e71c4de9a"
+      "sha256": "e8ee951fb2d273c6000149144589ac33679a1479a2160ea5ec6f7371500ef0de"
     },
     {
       "file": "packages/plugin-65xx/src/directives/ca65.ts",
-      "sha256": "fe4e448d56bf7454695fdc81f9d469772371ae4f4c25fd10fd9087accab18d6f"
+      "sha256": "0d2dc0015ba25c426aec049cbcdf86ace883f68fb389b5854d0944ea495250fe"
     },
     {
       "file": "packages/plugin-65xx/src/index.ts",
-      "sha256": "402fd827694db3f3199a2445b53a023899e53d0c6b81a92dc9d59cd7803b1ae4"
+      "sha256": "d5777f01768dba792df46906bde74e059bef41b3a034dfa3af8e6a028ef118b0"
     },
     {
       "file": "packages/plugin-65xx/src/instructions/catalog.ts",
-      "sha256": "633083daac8fb7e17d42adda75481d666f89918e08bca49e2986bc22425133a1"
+      "sha256": "6caac5500ca43aa8e25cbb200b16b0303ec4ff6a7ad027950483b555b3a89def"
     },
     {
       "file": "packages/plugin-65xx/src/instructions/opcodes.ts",
-      "sha256": "56ec0cbd57088d72062814a26e3ebbad18bcf50db9276d51c275452a3707c74c"
+      "sha256": "5176dc7dc35b627bcb76ea681e1701dacd875978955ebe268fbf53e3c35008da"
     },
     {
       "file": "packages/plugin-65xx/src/instructions/schema.ts",
@@ -1021,11 +1021,11 @@
     },
     {
       "file": "packages/plugin-65xx/src/linker-config.ts",
-      "sha256": "ec6b8338ce9d3808525f4bb4f3a91ef01b2a58b39b09398a0e00501c73c0fb13"
+      "sha256": "6bb814619eedb358a4ef4131f17b30b2341e74c284e2374e2db23b4d2fa21202"
     },
     {
       "file": "packages/plugin-65xx/src/nes/assets.ts",
-      "sha256": "ad91336123d945c64781a8d9d1b014580b9fccc1496e99b27d8946f45e02aa59"
+      "sha256": "64ef695c1e6e784886e8c5623061fc456a438e5f555cd80a92806920a4b56ab2"
     },
     {
       "file": "packages/plugin-65xx/src/nes/cartridge.ts",
@@ -1037,99 +1037,99 @@
     },
     {
       "file": "packages/plugin-65xx/src/operands/resolution.ts",
-      "sha256": "ce047f23976b220a679eb3b68d038121aa5b1d340412188174e3e888b122d777"
+      "sha256": "de7c09aa8d8ef76fe11ca5a43139580e21934ba647cc5a4ae7466a19879e6b84"
     },
     {
       "file": "packages/plugin-65xx/src/operands/syntax.ts",
-      "sha256": "340dffddf9c51ece492b4a3291ed36f661eae949a019d7a27deb947324cbd1ad"
+      "sha256": "adce791798ce853bd80dffbd4f3105e6886b11aa54e6d44ad1670fc0dd596891"
     },
     {
       "file": "packages/plugin-65xx/src/session-state.ts",
-      "sha256": "d007d4ec0a5648e149f0e2fa7f3df9915a8e7893ca5c63100f1634871e683181"
+      "sha256": "99423c0f23f7a9545d92d8a94f5bdd5144187d118158868d28e2c6a8e60d014f"
     },
     {
       "file": "packages/plugin-65xx/src/target/link-target.ts",
-      "sha256": "be4596f713cc02bb94a19f57afff56d1c242d16545008edcc30ea534fab5d15e"
+      "sha256": "a1d7b8b9f7a309220cacbbcba799554bec4beb01555b181fc6b1b9412c12f01e"
     },
     {
       "file": "packages/plugin-65xx/src/target/nes.ts",
-      "sha256": "6baa73459b62782f898766489559dd7645f0b29e49804b40d5a5ede03c59191a"
+      "sha256": "7ae08951210f352376a174e498abc84f540ecdd3f3145357aa73dcd5ee9cbb4f"
     },
     {
       "file": "packages/plugin-65xx/src/typed-architecture.ts",
-      "sha256": "e6a055b2274ca8363e0f7cf2ce20b08dfab3f53ec7219056ee7dc4ca132b2aac"
+      "sha256": "6219dd094ce57919425339484acd4b014f8c264195482cba3d5717d1d984ac7f"
     },
     {
       "file": "packages/plugin-loader-node/src/build-configuration.ts",
-      "sha256": "1f0e4dc5ab5eaaf5cc02602d45a3ee1a8d776eb1276e4f36c94e2b6cb721f72d"
+      "sha256": "4d5eb24c01862d58d6458529c21ee9aa160e17f184b700f27e1970a58acf5db1"
     },
     {
       "file": "packages/plugin-loader-node/src/configuration.ts",
-      "sha256": "8719c43cc685c77c08ec9d90c83d5a73da07d591e5459d72a3059efd185d422f"
+      "sha256": "112e7165dcd2e59b324401627f382eb3a05a68a59cd2840f8acf823effbe9632"
     },
     {
       "file": "packages/plugin-loader-node/src/index.ts",
-      "sha256": "b289868d4aa8c9e81f9e58144510f003083cab868c501f75a77a79d0f1f581f7"
+      "sha256": "70c04018fa34c795fc4a7cedd79cb106352f81cab07f1a70b152a73c1b823a3d"
     },
     {
       "file": "packages/plugin-loader-node/src/loader.ts",
-      "sha256": "15c30041c2d55aa0c4615a12462dc8413fe34719154c198771d7e73534d4f987"
+      "sha256": "cc4d8e126a728b8cd1bf688d2a293b8adee9b50072b31f41978bf21a58175a08"
     },
     {
       "file": "packages/plugin-loader-node/src/toolchain.ts",
-      "sha256": "5ee109e31ea574b71ca230b9071a1c9dbebb1364057daf311150a6e1c8b464cd"
+      "sha256": "52de8abbb96a5c37708811109114cf9b96f9b2285619dfb900166fa9280cfa9a"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-decoder.ts",
-      "sha256": "43e4976de7923582f33f544d3d8c9a4e19092d221eec415d27c7f9b8eb557b28"
+      "sha256": "66339e00bb60092d8c9720ca73d82807b7ab5de5c0e6b2e2b85ddc1771a5548d"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-resolution.ts",
-      "sha256": "43e5ef57759733dd97a12e16ebdd57a04b9840654ede44354a182c7c82561a2b"
+      "sha256": "8eaab4cedb53c98fcabcee7e5ce2769f1d8a23f381e1561a0db0e97dbc80c053"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-spec.ts",
-      "sha256": "6d90570526e42352af3e377a6cac84dd8a87a4af58e6da606e6ffd841a44a9ef"
+      "sha256": "8263bc57d0d106d46199d40583ea23b0504620c13e0a77a81cf79a39bb74e2fc"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816-syntax.ts",
-      "sha256": "57e4a491ff724645dbad47ec49d0d34f6c3bcca2505bb71f5f4762ae09c84976"
+      "sha256": "85b89f96a008a95c4468dd39388cae9559ca8cd55d7ca29f74ec7407c5dc4433"
     },
     {
       "file": "packages/plugin-snes/src/architectures/65816.ts",
-      "sha256": "c50090108a96de4de18cde0f8e24221626de37bcc1db96178ba3749723797ccc"
+      "sha256": "b2902b26af8f72ba01d3d2fbd7530efa58ee06653844d7ab277a7f4067710126"
     },
     {
       "file": "packages/plugin-snes/src/architectures/cx4.ts",
-      "sha256": "2765a5f3c1f8460a29a3cb6ff1f003dc906ba487100a51d4d9d0ffb2b5c6805d"
+      "sha256": "0b6b2fed62302772f3271df9b5a0f1c86ac83aa444f67a6b21282e077041f3b3"
     },
     {
       "file": "packages/plugin-snes/src/architectures/operand-plans.ts",
-      "sha256": "9fd320014a6449d3398bf3feb1568c4eeac5332861fe14a5a644ef6ab4dc6731"
+      "sha256": "b2f6b9154c48c395d99c9bfbe10938ba94940cf3d4e0cfe9e7159166003e752e"
     },
     {
       "file": "packages/plugin-snes/src/architectures/operand-values.ts",
-      "sha256": "c88a637e8252ea7c2321e8593904fbdd80ef96828f402c4dda000bf7c30366bd"
+      "sha256": "6bd88c8b5be5e470fd58add8ebfe1a597c93a36b19a47429e2073d79027fdd55"
     },
     {
       "file": "packages/plugin-snes/src/architectures/spc700-decoder.ts",
-      "sha256": "d34228386dbccc89d2985b73e64720df66eb67444acba29e98b223d7c0920810"
+      "sha256": "f41736aefb0709151ffcb33ad80f0b1eb2911a47493ac935a381d79f8a1ca792"
     },
     {
       "file": "packages/plugin-snes/src/architectures/spc700-spec.ts",
-      "sha256": "714ad7b746ed85e984669d8b0dca75f5bd8c0ce00d6011ae4a8f138676d31f0d"
+      "sha256": "20bf29094b6fd44023e7d393398fb0a83e00f1a76417f10a4ae373696b6693a2"
     },
     {
       "file": "packages/plugin-snes/src/architectures/spc700-syntax.ts",
-      "sha256": "ae35f739febe90a24f5ece0d1cdf309442506d33064661cdf3ac8c0f53ec391e"
+      "sha256": "182a2cb4bf0d8319dd666137de11ec119be3a3fa6b75364bbafef261dd21c6a0"
     },
     {
       "file": "packages/plugin-snes/src/architectures/spc700.ts",
-      "sha256": "c10ad66c2a11a8d2784644cbe9e454b45e511828a38f652d817cf1ea6e3ce5ea"
+      "sha256": "1ee59b6514d0fd8286cff9d8654e0e0c5d96ee28d505fe6028db280a7d9b5b59"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-decoder.ts",
-      "sha256": "233e941f0077385421c1a7135a8eb24cc12425bab03a2b8197e045d382cf3938"
+      "sha256": "656ed572a9f819e0b255f4c47096b8490c1c4b182ce630974177afb3927d541e"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-encodings.ts",
@@ -1137,27 +1137,27 @@
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-spec.ts",
-      "sha256": "4a2aea578127e5237509c151b767ab3000b199940c931c90e68a2b0502592089"
+      "sha256": "eb84f9a9a678d6f5b789b30238f16d8424ce13b9e2842b582b1dad5367663b58"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx-syntax.ts",
-      "sha256": "54582131ca0f218061d62b45a90256aa69a8bcaa1083158240141a1f3ada43e6"
+      "sha256": "e3b0765f604c60e5906474670980d0fef3b62cb970aaa75ab676986bc8eda024"
     },
     {
       "file": "packages/plugin-snes/src/architectures/superfx.ts",
-      "sha256": "46c0e0e3db998a1c332ee7757aab6dc307f025d933b94cb30314e20aa48febbc"
+      "sha256": "043492c81d14337edf013da97fe66053922afc0ee99f4bdd1934292269669d80"
     },
     {
       "file": "packages/plugin-snes/src/architectures/typed-65816.ts",
-      "sha256": "d92300f496e9d2a50559de25fb45f9cb6c2da43df11ef5f1063407dfbd9f9216"
+      "sha256": "db2f16bcc1350c0274dad0208e4fa67d23c2178160cad02485a7ed4c0ee27d63"
     },
     {
       "file": "packages/plugin-snes/src/architectures/typed-spc700.ts",
-      "sha256": "6102df644e32de74c09cba24abd4fe65251361ea332e958fe3ab141c67160d81"
+      "sha256": "009b511966f7bbc19b83aeca24b962ea0f1dc176f29a3afbe7249e97407dbad8"
     },
     {
       "file": "packages/plugin-snes/src/architectures/typed-superfx.ts",
-      "sha256": "df2786b2807a197fa321dbd18e5801b770214a54267333917ccb055e7a3bd164"
+      "sha256": "fbad8245b5cefe7d90eb8ee8076b1b540897c4295c161eaf43a19295bceb18f4"
     },
     {
       "file": "packages/plugin-snes/src/asar/compatibility.ts",
@@ -1165,15 +1165,19 @@
     },
     {
       "file": "packages/plugin-snes/src/assembler.ts",
-      "sha256": "27dc3b922da9910e453d67aa589bd9f5194368f499fb8b815b943d855524977b"
+      "sha256": "12e3a4843318d60dc883deb3dc7c1f2642d0e5245c96766833af6e949c135b2c"
     },
     {
       "file": "packages/plugin-snes/src/assets/assembly-formats.ts",
-      "sha256": "c92f6124ca5fc0f452593c7039ed9c9c7213a7877bcb95572b6e614ec94cdc61"
+      "sha256": "8f651f2e6a50027860c95ace8866632c9c42d58e0f21c1d59f7ee3076d1374d3"
+    },
+    {
+      "file": "packages/plugin-snes/src/config.ts",
+      "sha256": "525ee7bb84782272f255f801e9a9c656574d223f958b606157a6f7d180b37db0"
     },
     {
       "file": "packages/plugin-snes/src/directives/ca65-compat.ts",
-      "sha256": "78b2fc13a069c17729d2ba453e4ced3c91103032f49dfae90d24226fec728a9a"
+      "sha256": "5764bd30cc83b7c6df7d790cb2cda64202604da9759694d196f41a9a36b6f1df"
     },
     {
       "file": "packages/plugin-snes/src/directives/cpu-name.ts",
@@ -1181,23 +1185,27 @@
     },
     {
       "file": "packages/plugin-snes/src/directives/freespace.ts",
-      "sha256": "f984c48dd899ccd954a1f3dce12d7e733b006eec6f5d17d6ea5ae5e03e3a9e33"
+      "sha256": "20ea4761bd7f25d33417f686aad9104520c66f4e64ec89f3df8a9a4b31f26694"
     },
     {
       "file": "packages/plugin-snes/src/directives/layout.ts",
-      "sha256": "336d7d7ff038516aef43cc59c256520951953ae65b7db2084b3deb5a674c219c"
+      "sha256": "6b55b0b8a85ffa39bc6c35aa370cd3e0ace8d1cda89aeb97f517251d7e10398d"
     },
     {
       "file": "packages/plugin-snes/src/directives/spc.ts",
-      "sha256": "17529971b599d7017692f4b66f6466e6af13531f4453976332c16e9d9feaede9"
+      "sha256": "54cd26b67f07cdc785bf9e6358a372c90b7a5e6fc218f75a54fd883076758397"
     },
     {
       "file": "packages/plugin-snes/src/directives/syntax-parser.ts",
-      "sha256": "72a51d978bfcb88b771bc728ba1b5f7c2badbeb166a5043d17a545883a91e08a"
+      "sha256": "a89e8ff9cb76d940ef64cd3fe04f481d54a7605bd024a51dbb64ffc6eb9b28c2"
     },
     {
       "file": "packages/plugin-snes/src/directives/syntax.ts",
-      "sha256": "f151493aee7394a80a7b125b838d0c1e8149ca0058837f689a9f9ac3cb7d2cf2"
+      "sha256": "484708cfddfa020fff63b0287e35c6fbfcdc0af676c8ee020b84e88b71a5abb9"
+    },
+    {
+      "file": "packages/plugin-snes/src/disassembler/spc700-hardware-registers.ts",
+      "sha256": "5233570c277344de246d4343ea1359d1c9640de4bf5604573e25f2750a2e7644"
     },
     {
       "file": "packages/plugin-snes/src/index.ts",
@@ -1205,11 +1213,11 @@
     },
     {
       "file": "packages/plugin-snes/src/services/spc-runtime.ts",
-      "sha256": "173b469bd529c029b164d7b2250acce1c7df77d4bda66f06fdf9caa8f625b0e4"
+      "sha256": "6cb51ae967a7627fa09cdca9db23561a9d978d7bf86a1ed51dc73826219b8f8a"
     },
     {
       "file": "packages/plugin-snes/src/session-state.ts",
-      "sha256": "468e45eee4a1f0b563c21fd36c0e892aec6afc15c6ce241435d6c3d348b3c282"
+      "sha256": "65755356e89e8289632ec1e6e9a997ea64744268842a35628346fa1dd12380bd"
     },
     {
       "file": "packages/plugin-snes/src/target/address-space.ts",
@@ -1217,15 +1225,19 @@
     },
     {
       "file": "packages/plugin-snes/src/target/link-target.ts",
-      "sha256": "1c80425789c1d0ec129e9d0f7e0385a336ee8213505df9fb7077312ed19e049d"
+      "sha256": "4a8e796ef826aa88decbe1d9d66abce4ba8a30dfb298f8d584e20f43ea454f77"
     },
     {
       "file": "packages/plugin-snes/src/tooling/directive-catalog.ts",
-      "sha256": "5db161ce6de2e2cceb80ca406c69fec029ef981168ae489387fc5b243dda1671"
+      "sha256": "e1da71f91198e0058f3b9f367e8437a4d318fadeac75c4af7e0598f0101d9684"
     },
     {
       "file": "packages/plugin-snes/src/tooling/instruction-catalog.ts",
-      "sha256": "00928a6f645a8b378924101c30630a899c8ddb54920f22262d4be574c20d5d9a"
+      "sha256": "876e63ff642fd1c6d3af7d0add2a038eb5e02b13a1e8dd4bda6d01fec50030b1"
+    },
+    {
+      "file": "packages/plugin-snes/src/tooling/operand-docs.ts",
+      "sha256": "ca6eb474b5a2edb2d91f202533fc0728110863a7fb761073acdcf73b7715dd7f"
     },
     {
       "file": "scripts/bundle-notices.mjs",
@@ -1233,7 +1245,11 @@
     },
     {
       "file": "scripts/runtime-bundles.mjs",
-      "sha256": "1b47a5860356045fdbed9b4a92591094f0d4e6c88e5ad9a7c0e5f1b70f703132"
+      "sha256": "be6c34126b06963dde7fc70f8628fb4e54bf78babdc70bbdb9ce3bfab15eb1bf"
+    },
+    {
+      "file": "tsconfig.editor-paths.json",
+      "sha256": "de11941a3c914107bd2be71b203634ac1c0b7f1a8f6d98b99014cd8817fb1ad5"
     }
   ]
 }

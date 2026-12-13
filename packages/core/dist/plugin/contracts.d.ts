@@ -128,6 +128,8 @@ export interface ArchitectureContribution {
     instructionSpecifications?: readonly ArchitectureInstructionSpecification[];
     /** Editor descriptors returned by the tooling catalog for targets listing this architecture. */
     instructions: readonly InstructionDescriptor[];
+    /** Optional Markdown for a zero-based operand of the uppercase catalog mnemonic. Use only unbound syntax. */
+    describeOperand?(mnemonic: string, syntax: import("../ir/parsed-operand.js").ParsedInstructionOperands, index: number): string | undefined;
 }
 /** Factory metadata and state. Evaluation and emission are borrowed only during typed instruction dispatch. */
 export interface ArchitectureFactoryContext {

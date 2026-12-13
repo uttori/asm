@@ -1,4 +1,4 @@
-import type { IntervalAnnotation } from "@uttori/asm-disassembler";
+import type { IntervalAnnotation } from "#disassembler";
 import type { NesCartridge } from "./cartridge.js";
 /** A qualified declaration projected into the headerless original-image coordinate system. */
 export interface NesSourceDataRange {

@@ -1,8 +1,9 @@
 import { open, lstat } from "node:fs/promises";
 
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 
 import { verifyRuntimeCaptureCompanion } from "./capture-companion.js";
+import { openCartridgePorts } from "./cartridge-ports.js";
 import {
   createRuntimeTraceFileSource,
   DEFAULT_RUNTIME_TRACE_MAX_BYTES,
@@ -48,7 +49,7 @@ export const createRuntimeCaptureSource = async (
     return createRuntimeTraceFileSource(file, options);
   }
   const { isInstructionCaptureScope, readCaptureFileHeader, recoverCaptureFile } =
-    await import("@uttori/asm-capture");
+    await import("#capture");
   const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
   const header = await readCaptureFileHeader(file, limits);
   if (!isInstructionCaptureScope(header.scope)) {
@@ -76,61 +77,76 @@ export const createRuntimeCaptureSource = async (
       if (!before.isFile() || before.isSymbolicLink()) {
         throw new Error("Capture must be a regular file.");
       }
-      const result = await recoverCaptureFile(
-        file,
-        (chunk) => {
-          // Recheck during consumption in case the path was replaced after reading its header.
-          if (!("instructions" in chunk) || chunk.scope !== header.scope) {
-            throw new Error("Capture scope changed during instruction import.");
-          }
-          // Project sequence numbers are safe JS integers even though ACT2 stores exact u64s.
-          // Reject before narrowing. Never silently round an otherwise valid archive position.
-          if (BigInt(chunk.through) >= BigInt(Number.MAX_SAFE_INTEGER)) {
-            throw new Error("Trace sequence exceeds the project index's safe integer range.");
-          }
-          accept({
-            sequenceStart: Number(chunk.first),
-            addresses: chunk.instructions.map((instruction) => instruction.address),
-            details: chunk.instructions.map((instruction) => instruction.detail),
-            droppedEvents: 0,
-            // Match legacy JSON normalization. Publication still requires a validated terminal
-            // or, with explicit recovery, a validated checkpointed prefix.
-            active: false,
-          });
-        },
-        limits,
-      );
-      const after = await lstat(file, { bigint: true });
-      if (
-        before.dev !== after.dev ||
-        before.ino !== after.ino ||
-        before.size !== after.size ||
-        before.mtimeNs !== after.mtimeNs ||
-        before.ctimeNs !== after.ctimeNs
-      ) {
-        throw new Error("Capture archive changed while importing.");
-      }
-      if (
-        !result.complete &&
-        (!options.recoverPartial ||
-          result.reasonCode !== "truncated" ||
-          result.eventThrough === "0")
-      ) {
-        throw new Error(`Capture archive is incomplete: ${result.reason}`);
-      }
-      if (!canonicalEquals(result.header, header)) {
-        throw new Error("Capture archive identity changed while importing.");
-      }
-      if (result.complete) {
-        await verifyRuntimeCaptureCompanion(file, result, options.signal);
-      } else {
-        // Recovery accepts only ACK-backed chunks from an unchanged file. An unfinished companion
-        // has no verified end boundary and must never be presented as complete scene context.
-        recovery = {
-          chunkThrough: result.chunkThrough,
-          eventThrough: result.eventThrough,
-          reason: result.reason!,
-        };
+      // Partial recovery can publish an unsealed prefix. Only terminally bound contexts supply device evidence.
+      const checkRecovery = options.recoverPartial
+        ? async () => (await recoverCaptureFile(file, undefined, limits)).complete
+        : undefined;
+      const ports =
+        header.scope === "snes.65816.instructions"
+          ? await openCartridgePorts(file, limits.maxBytes, checkRecovery)
+          : undefined;
+      try {
+        const result = await recoverCaptureFile(
+          file,
+          (chunk) => {
+            // Recheck during consumption in case the path was replaced after reading its header.
+            if (!("instructions" in chunk) || chunk.scope !== header.scope) {
+              throw new Error("Capture scope changed during instruction import.");
+            }
+            // Project sequence numbers are safe JS integers even though ACT2 stores exact u64s.
+            // Reject before narrowing. Never silently round an otherwise valid archive position.
+            if (BigInt(chunk.through) >= BigInt(Number.MAX_SAFE_INTEGER)) {
+              throw new Error("Trace sequence exceeds the project index's safe integer range.");
+            }
+            accept({
+              sequenceStart: Number(chunk.first),
+              addresses: chunk.instructions.map((instruction) => instruction.address),
+              details:
+                ports?.project(chunk.instructions) ??
+                chunk.instructions.map((instruction) => instruction.detail),
+              droppedEvents: 0,
+              // Match legacy JSON normalization. Publication still requires a validated terminal
+              // or, with explicit recovery, a validated checkpointed prefix.
+              active: false,
+            });
+          },
+          limits,
+        );
+        const after = await lstat(file, { bigint: true });
+        if (
+          before.dev !== after.dev ||
+          before.ino !== after.ino ||
+          before.size !== after.size ||
+          before.mtimeNs !== after.mtimeNs ||
+          before.ctimeNs !== after.ctimeNs
+        ) {
+          throw new Error("Capture archive changed while importing.");
+        }
+        if (
+          !result.complete &&
+          (!options.recoverPartial ||
+            result.reasonCode !== "truncated" ||
+            result.eventThrough === "0")
+        ) {
+          throw new Error(`Capture archive is incomplete: ${result.reason}`);
+        }
+        if (!canonicalEquals(result.header, header)) {
+          throw new Error("Capture archive identity changed while importing.");
+        }
+        if (result.complete) {
+          ports?.finish();
+          await verifyRuntimeCaptureCompanion(file, result, options.signal);
+        } else {
+          // Recovery accepts only ACK-backed chunks from an unchanged file. An unfinished companion
+          // has no verified end boundary and must never be presented as complete scene context.
+          recovery = {
+            chunkThrough: result.chunkThrough,
+            eventThrough: result.eventThrough,
+            reason: result.reason!,
+          };
+        }
+      } finally {
+        ports?.close();
       }
     },
   };

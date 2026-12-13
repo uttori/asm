@@ -3,11 +3,7 @@ import { createRequire, registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-  PluginError,
-  PluginManager,
-  type PluginModuleActivationRequest,
-} from "@uttori/asm-core/plugin";
+import { PluginError, PluginManager, type PluginModuleActivationRequest } from "#core/plugin";
 
 import {
   PROJECT_CONFIG_FILENAME,
@@ -487,7 +483,17 @@ export class NodePluginLoader {
     let namespace: unknown;
     if (bundled) {
       resolvedModule = `bundled:${request.module}`;
-      namespace = { default: bundled };
+      // Resolve only requested targets. A broken built-in must never fall back to a project package.
+      try {
+        namespace = { default: typeof bundled === "function" ? await bundled() : bundled };
+      } catch (error) {
+        throw moduleLoadError(
+          request,
+          "built-in plugin could not be loaded",
+          resolvedModule,
+          error,
+        );
+      }
     } else {
       resolvedModule = await resolveExternalModule(request);
       try {

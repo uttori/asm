@@ -5,7 +5,7 @@ import { integer, unitCount } from "./validation.js";
 /** Below this size, copying across the native boundary costs more than decoding in place. */
 const NATIVE_PLANAR_MIN_BYTES = 0x4000;
 
-/** One 8×8 tile of native palette indexes, with rows in display order. */
+/** One 8x8 tile of native palette indexes, with rows in display order. */
 export type Tile = readonly (readonly number[])[];
 /** Stored planar depths, including single-plane glyph rows. Mode 7 uses byte-per-pixel storage. */
 export type PlanarDepth = 1 | 2 | 3 | 4 | 8;
@@ -60,7 +60,7 @@ const planeOffset = (depth: PlanarDepth, plane: number, row: number): number => 
   return Math.floor(plane / 2) * 16 + row * 2 + (plane % 2);
 };
 
-/** Enforce 8×8 shape and per-depth index bounds before encoding. */
+/** Enforce 8x8 shape and per-depth index bounds before encoding. */
 const validateTile = (tile: Tile, label: string, maximum: number): void => {
   if (tile.length !== 8) {
     throw new RangeError(`${label} must contain exactly 8 rows.`);
@@ -84,7 +84,7 @@ const planeOffsetTable = (depth: PlanarDepth): Uint8Array => {
   return table;
 };
 
-/** Split flat row-major tile indexes into display-order 8×8 rows. */
+/** Split flat row-major tile indexes into display-order 8x8 rows. */
 const tilesFromIndexes = (indexes: Uint8Array): Tile[] => {
   const tiles: Tile[] = [];
   for (let start = 0; start < indexes.length; start += 64) {
@@ -194,7 +194,7 @@ export function decodePlanarTiles(bytes: Uint8Array, depth: PlanarDepth): Tile[]
 
 /**
  * Encode new planar tiles without a source ROM or fixed output capacity.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @param depth Native bit planes per pixel.
  * @returns Owned planar tile bytes.
  */
@@ -214,7 +214,7 @@ export function decodeMode7Tiles(bytes: Uint8Array): Tile[] {
 
 /**
  * Encode Mode 7's row-major byte-per-pixel tiles.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @returns Owned chunky tile bytes.
  */
 export function encodeMode7Tiles(tiles: readonly Tile[]): Uint8Array {

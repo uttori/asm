@@ -4,8 +4,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { recoverCaptureFile } from "@uttori/asm-capture";
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
+import test from "ava";
+
+import { recoverCaptureFile } from "#capture";
+import { AddressToLineMapping, createDebugMap } from "#core";
 import {
   DEBUG_BACKEND_CONFORMANCE_SCENARIOS,
   DebugAdapterSession,
@@ -18,8 +20,7 @@ import {
   type DapRequest,
   type DapResponse,
   type DebugBackendConformanceFixture,
-} from "@uttori/asm-debug-adapter";
-import test from "ava";
+} from "#debug-adapter";
 
 import { AresProcessHost, parseAresRuntimeManifest } from "../src/ares-process-host.js";
 import {
@@ -50,19 +51,28 @@ sa1CaptureTest(
       const widths = new Set<number>();
       let copied = false;
       const result = await recoverCaptureFile(file, (chunk) => {
-        if (!("instructions" in chunk)) {throw new Error("Expected an instruction trace.");}
+        if (!("instructions" in chunk)) {
+          throw new Error("Expected an instruction trace.");
+        }
         for (const { address, detail } of chunk.instructions) {
           const { origin0, origin1, cxb, vectorEntry, p, e } = detail.state;
-          if (address === 0xc08000) {windows.add([origin0, origin1, cxb, ...detail.bytes].join(","));}
-          if (vectorEntry) {vectors.push([Number(vectorEntry), address]);}
+          if (address === 0xc08000) {
+            windows.add([origin0, origin1, cxb, ...detail.bytes].join(","));
+          }
+          if (vectorEntry) {
+            vectors.push([Number(vectorEntry), address]);
+          }
           if (
             address === 0x100 &&
             origin0 === 0x80000100 &&
             origin1 === 0x80000101 &&
             detail.bytes.join(",") === "169,66"
-          )
-            {copied = true;}
-          if (detail.bytes[0] === 0xa9 && e === 0) {widths.add(Number(p) & 0x20 ? 8 : 16);}
+          ) {
+            copied = true;
+          }
+          if (detail.bytes[0] === 0xa9 && e === 0) {
+            widths.add(Number(p) & 0x20 ? 8 : 16);
+          }
         }
       });
       t.true(result.complete);
@@ -96,9 +106,13 @@ spcCaptureTest("IPL hands execution to both generations at the same ARAM address
   const result = await recoverCaptureFile(
     path.join(spcOracle! + ".context", "spc700.act2"),
     (chunk) => {
-      if (!("instructions" in chunk)) throw new Error("Expected SPC700 instructions.");
+      if (!("instructions" in chunk)) {
+        throw new Error("Expected SPC700 instructions.");
+      }
       for (const { address, detail } of chunk.instructions) {
-        if (address !== 0xffc0 && address !== 0x0200) continue;
+        if (address !== 0xffc0 && address !== 0x0200) {
+          continue;
+        }
         const { origin0, origin1, generation0, generation1 } = detail.state;
         entries.push([
           address,
@@ -132,9 +146,13 @@ cx4CaptureTest(
     const result = await recoverCaptureFile(
       path.join(cx4Oracle! + ".context", "cx4.act2"),
       (chunk) => {
-        if (!("instructions" in chunk)) throw new Error("Expected Cx4 instructions.");
+        if (!("instructions" in chunk)) {
+          throw new Error("Expected Cx4 instructions.");
+        }
         for (const { address, target, detail } of chunk.instructions) {
-          if (target.codec !== "snes.cx4") throw new Error("Expected a Cx4 cache word.");
+          if (target.codec !== "snes.cx4") {
+            throw new Error("Expected a Cx4 cache word.");
+          }
           const { cachePage, fillBase, origin0, origin1, generation0, generation1 } = target.state;
           entries.push([
             address,

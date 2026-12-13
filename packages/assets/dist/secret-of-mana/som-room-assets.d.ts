@@ -118,12 +118,40 @@ export declare function somRoomSectionExtent(id: number, section: string, readWo
  * @returns Validated room.
  */
 export declare function parseRoomAsset(source: AssetInput): RoomAsset;
-/**
- * Parse a captured preview sidecar. Render still checks tileset and layout contents.
- * @param bytes JSON bytes for a `som.room.preview` document.
- * @returns Preview envelope with tileset and layout records.
- */
-export declare function parseRoomPreview(bytes: Uint8Array): RoomPreview;
+/** Split a resolved native preview into its v2 sidecar and immutable sibling resource. */
+export declare function shareRoomPreview(preview: RoomPreview, hashTilesets: RoomPreviewTilesetResolver["hashTilesets"]): {
+    preview: {
+        /** Preview sidecar discriminator. */
+        format: string;
+        /** Layout metatile grids keyed by layout id. */
+        layouts: Record<string, RoomPreviewLayout>;
+        /** Optional native display inputs. Older sidecars retain their original composite policy. */
+        display?: RoomPreviewDisplay;
+        /** Descriptive capture/initial-loader evidence; source write authority is resolved separately. */
+        provenance?: unknown;
+        version: 2;
+        tilesetsRef: string;
+    };
+    resource: {
+        path: string;
+        value: {
+            format: "som.room.preview.tilesets";
+            version: 1;
+            tilesets: Record<string, RoomPreviewTileset>;
+        };
+    };
+};
+/** Return the shared file path relative to a v2 preview, or undefined for an inline v1 preview. */
+export declare function roomPreviewTilesetsPath(bytes: Uint8Array): string | undefined;
+/** Host operations required to resolve v2 previews without a Node dependency in this parser. */
+interface RoomPreviewTilesetResolver {
+    /** Read the declared path relative to the preview sidecar in the same asset snapshot. */
+    readonly readTilesets: (path: string) => Uint8Array | undefined;
+    /** Hash the UTF-8 encoding of the compact tilesets JSON and return lowercase hex. */
+    readonly hashTilesets: (json: string) => string;
+}
+/** Parse an inline or shared preview into an owned v1 envelope for the renderer. */
+export declare function parseRoomPreview(bytes: Uint8Array, resolver?: RoomPreviewTilesetResolver): RoomPreview;
 /**
  * Repack one fixed section. Changing record counts or adding layer markers requires relocation,
  * so length changes fail instead of silently overwriting an adjacent room's records.

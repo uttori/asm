@@ -1,7 +1,22 @@
-/** Resolve the compact-record column budget from the SNES plugin's tracked render recipe. */
+/** Read the renderer option from parsed compiler JSON before applying the default column budget. */
 export function resolveStructInlineWidth(configuration, override) {
-    const plugin = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
-    const width = override === undefined ? plugin?.options?.structInlineWidth : override;
+    if (typeof configuration !== "object" || configuration === null || Array.isArray(configuration)) {
+        throw new Error("Source compiler configuration must be an object.");
+    }
+    const plugins = "plugins" in configuration ? configuration.plugins : undefined;
+    if (plugins != null && !Array.isArray(plugins)) {
+        throw new Error("Source compiler plugins must be an array.");
+    }
+    // Other plugins can carry unrelated options. Only the SNES plugin controls this renderer.
+    const entries = plugins ?? [];
+    const plugin = entries.find((entry) => typeof entry === "object" && entry !== null && "module" in entry && entry.module === "snes");
+    const options = typeof plugin === "object" && plugin !== null && "options" in plugin
+        ? plugin.options
+        : undefined;
+    const configuredWidth = typeof options === "object" && options !== null && "structInlineWidth" in options
+        ? options.structInlineWidth
+        : undefined;
+    const width = override ?? configuredWidth;
     if (width === undefined) {
         return 100;
     }

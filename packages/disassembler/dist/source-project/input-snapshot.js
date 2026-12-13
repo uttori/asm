@@ -1,4 +1,4 @@
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { sourceContentHash } from "../internal/source-inputs.js";
 import { assertSourceObjectId, assertSourcePath } from "./git.js";
 /** Historical inline input archive used by generations predating Git-backed input storage. */

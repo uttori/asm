@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { AddressSpaceDescriptor } from "@uttori/asm-disassembler";
+import type { AddressSpaceDescriptor } from "#disassembler";
 
 /** Project address-space id for the SPC700's private 64 KiB memory bus. */
 export const SPC700_ARAM_ADDRESS_SPACE = "snes.spc700.aram";

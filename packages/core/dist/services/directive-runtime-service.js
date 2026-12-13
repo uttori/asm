@@ -166,6 +166,7 @@ export class DirectiveRuntimeService {
                 estimatedItems++;
             }
             else {
+                this.host.countExpressionLabels?.(entry.expression);
                 this.writeDataExpression(statement.width, entry.expression);
             }
         }

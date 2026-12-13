@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { preprocessBlockCommands } from "@uttori/asm-core/frontend";
+import { preprocessBlockCommands } from "#core/frontend";
 import {
   sourceContentHash,
   sourceRepository,
   readSourceFileTransaction,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import type { AssetSourceDraft, AssetSourceHost } from "../asset-interchange/contracts.js";
 import { recoverAssetInterchange } from "../asset-interchange/maintenance.js";

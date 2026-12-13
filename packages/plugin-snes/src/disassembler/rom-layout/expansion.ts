@@ -45,7 +45,9 @@ export function checkSnesRomTruncation(
     throw new Error("Truncation requires a smaller power-of-two Super FX ROM of at least 64 KiB.");
   }
   // The source layout reports size errors separately, before the output can be published.
-  if (output.length !== size) {return [];}
+  if (output.length !== size) {
+    return [];
+  }
   const diagnostics: SnesLayoutDiagnostic[] = [];
   if (output[mapMode] !== original[mapMode] || output[cartridgeType] !== original[cartridgeType]) {
     diagnostics.push({

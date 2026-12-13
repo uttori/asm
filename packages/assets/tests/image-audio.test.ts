@@ -212,7 +212,7 @@ test("tile traversal and map utilities preserve logical positions", (t) => {
     ).length,
     128 * 128,
   );
-  t.throws(() => encodeMode7MapLayout([1, 2, 3, 4], 2, 2, "full"), { message: /128×128/ });
+  t.throws(() => encodeMode7MapLayout([1, 2, 3, 4], 2, 2, "full"), { message: /128x128/ });
 });
 
 test("RGB, RGBA, grayscale, transparency, external palette, and both expansion tables are exact", (t) => {

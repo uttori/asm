@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import type { ExtensionContext } from "vscode";
+import type { DebugConfigurationProvider, ExtensionContext, WorkspaceFolder } from "vscode";
 
 function isExtensionContext(value: object): value is ExtensionContext {
   return (
@@ -25,7 +25,7 @@ function isExtensionContext(value: object): value is ExtensionContext {
   );
 }
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../tests/ava-helper.js";
 
 const host = {
   trusted: true,
@@ -33,10 +33,14 @@ const host = {
     | { uri: { scheme: string; fsPath: string; toString(): string } }[]
     | undefined,
   config: {} as Record<string, unknown>,
+  activeTextEditor: undefined as { document: { uri: { scheme: string } } } | undefined,
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   executed: [] as unknown[][],
+  requests: [] as string[],
   errors: [] as string[],
   infos: [] as string[],
+  build: undefined as ((args: unknown) => Promise<unknown>) | undefined,
+  debugProvider: undefined as DebugConfigurationProvider | undefined,
   output: [] as { channel: string; level: string; message: string }[],
   shownOutput: [] as string[],
   stopped: 0,
@@ -46,7 +50,7 @@ const host = {
     start: () => Promise<void>;
     stop: () => Promise<void>;
     stops: number;
-    server: Record<"run" | "debug", { options: { env: NodeJS.ProcessEnv } }>;
+    server: Record<"run" | "debug", { args: string[]; options: { env: NodeJS.ProcessEnv } }>;
     options: { initializationOptions: { owningRoot?: string } };
   }[],
 };
@@ -165,7 +169,7 @@ registerHooks({
           export const workspace = {
             get isTrusted() { return host.trusted; },
             get workspaceFolders() { return host.folders; },
-            getWorkspaceFolder: () => host.folders?.[0],
+            getWorkspaceFolder: (uri) => uri.scheme === "file" ? host.folders?.[0] : undefined,
             getConfiguration: () => ({
               get: (key, fallback) => (key in host.config ? host.config[key] : fallback),
               update: async (key, value) => { host.config[key] = value; },
@@ -187,7 +191,7 @@ registerHooks({
             },
           };
           export const window = {
-            activeTextEditor: undefined,
+            get activeTextEditor() { return host.activeTextEditor; },
             visibleTextEditors: [],
             createOutputChannel: (name) => ({
               name,
@@ -240,7 +244,10 @@ registerHooks({
             activeDebugSession: undefined,
             onDidStartDebugSession: () => disposable(),
             onDidTerminateDebugSession: () => disposable(),
-            registerDebugConfigurationProvider: () => disposable(),
+            registerDebugConfigurationProvider: (_type, provider) => {
+              host.debugProvider = provider;
+              return { dispose() { host.debugProvider = undefined; } };
+            },
             registerDebugAdapterDescriptorFactory: () => disposable(),
             startDebugging: async () => false,
             stopDebugging: async () => {},
@@ -273,6 +280,7 @@ registerHooks({
             constructor(id,name,server,options) {
               this.options=options;this.server=server;this.stops=0;host.clients.push(this);
             }
+            isRunning() { return this.stops === 0; }
             start() { if(host.failNextStart){host.failNextStart=false;return Promise.reject(new Error("Fixture startup failure"));} return Promise.resolve(); }
             stop() {
               host.stopped += 1;this.stops++;
@@ -281,12 +289,16 @@ registerHooks({
             onNotification() { return { dispose() {} }; }
             onRequest() { return { dispose() {} }; }
             setTrace() {}
-            sendRequest() { return Promise.resolve(); }
+            sendRequest(method, args) {
+              host.requests.push(method);
+              return method === "workspace/executeCommand" && host.build
+                ? host.build(args) : Promise.resolve();
+            }
             sendNotification() { return Promise.resolve(); }
           }
           export const TransportKind = { stdio: 0 };
           export const Trace = { Off: 0, Messages: 1, Verbose: 2 };
-          export const State = { Stopped: 1, Starting: 2, Running: 3 };
+          export const State = { Stopped: 1, Running: 2, Starting: 3, StartFailed: 4 };
           export const ExecuteCommandRequest = { type: "workspace/executeCommand" };
         `,
       };
@@ -318,7 +330,7 @@ const uri = (file: string) => ({
   toString: () => `file://${file}`,
 });
 
-test.serial("startup discovery cannot replace an explicit project selection", async (t) => {
+gitTest.serial("startup discovery cannot replace an explicit project selection", async (t) => {
   const { SourceController } = await import("../src/source/controller.js");
   const { window } = await import("vscode");
   const { spriteSourceFixture } = await import("../../../tests/fixtures/sprite-source.js");
@@ -380,6 +392,141 @@ test.serial("startup discovery cannot replace an explicit project selection", as
   t.deepEqual(selections, [startup.directory, explicit.directory]);
   t.is(controller.root, explicit.directory);
 });
+
+test.serial("reload forgets a saved source root converted to standalone assembly", async (t) => {
+  const { SourceController } = await import("../src/source/controller.js");
+  const { window } = await import("vscode");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-converted-"));
+  t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(directory, ".git"));
+  fs.writeFileSync(path.join(directory, "uttori-asm.config.json"), '{"entryPoints":["main.asm"]}');
+  const updates: [string, unknown][] = [];
+  const context = {
+    subscriptions: [] as { dispose(): void }[],
+    extensionPath: directory,
+    extensionUri: uri(directory),
+    extensionMode: 1,
+    asAbsolutePath: (value: string) => path.join(directory, value),
+    workspaceState: {
+      get: (key: string, fallback?: unknown) => (key === "source.selected" ? directory : fallback),
+      update: async (key: string, value: unknown) => {
+        updates.push([key, value]);
+      },
+    },
+    globalState: { get: (_key: string, fallback?: unknown) => fallback, update: async () => {} },
+  };
+  if (!isExtensionContext(context)) {
+    throw new Error("extension context stub");
+  }
+  host.folders = [{ uri: uri(directory) }];
+  host.errors = [];
+  const controller = new SourceController(
+    context,
+    window.createOutputChannel("Reload", { log: true }),
+  );
+  t.teardown(() => {
+    controller.dispose();
+    host.folders = undefined;
+  });
+  // Allow automatic discovery and any queued notification to finish before testing manual selection.
+  await new Promise((resolve) => setImmediate(resolve));
+  t.deepEqual(host.errors, []);
+  t.deepEqual(updates, [["source.selected", undefined]]);
+  t.is(controller.root, undefined);
+  await t.throwsAsync(controller.select(directory), {
+    message: "This folder has no .uttori/project.json source project.",
+  });
+});
+
+gitTest.serial(
+  "Build Binary uses a nested workspace's configuration and reports the outcome",
+  async (t) => {
+    const { spriteSourceFixture } = await import("../../../tests/fixtures/sprite-source.js");
+    const parent = await spriteSourceFixture(t.teardown);
+    const nested = path.join(parent.directory, "public", "standalone");
+    fs.mkdirSync(path.join(nested, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(nested, "uttori-asm.config.json"), '{"entryPoints":["main.asm"]}');
+    const outputPath = path.join(nested, "bin", "game.sfc");
+    const context = {
+      subscriptions: [] as { dispose(): void }[],
+      extensionPath: parent.directory,
+      extensionUri: uri(parent.directory),
+      extensionMode: 1,
+      asAbsolutePath: (value: string) => path.join(parent.directory, value),
+      workspaceState: {
+        get: (key: string, fallback?: unknown) =>
+          key === "source.selected" ? parent.directory : fallback,
+        update: async () => {},
+      },
+      globalState: { get: (_key: string, fallback?: unknown) => fallback, update: async () => {} },
+    };
+    if (!isExtensionContext(context)) {
+      throw new Error("extension context stub");
+    }
+    host.trusted = true;
+    host.folders = [{ uri: uri(nested) }];
+    host.config = {};
+    host.output = [];
+    t.teardown(async () => {
+      await deactivate();
+      host.build = undefined;
+      host.folders = undefined;
+      host.activeTextEditor = undefined;
+      for (const subscription of context.subscriptions) {
+        subscription.dispose();
+      }
+    });
+    activate(context);
+    host.build = async (args) => {
+      t.deepEqual(args, { command: "asm.build", arguments: [undefined, undefined, undefined] });
+      return { ok: true, bytes: 1, outputPath, debugMapPath: `${outputPath}.debug.json` };
+    };
+    const build = host.commands.get("asm.build");
+    t.like(await build?.(), { ok: true, outputPath });
+    t.true(
+      host.output.some(({ message }) =>
+        message.includes(`Ignoring saved source project ${parent.directory}`),
+      ),
+    );
+    const buildLog = () =>
+      host.output.filter(({ channel }) => channel === "Uttori Assembly Language Server");
+    t.true(buildLog().some(({ message }) => message.includes("the configured entry point")));
+    t.true(buildLog().some(({ message }) => message.includes(`→ ${outputPath}`)));
+    // An Output editor must still resolve the workspace's configured assembly entry.
+    host.activeTextEditor = { document: { uri: { scheme: "output" } } };
+    t.like(await build?.(), { ok: true, outputPath });
+    host.requests = [];
+    await host.commands.get("asm.home.refresh")?.();
+    t.true(host.requests.includes("asm/status"));
+    // A launch from a non-source editor must still build the configured workspace entry.
+    const folder = { uri: uri(nested), name: "standalone", index: 0 } as WorkspaceFolder;
+    const launch = {
+      type: "uttori-asm",
+      request: "launch",
+      name: "Native",
+      buildBeforeLaunch: true,
+    };
+    const resolve = () => host.debugProvider!.resolveDebugConfiguration!(folder, launch);
+    t.like(await resolve(), {
+      program: outputPath,
+      debugMap: `${outputPath}.debug.json`,
+      sourceRoot: nested,
+    });
+    host.build = async () => ({ ok: true, outputPath });
+    await t.throwsAsync(async () => resolve(), { message: /debug map/ });
+    host.activeTextEditor = undefined;
+    host.build = async () => {
+      throw new Error("server disconnected");
+    };
+    t.deepEqual(await build?.(), { ok: false, message: "server disconnected" });
+    t.is(await resolve(), undefined);
+    t.true(
+      buildLog().some(
+        ({ level, message }) => level === "error" && message.includes("server disconnected"),
+      ),
+    );
+  },
+);
 
 test.serial(
   "activate registers commands, toggleWatch without a file errors, deactivate stops the client",
@@ -491,6 +638,8 @@ test.serial(
     for (const client of [firstClient, secondClient]) {
       t.is(client.server.run.options.env.ELECTRON_RUN_AS_NODE, "1");
       t.is(client.server.debug.options.env.ELECTRON_RUN_AS_NODE, "1");
+      t.false(client.server.run.args.some((arg) => arg.startsWith("--max-old-space-size")));
+      t.false(client.server.debug.args.some((arg) => arg.startsWith("--max-old-space-size")));
     }
     const manifest: {
       contributes: { configuration: { properties: Record<string, { scope?: string }> } };

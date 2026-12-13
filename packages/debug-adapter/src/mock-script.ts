@@ -1,4 +1,4 @@
-import { validateDebugMap, type DebugMap, type DebugMapRange } from "@uttori/asm-core/debug-map";
+import { validateDebugMap, type DebugMap, type DebugMapRange } from "#core/debug-map";
 
 import type { DebugAddress, DebugInstruction, DebugStackFrame, DebugThread } from "./contracts.js";
 import type { ReplayMemoryRegion, ReplayScript, ReplaySnapshot } from "./replay-backend.js";

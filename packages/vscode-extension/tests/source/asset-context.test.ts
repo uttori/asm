@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { sourceContentHash } from "#disassembler/source-project";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

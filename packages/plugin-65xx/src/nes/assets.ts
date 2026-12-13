@@ -1,5 +1,5 @@
-import { createIndexedPng, readAssetPng } from "@uttori/asm-assets/image";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import { createIndexedPng, readAssetPng } from "#assets/image";
+import type { AssetFormatContribution } from "#core/plugin";
 
 /** NES tiles contain eight low-plane rows followed by eight high-plane rows, MSB pixel first. */
 export const NES_CHR_CODEC = "nes.chr.2bpp";

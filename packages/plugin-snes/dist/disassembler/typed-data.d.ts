@@ -1,4 +1,4 @@
-import { HalfOpenIntervalIndex, type EvidenceRecord, type IntervalAnnotation } from "@uttori/asm-disassembler";
+import { HalfOpenIntervalIndex, type EvidenceRecord, type IntervalAnnotation } from "#disassembler";
 /** A typed declaration retains its original alignment even when labels split its emitted source. */
 export interface SnesTypedData {
     /** Inclusive ROM file offset. */

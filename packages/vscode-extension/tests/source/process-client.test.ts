@@ -2,20 +2,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import sinon from "sinon";
+
 import {
   acceptedSourceGeneration,
   readSourceGenerationInputs,
   sourceGit,
   sourceRepository,
   verifySourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 import {
   readAssetExportManifest,
   readAssetImportReview,
-} from "@uttori/asm-workflows/asset-interchange/public-records";
-import sinon from "sinon";
+} from "#workflows/asset-interchange/public-records";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../../tests/ava-helper.js";
+import { configureFixtureGitIdentity } from "../../../../tests/helpers/git.js";
 import {
   readBuildCoverage,
   checkBuildCoverageFreshness,
@@ -23,7 +25,9 @@ import {
 import { SourceProcessClient } from "../../src/source/process-client.js";
 import { readGenerationCommit, readMergePreview } from "../../src/source/result-readers.js";
 
-test("bundled source worker prepares and previews a verified generation", async (t) => {
+test.before(configureFixtureGitIdentity);
+
+gitTest("bundled source worker prepares and previews a verified generation", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-worker-generation-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   const directory = path.join(root, "project");
@@ -85,7 +89,7 @@ test("bundled source worker prepares and previews a verified generation", async 
   );
 });
 
-test("installed asset worker fingerprints its executable without development dependencies", async (t) => {
+gitTest("installed asset worker fingerprints its executable without development dependencies", async (t) => {
   const { spriteSourceFixture } = await import("../../../../tests/fixtures/sprite-source.js");
   const project = await spriteSourceFixture(t.teardown);
   const installed = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-installed-asset-worker-"));

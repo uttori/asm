@@ -1,13 +1,13 @@
 /** Child-process regressions for input-sized collections, using Node's default native stack. */
 import assert from "node:assert/strict";
 
-import { RomImage, type InstructionAnalysisAnnotation } from "@uttori/asm-disassembler";
+import { RomImage, type InstructionAnalysisAnnotation } from "#disassembler";
 import {
   analyzeSnes65816,
   analyzeSpc700Aram,
   Spc700AramImage,
   SPC700_ARAM_ADDRESS_SPACE,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#plugin-snes/disassembler";
 
 import type { ExpressionNode } from "../../packages/core/src/ir/expression-node.js";
 import {
@@ -48,19 +48,17 @@ const count = 131_072;
 
 /** The expansion path only calls the fields this fixture supplies. */
 function isDirectiveRuntimeHost(value: object): value is DirectiveRuntimeHost {
-  if (
-    !(
-      "isDefinitionCollectionStage" in value &&
-      "collectSourceMetadata" in value &&
-      "characterMappings" in value &&
-      "defineEngine" in value &&
-      "structEngine" in value &&
-      "operandResolver" in value &&
-      "resolvedefines" in value &&
-      "step" in value &&
-      "write2" in value
-    )
-  ) {
+  if (!(
+    "isDefinitionCollectionStage" in value &&
+    "collectSourceMetadata" in value &&
+    "characterMappings" in value &&
+    "defineEngine" in value &&
+    "structEngine" in value &&
+    "operandResolver" in value &&
+    "resolvedefines" in value &&
+    "step" in value &&
+    "write2" in value
+  )) {
     return false;
   }
   return (
@@ -72,15 +70,13 @@ function isDirectiveRuntimeHost(value: object): value is DirectiveRuntimeHost {
 
 /** Local-label lookup only reads the label tables this fixture supplies. */
 function isSymbolScopeHost(value: object): value is SymbolScopeHost {
-  if (
-    !(
-      "enforceResolvedLabels" in value &&
-      "isDefinitionCollectionStage" in value &&
-      "inMacroExpansion" in value &&
-      "forwardLabels" in value &&
-      "backwardLabels" in value
-    )
-  ) {
+  if (!(
+    "enforceResolvedLabels" in value &&
+    "isDefinitionCollectionStage" in value &&
+    "inMacroExpansion" in value &&
+    "forwardLabels" in value &&
+    "backwardLabels" in value
+  )) {
     return false;
   }
   return typeof value.forwardLabels === "object" && typeof value.backwardLabels === "object";

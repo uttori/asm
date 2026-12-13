@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parentPort } from "node:worker_threads";
 
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
+import type { WorkspaceIndex } from "#core/tooling";
 
 import { bundledProjectOptions } from "./bundled-plugins.js";
 import type { IndexWorkerRequest, IndexWorkerResponse } from "./index-worker-client.js";

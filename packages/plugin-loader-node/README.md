@@ -1,23 +1,23 @@
-# @uttori/asm-plugin-loader-node
+# Node plugin loader
 
 Loads `uttori-asm.config.json` and activates installed or local assembler plugins in Node.js.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes ESM JavaScript and TypeScript declarations.
-
-```sh
-npm install @uttori/asm-plugin-loader-node @uttori/asm-plugin-snes
-```
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below. For command-line use, install
+[`uttori-asm`](../cli/README.md#install).
 
 ## Usage
 
 ```js
-import { loadProjectEnvironment } from "@uttori/asm-plugin-loader-node";
+import { loadProjectEnvironment } from "#plugin-loader-node";
+import { createBundledPlugins } from "#workflows/bundled-plugins";
 
 const loaded = await loadProjectEnvironment({
   cwd: process.cwd(),
-  pluginModules: [{ module: "@uttori/asm-plugin-snes" }],
+  pluginModules: [{ module: "snes" }],
+  bundledPlugins: createBundledPlugins(),
   overrides: { target: "snes.sfc" },
 });
 try {
@@ -42,8 +42,7 @@ Plugins execute trusted JavaScript with the host's permissions. Validate workspa
 loading them. Invalid configuration, plugin options, or registration conflicts reject loading.
 Dispose a successful environment after its sessions finish.
 
-The JSON Schema is exported at
-`@uttori/asm-plugin-loader-node/asm-config.schema.json`.
+A local CLI installation provides `./node_modules/uttori-asm/asm-config.schema.json`.
 
 ## Documentation and support
 

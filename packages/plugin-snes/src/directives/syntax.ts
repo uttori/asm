@@ -2,7 +2,7 @@ import {
   syntaxCodec,
   type DirectiveFactoryContext,
   type DirectiveSyntaxContribution,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 import { SnesSpcRuntimeService } from "../services/spc-runtime.js";
 import { snesSessionStateKey } from "../session-state.js";

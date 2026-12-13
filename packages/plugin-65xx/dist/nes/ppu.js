@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { decodeNesPPUState, validateNesMapper, readCaptureFileHeader, recoverCaptureFile, } from "@uttori/asm-capture";
-import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, verifyRuntimeCaptureCompanion, } from "@uttori/asm-disassembler";
+import { decodeNesPPUState, validateNesMapper, readCaptureFileHeader, recoverCaptureFile, } from "#capture";
+import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, verifyRuntimeCaptureCompanion } from "#disassembler";
 /** NPP1 is a halted graphics view, not a save state or a rendered frame. */
 export const NES_PPU_SNAPSHOT_BYTES = 13056;
 /** Validate and copy an NPP1 buffer so later caller mutations cannot alter the view. */

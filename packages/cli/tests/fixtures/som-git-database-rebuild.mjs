@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { readResearchInputs } from "../../../disassembler/src/research-inputs/inputs.ts";
 import { registerRuntimeHistory } from "../../../disassembler/src/storage/sqlite-runtime-history.ts";

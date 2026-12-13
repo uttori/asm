@@ -5,7 +5,7 @@
  * `.segment`, `.export`, `.import`, `.byte`/`.byt`, `.addr`/`.word`,
  * `.lobytes`, `.hibytes`, `.dbyt`.
  */
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { PluginSessionCapabilities } from "#core/plugin";
 import { type Ca65SessionState } from "../ca65-profile.js";
 import type { Ld65Segment } from "../linker-config.js";
 import type { Nes65xxSessionState } from "../session-state.js";

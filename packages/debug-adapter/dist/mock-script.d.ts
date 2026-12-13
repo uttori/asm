@@ -1,4 +1,4 @@
-import { type DebugMap } from "@uttori/asm-core/debug-map";
+import { type DebugMap } from "#core/debug-map";
 import type { ReplayScript } from "./replay-backend.js";
 /**
  * Creates a deterministic mock timeline directly from a valid debug map.

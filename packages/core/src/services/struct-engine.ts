@@ -396,6 +396,10 @@ export class StructEngine {
     path: ReferencePath,
     evaluate: (node: ExpressionNode) => number,
   ): number | undefined {
+    // A bare name has no parent, member or index to resolve. Misses fall back to ordinary labels.
+    if (path.segments.length === 0) {
+      return this.host.structs.get(path.root)?.base;
+    }
     const names = [path.root];
     let indexNode: ExpressionNode | undefined;
     let multipleIndexes = false;

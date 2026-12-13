@@ -1,19 +1,10 @@
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import {
-  rawEncoder,
-  rawImporter,
-  jsonImporter,
-  taggedRecordEncoder,
-} from "@uttori/asm-assets/data";
-import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
-import { asepriteRasterImporter, indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
-import type {
-  AssetFormatContribution,
-  AssetFormatField,
-  AssetFormatRegion,
-} from "@uttori/asm-core/plugin";
+import { AssetRegistry, convertAsset } from "#assets";
+import { waveImporter, withAudioEncoder } from "#assets/audio";
+import { rawEncoder, rawImporter, jsonImporter, taggedRecordEncoder } from "#assets/data";
+import { pngImporter, withImageEncoders } from "#assets/image";
+import { snesNativeEncoders } from "#assets/snes";
+import { asepriteRasterImporter, indexedSourceCodecs } from "#assets/source-codecs";
+import type { AssetFormatContribution, AssetFormatField, AssetFormatRegion } from "#core/plugin";
 
 /** Shared portable converter; no assembler state or file access enters this registry. */
 const registry = new AssetRegistry()

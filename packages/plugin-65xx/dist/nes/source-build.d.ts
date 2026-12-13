@@ -1,5 +1,5 @@
-import { type AssemblerEnvironment } from "@uttori/asm-core";
-import { type SourceBuildCoverage, type SourceBuildVerification, type SourceLinkBuild } from "@uttori/asm-disassembler/source-project";
+import { type AssemblerEnvironment } from "#core";
+import { type SourceBuildCoverage, type SourceBuildVerification, type SourceLinkBuild } from "#disassembler/source-project";
 /** Saved inputs for a fixed-layout cartridge; pristine generations additionally require exact original bytes. */
 export interface BuildNesSourceOptions {
     /** Explicit generated-module selection; omitted for existing absolute Asar projects. */
@@ -72,7 +72,7 @@ export declare function inspectNesSource(options: Omit<BuildNesSourceOptions, "o
     readonly overlays?: ReadonlyMap<string, Uint8Array | null>;
 }): {
     output: Uint8Array<ArrayBufferLike>;
-    mapping: import("@uttori/asm-core").AddressToLineMapping;
+    mapping: import("#core").AddressToLineMapping;
     snapshots: ReadonlyMap<string, Uint8Array<ArrayBufferLike>>;
     symbols: Map<string, number>;
     diagnostics: never[];

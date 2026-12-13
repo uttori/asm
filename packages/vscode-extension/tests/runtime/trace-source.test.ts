@@ -2,9 +2,10 @@ import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { exportCaptureJson, captureCrc32c } from "@uttori/asm-capture";
-import { createRuntimeCaptureSource } from "@uttori/asm-disassembler";
 import test from "ava";
+
+import { exportCaptureJson, captureCrc32c } from "#capture";
+import { createRuntimeCaptureSource } from "#disassembler";
 
 import {
   writeCaptureFixture,

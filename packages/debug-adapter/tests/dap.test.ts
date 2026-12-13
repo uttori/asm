@@ -2,11 +2,25 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
+import { AddressToLineMapping, createDebugMap } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { busCapabilities, busScope } from "../../../tests/helpers/capture-bus.js";
-import { DapMessageParser, DebugAdapterSession, ReplayDebugBackend, createDebugMapReplayScript, encodeDapMessage, formatDebugAddress, type DapRequest, type DapResponse, type DebugBackend, type DebugBackendEvent, type DapProtocolMessage, type DebugAdapterSessionOptions, type ReplaySnapshot } from "../src/index.js";
+import {
+  DapMessageParser,
+  DebugAdapterSession,
+  ReplayDebugBackend,
+  createDebugMapReplayScript,
+  encodeDapMessage,
+  formatDebugAddress,
+  type DapRequest,
+  type DapResponse,
+  type DebugBackend,
+  type DebugBackendEvent,
+  type DapProtocolMessage,
+  type DebugAdapterSessionOptions,
+  type ReplaySnapshot,
+} from "../src/index.js";
 
 const request = (seq: number, command: string, args: Record<string, unknown> = {}): DapRequest => ({
   seq,
@@ -950,7 +964,7 @@ test("DAP adds host annotations to disassembly without changing backend instruct
     instructionAnnotation: async ({ architecture, address }) => {
       await Promise.resolve();
       if (architecture === "snes.spc700" && address === 0x200) {
-        return "▶ 3× · state p=$20";
+        return "▶ 3x · state p=$20";
       }
       throw new Error("Optional annotation database unavailable");
     },
@@ -975,7 +989,7 @@ test("DAP adds host annotations to disassembly without changing backend instruct
       ),
     ).body,
   );
-  t.is(disassembly.instructions[0]?.instruction, "nop ; ▶ 3× · state p=$20");
+  t.is(disassembly.instructions[0]?.instruction, "nop ; ▶ 3x · state p=$20");
 
   const stack = sourceReferenceFrames(
     response(await session.dispatch(request(3, "stackTrace", { threadId: 2 }))).body,
@@ -987,7 +1001,7 @@ test("DAP adds host annotations to disassembly without changing backend instruct
       ),
     ).body,
   );
-  t.regex(source.content, /nop ; ▶ 3× · state p=\$20/);
+  t.regex(source.content, /nop ; ▶ 3x · state p=\$20/);
   const withoutAnnotations = response(
     await session.dispatch(
       request(5, "disassemble", {

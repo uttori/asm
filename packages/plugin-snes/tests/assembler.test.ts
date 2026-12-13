@@ -1,5 +1,6 @@
-import { MemoryAssemblyFileProvider } from "@uttori/asm-core";
 import sinon from "sinon";
+
+import { MemoryAssemblyFileProvider } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createTraceCollector } from "../../../tests/helpers/assembler-trace.js";
@@ -1606,7 +1607,7 @@ test("raw character-map keys terminate before comments and inline statements", (
     "'\\' = $60 ; backslash",
     "':' = $61 : ',' = $62",
     "'.' = $63 : ';' = $64 ; punctuation",
-    `db ''', $12, """`,
+    "db ''', $12, \"\"\"",
     'db ":,.;"',
     "db 'don\\'t' ; ordinary escape",
     "LDA #$10",

@@ -4,5 +4,10 @@
  */
 import test, { type TestFn } from "ava";
 
+import { runGitTests } from "./helpers/git.js";
+
+/** AVA reports Git-dependent cases as skipped in CI, including serial and parameterized tests. */
+export const gitTest = test.runIf(runGitTests);
+
 export { test };
 export type { TestFn };

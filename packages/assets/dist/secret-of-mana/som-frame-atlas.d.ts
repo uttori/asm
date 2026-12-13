@@ -17,7 +17,7 @@ export interface InspectedFrameAtlas {
     image: IndexedImage;
     /** Frame layout metadata bound to catalogue palette words. */
     layout: FrameLayout;
-    /** Pose-grouped 8×8 index tiles extracted from the sheet. */
+    /** Pose-grouped 8x8 index tiles extracted from the sheet. */
     tiles: Map<string, IndexedPixels[]>;
 }
 /** Record an already verified PNG slot binding before making independent catalog color edits. */

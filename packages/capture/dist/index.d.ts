@@ -8,4 +8,5 @@ export { type CaptureFileMetadata, type CaptureFileHeader, type CaptureFileTimin
 export { verifyCaptureContext, verifyCaptureReplayContext, verifySuperFxCompanion, verifyCartridgeCompanion, } from "./capture-context.js";
 export { type CaptureInstructionDetail } from "./instruction-detail.js";
 export { readCaptureTargetPayload, type CaptureTargetPayload, type SnesInstructionState, type Cx4InstructionState, type Spc700InstructionState, type SuperFxInstructionState, type Sa1InstructionState, type NesInstructionState, } from "./target-payload.js";
+export { DEVICE_ASSET_ROW_BYTES, verifyDeviceAssetDescriptor, DSP1_PORT_ROW_BYTES, ST018_PORT_ROW_BYTES, ST018_STOCK_FIRMWARE, verifyDsp1PortDescriptor, verifySt018PortDescriptor, } from "./cartridge-ports.js";
 //# sourceMappingURL=index.d.ts.map

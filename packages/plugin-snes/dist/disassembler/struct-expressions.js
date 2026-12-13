@@ -1,5 +1,5 @@
-import { parseExpressionNode } from "@uttori/asm-core";
-import { getStructMetadata } from "@uttori/asm-core/frontend";
+import { parseExpressionNode } from "#core";
+import { getStructMetadata } from "#core/frontend";
 /**
  * Reject imprecise intermediates even if later masking would make them fit an operand.
  * @param value Computed intermediate before any truncation.

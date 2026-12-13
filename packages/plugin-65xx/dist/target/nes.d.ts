@@ -1,4 +1,4 @@
-import type { SessionLifecycle, TargetAddressSpace, TargetFactoryContext, TargetOutputFormat } from "@uttori/asm-core/plugin";
+import type { SessionLifecycle, TargetAddressSpace, TargetFactoryContext, TargetOutputFormat } from "#core/plugin";
 import { type Ld65Config } from "../linker-config.js";
 import { cloneNes65xxSessionState, type Nes65xxSessionState } from "../session-state.js";
 /** iNES / NES 2.0 cartridge target (`nes`, `ines`, `6502-nes` aliases). */

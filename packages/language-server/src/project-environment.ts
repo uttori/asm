@@ -1,21 +1,21 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { Assembler, type AssemblerOptions } from "@uttori/asm-core";
-import type { AssemblerPlugin, PluginLogger } from "@uttori/asm-core/plugin";
+import { Assembler, type AssemblerOptions } from "#core";
+import type { AssemblerPlugin, PluginLogger } from "#core/plugin";
 import {
   WorkspaceIndex,
   type WorkspaceAnalysisSnapshot,
   type WorkspaceIndexOptions,
-} from "@uttori/asm-core/tooling";
+} from "#core/tooling";
 import {
   NodePluginLoader,
   discoverProjectConfigurationPath,
   type LoadedProjectEnvironment,
   type PluginModuleRequest,
   type ProjectConfigurationDefaults,
-} from "@uttori/asm-plugin-loader-node";
-import { readAssemblyBuildConfiguration } from "@uttori/asm-plugin-loader-node/build-configuration";
+} from "#plugin-loader-node";
+import { readAssemblyBuildConfiguration } from "#plugin-loader-node/build-configuration";
 
 /** Editor plugin entry: a module specifier alone, or a specifier with activation options. */
 export type PluginModuleSetting = string | PluginModuleRequest;
@@ -168,9 +168,7 @@ export class ProjectEnvironmentController {
     // their defaults so a host target cannot silently replace missing project configuration.
     const useHostDefaults =
       !settings.workspaceTrusted || (!hasWorkspaceConfiguration && pluginModules.length === 0);
-    const linkPlugin = link?.target.startsWith("65xx.")
-      ? "@uttori/asm-plugin-65xx"
-      : "@uttori/asm-plugin-snes";
+    const linkPlugin = link?.target.startsWith("65xx.") ? "65xx" : "snes";
     const loader = new NodePluginLoader();
     let next: ProjectEnvironmentState;
 

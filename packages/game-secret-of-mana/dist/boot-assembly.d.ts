@@ -1,5 +1,5 @@
-import { type AssemblerEnvironment } from "@uttori/asm-core";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import { type AssemblerEnvironment } from "#core";
+import type { AssetFormatContribution } from "#core/plugin";
 /** The nested overlay needs the game data formats but cannot recursively assemble another overlay. */
 export declare function createBootEnvironment(): Promise<AssemblerEnvironment>;
 /** Assemble a standalone WRAM image. Every incsrc is served from the enclosing asset's snapshot. */

@@ -10,7 +10,7 @@ import {
   syntaxString,
   syntaxUnion,
   type SyntaxParseInput,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 import { parseSpcBlock, parseEndSpcBlock } from "../services/spc-runtime.js";
 import { resolveSnesCpuName } from "./cpu-name.js";

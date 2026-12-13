@@ -1,6 +1,6 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 
 import type { RuntimeEvidenceRecord, RuntimeInstructionRecord } from "../model/project-types.js";
 import { sqliteRuntimeIdentity } from "./sqlite-payload.js";

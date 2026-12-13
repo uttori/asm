@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { AssemblySymbolDefinition } from "@uttori/asm-core";
-import { validateSnesRamMap, validateSnesStructMap } from "@uttori/asm-plugin-snes/disassembler";
+import type { AssemblySymbolDefinition } from "#core";
+import { validateSnesRamMap, validateSnesStructMap } from "#plugin-snes/disassembler";
 
 import { pathToUri } from "./providers.js";
 import type { RenameBuffer } from "./research-rename.js";
@@ -266,7 +266,9 @@ export function sourceRecipeRename(
     } else if (layout) {
       layout.id = newName;
       for (const item of map.structures) {
-        if (item.sharedLayout === definition.name) {item.sharedLayout = newName;}
+        if (item.sharedLayout === definition.name) {
+          item.sharedLayout = newName;
+        }
       }
       for (const item of map.bindings) {
         if (item.structure === definition.name) {

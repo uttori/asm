@@ -1,12 +1,19 @@
 # Secret of Mana asset plugin
 
-[`som-asset-plugin.ts`](../../../game-secret-of-mana/src/assembly.ts) is a complete game plugin for the SNES
-assembler target. It registers `som.tile.actor3bpp`, an indexed PNG conversion built on
-`@uttori/asm-assets/image` and `/snes`, `som.sprite.frames` for framed 4bpp sprites,
-`som.boss.graphics` for the mask-expanded boss sheets, playable WAVE formats `som.brr.pcm` and
-`som.brr.segment`, `som.palette.bgr555` for shared ROM palettes, and `som.lz`, a reversible transform backed by
-[`som-lz.ts`](../../src/secret-of-mana/som-lz.ts). The LZ implementation handles the game's six boot/graphics
-distance-mask modes and returns the exact consumed stream extent. Room map-piece and
+In your project's `uttori-asm.config.json`, load the SNES target before the game plugin.
+
+```json
+{
+  "plugins": [{ "module": "snes" }, { "module": "secret-of-mana" }],
+  "target": "snes.sfc"
+}
+```
+
+The plugin converts indexed actor tiles (`som.tile.actor3bpp`), framed 4bpp sprites
+(`som.sprite.frames`), mask-expanded boss sheets (`som.boss.graphics`), WAVE audio
+(`som.brr.pcm` and `som.brr.segment`) and shared ROM palettes (`som.palette.bgr555`).
+The reversible `som.lz` transform handles the six distance masks used for boot code
+and graphics. Its decoder reports the exact length of the consumed stream. Room map-piece and
 metatile compression have separate grammars and are not registered as `som.lz`.
 
 `som.world.rle` handles a world-map row independently of those formats. Its `size`
@@ -38,8 +45,7 @@ scrolling or palette selection. These records are distinct from ordinary OAM par
 The separate 64-byte bitmap at `$C67FC0` selects each row's starting bank, low bit
 first (`$C6 | bit`). The 512 little-endian pointers start at `$C68000`; pointer
 wrap is not a bank-selection rule. Row 357 starts in `$C6` and reads across into
-`$C7`. The full intro research verifies 258 decoded row instances against physical
-WRAM-port writes and reconstructs the complete 512×512 tile map.
+`$C7`. Use the bank bitmap and the row pointer together to find the compressed data.
 
 The cartridge's WAVE files contain standard mono PCM16 at a nominal 32 kHz preview
 rate. An `sBRR` RIFF chunk holds the original encoded BRR blocks. The plugin checks
@@ -83,9 +89,8 @@ and verifies those original bytes instead of trusting the working asset file.
 
 ## Frame-aware sprite atlases
 
-The current `disassembly/assets/images/{npc,enemy,objects}/` PNGs named `*-frames.png`
-are **editable source images**. The neighboring `*-frames.layout.json` file maps their
-posed 8×8 pixels back to ROM tile order. Every converted NPC, enemy, object and boss
+Each `*-frames.png` file is an editable indexed image. Its companion
+`*-frames.layout.json` file maps the posed 8x8 pixels back to ROM tile order. Every converted NPC, enemy, object and boss
 sprite segment uses one of these atlases through `includeAsset`. The PNG is an indexed
 image at native resolution, with a dashed 8-pixel grid, a border around each frame,
 and stable frame IDs. Full names are in `frames[]` in the sidecar. **Every segment
@@ -98,22 +103,19 @@ Keep one visible pose for each actor-relative native-index shape. Palette-only
 colorways belong in `paletteVariants`, with complete captured records retained in
 `frameAliases`. An alias can retain its historical `paletteRefs` after unused PNG
 palette banks are removed. These historical rectangles do not own current pixels.
-The project naming review can preview referenced palettes without repeating pose art.
 
-Open `../secret-of-mana/` as the editor workspace to use its checked-in
-`.vscode/settings.json`; this loads the disassembly config and registers the SoM
-formats for Asset Preview. When opening the monorepo root instead, set
-`asm.configFile` to `disassembly/uttori-asm.config.json` in that
-workspace. The frame preview displays the complete atlas, ROM palette address and
-all catalogue users of that palette. Workspace plugin loading requires a trusted
-workspace.
+In a trusted VS Code workspace, set `asm.configFile` to the project configuration
+path relative to the workspace root. Asset Preview shows the atlas, the ROM palette
+address and the other images that share that palette.
 
 ## Shared ROM palettes
 
-`disassembly/assets/palettes/rom-palettes.json` is the single source for the
-170 bounded sprite, boss, monster, player, menu, background and effect BGR555 spans.
-Its top-level `palettes` object has one record per ROM span, keyed by six-digit CPU
-address. A record stores `firstIndex`, its exact little-endian ROM `words` in
+In the examples below, `assets/palettes/rom-palettes.json` is the project's shared
+BGR555 palette catalogue. Adjust the paths in each `includeAsset` relative to the
+assembly file that contains it.
+
+The catalogue’s top-level `palettes` object has one record per ROM span, keyed by
+six-digit CPU address. A record stores `firstIndex`, its exact little-endian ROM `words` in
 hexadecimal, and `users` for every frame atlas and segment that references it.
 The 122 address-indexed monster entries follow Rabite at 30-byte intervals; four
 more 30-byte entries follow the ring menu palette. Their gameplay names and atlas
@@ -137,23 +139,17 @@ Actor palettes emit fifteen stored words (`firstIndex: 1`), while boss palettes
 emit sixteen (`firstIndex: 0`). Background groups can contain 105 words, and effect
 palettes may have other lengths. `previewColumns` controls the swatch grid; the
 background groups use fifteen columns for seven rows. Each record has a generated
-PNG in `assets/palettes/previews/`: color squares in ROM order, each exactly 8×8
+PNG in `assets/palettes/previews/`: color squares in ROM order, each exactly 8x8
 pixels with one-pixel grid lines. Asset Preview enlarges the grid without changing
 its aspect ratio and lists known frame users.
-Run `tools/build-palette-previews.mjs` after editing a word, then run it with
-`--check` and run `tools/check-sprite-palettes.mjs --list` after assembling. The
-checker compares catalogue words to the rebuilt ROM and validates every atlas use.
-`disassembly/asset-includes.json` records every converted palette, image and audio
-segment's exact ROM offset, end and `includeAsset` directive. The source exporter
-reads this project-owned map so a fresh export retains those includes instead of
-reverting them to native struct directives or raw binaries. Update the map whenever
-an asset is added or its encoded length changes; the palette checker rejects a
-palette mismatch with the catalogue.
+
+Keep the ROM offset, end and `includeAsset` directive for each converted segment
+in the project's `asset-includes.json`. The exporter uses this map to retain includes
+when regenerating source. Update it when adding an asset or changing its encoded length.
 
 The sidecar format is deliberately small. `width` and `height` equal the PNG dimensions;
-`version` is `1`. `paletteRefs` lists ROM addresses in the shared
-[`rom-palettes.json`](../../../../../secret-of-mana/disassembly/assets/palettes/rom-palettes.json)
-catalogue. Each address begins a little-endian BGR555 span. `firstIndex: 1` means
+`version` is `1`. `paletteRefs` lists ROM addresses in the shared palette catalogue.
+Each address begins a little-endian BGR555 span. `firstIndex: 1` means
 the ROM stores fifteen visible actor colors, while PNG index zero is transparent;
 `firstIndex: 0` means the ROM stores all sixteen boss colors, including a hidden
 color-zero word. Five-bit channels expand by bit replication. In the PNG, palette
@@ -172,7 +168,7 @@ retain an explicit runtime palette use with an empty segment list.
 Each `segments` key
 is the `segment` option in assembly. Its `palette` selects a group, and its `tiles`
 array is **in native ROM tile order**. Each tile
-entry chooses one authoritative 8×8 source rectangle by its top-left `x,y` pixel;
+entry chooses one authoritative 8x8 source rectangle by its top-left `x,y` pixel;
 optional `flipX`/`flipY` tell the importer to undo the displayed orientation. Index
 zero or the guide index becomes transparent tile color zero. Other indexes must belong
 to that segment's palette group. The importer rejects a changed PNG palette relative
@@ -239,11 +235,11 @@ To add a sprite from scratch:
 2. Make an indexed PNG under `assets/images/npc`, `enemy`, or `objects`. Put each
    pose in a bounded cell, leave at least a pixel between cells, and reserve one
    guide index after the palette groups. Expand each BGR555 channel to eight bits as
-   `(value << 3) | (value >> 2)`. Use native 8×8 pixels; do not rescale art.
+   `(value << 3) | (value >> 2)`. Use native 8x8 pixels; do not rescale art.
 3. List every native tile in a sidecar segment, in ROM order. Point each tile to a
    complete, unobscured occurrence in a frame. Undo OAM flips with `flipX`/`flipY`.
    Add a complete bottom tile atlas in ROM order. Point unseen or obscured tiles
-   to its 8×8 rectangles; point visible tiles to a complete frame occurrence.
+   to its 8x8 rectangles; point visible tiles to a complete frame occurrence.
    Record the bottom geometry and source-only indexes in `tileAtlas`. Repeated
    poses can display the same tile, but one rectangle is authoritative.
 4. Add `includeAsset` at the original ROM position with `layout` and `palettes`.
@@ -253,27 +249,14 @@ To add a sprite from scratch:
    `layout`, `segment`, `storage`, and `byteLength`
    for masked/compressed boss segments. Preserve the exact boss stream in the matching
    `soMA`, `soMB`, ... chunk until an intentional pixel edit needs recompression.
-5. Verify the atlas visually with its palette and compare encoded segment bytes to
-   the original. Run `tools/check-sprite-palettes.mjs --list` against the rebuilt ROM;
-   it checks catalogue words and exact sidecar user lists. Run the plugin test and
-   assemble the entire ROM; require the SHA-256 of `rebuilt-content.sfc` to match
-   the source ROM before accepting a no-edit migration.
+5. Check the atlas with its palette and compare each encoded segment to the original.
+   For a conversion without edits, rebuild the full ROM and compare its SHA-256 with
+   the original, accounting for any copier header.
 
-For the existing capture set, `../secret-of-mana/tools/build-frame-atlases.py` performs
-steps 2-3 from the original ROM, shared palette catalogue, and reviewed Potos,
-Dwarf, Mantis Ant and Tropicallo records when explicitly seeding new files with
-`--seed`. It also writes complete bottom tile atlases and records source-only tiles.
-Normal invocation only enriches existing sidecars with reviewed composition; it
-leaves PNG pixels untouched. Seeding refuses existing files. To add another captured actor to this exporter, add its verified ROM tile
-span and palette reference to `SOURCE_ROM_SPANS`, map its entity
-in `ENTITY_GROUP`, and load its frame records in `actor_frames()`. The exporter
-resolves frame tile offsets to source segments and writes the PNG/sidecar pair.
-It requires Python 3 and Pillow. A new boss
-graphics mode belongs in this plugin, beside its bounded decoder, encoder and tests.
+## Editing existing sprites
 
-For saved-file Aseprite export, preview and apply workflows, use the
-[asset interchange guide](../../../cli/ASSET_INTERCHANGE.md).
-It documents explicit selections, native-byte validation and review before publication.
+Use the [asset interchange guide](../../../cli/ASSET_INTERCHANGE.md) to export,
+review and apply saved Aseprite files.
 
 To edit an existing sprite directly, open the `*-frames.png` indexed image in a pixel editor.
 Draw in the authoritative frame occurrence or source-only bottom tile indicated by
@@ -282,40 +265,22 @@ tile atlas is a reference for frame-backed tiles; changing only that reference d
 not alter ROM output. Edits to another visual occurrence of a repeated tile are
 likewise preview-only until copied to its authoritative rectangle. The grid color
 can be painted over transparent pixels; it encodes as zero. Changing a PNG palette
-color alone fails import. For an intentional color edit, use the coordinated palette command below to update
-the catalogue, every affected primary PNG palette and the swatch previews together. The catalogue record owns the emitted ROM bytes; its `users`
+color alone fails import. For an intentional color edit, update
+the catalogue, every affected primary PNG palette and the swatch previews together.
+The catalogue record owns the emitted ROM bytes; its `users`
 list and editor preview reveal every graphic affected by that word. The frame
 atlas does not specify animation timing; runtime variants such as Dwarf/Watts are
 recorded with `paletteVariants` and separate ROM palette references.
 
-The [WRAM cartridge example](../../../../../secret-of-mana/examples/asset-wram/README.md)
-loads this plugin with the CLI and repacks freshly assembled WRAM images. The
-[plugin tests](../../../../../secret-of-mana/tools/som-asset-plugin.test.mjs) check all LZ
-modes, actor and boss tile round trips, transform chaining and an actual assembled cartridge.
-Run them from the repository root with:
-
-```sh
-node --conditions=uttori-source --import tsx --test ../secret-of-mana/tools/som-asset-plugin.test.mjs
-```
-
-For another Secret of Mana compression or graphics mode, keep the game codec next to its
-plugin registration here and add bounded decoding and exact round-trip tests. Other games
-can add sibling directories under `packages/assets/plugins/`. Reuse package
-primitives for standard SNES tiles, palettes, maps, audio and previews. Convert a ROM
-pixel run to PNG only when its actual palette and displayed shape are identified and
-visually checked. Original ROM
-compressed bytes remain authoritative until a reviewed rebuild deliberately repacks them.
-
-## Retained composition and current-source authoring
+### Frame composition
 
 The version-1 sidecars retain each frame's canvas `origin`, ordered native `blocks`,
 raw `nativeFrame` evidence when available, and stable tile `placements` with block
 and quadrant identity. Placements reference a segment and tile index, or an explicitly
 verified external blank tile. Native flags and shared flips remain in the SoM adapter.
 Whole-atlas validation reconciles raw native bytes, decoded blocks and derived
-placements. Direct edits to just one representation fail. Native body decoding and
-bounded coordinate patching live in the portable SoM adapter; assembly inclusion of
-those edited frame records and animation timing remain separate integration work.
+placements. Direct edits to just one representation fail. The body codec
+supports bounded coordinate edits. Animation timing is stored separately.
 
 `inspectFrameAtlas` is the shared validation/extraction entry point used by assembly,
 editor previews and authoring. Segment scope checks the selected native source;
@@ -325,98 +290,44 @@ requires retained composition. `refreshFrameAtlas` reads authoritative rectangle
 occurrences and the native-order strips. Publication checks that every encoded native
 segment, including compressed boss streams, remains identical to the pre-refresh source.
 
-Run from the repository root (after building workspace packages, plain `node` also works):
+### Palette edits
 
-```sh
-# Add reviewed composition to existing sidecars; leaves PNGs untouched.
-python3 ../secret-of-mana/tools/build-frame-atlases.py
-# To seed original ROM pixels, --seed requires new output files and refuses existing ones.
-python3 ../secret-of-mana/tools/build-frame-atlases.py --atlas rabite --seed --output /tmp/new-sprite-images
+The logical palette slot includes `firstIndex`. Each RGB channel must match a BGR555
+value expanded with bit replication. Preserve the high bit of each original word.
+Equal colors can occupy distinct slots, so match by slot and ROM address. Keep the
+primary PNG palette for atlases that use the edited color only in a variant. Check
+all catalogue users before applying a change.
 
-# Dry-run by default; add --write to publish. --atlas is optional and repeatable.
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/refresh-frame-atlases.mjs --atlas enemy/rabite-frames.png
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/edit-sprite-palette.mjs --edits /tmp/palette-edits.json
-```
+### Tile storage and frame geometry
 
-Palette edits are a JSON array: `[{"palette":"<catalogue ID>","index":1,"rgb":[255,0,0]}]`.
-`index` is the logical palette slot, including `firstIndex`. RGB channels must be exactly
-representable by the adapter's BGR555 bit-replication policy. Raw high bits survive,
-slot identity is never inferred from RGB equality, and variant-only users keep their
-primary PNG palette. The command audits the complete supplied atlas inventory and
-catalogue users before planning changes. Missing or stale users reject the edit.
-Validated native boss chunks are preserved, and their encoded streams are compared
-before publication. All expected swatch files must already exist.
-
-Both authoring commands accept `--export /path/to/staged-export` or
-`--project /path/to/project` (whose export is `disassembly`). They snapshot read
-sources and reject concurrent changes, stage
-all replacements and recover earlier writes on ordinary publication failures. Recovery
-is not crash-atomic and intermediate files are visible to readers; avoid concurrent
-assembly while publishing. A recovery conflict retains backups for manual reconciliation.
-The Python evidence enricher accepts `--project`, `--output` (images root) and repeatable
-`--atlas`; its ROM decoding and research-record discovery are intentionally SoM-specific.
-
-### Stable storage, frame geometry and persistent baselines
-
-New seeds use `tileSources: "native-strip"`: every native tile owns a bottom-strip
+With `tileSources: "native-strip"`, every native tile owns a bottom-strip
 rectangle independent of pose position, overlap and visibility. In that mode
 `tileAtlas.sourceOnly` identifies tiles absent from every pose. Legacy layouts retain
 their existing source rectangles and source-only meaning until explicitly repacked.
-The Python builder calls `frame-composition-bridge.mjs` for derivation/rendering, so it
-requires Node, workspace dependencies/tsx and Pillow; it owns evidence discovery and
-decoration, not a second implementation of flip and placement rules.
 
 `planBodyFrameEdits(atlas, catalog, edits)` returns an owned PNG/layout pair. Edits are
 `{ frame, block, x?, y? }`, naming existing frame and native block IDs. It patches only
-signed seven-bit coordinates (−64..63), preserves native flags/run tokens/collision
+signed seven-bit coordinates (-64..63), preserves native flags/run tokens/collision
 tails, updates every pose sharing the same record, derives placements and repacks the
 canvas with independent storage. Every native tile must remain byte-identical. A
 no-op retains the original PNG exactly. Boss/effect frame edits, tile reassignment,
 record growth and relocation are deliberately unsupported by this body codec. The
-result includes updated raw frame bytes but does not yet install ROM frame includes.
+result contains the updated raw frame bytes. Assembly includes must reference
+the edited records for those changes to reach the ROM.
 
-Save dependencies at the beginning of an external editing session, then require the
-same baseline on import. The baseline includes atlas PNGs/layouts, palette catalogue
-and swatches, and include sources/map. It is relocatable;
-its identity includes the adapter revision and reference ROM hash.
+### Verify an edit
 
-```sh
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/snapshot-sprite-assets.mjs --output /tmp/sprite-baseline.json
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/refresh-frame-atlases.mjs --baseline /tmp/sprite-baseline.json
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/edit-sprite-palette.mjs --baseline /tmp/sprite-baseline.json --edits /tmp/palette-edits.json
-```
-
-The snapshot command refuses to overwrite an existing baseline. Authoring commands
-check it before planning and retain their command-lifetime concurrency checks.
-
-Source and asset changes are ordinary Git edits. Build with `source build`; use
-`source prepare`, `source preview`, a Git checkpoint, `source apply` and `source finish`
-for regeneration. Pure generation checks establish original-ROM equality; edited builds
-validate placement and references against their exact source snapshot.
-
-## Verification against selected exports
+Keep the atlas, layout, palette catalogue and include files together. If any source
+changes during an external editing session, export a fresh document before reviewing
+the edit. After applying it, build the Git source project.
 
 ```sh
-node packages/cli/out/cli.mjs source build /path/to/project
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/check-sprite-palettes.mjs --export /path/to/export --source-only
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/build-palette-previews.mjs --export /path/to/export --check
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/check-sprite-palettes.mjs --export /path/to/export --rom /path/to/rebuilt.sfc
+uttori-asm source build /path/to/project
 ```
 
-The build command validates the selected Git source snapshot. The sprite
-check discovers banks and includes, checks exact native ownership spans and dependencies,
-and audits indexed PNG palettes, source extraction and catalogue users. `--source-only`
-allows intentional edits without comparing them to the original ROM; it is not an
-assembly check. Without it, the default ROM is `<export>/build/rebuilt-content.sfc`;
-`--rom` or the legacy positional ROM argument selects another file. Original-ROM
-identity is checked on pure generations before Git integration; working source builds may intentionally differ. Game compression, BGR555 catalogue
-shape and the HiROM address mapping remain explicit SoM adapter policy.
-
-Run both conversion and authoring regressions with:
-
-```sh
-node --conditions=uttori-source --import tsx --test ../secret-of-mana/tools/som-asset-plugin.test.mjs ../secret-of-mana/tools/asset-authoring.test.mjs
-```
+Compare the affected ROM spans with the intended changes. In particular, verify
+shared palette words at every referenced address and check that unrelated tiles
+still encode to their original bytes.
 
 ## Editable rooms (`som.room`)
 
@@ -458,8 +369,14 @@ renders the **current source placements and preview story values** with captured
 planar graphics, BGR555 colors and native metatile words. `layer: 1` or `2`
 selects a separate layer. Captured resources retain their graphics-session,
 image-clock, phase and source hashes. Unknown graphics fail instead of becoming
-black pixels. Portable previews accept native room canvases up to 2048×2048 pixels
+black pixels. Portable previews accept native room canvases up to 2048x2048 pixels
 and downscale the displayed PNG to a maximum edge of 1024 pixels.
+Native initial-state sidecars use `som.room.preview` version 2. The `tilesetsRef`
+digest names `tilesets/<digest>.json` relative to the sidecar. The resource has
+`format: "som.room.preview.tilesets"`, `version: 1`, and `tilesets`. The reader
+verifies the SHA-256 of the compact tilesets JSON. Native edits publish new tileset
+content and update the affected sidecars in the same transaction. Retained capture
+sidecars keep their inline tilesets and provenance.
 Each room also has a directly viewable `room-XXXX.preview.png` rendering beside
 its editable JSON. These are background asset views: actors, camera scrolling,
 mutable clones, BG3 and SNES color math are omitted. The captured palette is
@@ -475,22 +392,25 @@ commands use an eight-bit column and physical 128-cell row stride; a narrow moti
 can read beyond its parent allocation. Queued rectangles also write their full
 extent beyond parent edges; escaped columns can alias the next physical row.
 Parent output projects its own cells after all queued writes. Heated-village
-layout 0383 has a captured 7×6 insertion at column 49 of a 50-column parent.
+layout 0383 has a captured 7x6 insertion at column 49 of a 50-column parent.
 `decodeMapPiece(bytes, { history, origin })`
 accepts a read-only map of known bank-7F byte offsets and the parent's physical
 origin. Missing external cells fail explicitly rather than becoming zero. Use
 `motifInstances` for each placement's decoded geometry; `motifs` retains the first
 instance for compatibility. Context-free room previews cannot resolve such layouts
-without independently retained history. The Water Palace layout 0025 is the
-captured regression example. The seven initial
-room assets are seeded by `../secret-of-mana/tools/build-haunted-room-assets.mjs`,
-which refuses to overwrite an edited source. Its `--check` mode verifies the
-no-edit ROM conversion and saved preview PNGs.
+without independently retained history. For example, decoding Water Palace
+layout 0025 requires the parent history.
 
-```sh
-node --conditions=uttori-source --import tsx --test ../secret-of-mana/tools/som-room-assets.test.mjs
-node --conditions=uttori-source --import tsx ../secret-of-mana/tools/build-haunted-room-assets.mjs --check
-```
+### Room-header motion and item-control byte
+
+The eight-byte `som.room` header array preserves the native byte identities. Byte 4
+supplies the room-motion selector in its low five bits; it is not a palette index.
+The room loader passes that byte to CPU `C2AB03`, which stores the previous item/mode
+control byte at `7E011E` and the incoming byte at `7E011F` with one word write. A change
+in bit `20` saves the current exit index or clears the saved return exit at `7E0108`.
+Exact entrance style `83` skips those paired-byte and return-exit updates while still
+setting the motion selector. Native analysis names the byte
+`RoomHeader.motion_and_item_flags`; the serialized header array and codec are unchanged.
 
 ## Editable dialogue (`som.dialogue.script`)
 
@@ -511,7 +431,7 @@ Raw command bytes and every segment's original byte length are retained. Markers
 must keep their order; commands cannot be introduced through text. CRLF is accepted
 as LF. Only the LF following a final raw marker is cosmetic. Use `\xHH` for an
 unresolved native glyph; typographic quote bytes C3/C4 remain distinct escapes.
-Unsupported Unicode fails until a verified font extension is available.
+The encoder rejects characters outside the supported glyph set.
 
 Use the sidecar's optional `anchors` object to name reviewed byte offsets within
 the packed script. For example, `"anchors": {"legacyByte": 3}` lets
@@ -559,8 +479,7 @@ They cannot replace each other merely because both occupy two bytes. A slot can
 set `editable: false` to expose its name without allowing byte changes. Unknown
 raw subspans retain markers such as `{raw:0:0}`; the original whole-block
 `{raw:0}` remains accepted as a request to preserve that block unchanged.
-Tokens cannot be inserted into an unadmitted text span or move command offsets;
-variable-length script layouts still require relocation/ownership work.
+Keep tokens inside declared text spans. Command offsets and script lengths are fixed.
 
 The authoring encoder uses E0 instead of its short 7D alias, because 7D has an
 additional meaning at a window entry. It rejects 5F as a text token. The native
@@ -568,10 +487,7 @@ parser subtracts `60` from that byte and underflows; the Thingy table's placehol
 must not be used as an authoring character. Digit glyphs B5..BE are supported even
 though the supplied Data Crystal table omits them.
 
-This format preserves fixed addresses. Script relocation, pointer-table patches,
-and new font glyphs require separate ownership proofs. The five Water Palace
-recordings use literal text; DTE behavior is verified from native code and tests.
-A byte-identical no-edit build remains the baseline proof.
+Editing text leaves pointer tables and font glyphs unchanged.
 
 When the runtime geometry is known, a text segment can specify `lineColumns`
 (1..32) and `initialColumn` (default 0, smaller than the capacity). Edited spans
@@ -583,20 +499,6 @@ width, and dynamic name substitutions require the actual prefix column.
 
 `previewSomDialogue(bytes, dictionary, { lineColumns, initialColumn })` returns
 native glyph codes grouped by LF or hard capacity, with discarded DTE glyphs
-identified by byte offset. Its pixel width is columns × 8 and glyph height is 12.
-It previews literal/DTE fields; event commands, dynamic substitutions, choices,
-window outlines and headings retain their own contracts. The research tools
-`preview-dialogue-asset.mjs` and `render-som-dialogue-font.py` produce an explicit
-field preview using the verified ROM font rather than a host font.
-
-
-### Room-header motion and item-control byte
-
-The eight-byte `som.room` header array preserves the native byte identities. Byte 4
-supplies the room-motion selector in its low five bits; it is not a palette index.
-The room loader passes that byte to CPU `C2AB03`, which stores the previous item/mode
-control byte at `7E011E` and the incoming byte at `7E011F` with one word write. A change
-in bit `20` saves the current exit index or clears the saved return exit at `7E0108`.
-Exact entrance style `83` skips those paired-byte and return-exit updates while still
-setting the motion selector. Native analysis names the byte
-`RoomHeader.motion_and_item_flags`; the serialized header array and codec are unchanged.
+identified by byte offset. Its pixel width is columns x 8 and glyph height is 12.
+The preview covers literal text and DTE fields. Event commands, dynamic substitutions,
+choices, window outlines and headings depend on the game state.

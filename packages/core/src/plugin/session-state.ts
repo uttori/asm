@@ -62,13 +62,14 @@ export class PluginSessionStateStore implements SessionStateStore {
    * @throws {PluginError} If the slot was not created for this session.
    */
   get<T>(slot: SessionStateKey<T>): T {
-    if (!this.#values.has(slot.id)) {
+    const value = this.#values.get(slot.id);
+    // A factory may return undefined. Only that result needs a membership check.
+    if (value === undefined && !this.#values.has(slot.id)) {
       throw new PluginError(`Session state slot '${slot.id}' is not active.`, {
         code: "PLUGIN_CONFIGURATION_INVALID",
         contributionId: slot.id,
       });
     }
-    const value = this.#values.get(slot.id);
     // The branded key selects a value created by its owning factory, including legitimate undefined values.
     // Runtime shape checks cannot establish a plugin-defined T; the factory/key contract owns this boundary.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion

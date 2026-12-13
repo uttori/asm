@@ -9,8 +9,8 @@ import {
   type CaptureRequestV2,
   type CaptureResultV2,
   type CaptureScopeV2,
-} from "@uttori/asm-capture";
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
+} from "#capture";
+import { Uint8ArrayDecoderSource } from "#core";
 import {
   DEBUG_BACKEND_PROTOCOL_VERSION,
   type DebugAddress,
@@ -27,13 +27,9 @@ import {
   type DebugThread,
   type DebugTraceBatch,
   type DebugTraceStartOptions,
-} from "@uttori/asm-debug-adapter";
-import { Cpu6502Decoder, formatCpu6502Instruction, ricoh2a03Cpu } from "@uttori/asm-plugin-65xx";
-import {
-  Cpu65816Decoder,
-  formatCpu65816Instruction,
-  type Cpu65816DecodeState,
-} from "@uttori/asm-plugin-snes";
+} from "#debug-adapter";
+import { Cpu6502Decoder, formatCpu6502Instruction, ricoh2a03Cpu } from "#plugin-65xx";
+import { Cpu65816Decoder, formatCpu65816Instruction, type Cpu65816DecodeState } from "#plugin-snes";
 
 import type { GdbRspClient, GdbRspStop } from "./gdb-rsp-client.js";
 import {
@@ -165,13 +161,11 @@ const isEvenHex = (value: string): boolean => {
   }
   for (const character of value) {
     const code = character.codePointAt(0) ?? -1;
-    if (
-      !(
-        (code >= 0x30 && code <= 0x39) ||
-        (code >= 0x41 && code <= 0x46) ||
-        (code >= 0x61 && code <= 0x66)
-      )
-    ) {
+    if (!(
+      (code >= 0x30 && code <= 0x39) ||
+      (code >= 0x41 && code <= 0x46) ||
+      (code >= 0x61 && code <= 0x66)
+    )) {
       return false;
     }
   }

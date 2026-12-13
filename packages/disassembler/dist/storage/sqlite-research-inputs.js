@@ -1,4 +1,4 @@
-import { canonicalEquals, canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals, canonicalJson } from "#core/canonical-json";
 import { decodeSqlitePayload, encodeSqlitePayload } from "./sqlite-payload.js";
 /** Only overridden observations need a shadow row; runtime evidence is never copied for indexing. */
 const SCHEMA = `CREATE TABLE IF NOT EXISTS research_projection (

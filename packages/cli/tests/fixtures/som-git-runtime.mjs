@@ -7,9 +7,9 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { decompressSomLz } from "@uttori/asm-assets/secret-of-mana/lz";
-import { recoverCaptureFile, validateCapturePosition } from "@uttori/asm-capture";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { decompressSomLz } from "#assets/secret-of-mana/lz";
+import { recoverCaptureFile, validateCapturePosition } from "#capture";
+import { sourceContentHash } from "#disassembler/source-project";
 
 import { GdbRspClient } from "../../../debug-sidecar-ares/src/gdb-rsp-client.ts";
 import { NodeTcpGdbRspTransport } from "../../../debug-sidecar-ares/src/node-tcp-gdb-rsp-transport.ts";

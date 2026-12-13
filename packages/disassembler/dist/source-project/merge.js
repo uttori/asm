@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { acquireFileLease, durableReplace } from "../internal/durable-files.js";
 import { SourceOperationError } from "./errors.js";
 import { acceptedSourceGeneration, generationAt, sourceContentHash, sourceCandidateRef, SOURCE_GENERATION_FILE, verifySourceGeneration, } from "./generation.js";

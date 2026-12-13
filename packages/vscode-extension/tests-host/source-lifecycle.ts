@@ -3,13 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import {
-  sourceGit,
-  sourceRepository,
-  sourceContentHash,
-} from "@uttori/asm-disassembler/source-project";
-import type { PreparedSnesGeneration, SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import * as vscode from "vscode";
+
+import { sourceGit, sourceRepository, sourceContentHash } from "#disassembler/source-project";
+import type { PreparedSnesGeneration, SnesSourceBuild } from "#plugin-snes/disassembler";
 
 import type { SourceHomeProjection } from "../src/project/home-model.js";
 
@@ -59,12 +56,6 @@ export async function runSourceLifecycleSmoke(folder: vscode.WorkspaceFolder): P
         evidence: path.join(clone, "disassembly/analysis"),
         rom: path.join(clone, "Secret of Mana (USA).sfc"),
       }),
-    );
-    fs.mkdirSync(path.join(root, "node_modules"));
-    fs.symlinkSync(
-      fs.realpathSync(path.join(clone, "node_modules/@uttori")),
-      path.join(root, "node_modules/@uttori"),
-      "dir",
     );
     await vscode.commands.executeCommand("asm.source.select", vscode.Uri.file(root));
     const before = await vscode.commands.executeCommand<SnesSourceBuild | undefined>(

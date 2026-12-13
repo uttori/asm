@@ -1,15 +1,11 @@
+// The package's UMD entry hides relative requires inside a factory; its ESM entry
+// keeps every parser dependency visible when bundling the standalone VSIX.
+import { findNodeAtLocation, parseTree, type Node, type ParseError } from "jsonc-parser";
+
 import {
   spritePaletteBytes,
   type SpritePaletteCatalog,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-// The package's UMD entry hides relative requires inside a factory; its ESM entry
-// keeps every parser dependency visible when bundling the standalone VSIX.
-import {
-  findNodeAtLocation,
-  parseTree,
-  type Node,
-  type ParseError,
-} from "jsonc-parser";
+} from "#assets/secret-of-mana/som-sprite-palettes";
 
 /** Version 1 catalogues are objects with a non-array palette map. Other JSON is rejected. */
 function isSpritePaletteCatalog(value: unknown): value is SpritePaletteCatalog {

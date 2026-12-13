@@ -1,4 +1,4 @@
-import { LinkError, addressedSourceLinkRecipe, } from "@uttori/asm-core";
+import { LinkError, addressedSourceLinkRecipe, } from "#core";
 import { calculateHeaderChecksum, getChecksumHeaderOffset } from "../asar/compatibility.js";
 import { snesSessionStateKey } from "../session-state.js";
 import { DEFAULT_SA1_BANKS, snesRomAddressSpace } from "./address-space.js";

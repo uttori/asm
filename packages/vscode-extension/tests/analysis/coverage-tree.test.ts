@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { sourceContentHash } from "#disassembler/source-project";
 
 import { test } from "../../../../tests/ava-helper.js";
 

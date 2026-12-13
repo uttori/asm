@@ -1,17 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { type ResearchAnalysisChange } from "@uttori/asm-disassembler";
-import {
-  sourceGit,
-  sourceRepository,
-  parseSourceProject,
-} from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
-import { SNES_MAPPERS } from "@uttori/asm-plugin-snes/disassembler";
-import type { AssetOperation } from "@uttori/asm-workflows/asset-interchange";
-import type { AssetSourceOperation } from "@uttori/asm-workflows/asset-source";
-import type { SourceAction, SourceResearchRequest } from "@uttori/asm-workflows/source";
 import {
   commands,
   Diagnostic,
@@ -35,6 +24,14 @@ import {
   type WorkspaceFolder,
 } from "vscode";
 
+import { type ResearchAnalysisChange } from "#disassembler";
+import { sourceGit, sourceRepository, parseSourceProject } from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
+import { SNES_MAPPERS } from "#plugin-snes/disassembler";
+import type { AssetOperation } from "#workflows/asset-interchange";
+import type { AssetSourceOperation } from "#workflows/asset-source";
+import type { SourceAction, SourceResearchRequest } from "#workflows/source";
+
 import { BinaryDrafts } from "../assets/binary-drafts.js";
 import type { SourceHomeProjection } from "../project/home-model.js";
 import { onDidChangeRuntimeCapture, runtimeCapturePhase } from "../runtime/capture-state.js";
@@ -47,7 +44,7 @@ import { registerSourceCodeActions } from "./code-actions.js";
 import { type SourceGenerationReview } from "./generation-review.js";
 import { isGitCacheNoise, isGitIndexEcho, isSourceGitChange } from "./git-watch.js";
 import { SourceProcessClient } from "./process-client.js";
-import { findSourceRoot } from "./project-path.js";
+import { findSourceRoot, hasNestedProjectBoundary } from "./project-path.js";
 import { editSourceResearch } from "./research-editor.js";
 import { readGraphicsSelection, readSourceStatus } from "./result-readers.js";
 import { SourceProjectSession } from "./session.js";
@@ -365,7 +362,7 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
         }),
       ),
     );
-    void this.restore();
+    void this.guard(() => this.restore());
   }
 
   /** Absolute path of the selected source project root, when any. */
@@ -1245,26 +1242,44 @@ export class SourceController implements TreeDataProvider<SourceRow>, Disposable
       Uri.file(path.join(this.session.root, this.session.configuration.researchRoots[0])),
     );
   }
+  /** Restore a still-valid selection, otherwise discover the current workspace's sole source root. */
   private async restore(): Promise<void> {
     const selectionRevision = this.session.selectionRevision;
+    const folders = workspace.workspaceFolders ?? [];
     const saved = this.context.workspaceState.get<string>("source.selected");
-    if (saved) {
-      await this.guard(() => this.select(saved));
-      return;
+    const nestedWorkspace =
+      saved &&
+      folders.length > 0 &&
+      folders.every(({ uri }) => hasNestedProjectBoundary(saved, uri.fsPath));
+    if (saved && !nestedWorkspace) {
+      // A converted checkout can keep its VS Code workspace state after losing the manifest.
+      // Never silently substitute an ancestor or clear a newer manual selection.
+      const root = await findSourceRoot(saved);
+      if (selectionRevision !== this.session.selectionRevision) {
+        return;
+      }
+      if (root === saved) {
+        await this.select(saved);
+        return;
+      }
+      await this.context.workspaceState.update("source.selected", undefined);
+    }
+    if (nestedWorkspace) {
+      this.output.info(
+        `Ignoring saved source project ${saved}; the workspace has its own project boundary.`,
+      );
     }
     const roots = [
       ...new Set(
-        (
-          await Promise.all(
-            (workspace.workspaceFolders ?? []).map((folder) => findSourceRoot(folder.uri.fsPath)),
-          )
-        ).filter((value): value is string => !!value),
+        (await Promise.all(folders.map((folder) => findSourceRoot(folder.uri.fsPath)))).filter(
+          (value): value is string => !!value,
+        ),
       ),
     ];
     // Discovery can finish after an explicit selection has started. Startup must not supersede
     // that request, including while its configuration is still being read.
     if (roots.length === 1 && selectionRevision === this.session.selectionRevision) {
-      await this.guard(() => this.select(roots[0]));
+      await this.select(roots[0]);
     }
   }
   /** Keep notifications compact while retaining every blocking input in the analysis log. */

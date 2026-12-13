@@ -3,8 +3,9 @@ import * as fs from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
+import { AddressToLineMapping, createDebugMap } from "#core";
 
 import { test } from "../../../../tests/ava-helper.js";
 
@@ -233,7 +234,7 @@ test.serial("findAnalysisDebugMapCandidates skips invalid and mismatched maps", 
     mapping,
     sourceRoot: root,
   });
-  const matching = path.join(root, "match.debug.json");
+  const matching = path.join(root, "match.debug.json.gz");
   const mismatched = path.join(root, "mismatch.debug.json");
   const invalid = path.join(root, "invalid.debug.json");
   const other = createDebugMap({
@@ -242,10 +243,13 @@ test.serial("findAnalysisDebugMapCandidates skips invalid and mismatched maps", 
     mapping,
     sourceRoot: root,
   });
-  fs.writeFileSync(matching, JSON.stringify(map));
+  fs.writeFileSync(matching, gzipSync(JSON.stringify(map)));
+  const legacy = matching.slice(0, -3);
+  fs.writeFileSync(legacy, JSON.stringify(map));
   fs.writeFileSync(mismatched, JSON.stringify(other));
   fs.writeFileSync(invalid, "{not json");
   host.files = [
+    { fsPath: legacy, scheme: "file" },
     { fsPath: matching, scheme: "file" },
     { fsPath: mismatched, scheme: "file" },
     { fsPath: invalid, scheme: "file" },

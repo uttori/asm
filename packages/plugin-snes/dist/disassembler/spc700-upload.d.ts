@@ -1,4 +1,4 @@
-import type { EvidenceRecord, ProjectRegion, RomImage } from "@uttori/asm-disassembler";
+import type { EvidenceRecord, ProjectRegion, RomImage } from "#disassembler";
 import { SNES_FILE_ADDRESS_SPACE } from "./address-identities.js";
 import { Spc700AramImage } from "./spc700-address-space.js";
 /** One non-empty `{size, destination, payload}` record in an NSPC upload stream. */

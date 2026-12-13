@@ -1,5 +1,5 @@
 import type { AssetEncoder } from "./registry.js";
-/** One 8×8 tile of native palette indexes, with rows in display order. */
+/** One 8x8 tile of native palette indexes, with rows in display order. */
 export type Tile = readonly (readonly number[])[];
 /** Stored planar depths, including single-plane glyph rows. Mode 7 uses byte-per-pixel storage. */
 export type PlanarDepth = 1 | 2 | 3 | 4 | 8;
@@ -63,7 +63,7 @@ export declare function encodePlanarIndexes(indexes: Uint8Array, depth: PlanarDe
 export declare function decodePlanarTiles(bytes: Uint8Array, depth: PlanarDepth): Tile[];
 /**
  * Encode new planar tiles without a source ROM or fixed output capacity.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @param depth Native bit planes per pixel.
  * @returns Owned planar tile bytes.
  */
@@ -76,7 +76,7 @@ export declare function encodePlanarTiles(tiles: readonly Tile[], depth: PlanarD
 export declare function decodeMode7Tiles(bytes: Uint8Array): Tile[];
 /**
  * Encode Mode 7's row-major byte-per-pixel tiles.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @returns Owned chunky tile bytes.
  */
 export declare function encodeMode7Tiles(tiles: readonly Tile[]): Uint8Array;

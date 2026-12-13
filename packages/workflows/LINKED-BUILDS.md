@@ -1,6 +1,6 @@
 # Native object and linked builds
 
-The CLI and editor worker use `executeAssemblyBuildOperation` from `@uttori/asm-workflows/build`. Lightweight request/receipt validators and types are also available from `@uttori/asm-workflows/build-contracts`. Existing `assemble`, bare-source invocations and Asar source projects keep their absolute assembly behavior. Native module builds require an explicit command or configured manifest.
+The CLI and editor worker use `executeAssemblyBuildOperation` from `#workflows/build`. Lightweight request/receipt validators and types are also available from `#workflows/build-contracts`. Existing `assemble`, bare-source invocations and Asar source projects keep their absolute assembly behavior. Native module builds require an explicit command or configured manifest.
 
 ```sh
 uttori-asm assemble-object src/main.asm build/main.uobj --module main --config uttori-asm.config.json
@@ -67,7 +67,7 @@ Adapters retain the native module rules: sizes and preprocessing decisions must 
 
 The command palette exposes **Assemble Relocatable Object**, **Create Object Library**, **Link Objects and Libraries**, and **Build Linked Project**. Object assembly offers Native sections, Asar source and ca65 source. They run the same service in the bundled source worker, with progress, cancellation and Workspace Trust enforcement.
 
-Native manifests also select module-aware language-server analysis. Each source root retains its declared module ID and source adapter across index workers and cached snapshots; manifest/recipe/configuration changes refresh that selection. `@uttori/asm-workflows/build-selection` exposes the editor's data-only manifest selection helper.
+Native manifests also select module-aware language-server analysis. Each source root retains its declared module ID and source adapter across index workers and cached snapshots; manifest/recipe/configuration changes refresh that selection. `#workflows/build-selection` exposes the editor's data-only manifest selection helper.
 
 To route ordinary **Build Binary**, **Run**, **Debug** and **Watch** through a native manifest, set `"linkProject": "build.json"` in `uttori-asm.config.json`, or set `asm.linkProject` relative to the workspace folder. A selected Git source project retains its Git workflow. **Prepare Migration to Linked Sources** opts generated source into native sections and a portable recipe; see [Disassembly Migration](DISASSEMBLY-MIGRATION.md). Ordinary Prepare preserves the selected build mode.
 
@@ -81,4 +81,7 @@ Host input identities include the manifest, recipe, configuration and serialized
 
 Host JSON files are limited to 16 MiB each, and one operation's consumed input snapshots are limited to 256 MiB. Artifact codec/linker budgets apply independently. Composed builds currently assemble each declared source module; prebuilt objects and indexed archives provide explicit incremental reuse.
 
-`TargetContribution.createLinkTarget()` and optional `createSourceLinkRecipe(context, sections)` are additive capabilities under plugin API 2. SNES and NES register their existing phase 2 policies. A plugin lacking the hook remains valid for absolute assembly; native linking fails clearly instead of bypassing its target checks. Older object/archive versions continue to be checked by their codecs. This rollout introduces no object-format version change or automatic instruction relaxation.
+The SNES and NES plugins provide `TargetContribution.createLinkTarget()` for native
+linking. Plugin API 2 also supports `createSourceLinkRecipe(context, sections)` for
+source-derived recipes. A plugin without a link target can still assemble at absolute
+addresses. The linker requires a target to validate placement and does not relax instructions.

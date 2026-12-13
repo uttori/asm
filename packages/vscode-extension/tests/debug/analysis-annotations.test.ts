@@ -5,7 +5,7 @@ import { test } from "../../../../tests/ava-helper.js";
 const host = {
   calls: [] as { directory: string; operation: string; ranges?: unknown[] }[],
   fail: false,
-  texts: ["12×"],
+  texts: ["12x"],
 };
 
 Object.assign(globalThis, { __uttoriDebugAnnotationsTest: host });
@@ -86,7 +86,7 @@ test.serial(
   async (t) => {
     host.calls = [];
     host.fail = false;
-    host.texts = ["12×"];
+    host.texts = ["12x"];
     const lookup = await createDebugInstructionAnnotation({
       target: "fixture",
       output: { sha256: "matching", size: 1024 },
@@ -99,11 +99,11 @@ test.serial(
     const address = { architecture: "cpu", addressSpace: "cpu", address: 256, outputOffset: 0 };
     const mirror = { ...address, address: 512 };
     const values = await Promise.all([lookup!(address), lookup!(mirror), lookup!(address)]);
-    t.deepEqual(values, ["12×", "12×", "12×"]);
+    t.deepEqual(values, ["12x", "12x", "12x"]);
     t.is(host.calls.length, 3, "one page query serves concurrent addresses and duplicate requests");
     t.is(host.calls[2].directory, "matching");
     t.is(host.calls[2].ranges?.length, 2);
-    t.is(await lookup!(address), "12×");
+    t.is(await lookup!(address), "12x");
     t.is(host.calls.length, 3, "repeated disassembly uses the session cache");
     host.fail = true;
     t.is(await lookup!({ ...address, address: 768 }), undefined);

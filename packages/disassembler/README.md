@@ -1,31 +1,28 @@
-# @uttori/asm-disassembler
+# Disassembler
 
 Architecture-neutral ROM identity, SQLite analysis projects, evidence, transactions, asset declarations,
 and source-export contracts. Target plugins supply decoding, mapping, and source syntax.
 
 ## Install
 
-Requires Node.js 26 or newer, including built-in `node:sqlite`.
-Exposes ESM JavaScript and TypeScript declarations.
-
-```sh
-npm install @uttori/asm-disassembler
-```
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below. For command-line use, install
+[`uttori-asm`](../cli/README.md#install).
 
 ## Usage
 
 ```js
 import { readFileSync } from "node:fs";
 
-import { RomImage } from "@uttori/asm-disassembler";
+import { RomImage } from "#disassembler";
 
 const rom = new RomImage(readFileSync("game.sfc"), { headerSize: 0 });
 console.log(rom.identity.contentSha256);
 ```
 
 Use `headerSize: 512` for a copier-headered ROM. Omit the option for automatic detection.
-For the complete Git source workflow, use `uttori-asm source` from `@uttori/asm-cli` or
-`executeSourceOperation()` from `@uttori/asm-workflows/source`.
+For the complete Git source workflow, use `uttori-asm source` or, within the repository,
+`executeSourceOperation()` from `#workflows/source`.
 
 ## Project storage
 
@@ -38,7 +35,7 @@ records and use stable-ID cursors; runtime evidence is an explicit stream. Consu
 inside the synchronous callback. Reopen a session to observe publications from another connection.
 Use revision-checked transaction APIs for edits. `publishAnalysisProject` creates a project when no
 expected revision is supplied; replacing an existing project requires the revision you read.
-`SqliteAnalysisStore` from `@uttori/asm-disassembler/storage` remains the lower-level storage interface
+`SqliteAnalysisStore` from `#disassembler/storage` remains the lower-level storage interface
 for administrative operations.
 Full snapshot APIs materialize all requested records. Address spaces are explicit and ranges are
 half-open. Conflicting evidence remains visible. Close stores when finished. Back up through

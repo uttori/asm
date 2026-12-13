@@ -1,18 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { IndexedDocument } from "@uttori/asm-assets/indexed-document";
-import {
-  indexedSourceCodecs,
-  type AssetSourceCodecRegistry,
-} from "@uttori/asm-assets/source-codecs";
-import type { AssetEmissionInfo } from "@uttori/asm-core";
+import type { IndexedDocument } from "#assets/indexed-document";
+import { indexedSourceCodecs, type AssetSourceCodecRegistry } from "#assets/source-codecs";
+import type { AssetEmissionInfo } from "#core";
 import {
   applySourceFileTransaction,
   assertSourcePath,
   sourceContentHash,
   type SourceFileChange,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import type { AssetSourceHost } from "./asset-interchange/contracts.js";
 import { savedAssetSourceHost } from "./asset-interchange/service.js";

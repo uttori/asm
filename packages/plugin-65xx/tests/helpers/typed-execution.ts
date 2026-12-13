@@ -1,4 +1,4 @@
-import type { Assembler } from "@uttori/asm-core";
+import type { Assembler } from "#core";
 
 import { withAstMigrationGuard } from "../../../core/src/internal-instrumentation.js";
 

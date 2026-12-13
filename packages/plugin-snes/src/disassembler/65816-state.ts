@@ -1,4 +1,4 @@
-import type { StaticInstruction } from "@uttori/asm-disassembler";
+import type { StaticInstruction } from "#disassembler";
 
 import type { Cpu65816DecodeState } from "../architectures/65816-decoder.js";
 

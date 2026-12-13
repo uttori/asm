@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import type { AssemblyModule, AssemblyLinkRecipe } from "@uttori/asm-core";
-import { artifactHash, encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import type { AssemblyModule, AssemblyLinkRecipe } from "#core";
+import { artifactHash, encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { buildLinkedObjects, publishLinkedBuild } from "../../src/source-project/link-build.js";

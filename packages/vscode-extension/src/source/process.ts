@@ -1,21 +1,18 @@
-import somPlugin from "@uttori/asm-game-secret-of-mana";
-import { executeSourceOperation } from "@uttori/asm-game-secret-of-mana/source-host";
-import {
-  executeAssetOperation,
-  executeAssetSourceOperation,
-} from "@uttori/asm-game-secret-of-mana/workflows";
-import { type AssetOperation } from "@uttori/asm-workflows/asset-interchange";
-import { type AssetSourceOperation } from "@uttori/asm-workflows/asset-source";
+import somPlugin from "#game-secret-of-mana";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
+import { executeAssetOperation, executeAssetSourceOperation } from "#game-secret-of-mana/workflows";
+import { type AssetOperation } from "#workflows/asset-interchange";
+import { type AssetSourceOperation } from "#workflows/asset-source";
 import {
   createAssemblyBuildHost,
   executeAssemblyBuildOperation,
   type AssemblyBuildOperation,
-} from "@uttori/asm-workflows/build";
-import { SourceOperationError } from "@uttori/asm-workflows/source";
-import { type SourceOperation } from "@uttori/asm-workflows/source";
+} from "#workflows/build";
+import { SourceOperationError } from "#workflows/source";
+import { type SourceOperation } from "#workflows/source";
 
 const cancellation = new AbortController();
-const assemblyHost = createAssemblyBuildHost([["@uttori/asm-game-secret-of-mana", somPlugin]]);
+const assemblyHost = createAssemblyBuildHost([["secret-of-mana", somPlugin]]);
 let started = false;
 let publication: { resolve(): void; reject(error: Error): void } | undefined;
 

@@ -11,7 +11,7 @@ import {
   type AnalysisFunctionRecord,
   type IntervalAnnotation,
   type RuntimeInstructionRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

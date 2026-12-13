@@ -6,6 +6,16 @@ import path from "node:path";
 import test from "ava";
 
 import {
+  compressCaptureChunk,
+  decodeCaptureChunkBytes,
+  NativeCaptureFileCursor,
+  recoverCaptureFile,
+  captureCrc32c,
+  decodeCaptureChunk,
+  type CaptureChunkV2,
+} from "#capture";
+
+import {
   captureFixtureHeader,
   writeCaptureFixture,
 } from "../../../tests/helpers/capture-archive.js";
@@ -16,8 +26,6 @@ import {
   busSession,
 } from "../../../tests/helpers/capture-bus.js";
 import { writeNesCaptureFixture } from "../../../tests/helpers/nes-capture.js";
-import { compressCaptureChunk, decodeCaptureChunkBytes,NativeCaptureFileCursor,recoverCaptureFile,captureCrc32c,decodeCaptureChunk,type CaptureChunkV2 } from "@uttori/asm-capture";
-
 
 /** Recalculate the physical checksum to isolate framing errors from corruption errors. */
 function checksum(bytes: Buffer): Buffer {

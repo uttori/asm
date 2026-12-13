@@ -10,6 +10,7 @@ import { type ExpressionNode } from "../ir/expression-node.js";
  */
 export function splitInitializerList(text: string): string[] {
   const entries: string[] = [];
+  // Store the expected closer so matching a nested pair needs only a pop and comparison.
   const stack: string[] = [];
   let quote = "";
   let start = 0;
@@ -21,24 +22,39 @@ export function splitInitializerList(text: string): string[] {
       }
       continue;
     }
-    if (char === '"' || char === "'") {
-      quote = char;
-      continue;
-    }
-    if ("([{".includes(char)) {
-      stack.push(char);
-    } else if (")]}".includes(char)) {
-      const expected = { ")": "(", "]": "[", "}": "{" }[char];
-      if (stack.pop() !== expected) {
-        throw new Error("Mismatched initializer delimiters.");
+    switch (char) {
+      case '"':
+      case "'":
+        quote = char;
+        break;
+      case "(":
+        stack.push(")");
+        break;
+      case "[":
+        stack.push("]");
+        break;
+      case "{":
+        stack.push("}");
+        break;
+      case ")":
+      case "]":
+      case "}":
+        if (stack.pop() !== char) {
+          throw new Error("Mismatched initializer delimiters.");
+        }
+        break;
+      case ",": {
+        if (stack.length !== 0) {
+          break;
+        }
+        const entry = text.slice(start, index).trim();
+        if (!entry) {
+          throw new Error("Empty initializer item.");
+        }
+        entries.push(entry);
+        start = index + 1;
+        break;
       }
-    } else if (char === "," && stack.length === 0) {
-      const entry = text.slice(start, index).trim();
-      if (!entry) {
-        throw new Error("Empty initializer item.");
-      }
-      entries.push(entry);
-      start = index + 1;
     }
   }
   if (quote || stack.length) {
@@ -97,25 +113,56 @@ export type StructInitializerValue = {
   expression: ExpressionNode;
 };
 
-/** An unevaluated field with UTF-16 offsets into the original brace-delimited literal. */
-export type StructInitializerEntry = {
+/** Field spelling and UTF-16 offsets into the original brace-delimited literal. */
+type StructInitializerField = {
   /** Field path name including dotted struct members. */
   name: string;
-  /** Scalar or array initializer values for the field. */
-  value: StructInitializerValue | StructInitializerValue[];
   /** Start of the field identifier, including dotted field paths. */
   start: number;
-  /** Scalar/array element offsets, in the same order as their expressions. */
+  /** Original spelling and offset of each scalar or array element. */
   expressions: { text: string; start: number }[];
 };
 
-/** Parse the same record grammar as emission while retaining exact editor locations. */
+/** An initializer field with values ready for evaluation during emission. */
+export type StructInitializerEntry = StructInitializerField & {
+  /** Scalar or array initializer values for the field. */
+  value: StructInitializerValue | StructInitializerValue[];
+};
+
+/** Read a complete fixed initializer before publishing any reference locations. */
+export function scanStructInitializerFields(text: string): StructInitializerField[] {
+  return readStructInitializerFields(text, (name, start, expressions) => ({
+    name,
+    start,
+    expressions,
+  }));
+}
+
+/** Parse fixed-layout values with emitter semantics and retain their source offsets. */
 export function parseStructInitializerEntries(text: string): StructInitializerEntry[] {
+  return readStructInitializerFields(text, (name, start, expressions, array) => {
+    const value = array
+      ? expressions.map((expression) => parseInitializerValue(expression.text))
+      : parseInitializerValue(expressions[0].text);
+    return { name, value, start, expressions };
+  });
+}
+
+/** Share delimiter checks and physical offsets while letting each caller choose its field representation. */
+function readStructInitializerFields<Field>(
+  text: string,
+  field: (
+    name: string,
+    start: number,
+    expressions: StructInitializerField["expressions"],
+    array: boolean,
+  ) => Field,
+): Field[] {
   const trimmed = text.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
     throw new Error("dataStruct requires a named initializer: { field = value }.");
   }
-  const fields: StructInitializerEntry[] = [];
+  const fields: Field[] = [];
   const names = new Set<string>();
   let cursor = text.indexOf("{") + 1;
   for (const entry of splitInitializerList(trimmed.slice(1, -1))) {
@@ -142,14 +189,9 @@ export function parseStructInitializerEntries(text: string): StructInitializerEn
         elementCursor = expressionStart + expression.length;
         return { text: expression, start: expressionStart };
       });
-      fields.push({ name, value: values.map(parseInitializerValue), start, expressions });
+      fields.push(field(name, start, expressions, true));
     } else {
-      fields.push({
-        name,
-        value: parseInitializerValue(value),
-        start,
-        expressions: [{ text: value, start: valueStart }],
-      });
+      fields.push(field(name, start, [{ text: value, start: valueStart }], false));
     }
   }
   return fields;

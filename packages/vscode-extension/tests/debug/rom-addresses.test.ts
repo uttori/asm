@@ -2,13 +2,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
-import {
-  DebugAdapterSession,
-  type DapResponse,
-  type DebugAddress,
-} from "@uttori/asm-debug-adapter";
 import type { ExecutionContext } from "ava";
+
+import { AddressToLineMapping, createDebugMap } from "#core";
+import { DebugAdapterSession, type DapResponse, type DebugAddress } from "#debug-adapter";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { ControlledExecutionBackend } from "../../../debug-adapter/tests/fixtures/controlled-execution-backend.js";

@@ -477,8 +477,10 @@ export function decodeTaggedRecordViews(
   const views: { root: TaggedRecordRoot; decode: TaggedRecordDecode }[] = [];
   const physical = new Map<string, { record: DecodedTaggedRecord; rootIds: string[] }>();
   for (const root of roots) {
-    invariant(typeof root.id === "string" && root.id.length > 0 && !ids.has(root.id),
-      "Duplicate or empty tagged root ID.");
+    invariant(
+      typeof root.id === "string" && root.id.length > 0 && !ids.has(root.id),
+      "Duplicate or empty tagged root ID.",
+    );
     ids.add(root.id);
     integer(root.start, `Tagged root '${root.id}' start`, owner.start, owner.end);
     integer(root.end, `Tagged root '${root.id}' exclusive end`, root.start + 1, owner.end);
@@ -494,15 +496,22 @@ export function decodeTaggedRecordViews(
       }
     }
   }
-  const records = [...physical.values()].toSorted((left, right) =>
-    left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
+  const records = [...physical.values()].toSorted(
+    (left, right) =>
+      left.record.range.start - right.record.range.start ||
+      left.record.range.end - right.record.range.end,
+  );
   const overlaps: TaggedRecordOverlap[] = [];
   let farthest: (typeof records)[number] | undefined;
   for (const current of records) {
     if (farthest && current.record.range.start < farthest.record.range.end) {
       // A later root may legally enter an operand; keep both views and let the caller adjudicate.
-      overlaps.push({ first: farthest.record.range, second: current.record.range,
-        firstRootIds: farthest.rootIds, secondRootIds: current.rootIds });
+      overlaps.push({
+        first: farthest.record.range,
+        second: current.record.range,
+        firstRootIds: farthest.rootIds,
+        secondRootIds: current.rootIds,
+      });
     }
     if (!farthest || current.record.range.end > farthest.record.range.end) {
       farthest = current;

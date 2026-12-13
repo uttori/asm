@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { inspect } from "node:util";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore, validateProjectRom } from "#disassembler";
 import {
   assertSourcePath,
   sourceLinkFiles,
@@ -18,7 +19,7 @@ import {
   type SourceGenerationOptions as PrepareSnesGenerationOptions,
   type PreparedSourceGeneration as PreparedSnesGeneration,
   type SourceBuildVerification,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { lostCodeRanges } from "./code-preservation.js";
 import { verifySnesSourceBuild } from "./source-build.js";
@@ -30,7 +31,7 @@ import { validateSnesStructMap } from "./struct-map.js";
 export type {
   SourceGenerationOptions as PrepareSnesGenerationOptions,
   PreparedSourceGeneration as PreparedSnesGeneration,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 /** Exact render options include recipe contents and the pristine-asset selection, not host paths. */
 export function snesGenerationOptionsHash(
@@ -152,7 +153,7 @@ export async function prepareSnesGeneration(
     generated.set(file.path, file);
   };
   let openedStore: ReturnType<typeof openAnalysisProjectStore> | undefined;
-  let failure: unknown;
+  let outcome: { result: PreparedSnesGeneration } | { error: unknown };
   try {
     const store = openAnalysisProjectStore(options.evidenceDirectory);
     openedStore = store;
@@ -421,35 +422,42 @@ export async function prepareSnesGeneration(
       parent: options.parent,
       signal: options.signal,
     });
-    return {
-      generation,
-      verification,
-      files: generated.size,
-      codeBytes: manifest.spans
-        .filter((span) => span.role === "code")
-        .reduce((sum, span) => sum + span.end - span.start, 0),
-      withdrawnCode,
+    outcome = {
+      result: {
+        generation,
+        verification,
+        files: generated.size,
+        codeBytes: manifest.spans
+          .filter((span) => span.role === "code")
+          .reduce((sum, span) => sum + span.end - span.start, 0),
+        withdrawnCode,
+      },
     };
   } catch (error) {
-    failure = error;
-    throw error;
-  } finally {
+    outcome = { error };
+  }
+  try {
     try {
       openedStore?.close();
     } finally {
-      try {
-        scratch.dispose();
-      } catch (error) {
-        // Keep the original failure visible when cleanup also fails.
-        if (failure !== undefined) {
-          throw new AggregateError(
-            [failure, error],
-            `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`,
-            { cause: error },
-          );
-        }
-        throw error;
-      }
+      scratch.dispose();
     }
+  } catch (error) {
+    // Keep the preparation failure visible even if releasing the store or scratch also fails.
+    if ("error" in outcome) {
+      const failure =
+        outcome.error instanceof Error ? outcome.error.message : inspect(outcome.error);
+      const cleanup = error instanceof Error ? error.message : inspect(error);
+      throw new AggregateError(
+        [outcome.error, error],
+        `Source preparation failed: ${failure}; scratch cleanup failed: ${cleanup}`,
+        { cause: error },
+      );
+    }
+    throw error;
   }
+  if ("error" in outcome) {
+    throw outcome.error;
+  }
+  return outcome.result;
 }

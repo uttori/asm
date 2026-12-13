@@ -1,5 +1,5 @@
 /** Native analysis annotations supplied to the target-neutral inline DAP session. */
-import type { DebugAddress } from "@uttori/asm-debug-adapter";
+import type { DebugAddress } from "#debug-adapter";
 
 import { findAnalysisProjectDirectories } from "../analysis/project-discovery.js";
 import { analysisWorker } from "../analysis/worker-client.js";

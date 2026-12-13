@@ -1,12 +1,12 @@
 # Project Configuration
 
-Requires Node.js 26+ for CLI/library use or VS Code 1.145.0+ for the extension. Create
+Requires Node.js 26+ for CLI use or VS Code 1.145.0+ for the extension. Create
 `uttori-asm.config.json` in the project directory:
 
 ```json
 {
-  "$schema": "./node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json",
-  "plugins": [{ "module": "@uttori/asm-plugin-snes" }],
+  "$schema": "./node_modules/uttori-asm/asm-config.schema.json",
+  "plugins": [{ "module": "snes" }],
   "target": "snes.sfc",
   "architecture": "snes.65816",
   "entryPoints": ["main.asm"],
@@ -15,10 +15,14 @@ Requires Node.js 26+ for CLI/library use or VS Code 1.145.0+ for the extension. 
 }
 ```
 
-Install the configured plugins in that project. The CLI already depends on the SNES plugin. Add
-`@uttori/asm-plugin-65xx` for 65xx targets. Only load plugins you trust: they execute JavaScript with
-the host process's permissions. VS Code ignores workspace configuration and external plugins until
-the workspace is trusted.
+The CLI recognizes `snes`, `65xx` and `secret-of-mana` as bundled IDs before resolving
+external modules. List `snes` before `secret-of-mana` to supply the game plugin’s required target.
+Only load plugins you trust. They run with the host's
+permissions. VS Code ignores workspace configuration and external plugins until the workspace is trusted.
+
+The example assumes a local CLI install beside the configuration. For a build manifest use
+`./node_modules/uttori-asm/build.schema.json`. Adjust these paths relative to the file containing
+them. Omit `$schema` if the CLI is only installed globally or run through a temporary npm cache.
 
 ## Fields
 
@@ -37,7 +41,7 @@ the workspace is trusted.
 Unknown fields are rejected. The loader searches only its supplied project directory, not parents.
 Use CLI `--config path` or editor `asm.configFile` for a nested configuration.
 Paths in a configuration resolve beside that file. Explicit editor path settings resolve from the
-workspace root. Bare package names resolve as installed modules. Relative plugin paths resolve
+workspace root. Other bare package names resolve as installed modules. Relative plugin paths resolve
 beside the configuration. Published plugins should point at executable JavaScript.
 
 Overrides take precedence over project values, then host defaults. Explicit CLI plugins append to
@@ -52,14 +56,14 @@ explicit choice. An omitted architecture uses that target's default. For host in
 option merging, and cache/disposal behavior, see [API contracts](https://github.com/uttori/asm/blob/master/packages/core/API.md).
 
 Native manifests use the shared [linked build workflow](../workflows/LINKED-BUILDS.md).
-Data-only manifest validation and the module-root/configuration projection are exposed through
-`@uttori/asm-plugin-loader-node/build-configuration`; these helpers do not activate plugins.
+Within the repository, data-only manifest validation and the module-root/configuration projection are exposed through
+`#plugin-loader-node/build-configuration`; these helpers do not activate plugins.
 
 ## 6502 example
 
 ```json
 {
-  "plugins": [{ "module": "@uttori/asm-plugin-65xx", "options": { "origin": 32768 } }],
+  "plugins": [{ "module": "65xx", "options": { "origin": 32768 } }],
   "target": "65xx.raw",
   "architecture": "65xx.6502"
 }
@@ -70,7 +74,7 @@ for an iNES image. See the [65xx manual](https://github.com/uttori/asm/blob/mast
 
 ## Troubleshooting
 
-- **Module not found:** install the plugin beside the project or correct its configured path.
+- **Module not found:** check the bundled ID, install the external plugin beside the project or correct its path.
 - **No target:** choose a target contributed by an active plugin.
 - **Unknown option/alias:** use the owning package's documented options and contribution IDs.
 - **Restricted workspace:** grant trust only after reviewing its configuration and plugins.

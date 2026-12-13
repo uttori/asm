@@ -3,7 +3,7 @@
  * Implementations and their contracts live in asm-core; transport and LSP payload conversion
  * belong in this package. Keeping this bridge free of target setup allows plugin-provided tooling.
  */
-export { Assembler } from "@uttori/asm-core";
+export { Assembler } from "#core";
 export {
   WorkspaceIndex,
   OverlayFileProvider,
@@ -21,4 +21,4 @@ export {
   symbolAt,
   resolveDefinition,
   findReferences,
-} from "@uttori/asm-core/tooling";
+} from "#core/tooling";

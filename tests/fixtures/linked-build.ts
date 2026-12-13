@@ -19,7 +19,7 @@ export function createLinkedBuildFixture(directory: string): {
   fs.writeFileSync(
     path.join(directory, "uttori-asm.config.json"),
     JSON.stringify({
-      plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+      plugins: [{ module: "snes", options: { checksumEnabled: false } }],
       target: "snes.sfc",
       linkProject: "build.json",
     }),

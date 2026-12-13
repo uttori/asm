@@ -1,4 +1,4 @@
-import { type CapturePositionV2, type CaptureTransportV2, type CaptureScopeV2, type CaptureFileMetadata, type CaptureFileSummary, type NativeCaptureFilePosition } from "@uttori/asm-capture";
+import { type CapturePositionV2, type CaptureTransportV2, type CaptureScopeV2, type CaptureFileMetadata, type CaptureFileSummary, type NativeCaptureFilePosition } from "#capture";
 import { type CaptureContextOptions } from "./capture-context.js";
 /** One bounded chunk at a time. Acceptance follows data sync AND checkpoint sync. */
 export declare class LosslessCaptureFileRecorder {

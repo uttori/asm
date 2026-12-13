@@ -3,13 +3,18 @@ import { createReadStream } from "node:fs";
 import { lstat, open, readdir, readFile, link, unlink } from "node:fs/promises";
 import path from "node:path";
 
-import { verifyCartridgeCompanion } from "@uttori/asm-capture";
+import {
+  verifyDeviceAssetDescriptor,
+  verifyDsp1PortDescriptor,
+  verifySt018PortDescriptor,
+  verifyCartridgeCompanion,
+} from "#capture";
 import type {
   CaptureFileMetadata,
   CaptureFileSummary,
   CaptureRequestV2,
   CaptureTransportV2,
-} from "@uttori/asm-capture";
+} from "#capture";
 
 /** Narrows unknown JSON values to plain objects. */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -149,7 +154,7 @@ export class CaptureContextRecorder {
     const files: Partial<Record<string, { bytes: number; sha256: string }>> = {};
     for (const name of (await readdir(this.directory)).toSorted()) {
       if (
-        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+        !/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|device-assets\.bin|(?:dsp1|st018)-ports\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
           name,
         )
       ) {
@@ -227,8 +232,29 @@ export class CaptureContextRecorder {
         Boolean(files[chip + ".act2"]),
       );
     }
-    const machine: unknown = JSON.parse(await readFile(path.join(this.directory, "machine.json"), "utf8"));
-    const checker = isRecord(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
+    const machine: unknown = JSON.parse(
+      await readFile(path.join(this.directory, "machine.json"), "utf8"),
+    );
+    verifyDsp1PortDescriptor(
+      isRecord(machine) ? machine.dsp1Firmware : undefined,
+      summary.scope,
+      files["dsp1-ports.bin"]?.bytes,
+      boundaries.dsp1PortRows,
+    );
+    verifySt018PortDescriptor(
+      isRecord(machine) ? machine.st018Firmware : undefined,
+      summary.scope,
+      files["st018-ports.bin"]?.bytes,
+      boundaries.st018PortRows,
+    );
+    verifyDeviceAssetDescriptor(
+      summary.scope,
+      files["device-assets.bin"]?.bytes,
+      boundaries.deviceAssetRows,
+    );
+    const checker =
+      isRecord(machine) &&
+      (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
     if (checker !== Boolean(files["checker-inputs.bin"])) {
       throw new Error("Checker input evidence does not match the captured board.");
     }

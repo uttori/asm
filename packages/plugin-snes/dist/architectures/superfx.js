@@ -1,4 +1,4 @@
-import { runTypedEncoderEntry, } from "@uttori/asm-core";
+import { runTypedEncoderEntry, } from "#core";
 import { superFxCatalog } from "../tooling/instruction-catalog.js";
 import { parseSuperFxOperands } from "./superfx-syntax.js";
 import { TypedSuperFx } from "./typed-superfx.js";

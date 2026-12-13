@@ -1,4 +1,4 @@
-import { HalfOpenIntervalIndex, } from "@uttori/asm-disassembler";
+import { HalfOpenIntervalIndex, } from "#disassembler";
 import { nesPrgOffset } from "./mapper.js";
 import { matchesNesResearch, nesStoredMapper } from "./research.js";
 /** Preserve input order and every execution context at a shared coordinate. */

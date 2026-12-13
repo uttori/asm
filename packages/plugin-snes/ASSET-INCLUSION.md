@@ -1,6 +1,6 @@
 # Including assets in SNES assembly
 
-`includeAsset(path, format, optionName: value, ...)` converts a source-relative file and emits one named byte stream at the current assembly address. It runs in normal API and CLI builds. [The runnable fixture source](examples/include-assets.asm) emits 4 bpp tiles, their palette and tilemap, then a BRR sample. The same bytes are available through the standalone [`@uttori/asm-assets` API](https://github.com/uttori/asm/blob/master/packages/assets/README.md).
+`includeAsset(path, format, optionName: value, ...)` converts a source-relative file and emits one named byte stream at the current assembly address. It runs in normal API and CLI builds. [The runnable fixture source](examples/include-assets.asm) emits 4 bpp tiles, their palette and tilemap, then a BRR sample. The same bytes are available through the standalone [`#assets` API](https://github.com/uttori/asm/blob/master/packages/assets/README.md).
 
 ```asm
 TitleTiles:

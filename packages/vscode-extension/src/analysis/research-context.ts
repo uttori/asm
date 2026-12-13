@@ -1,11 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { readResearchInputs, type ResearchSnapshot } from "@uttori/asm-disassembler";
-import {
-  parseSourceProject,
-  readSourceProjectLocalInputs,
-} from "@uttori/asm-disassembler/source-project";
+import { readResearchInputs, type ResearchSnapshot } from "#disassembler";
+import { parseSourceProject, readSourceProjectLocalInputs } from "#disassembler/source-project";
 
 /** Saved authoring files for one evidence query. Unsaved edits remain editor documents until saved. */
 export interface AnalysisResearchContext {

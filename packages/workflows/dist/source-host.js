@@ -1,14 +1,9 @@
 import path from "node:path";
-import plugin65xx from "@uttori/asm-plugin-65xx";
-import { loadProjectEnvironment, fingerprintNodeToolchain } from "@uttori/asm-plugin-loader-node";
-import snesPlugin from "@uttori/asm-plugin-snes";
+import { loadProjectEnvironment, fingerprintNodeToolchain, } from "#plugin-loader-node";
+import { createBundledPlugins } from "./bundled-plugins.js";
 /** Compose bundled plugins at the executable boundary. Registrations override built-ins by module ID. */
 export function createSourceWorkflowHost(plugins = [], targets) {
-    const bundledPlugins = new Map([
-        ["@uttori/asm-plugin-snes", snesPlugin],
-        ["@uttori/asm-plugin-65xx", plugin65xx],
-        ...plugins,
-    ]);
+    const bundledPlugins = createBundledPlugins(plugins);
     return {
         targets,
         fingerprint: sourceToolchain,

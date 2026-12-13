@@ -1,4 +1,4 @@
-import { parseAssetCall } from "@uttori/asm-core";
+import { parseAssetCall } from "#core";
 /** Mask comments while preserving UTF-16 offsets. Quoted semicolons and escaped quotes remain literal syntax. */
 function maskComments(text) {
     let quote = "", comment = false, result = "";

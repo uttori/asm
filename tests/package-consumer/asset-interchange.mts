@@ -3,16 +3,15 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { decodeAsepriteDocument, encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
-import { indexedPngAtlasCodec } from "@uttori/asm-assets/atlas-png";
-import { createIndexedPng } from "@uttori/asm-assets/image";
+import { decodeAsepriteDocument, encodeAsepriteDocument } from "#assets/aseprite";
+import { indexedPngAtlasCodec } from "#assets/atlas-png";
+import { createIndexedPng } from "#assets/image";
 import {
   spritePaletteColors,
   type SpritePaletteCatalog,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { RomImage } from "@uttori/asm-disassembler";
+} from "#assets/secret-of-mana/som-sprite-palettes";
+import { RomImage } from "#disassembler";
 import {
   sourceGit,
   sourceRepository,
@@ -20,22 +19,19 @@ import {
   adoptSourceGeneration,
   finishSourceGeneration,
   type SourceBuildVerification,
-} from "@uttori/asm-disassembler/source-project";
-import { somSpriteSourceAdapter } from "@uttori/asm-game-secret-of-mana/workflows";
-import { AssetInterchangeService } from "@uttori/asm-workflows/asset-interchange";
-import { readAssetImportReview } from "@uttori/asm-workflows/asset-interchange/public-records";
-import { inspectSourceProject, executeSourceOperation } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { executeSourceOperation, somAssetSourceHost } from "#game-secret-of-mana/source-host";
+import { somSpriteSourceAdapter } from "#game-secret-of-mana/workflows";
+import { AssetInterchangeService } from "#workflows/asset-interchange";
+import { readAssetImportReview } from "#workflows/asset-interchange/public-records";
 
-// This runs outside the repository with ordinary installed exports and the shipped executable.
+// Private helpers build the oracle. The installed executable runs without access to them.
 const directory = fs.mkdtempSync(path.join(process.cwd(), "installed asset source "));
-const executable = path.resolve(
-  path.dirname(fileURLToPath(import.meta.resolve("@uttori/asm-cli"))),
-  "../out/cli.mjs",
-);
+const executable = path.join(process.cwd(), "node_modules/uttori-asm/out/cli.mjs");
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const writeJson = (file: string, value: unknown): void =>
   fs.writeFileSync(path.join(directory, file), JSON.stringify(value, null, 2) + "\n");
-/** Launch literal argv against installed packages, without source conditions or a loader. */
+/** Launch literal argv against the installed CLI, without source conditions or a loader. */
 const invoke = (args: string[]): unknown => {
   const result = spawnSync(process.execPath, [executable, "asset", ...args], {
     cwd: directory,
@@ -143,8 +139,8 @@ try {
     entryPoints: ["main.asm"],
     includePaths: ["./"],
     plugins: [
-      { module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } },
-      { module: "@uttori/asm-game-secret-of-mana" },
+      { module: "snes", options: { checksumEnabled: false } },
+      { module: "secret-of-mana" },
     ],
   });
   fs.writeFileSync(
@@ -281,15 +277,20 @@ try {
       "--review",
       reviewed.id,
     ]);
-    assert.deepEqual((await inspectSourceProject(directory)).output, expected);
+    assert.deepEqual((await somAssetSourceHost.inspect(directory)).output, expected);
   }
-  // Public service resolution is checked separately from the bundled executable's implementation identity.
-  const service = new AssetInterchangeService(directory, somSpriteSourceAdapter);
+  // Internal service resolution is checked separately from the bundled executable's implementation identity.
+  const service = new AssetInterchangeService(
+    directory,
+    somSpriteSourceAdapter,
+    undefined,
+    somAssetSourceHost,
+  );
   const document = path.join(directory, ".uttori-local/public-api.aseprite");
   const manifest = await service.export(selection, { document, manifest: document + ".json" });
   assert.deepEqual((await service.review(manifest, document)).files, []);
   console.log(
-    "Installed asset service and shipped tilemap/raster/PNG commands preserve the independent complete-ROM oracle.",
+    "Internal asset service and shipped tilemap/raster/PNG commands preserve the independent complete-ROM oracle.",
   );
 } finally {
   fs.rmSync(directory, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { Assembler as CoreAssembler, PluginError } from "@uttori/asm-core";
+import { Assembler as CoreAssembler, PluginError } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Assembler, snesTestEnvironment } from "../../../tests/test-assembler.js";

@@ -4,6 +4,18 @@ import { measureInternalPhase } from "../internal-instrumentation.js";
 import { ASAR_SYNTAX_PROFILE } from "../syntax-profile.js";
 import { OverlayFileProvider } from "./overlay-file-provider.js";
 import { hashBytes, RootAnalysisCache } from "./root-analysis-cache.js";
+/** Track the same source and asset paths for root invalidation and cache fingerprints. */
+function collectRootFiles(root, includeEdges, assetDependencies) {
+    const files = new Set([root]);
+    for (const edge of includeEdges) {
+        files.add(edge.fromFile);
+        files.add(edge.toFile);
+    }
+    for (const assetFile of Object.keys(assetDependencies)) {
+        files.add(assetFile);
+    }
+    return files;
+}
 /** Shared by worker producers, transport validation and snapshot hydration. */
 export const WORKSPACE_ANALYSIS_SNAPSHOT_VERSION = 5;
 /**
@@ -85,7 +97,7 @@ export class WorkspaceIndex {
     /**
      * Files that appear as fromFile or toFile in any full-pass root's include
      * edges, plus the roots themselves. Used by {@link isCoveredByFullPass} so
-     * it can answer in O(1) instead of O(roots × edges).
+     * it can answer in O(1) instead of O(roots x edges).
      */
     #coveredByFullPass = new Set();
     /**
@@ -193,7 +205,7 @@ export class WorkspaceIndex {
         }
         for (const [root, analysis] of snapshot.roots) {
             index.rootAnalyses.set(root, analysis);
-            index.#rootFileSets.set(root, new Set([root, ...analysis.includeEdges.flatMap((edge) => [edge.fromFile, edge.toFile])]));
+            index.#rootFileSets.set(root, collectRootFiles(root, analysis.includeEdges, analysis.assetDependencies));
         }
         index.includeEdges = [...snapshot.includeEdges];
         index.allSymbols = [...snapshot.symbols];
@@ -518,15 +530,7 @@ export class WorkspaceIndex {
             const result = this.analyzeRoot(root, { followIncludes: true });
             if (result) {
                 this.rootAnalyses.set(root, result);
-                const fileSet = new Set([root]);
-                for (const edge of result.includeEdges) {
-                    fileSet.add(edge.fromFile);
-                    fileSet.add(edge.toFile);
-                }
-                for (const assetFile of Object.keys(result.assetDependencies)) {
-                    fileSet.add(assetFile);
-                }
-                this.#rootFileSets.set(root, fileSet);
+                this.#rootFileSets.set(root, collectRootFiles(root, result.includeEdges, result.assetDependencies));
                 if (this.lastRootServedFromCache) {
                     cachedRoots += 1;
                 }
@@ -577,7 +581,8 @@ export class WorkspaceIndex {
         this.lastRootServedFromCache = false;
         this.logger?.info(`Analyzing ${path.basename(root)} (followIncludes=${followIncludes}, ${content.length} chars)...`);
         if (followIncludes && this.cache) {
-            const cached = this.cache.read(root, this.cacheIdentity(), (file) => this.hashFile(file), (file) => !this.overlay.has(file));
+            // Editor buffers and reported disk changes can both preserve the saved timestamp.
+            const cached = this.cache.read(root, this.cacheIdentity(), (file) => this.hashFile(file), (file) => !this.overlay.has(file) && !this.dirtyFiles.has(file));
             if (cached) {
                 this.lastRootServedFromCache = true;
                 this.logger?.info(`Using cached analysis for ${path.basename(root)} ` +
@@ -708,6 +713,11 @@ export class WorkspaceIndex {
      * @returns The mutable analysis bucket.
      */
     bucketFor(file) {
+        // Existing keys are canonical paths. Reuse those buckets without normalizing every occurrence.
+        const existing = this.fileAnalysis.get(file);
+        if (existing) {
+            return existing;
+        }
         const resolved = path.resolve(file);
         let bucket = this.fileAnalysis.get(resolved);
         if (!bucket) {
@@ -807,14 +817,7 @@ export class WorkspaceIndex {
      * @returns Path-to-hash and path-to-mtime maps, or undefined when incomplete.
      */
     collectFileHashes(root, includeEdges, assetDependencies = {}) {
-        const files = new Set([root]);
-        for (const edge of includeEdges) {
-            files.add(edge.fromFile);
-            files.add(edge.toFile);
-        }
-        for (const file of Object.keys(assetDependencies)) {
-            files.add(file);
-        }
+        const files = collectRootFiles(root, includeEdges, assetDependencies);
         const fileHashes = {};
         const fileMtimes = {};
         for (const file of [...files].toSorted()) {

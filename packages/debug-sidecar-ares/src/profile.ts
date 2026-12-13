@@ -1,4 +1,4 @@
-import type { DebugBackendCapabilities, DebugStepKind } from "@uttori/asm-debug-adapter";
+import type { DebugBackendCapabilities, DebugStepKind } from "#debug-adapter";
 
 /** Backend identifier advertised by the ares RSP sidecar during negotiation. */
 export const ARES_RSP_BACKEND_ID = "ares-rsp" as const;

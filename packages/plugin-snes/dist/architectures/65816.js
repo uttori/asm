@@ -1,4 +1,4 @@
-import { runTypedEncoderEntry, } from "@uttori/asm-core";
+import { runTypedEncoderEntry, } from "#core";
 import { cpu65816Catalog } from "../tooling/instruction-catalog.js";
 import { parse65816Operands } from "./65816-syntax.js";
 import { Typed65816 } from "./typed-65816.js";

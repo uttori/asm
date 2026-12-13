@@ -32,7 +32,7 @@ export type RootAnalysisCacheIdentity = {
   target: string;
   /** CPU architecture string paired with the target. */
   architecture: string;
-  /** Include search paths that affect which files enter the graph. */
+  /** Include directories in search order. The first matching file enters the graph. */
   includePaths: readonly string[];
   /** Converter IDs and versions invalidate cached analysis even when files are unchanged. */
   converterIdentity: string;
@@ -40,8 +40,8 @@ export type RootAnalysisCacheIdentity = {
   targetOptionsIdentity: string;
 };
 
-// Recompute cached symbol definitions that predate resolved asset-region destinations.
-const CACHE_VERSION = 9;
+// Older instruction references lack the active architecture and operand bounds.
+const CACHE_VERSION = 10;
 
 /** On-disk JSON envelope wrapping versioned cache metadata and analysis. */
 type CachePayload = {
@@ -92,7 +92,7 @@ export class RootAnalysisCache {
    * @param root Absolute root source path.
    * @param identity Current assembler identity.
    * @param hashFile Content hasher.
-   * @param allowMtime False for live overlays whose disk timestamp cannot establish freshness.
+   * @param allowMtime False for live overlays and explicitly reported disk changes that require hashing.
    * @returns The cached artifacts, or undefined on miss.
    */
   read(
@@ -124,9 +124,8 @@ export class RootAnalysisCache {
         const recordedHash = payload.fileHashes[recorded];
         const recordedMtime = payload.fileMtimes?.[recorded];
 
-        // A live overlay has no disk timestamp; the host must force hashing before this shortcut.
-        // Source files use the mtime fast path. Binary inputs always rehash so
-        // copy tools that preserve timestamps cannot leave a stale dependency graph.
+        // Disk timestamps cannot establish freshness for overlays or reported changes. Always
+        // rehash binary inputs so copy tools that preserve timestamps cannot hide replacements.
         if (
           allowMtime(recorded) &&
           recordedMtime !== undefined &&
@@ -346,7 +345,7 @@ function isCachePayload(value: unknown): value is CachePayload {
   );
 }
 
-/** Compares stored and live identity tuples field-wise, including sorted include paths. */
+/** Compares stored and live identity tuples, keeping include search precedence. */
 function identitiesMatch(
   stored: RootAnalysisCacheIdentity,
   current: RootAnalysisCacheIdentity,
@@ -360,7 +359,7 @@ function identitiesMatch(
   if (stored.targetOptionsIdentity !== current.targetOptionsIdentity) {
     return false;
   }
-  const left = [...stored.includePaths].toSorted();
-  const right = [...current.includePaths].toSorted();
+  const left = stored.includePaths;
+  const right = current.includePaths;
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }

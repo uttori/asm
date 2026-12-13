@@ -1,5 +1,5 @@
-import { type AssemblyModuleOptions, type AssemblerEnvironment, type AddressToLineMapping } from "@uttori/asm-core";
-import { type SourceBuildCoverage, type SourceBuildVerification, type SourceLinkBuild, type SourceModuleInspection } from "@uttori/asm-disassembler/source-project";
+import { type AssemblyModuleOptions, type AssemblerEnvironment, type AddressToLineMapping } from "#core";
+import { type SourceBuildCoverage, type SourceBuildVerification, type SourceLinkBuild, type SourceModuleInspection } from "#disassembler/source-project";
 import { type SnesAssetSymbolPlacement } from "./asset-requirements.js";
 import { type SnesPlacementContract, type SnesFixedExtent, type SnesInstructionStateContract, type SnesLayoutDiagnostic } from "./rom-layout/check.js";
 import { type SnesRomExpansionPolicy } from "./rom-layout/expansion.js";

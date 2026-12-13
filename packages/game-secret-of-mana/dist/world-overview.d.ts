@@ -1,5 +1,5 @@
 /** Native color source and editor rendering for the Mode 3 Flammie overview. */
-import type { AssetInput } from "@uttori/asm-assets";
+import type { AssetInput } from "#assets";
 /**
  *
  */
@@ -16,7 +16,7 @@ export declare const WORLD_OVERVIEW_COLOR_COUNT = 192;
 export declare function worldOverviewRgba(pixels: Uint8Array): Uint8Array;
 /** Average four source colors independently at their native 3-bit, 3-bit and 2-bit precision. */
 export declare function averageOverviewColor(a: number, b: number, c: number, d: number): number;
-/** Resolve one packed output pixel per 2×2 block of native tile IDs. */
+/** Resolve one packed output pixel per 2x2 block of native tile IDs. */
 export declare function composeWorldOverview(tiles: Uint8Array, colors: Uint8Array): Uint8Array;
 /** Encode the swatch PNG in native tile-ID order, preserving duplicate colors as distinct entries. */
 export declare function convertWorldOverviewColors(source: AssetInput): {

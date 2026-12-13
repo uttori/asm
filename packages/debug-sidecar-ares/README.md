@@ -1,16 +1,17 @@
-# @uttori/asm-debug-sidecar-ares
+# ares debug sidecar
 
 Node.js process host and protocol translator for ares, used by the Uttori ASM debugger.
 Requires a separately built ares runtime matching its manifest. Stock ares is not a compatible debugger runtime.
 
 ## Install
 
-Requires Node.js 26 or newer for standalone use. Exposes ESM JavaScript and TypeScript declarations.
-The VS Code extension includes its own build for the editor's runtime.
+The VS Code extension includes the sidecar. For standalone development in this internal
+module, use Node.js 26 or newer and run these commands from the repository root.
 
 ```sh
-npm install @uttori/asm-debug-sidecar-ares
-npx uttori-asm-debug-sidecar-ares --help
+npm ci
+npm run sidecar:build
+npm run sidecar:smoke
 ```
 
 ## Runtime setup
@@ -22,7 +23,7 @@ to numeric loopback addresses.
 The debugger host supplies `UTTORI_ASM_DEBUG_SESSION` and starts:
 
 ```sh
-uttori-asm-debug-sidecar-ares --manifest runtime.json --ares /path/to/emulator \
+node packages/debug-sidecar-ares/out/sidecar.mjs --manifest runtime.json --ares /path/to/emulator \
   --rom game.sfc --runtime-dir /path/to/runtime
 ```
 

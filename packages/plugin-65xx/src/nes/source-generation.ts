@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore, validateProjectRom } from "#disassembler";
 import {
   lostCodeRanges,
   assertSourcePath,
@@ -18,7 +18,7 @@ import {
   type SourceGenerationOptions as PrepareNesGenerationOptions,
   type PreparedSourceGeneration as PreparedNesGeneration,
   type SourceBuildVerification,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { loadNesRom } from "./project.js";
 import { verifyNesSourceBuild } from "./source-build.js";
@@ -27,7 +27,7 @@ import { exportNesSource } from "./source-export.js";
 export type {
   SourceGenerationOptions as PrepareNesGenerationOptions,
   PreparedSourceGeneration as PreparedNesGeneration,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 /** Exact render options include recipe contents and the pristine-asset selection, not host paths. */
 export function nesGenerationOptionsHash(

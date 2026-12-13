@@ -1,4 +1,4 @@
-import type { DebugTraceBatch, DebugTraceInstructionDetail } from "@uttori/asm-debug-adapter";
+import type { DebugTraceBatch, DebugTraceInstructionDetail } from "#debug-adapter";
 
 /**
  * Parses an unsigned hexadecimal rich-trace field.

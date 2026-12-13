@@ -1,12 +1,12 @@
-import type { DebugMap } from "@uttori/asm-core/debug-map";
-import type { DebugAdapterSessionOptions, DebugAddress } from "@uttori/asm-debug-adapter";
-import { RomImage } from "@uttori/asm-disassembler";
-import { NesCartridge } from "@uttori/asm-plugin-65xx";
+import type { DebugMap } from "#core/debug-map";
+import type { DebugAdapterSessionOptions, DebugAddress } from "#debug-adapter";
+import { RomImage } from "#disassembler";
+import { NesCartridge } from "#plugin-65xx";
 import {
   createSnesAddressContext,
   detectSnesRom,
   identifySnesCpuAddress,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#plugin-snes/disassembler";
 
 /** Mapper-dependent hooks kept outside the emulator-neutral DAP package. */
 type AddressResolvers = Pick<

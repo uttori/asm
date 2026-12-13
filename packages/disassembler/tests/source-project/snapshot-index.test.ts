@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../../tests/ava-helper.js";
 import { sourceGit, sourceRepository } from "../../src/source-project/git.js";
 import { SourceSnapshotIndex } from "../../src/source-project/snapshot-index.js";
 

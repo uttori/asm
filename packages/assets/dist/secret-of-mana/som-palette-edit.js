@@ -1,4 +1,4 @@
-import { rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { rewriteIndexedPng } from "#assets/image";
 import { readAssetPng } from "../png.js";
 import { convertBossImage } from "./som-boss-image.js";
 import { inspectFrameAtlas, encodeInspectedFrameSegment } from "./som-frame-atlas.js";

@@ -1,4 +1,4 @@
-import type { EvidenceRecord, ProjectRegion, RomImage } from "@uttori/asm-disassembler";
+import type { EvidenceRecord, ProjectRegion, RomImage } from "#disassembler";
 
 import { SNES_FILE_ADDRESS_SPACE } from "./address-identities.js";
 import { SPC700_ARAM_ADDRESS_SPACE, Spc700AramImage } from "./spc700-address-space.js";

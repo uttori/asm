@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 import { isRecord } from "../model/record-shape.js";
 import { sqliteRuntimeIdentity, encodeSqlitePayload, parseSqlitePayload, } from "./sqlite-payload.js";
 import { runtimeColumns } from "./sqlite-records.js";

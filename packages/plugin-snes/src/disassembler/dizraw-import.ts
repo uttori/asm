@@ -9,7 +9,7 @@ import type {
   ProjectLabel,
   ProjectMapping,
   ProjectRegion,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import type { SnesMapper } from "./rom-header.js";
 

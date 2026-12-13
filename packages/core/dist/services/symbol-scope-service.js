@@ -252,6 +252,7 @@ export class SymbolScopeService {
                     throw new Error(`Error: Undefined backward label '${label}'.`);
                 }
             }
+            this.host.recordLabelLocation?.(label.trim(), true);
             return targetAddress;
         }
         if (isPositive) {
@@ -304,6 +305,7 @@ export class SymbolScopeService {
             if (!forwardLabels || forwardLabels.length === 0) {
                 throw new Error("Error: Undefined unnamed label ':'.");
             }
+            this.host.recordLabelLocation?.(":", true);
             return targetAddress;
         }
         if (!relativeLabelBucket(this.host.forwardLabels, 0)) {
@@ -631,6 +633,10 @@ export class SymbolScopeService {
             value: addr,
             containerName: this.symbolContainerName(fullLabel, isGlobal),
         });
+        // Explicit values also bind equates and synthetic asset symbols, which have no label line.
+        if (value === undefined) {
+            this.host.recordLabelLocation?.(fullLabel);
+        }
         if (directScopeLabel) {
             this.storeLabel(directScopeLabel, {
                 ...extent,

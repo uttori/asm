@@ -10,7 +10,7 @@ import { realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { PluginError, PluginManager, } from "@uttori/asm-core/plugin";
+import { PluginError, PluginManager } from "#core/plugin";
 import { PROJECT_CONFIG_FILENAME, readProjectConfiguration, } from "./configuration.js";
 /** Accepts a plain JSON object; arrays and null are rejected. */
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -368,7 +368,13 @@ export class NodePluginLoader {
         let namespace;
         if (bundled) {
             resolvedModule = `bundled:${request.module}`;
-            namespace = { default: bundled };
+            // Resolve only requested targets. A broken built-in must never fall back to a project package.
+            try {
+                namespace = { default: typeof bundled === "function" ? await bundled() : bundled };
+            }
+            catch (error) {
+                throw moduleLoadError(request, "built-in plugin could not be loaded", resolvedModule, error);
+            }
         }
         else {
             resolvedModule = await resolveExternalModule(request);

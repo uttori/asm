@@ -1,11 +1,11 @@
-import { asepriteAtlasCodec } from "@uttori/asm-assets/aseprite";
-import { indexedPngAtlasCodec } from "@uttori/asm-assets/atlas-png";
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { asepriteAtlasCodec } from "#assets/aseprite";
+import { indexedPngAtlasCodec } from "#assets/atlas-png";
+import { ASSET_LIMITS } from "#assets/limits";
 import {
   createRasterInterchange,
   rasterInterchangeAtlas,
   rasterInterchangeDocument,
-} from "@uttori/asm-assets/raster-interchange";
+} from "#assets/raster-interchange";
 
 import type { AssetStructureCodec } from "./contracts.js";
 

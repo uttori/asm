@@ -1,8 +1,9 @@
-import type { AssemblySymbolDefinition } from "@uttori/asm-core";
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
 import { parseTree, type Node, type ParseError } from "jsonc-parser";
 import { Location, Range } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
+
+import type { AssemblySymbolDefinition } from "#core";
+import type { WorkspaceIndex } from "#core/tooling";
 
 import { pathToUri } from "./spans.js";
 

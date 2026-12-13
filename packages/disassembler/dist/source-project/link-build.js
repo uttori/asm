@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { validateDebugMap } from "@uttori/asm-core/debug-map";
-import { artifactHash, assertLinkRecipe, linkObjects, } from "@uttori/asm-core/linker";
+import { canonicalJson } from "#core/canonical-json";
+import { validateDebugMap } from "#core/debug-map";
+import { artifactHash, assertLinkRecipe, linkObjects, } from "#core/linker";
 import { acquireFileLease, durableReplace, matchesFileSha256, syncDirectory, } from "../internal/durable-files.js";
 /** A composed Node driver reads only serialized object/archive/recipe inputs, never the original source/asset paths. */
 export function buildLinkedObjects(options) {

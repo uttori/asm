@@ -26,6 +26,8 @@ export interface SymbolScopeHost {
   readonly moduleSection?: string;
   /** Optional hook persisting canonical label bindings for relocatable modules. */
   recordLabelBinding?(name: string, entry: LabelEntry): void;
+  /** Record a program-counter declaration after qualification, independently of tooling symbols. */
+  recordLabelLocation?(name: string, relative?: boolean): void;
   /** Whether the pass is laying out sizes or emitting final bytes. */
   mode: "layout" | "emit";
   /** When true, unresolved forward references fail instead of deferring. */
@@ -375,6 +377,7 @@ export class SymbolScopeService {
           throw new Error(`Error: Undefined backward label '${label}'.`);
         }
       }
+      this.host.recordLabelLocation?.(label.trim(), true);
       return targetAddress;
     }
 
@@ -427,6 +430,7 @@ export class SymbolScopeService {
       if (!forwardLabels || forwardLabels.length === 0) {
         throw new Error("Error: Undefined unnamed label ':'.");
       }
+      this.host.recordLabelLocation?.(":", true);
       return targetAddress;
     }
     if (!relativeLabelBucket(this.host.forwardLabels, 0)) {
@@ -843,6 +847,10 @@ export class SymbolScopeService {
       value: addr,
       containerName: this.symbolContainerName(fullLabel, isGlobal),
     });
+    // Explicit values also bind equates and synthetic asset symbols, which have no label line.
+    if (value === undefined) {
+      this.host.recordLabelLocation?.(fullLabel);
+    }
 
     if (directScopeLabel) {
       this.storeLabel(directScopeLabel, {

@@ -1,5 +1,5 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { analyzeStaticControlFlow, } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { analyzeStaticControlFlow, } from "#disassembler";
 import { SuperFxDecoder } from "../architectures/superfx-decoder.js";
 import { coverageRecord, effectiveAddressRecords, incompleteReasonRecords, superFxStateRecord, } from "./analysis-record-values.js";
 import { SUPERFX_ROM_ADDRESS_SPACE } from "./superfx-address-space.js";

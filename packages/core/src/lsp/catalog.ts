@@ -163,11 +163,16 @@ export function findDirectiveOperand(
 /**
  * Renders an instruction descriptor as Markdown hover documentation.
  * @param descriptor The instruction descriptor.
+ * @param processor Display name when the source selects a processor at this occurrence.
  * @returns The Markdown documentation.
  */
-export function renderInstructionDocs(descriptor: InstructionDescriptor): string {
+export function renderInstructionDocs(
+  descriptor: InstructionDescriptor,
+  processor?: string,
+): string {
   const lines: string[] = [];
-  lines.push(`**${descriptor.mnemonic}** - instruction`);
+  const context = processor ? ` · ${processor}` : "";
+  lines.push(`**${descriptor.mnemonic}** - instruction${context}`);
   if (descriptor.summary) {
     lines.push("", descriptor.summary);
   }
@@ -178,7 +183,8 @@ export function renderInstructionDocs(descriptor: InstructionDescriptor): string
         mode.opcode === undefined
           ? ""
           : ` \`$${mode.opcode.toString(16).padStart(2, "0").toUpperCase()}\``;
-      const size = mode.size === undefined ? "" : ` (${mode.size} bytes)`;
+      const unit = mode.size === 1 ? "byte" : "bytes";
+      const size = mode.size === undefined ? "" : ` (${mode.size} ${unit})`;
       const example = mode.syntax
         ? ` \`${descriptor.mnemonic} ${mode.syntax}\``
         : ` \`${descriptor.mnemonic}\``;

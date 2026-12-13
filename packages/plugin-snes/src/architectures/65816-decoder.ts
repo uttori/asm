@@ -6,7 +6,7 @@ import type {
   DecodedOperand,
   DecodedReference,
   InstructionStateEffect,
-} from "@uttori/asm-core";
+} from "#core";
 
 import {
   conditionalBranches,

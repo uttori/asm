@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS } from "#assets/limits";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

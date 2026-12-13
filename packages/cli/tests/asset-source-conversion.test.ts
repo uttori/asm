@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { decodeAsepriteDocument, encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
+import { decodeAsepriteDocument, encodeAsepriteDocument } from "#assets/aseprite";
 import {
   acceptedSourceGeneration,
   retainSourceGeneration,
@@ -10,16 +10,17 @@ import {
   applySourceGeneration,
   finishSourceGeneration,
   sourceGit,
-} from "@uttori/asm-disassembler/source-project";
-import { somSourceConversionAdapter } from "@uttori/asm-game-secret-of-mana/source-adapter";
+} from "#disassembler/source-project";
+import { somSourceConversionAdapter } from "#game-secret-of-mana/source-adapter";
+import { inspectSourceProject, somAssetSourceHost } from "#game-secret-of-mana/source-host";
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../tests/ava-helper.js";
 import { spriteSourceFixture, buildSpriteSource } from "../../../tests/fixtures/sprite-source.js";
 import { AssetSourceConversionService } from "../../workflows/src/asset-source-conversion.js";
 import { editAssetCall, locateAssetCall } from "../../workflows/src/asset-source-edits.js";
-import { inspectSourceProject } from "../../workflows/src/source.js";
 
-const service = () => new AssetSourceConversionService([somSourceConversionAdapter]);
+const service = () =>
+  new AssetSourceConversionService([somSourceConversionAdapter], somAssetSourceHost);
 
 test("multiline syntax edits target the literal operand and preserve shared defines and comments", (t) => {
   const text =
@@ -36,7 +37,7 @@ test("multiline syntax edits target the literal operand and preserve shared defi
   t.notThrows(() => locateAssetCall(after, 3));
 });
 
-test("conversion resolves a multiline define operand and preserves source-owned generation identities", async (t) => {
+gitTest("conversion resolves a multiline define operand and preserves source-owned generation identities", async (t) => {
   const fixture = await spriteSourceFixture(t.teardown);
   const file = path.join(fixture.directory, "source/main.asm");
   const source =
@@ -77,7 +78,7 @@ test("conversion resolves a multiline define operand and preserves source-owned 
 });
 
 for (const compression of [undefined, "rle", "lz-rle"] as const) {
-  test(`saved source conversions preserve the complete current ROM (${compression ?? "uncompressed"})`, async (t) => {
+  gitTest(`saved source conversions preserve the complete current ROM (${compression ?? "uncompressed"})`, async (t) => {
     const fixture = await spriteSourceFixture(t.teardown, compression);
     const before = await inspectSourceProject(fixture.directory);
     const emission = before.mapping.assets.find(
@@ -104,7 +105,7 @@ for (const compression of [undefined, "rle", "lz-rle"] as const) {
   });
 }
 
-test("Aseprite pixel and palette saves build directly, then inverse conversion preserves the edited ROM", async (t) => {
+gitTest("Aseprite pixel and palette saves build directly, then inverse conversion preserves the edited ROM", async (t) => {
   const fixture = await spriteSourceFixture(t.teardown);
   const before = await inspectSourceProject(fixture.directory);
   const emission = before.mapping.assets.find((item) => item.format === "som.sprite.frames")!;
@@ -141,7 +142,7 @@ test("Aseprite pixel and palette saves build directly, then inverse conversion p
   t.deepEqual((await inspectSourceProject(fixture.directory)).output, edited.output);
 });
 
-test("conversion preserves unresolved declarations, rejects collisions and relevant drafts without publishing", async (t) => {
+gitTest("conversion preserves unresolved declarations, rejects collisions and relevant drafts without publishing", async (t) => {
   const fixture = await spriteSourceFixture(t.teardown);
   const build = await inspectSourceProject(fixture.directory);
   const emission = build.mapping.assets.find((item) => item.format === "som.sprite.frames")!;
@@ -173,7 +174,7 @@ test("conversion preserves unresolved declarations, rejects collisions and relev
   t.false(fs.existsSync(path.join(fixture.directory, plan.destination)));
 });
 
-test("two previewed Git generation merges retain Aseprite authoring and edits while pure payloads reproduce the original", async (t) => {
+gitTest("two previewed Git generation merges retain Aseprite authoring and edits while pure payloads reproduce the original", async (t) => {
   const fixture = await spriteSourceFixture(t.teardown);
   const initial = await inspectSourceProject(fixture.directory);
   const emission = initial.mapping.assets.find((item) => item.format === "som.sprite.frames")!;

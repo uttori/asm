@@ -52,6 +52,18 @@ export function allocateSections(modules, recipe) {
             fail(`Output regions '${physical[i - 1].name}' and '${physical[i].name}' overlap.`);
         }
     }
+    // Group once in module and section order. The recipe still owns placement and error order.
+    const sectionsByName = new Map();
+    for (const module of modules) {
+        for (const section of module.sections) {
+            let entries = sectionsByName.get(section.name);
+            if (!entries) {
+                entries = [];
+                sectionsByName.set(section.name, entries);
+            }
+            entries.push({ module, section });
+        }
+    }
     const placed = new Set();
     const placementNames = new Set();
     const find = (name) => {
@@ -78,53 +90,48 @@ export function allocateSections(modules, recipe) {
             }
             run.cursor = placement.start;
         }
-        for (const module of modules) {
-            for (const section of module.sections) {
-                if (section.name !== placement.section) {
-                    continue;
-                }
-                if (run.region.initialBytes || load.region.initialBytes) {
-                    fail(`Section '${section.name}' cannot overwrite container bytes.`);
-                }
-                const alignment = combine(section.alignment, placement.alignment ?? 1);
-                const runAddress = fit(run, section, placement, alignment, fail);
-                let loadAddress = runAddress;
-                if (section.kind !== "bss" && load !== run) {
-                    loadAddress = fit(load, section, placement, alignment, fail);
-                }
-                const addressSpace = run.region.addressSpace ?? section.addressSpace;
-                if (addressSpace !== section.addressSpace) {
-                    fail(`Section '${module.id}:${section.name}' uses '${section.addressSpace}', region '${placement.run}' uses '${addressSpace}'.`);
-                }
-                let outputOffset;
-                if (section.kind !== "bss") {
-                    if (load.region.outputOffset === undefined) {
-                        fail(`Initialized section '${section.name}' has no ROM load storage.`);
-                    }
-                    outputOffset = load.region.outputOffset + loadAddress - load.region.start;
-                }
-                else if (run.region.outputOffset !== undefined) {
-                    fail(`BSS '${section.name}' requires a RAM run region without ROM storage.`);
-                }
-                allocations.push({
-                    module: module.id,
-                    section: section.name,
-                    kind: section.kind,
-                    addressSpace,
-                    loadRegion: placement.load,
-                    runRegion: placement.run,
-                    loadAddress,
-                    runAddress,
-                    ...(outputOffset !== undefined ? { outputOffset } : {}),
-                    size: section.size,
-                    alignment,
-                });
-                run.cursor = runAddress + section.size;
-                if (section.kind !== "bss" && load !== run) {
-                    load.cursor = loadAddress + section.size;
-                }
-                placed.add(`${module.id}\0${section.name}`);
+        for (const { module, section } of sectionsByName.get(placement.section) ?? []) {
+            if (run.region.initialBytes || load.region.initialBytes) {
+                fail(`Section '${section.name}' cannot overwrite container bytes.`);
             }
+            const alignment = combine(section.alignment, placement.alignment ?? 1);
+            const runAddress = fit(run, section, placement, alignment, fail);
+            let loadAddress = runAddress;
+            if (section.kind !== "bss" && load !== run) {
+                loadAddress = fit(load, section, placement, alignment, fail);
+            }
+            const addressSpace = run.region.addressSpace ?? section.addressSpace;
+            if (addressSpace !== section.addressSpace) {
+                fail(`Section '${module.id}:${section.name}' uses '${section.addressSpace}', region '${placement.run}' uses '${addressSpace}'.`);
+            }
+            let outputOffset;
+            if (section.kind !== "bss") {
+                if (load.region.outputOffset === undefined) {
+                    fail(`Initialized section '${section.name}' has no ROM load storage.`);
+                }
+                outputOffset = load.region.outputOffset + loadAddress - load.region.start;
+            }
+            else if (run.region.outputOffset !== undefined) {
+                fail(`BSS '${section.name}' requires a RAM run region without ROM storage.`);
+            }
+            allocations.push({
+                module: module.id,
+                section: section.name,
+                kind: section.kind,
+                addressSpace,
+                loadRegion: placement.load,
+                runRegion: placement.run,
+                loadAddress,
+                runAddress,
+                ...(outputOffset !== undefined ? { outputOffset } : {}),
+                size: section.size,
+                alignment,
+            });
+            run.cursor = runAddress + section.size;
+            if (section.kind !== "bss" && load !== run) {
+                load.cursor = loadAddress + section.size;
+            }
+            placed.add(`${module.id}\0${section.name}`);
         }
     }
     for (const module of modules) {

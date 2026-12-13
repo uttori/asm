@@ -1,4 +1,4 @@
-import { parseDataList, parseDirectiveExpression, unquoteDirectiveText, syntaxArray, syntaxBoolean, syntaxCodec, syntaxExpression, syntaxLiteral, syntaxOptional, syntaxRecord, syntaxString, syntaxUnion, } from "@uttori/asm-core/plugin";
+import { parseDataList, parseDirectiveExpression, unquoteDirectiveText, syntaxArray, syntaxBoolean, syntaxCodec, syntaxExpression, syntaxLiteral, syntaxOptional, syntaxRecord, syntaxString, syntaxUnion, } from "#core/plugin";
 import { ca65CpuNames, ca65CpuShorthands, ca65SessionStateKey, resolve65xxCpuName, } from "../ca65-profile.js";
 import { nes65xxSessionStateKey } from "../session-state.js";
 import { NES_65XX_TARGET_ID } from "../target/nes.js";

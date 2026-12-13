@@ -1,4 +1,4 @@
-import { createIndexedPng, readAssetPng } from "@uttori/asm-assets/image";
+import { createIndexedPng, readAssetPng } from "#assets/image";
 /** NES tiles contain eight low-plane rows followed by eight high-plane rows, MSB pixel first. */
 export const NES_CHR_CODEC = "nes.chr.2bpp";
 /** Explicit single-byte tile alphabet; no ASCII fallback or implicit control codes. */

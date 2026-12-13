@@ -14,4 +14,4 @@ node --import=tsx packages/debug-sidecar-ares/tests/desktop-rsp/desktop-rsp.mjs 
 With `--gui-quit`, use the application's normal Quit action when the runner says
 it is ready. The runner requires a clean exit while the debugger is halted.
 The synthetic ROM and settings are isolated in a temporary directory and removed
-after the test. Type/lint/format checks use `npm run desktop-rsp:check --workspace=@uttori/asm-debug-sidecar-ares`.
+after the test. Run `npm run desktop-rsp:check` to check types and lint the runner.

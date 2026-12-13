@@ -3,35 +3,29 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { applyAssetFileChanges, type AssetFileChange } from "@uttori/asm-assets/node";
-import { decodeBodyFrame } from "@uttori/asm-assets/secret-of-mana/som-body-frame";
+import { applyAssetFileChanges, type AssetFileChange } from "#assets/node";
+import { decodeBodyFrame } from "#assets/secret-of-mana/som-body-frame";
 import {
   bindFrameAtlasPalette,
   inspectFrameAtlas,
   encodeInspectedFrameSegment,
-} from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { inspectSpritePaletteUsers } from "@uttori/asm-assets/secret-of-mana/som-palette-edit";
+} from "#assets/secret-of-mana/som-frame-atlas";
+import { inspectSpritePaletteUsers } from "#assets/secret-of-mana/som-palette-edit";
 import {
   createSomSpriteEditorBundle,
   planSomSpriteEditorChanges,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-editing";
+} from "#assets/secret-of-mana/som-sprite-editing";
 import {
   spritePaletteBytes,
   type SpritePaletteCatalog,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import type { SpriteAtlasSource } from "@uttori/asm-assets/secret-of-mana/som-types";
-import {
-  inspectSpriteEditorResult,
-  type SpriteEditorBundle,
-} from "@uttori/asm-assets/sprite-editing";
-import { planTypedSourceEdits, type TypedSourcePatch } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import {
-  openSourceProject,
-  sourceGit,
-  assertSourcePath,
-} from "@uttori/asm-disassembler/source-project";
-import { inspectSourceProject, type SourceProjectInspection } from "@uttori/asm-workflows/source";
+} from "#assets/secret-of-mana/som-sprite-palettes";
+import type { SpriteAtlasSource } from "#assets/secret-of-mana/som-types";
+import { inspectSpriteEditorResult, type SpriteEditorBundle } from "#assets/sprite-editing";
+import { planTypedSourceEdits, type TypedSourcePatch } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { openSourceProject, sourceGit, assertSourcePath } from "#disassembler/source-project";
+import { inspectSourceProject } from "#game-secret-of-mana/source-host";
+import type { SourceProjectInspection } from "#workflows/source";
 
 /** Source-validation fixture inputs; atlas identity is the catalogue user identity, never a basename guess. */
 export interface RoundtripSelection {

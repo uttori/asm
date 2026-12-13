@@ -1,10 +1,10 @@
-import type { DecodedInstruction } from "@uttori/asm-core";
+import type { DecodedInstruction } from "#core";
 import {
   definePlugin,
   parseInstructionOperands,
   PLUGIN_API_VERSION,
   type AssemblerPlugin,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 /** Encoder/decoder share one configured opcode; defaults to $42 and accepts integers in [0, 255]. */
 interface ExampleOptions {

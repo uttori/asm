@@ -1,5 +1,5 @@
-import type { ParsedInstructionOperands, OperandScalar, ParsedOperand } from "@uttori/asm-core";
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+import type { ParsedInstructionOperands, OperandScalar, ParsedOperand } from "#core";
+import { parseInstructionOperands } from "#core/plugin";
 
 import {
   expansionPlan,

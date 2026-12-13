@@ -7,7 +7,10 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import vm from "node:vm";
 
-import * as debugAdapter from "@uttori/asm-debug-adapter";
+import { transformSync } from "esbuild";
+import sinon from "sinon";
+
+import * as debugAdapter from "#debug-adapter";
 import {
   DEBUG_SIDECAR_SESSION_ENV,
   DEBUG_SIDECAR_PROTOCOL,
@@ -15,9 +18,7 @@ import {
   DebugSidecarMessageParser,
   encodeDebugSidecarMessage,
   type DebugSidecarRequest,
-} from "@uttori/asm-debug-adapter";
-import { transformSync } from "esbuild";
-import sinon from "sinon";
+} from "#debug-adapter";
 
 import { test } from "../ava-helper.js";
 
@@ -116,7 +117,7 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
         module,
         exports: module.exports,
         require: (name: string) => {
-          if (name === "@uttori/asm-debug-adapter") {
+          if (name === "#debug-adapter") {
             return debugAdapter;
           }
           if (name in options.imports) {

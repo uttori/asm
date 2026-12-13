@@ -13,7 +13,7 @@ export const runtimeBundles = [
     "packages/debug-sidecar-ares/src/sidecar.ts",
     "node26",
   ],
-  ...["server", "asset-preview-worker", "index-worker"].map((name) => [
+  ...["server", "asset-preview-worker", "index-worker", "build-worker"].map((name) => [
     `packages/language-server/out/${name}.mjs`,
     `packages/language-server/src/${name}.ts`,
     "node26",
@@ -30,6 +30,7 @@ export const runtimeBundles = [
     ["tests-host/out/index.cjs", "tests-host/index.ts"],
     ["server/server.mjs", "../language-server/src/server.ts"],
     ["server/asset-preview-worker.mjs", "../language-server/src/asset-preview-worker.ts"],
+    ["server/build-worker.mjs", "../language-server/src/build-worker.ts"],
     ["server/index-worker.mjs", "../language-server/src/index-worker.ts"],
     ["sidecars/ares.mjs", "../debug-sidecar-ares/src/sidecar.ts"],
   ].map(([output, source]) => [
@@ -107,7 +108,10 @@ export function writeRuntimeBundleReceipt(bundle, metafile, base) {
       ...Object.keys(metafile.inputs).map((input) =>
         path.relative(root, path.resolve(base, input)).split(path.sep).join("/"),
       ),
+      // The root import map and editor path mappings select source files before bundling.
+      "package.json",
       "package-lock.json",
+      "tsconfig.editor-paths.json",
       "scripts/bundle-notices.mjs",
       "scripts/runtime-bundles.mjs",
       `packages/${bundle.output.split("/")[1]}/esbuild.mjs`,

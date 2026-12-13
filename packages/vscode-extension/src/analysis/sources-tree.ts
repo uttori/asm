@@ -1,7 +1,6 @@
 /** Lazy, read-only source attribution in the assembly sidebar. */
 import * as path from "node:path";
 
-import { isCaptureImportNotes, type AnalysisEvidenceSource } from "@uttori/asm-disassembler";
 import {
   EventEmitter,
   ThemeIcon,
@@ -10,6 +9,8 @@ import {
   type TreeDataProvider,
   type Command,
 } from "vscode";
+
+import { isCaptureImportNotes, type AnalysisEvidenceSource } from "#disassembler";
 
 import type { AnalysisNavigationTarget } from "./navigation-target.js";
 import { findAnalysisProjectDirectories } from "./project-discovery.js";

@@ -64,6 +64,10 @@ export type AssemblySymbolReference = {
     kind: AssemblySymbolReferenceKind;
     /** Source location of the referencing token. */
     location: AssemblySourceLocation;
+    /** Canonical processor active at this instruction, including switches inherited from an include. */
+    architecture?: string;
+    /** Exclusive source column of the last instruction token, before comments or another statement. */
+    operandEnd?: number;
     /** Optional enclosing struct or namespace container name. */
     containerName?: string;
 };

@@ -14,6 +14,7 @@ export function referencePath(node) {
     if (current.type !== "identifier") {
         return undefined;
     }
-    return { root: current.name, segments: segments.toReversed() };
+    // oxlint-disable-next-line unicorn/no-array-reverse -- The traversal owns this array until return, so reusing its storage is safe.
+    return { root: current.name, segments: segments.reverse() };
 }
 //# sourceMappingURL=reference-path.js.map

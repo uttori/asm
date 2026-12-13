@@ -1,4 +1,4 @@
-import { definePlugin, ASAR_SYNTAX_PROFILE, NATIVE_SYNTAX_PROFILE, PLUGIN_API_VERSION, PluginManager, } from "@uttori/asm-core";
+import { definePlugin, ASAR_SYNTAX_PROFILE, NATIVE_SYNTAX_PROFILE, PLUGIN_API_VERSION, PluginManager, } from "#core";
 import { CA65_65XX_SESSION_STATE_ID, CA65_65XX_SYNTAX_PROFILE, ca65CpuPredicateByArchitecture, ca65CpuShorthands, ca65SessionStateKey, cloneCa65SessionState, createCa65SessionState, resetCa65StageState, } from "./ca65-profile.js";
 import { Cpu6502Decoder, cpu6502Specifications } from "./decoder.js";
 import { ca65DirectiveSyntax } from "./directives/ca65-syntax.js";
@@ -14,7 +14,7 @@ import { NES_65XX_ADDRESS_SPACE_ID, NES_65XX_LIFECYCLE_ID, NES_65XX_OUTPUT_FORMA
 import { TypedArch65xx } from "./typed-architecture.js";
 /** Flat 16-bit raw binary target (`65xx`, `6502-raw` aliases). */
 export const RAW_65XX_TARGET_ID = "65xx.raw";
-/** Identity map: logical address − origin = file offset. */
+/** Identity map: logical address - origin = file offset. */
 export const FLAT_65XX_ADDRESS_SPACE_ID = "65xx.flat16";
 /** Output format that writes the raw image with no header. */
 export const RAW_65XX_OUTPUT_FORMAT_ID = "65xx.raw-output";
@@ -440,7 +440,7 @@ function validate65xxPluginOptions(configured) {
 }
 const plugin = definePlugin({
     manifest: {
-        id: "uttori.asm-plugin-65xx",
+        id: "uttori.65xx",
         name: "Uttori ASM 65xx",
         version: "1.0.0",
         apiVersion: PLUGIN_API_VERSION,

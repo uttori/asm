@@ -23,7 +23,7 @@ const percentile = (values: readonly number[], fraction: number): number =>
     Math.min(values.length - 1, Math.floor(values.length * fraction))
   ];
 const expressions = Array.from({ length: 128 }, (_, i) => `(${i} + 3) * 7 / 2 + (5 << 2)`);
-// Independent arithmetic oracle and the frozen pre-A1 scanner work count (128 × 100).
+// Independent arithmetic oracle and the frozen pre-A1 scanner work count (128 x 100).
 const values = expressions.map((_expression, index) => ((index + 3) * 7) / 2 + 20);
 const legacyParsingPasses = 12800;
 const math = new MathCore();

@@ -16,11 +16,14 @@ export function clonePluginSyntax(value: unknown): unknown {
     return copy;
   }
   if (value !== null && typeof value === "object") {
+    // Each key is enumerated from this object, and recursive copying accepts any field value.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const fields = value as Record<string, unknown>;
     const copy: Record<string, unknown> = {};
     // This boundary runs for each directive/hook in every stage. Avoid intermediate entry
     // arrays and per-property callbacks while preserving owned, mutable plain-data snapshots.
-    for (const key of Object.keys(value)) {
-      const entry: unknown = Reflect.get(value, key);
+    for (const key of Object.keys(fields)) {
+      const entry = fields[key];
       if (key === "__proto__") {
         // Syntax keys are data, including this spelling; assigning it would invoke a prototype setter.
         Object.defineProperty(copy, key, {

@@ -1,5 +1,5 @@
-import { parseExpressionNode, type ExpressionNode } from "@uttori/asm-core";
-import { getStructMetadata } from "@uttori/asm-core/frontend";
+import { parseExpressionNode, type ExpressionNode } from "#core";
+import { getStructMetadata } from "#core/frontend";
 
 import type {
   SnesStructBinding,

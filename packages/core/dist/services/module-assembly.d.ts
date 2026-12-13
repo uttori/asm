@@ -1,6 +1,6 @@
 import { type LinkExpression } from "../ir/link-expression.js";
 import type { AssemblyStageName } from "../plugin/contracts.js";
-import type { AssemblyFixup, AssemblyModule, AssemblyModuleRange, AssemblyModuleSymbol, AssemblySectionOptions, RelocatableSource, RelocationEncoding, SectionPosition } from "../relocatable.js";
+import type { AssemblyFixup, AssemblyModule, AssemblyModuleLabel, AssemblyModuleRange, AssemblyModuleSymbol, AssemblySectionOptions, RelocatableSource, RelocationEncoding, SectionPosition } from "../relocatable.js";
 /** Mutable section state belongs to exactly one assembly pass. */
 interface SectionState extends Required<AssemblySectionOptions> {
     size: number;
@@ -19,6 +19,8 @@ export declare class ModuleAssembly {
     readonly fixups: AssemblyFixup[];
     /** Source ranges mapped to section offsets for debug metadata. */
     readonly ranges: AssemblyModuleRange[];
+    /** Section-relative label locations for the final debug map. */
+    readonly labels: AssemblyModuleLabel[];
     /** Typed field metadata attached to emitted data. */
     readonly fields: import("../relocatable.js").AssemblyModuleField[];
     /** Asset emission records linked to module output. */

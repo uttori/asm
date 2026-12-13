@@ -1,4 +1,4 @@
-import { isReferenceExpressionNode, } from "@uttori/asm-core";
+import { isReferenceExpressionNode, } from "#core";
 import { operandScalar } from "./syntax.js";
 /** Match lexical hexadecimal width numerically, including signed/fractional diagnostic paths. */
 function valueWidth(value) {

@@ -1,4 +1,4 @@
-import { canonicalJsonCompact } from "@uttori/asm-core/canonical-json";
+import { canonicalJsonCompact } from "#core/canonical-json";
 
 import type {
   AnalysisControlFlowNodeRecord,

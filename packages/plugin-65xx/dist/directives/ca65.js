@@ -5,7 +5,7 @@
  * `.segment`, `.export`, `.import`, `.byte`/`.byt`, `.addr`/`.word`,
  * `.lobytes`, `.hibytes`, `.dbyt`.
  */
-import { parseExpressionNode } from "@uttori/asm-core";
+import { parseExpressionNode } from "#core";
 import { ca65CpuNames, ca65CpuShorthands, resolve65xxCpuName, } from "../ca65-profile.js";
 /**
  * Strips one layer of matching quotes from a token.

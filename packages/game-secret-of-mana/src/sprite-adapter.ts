@@ -3,13 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import type { AssetInput } from "@uttori/asm-assets";
-import {
-  quantizeAnimationEvidence,
-  type QuantizedAnimationRun,
-} from "@uttori/asm-assets/animation-evidence";
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
-import { planSomAtlasImport } from "@uttori/asm-assets/secret-of-mana/som-atlas-interchange";
+import type { AssetInput } from "#assets";
+import { quantizeAnimationEvidence, type QuantizedAnimationRun } from "#assets/animation-evidence";
+import { ASSET_LIMITS } from "#assets/limits";
+import { planSomAtlasImport } from "#assets/secret-of-mana/som-atlas-interchange";
 import {
   bindFrameAtlasPalette,
   encodeFrameAtlas,
@@ -17,36 +14,33 @@ import {
   readFrameAtlasSelection,
   readFrameLayout,
   frameAtlasSegmentOrder,
-} from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
+} from "#assets/secret-of-mana/som-frame-atlas";
 import {
   readSomObservationDeclaration,
   resolveSomObservationEvidence,
-} from "@uttori/asm-assets/secret-of-mana/som-observation-evidence";
+} from "#assets/secret-of-mana/som-observation-evidence";
 import {
   inspectSpritePaletteUsers,
   planSpritePaletteWords,
-} from "@uttori/asm-assets/secret-of-mana/som-palette-edit";
+} from "#assets/secret-of-mana/som-palette-edit";
 import {
   createSomSpriteInterchange,
   type SomInterchangePaletteSlot,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
+} from "#assets/secret-of-mana/som-sprite-interchange";
 import {
   parseSpritePaletteCatalog,
   spritePaletteBytes,
   type SpritePaletteCatalog,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import type { SpriteAtlasSource } from "@uttori/asm-assets/secret-of-mana/som-types";
-import type { AssetEmissionInfo } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import {
-  assertSourcePath,
-  type SourceFileReplacement,
-} from "@uttori/asm-disassembler/source-project";
+} from "#assets/secret-of-mana/som-sprite-palettes";
+import type { SpriteAtlasSource } from "#assets/secret-of-mana/som-types";
+import type { AssetEmissionInfo } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { assertSourcePath, type SourceFileReplacement } from "#disassembler/source-project";
 import type {
   AssetAdapterContext,
   AssetNativeEffect,
   AssetSourceAdapter,
-} from "@uttori/asm-workflows/asset-interchange";
+} from "#workflows/asset-interchange";
 
 import { convertBossImage } from "./assembly.js";
 

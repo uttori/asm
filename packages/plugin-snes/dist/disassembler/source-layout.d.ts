@@ -1,12 +1,5 @@
-/** Resolve the compact-record column budget from the SNES plugin's tracked render recipe. */
-export declare function resolveStructInlineWidth(configuration: {
-    readonly plugins?: readonly {
-        readonly module: string;
-        readonly options?: {
-            readonly structInlineWidth?: unknown;
-        };
-    }[];
-}, override?: number): number;
+/** Read the renderer option from parsed compiler JSON before applying the default column budget. */
+export declare function resolveStructInlineWidth(configuration: unknown, override?: number): number;
 /**
  * Keep a record on one line when it fits. Field descriptions stay above their assignments
  * in expanded records, and long numeric arrays wrap without splitting values.

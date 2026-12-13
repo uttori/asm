@@ -1,4 +1,4 @@
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import type {
   AnalysisRecord,

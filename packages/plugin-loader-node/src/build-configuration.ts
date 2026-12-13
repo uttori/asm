@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
-import { assertLinkRecipe } from "@uttori/asm-core/linker";
+import type { AssemblyLinkRecipe } from "#core";
+import { assertLinkRecipe } from "#core/linker";
 
 import { discoverProjectConfigurationPath } from "./configuration.js";
 
@@ -151,7 +151,7 @@ export function readAssemblyBuildConfiguration(manifestFile: string): {
   readonly directory: string;
   readonly configFile?: string;
   readonly target: string;
-  readonly moduleRoots: Readonly<Record<string, import("@uttori/asm-core").AssemblyModuleOptions>>;
+  readonly moduleRoots: Readonly<Record<string, import("#core").AssemblyModuleOptions>>;
   readonly inputs: readonly string[];
 } {
   const file = path.resolve(manifestFile);
@@ -164,7 +164,7 @@ export function readAssemblyBuildConfiguration(manifestFile: string): {
     assertLinkRecipe(recipe);
   }
   const configFile = discoverProjectConfigurationPath(directory, manifest.config);
-  const moduleRoots: Record<string, import("@uttori/asm-core").AssemblyModuleOptions> = {};
+  const moduleRoots: Record<string, import("#core").AssemblyModuleOptions> = {};
   for (const module of manifest.modules ?? []) {
     const source = path.resolve(directory, module.source);
     // Repeated source with distinct module IDs has the same syntax/configuration; one root

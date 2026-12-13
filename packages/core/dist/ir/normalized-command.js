@@ -149,9 +149,9 @@ export function classifyCommand(command, words) {
     if (keyword === "undef") {
         return "defineCommand";
     }
+    // Struct fields use `.name: skip count`. A leading SKIP can be a processor instruction.
     if (keyword === "struct" ||
         keyword === "endstruct" ||
-        keyword === "skip" ||
         keyword === "datatype" ||
         keyword === "enddatatype" ||
         keyword === "datastruct" ||

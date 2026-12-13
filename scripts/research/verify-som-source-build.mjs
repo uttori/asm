@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { loadProjectEnvironment } from "@uttori/asm-plugin-loader-node";
+import { canonicalJson } from "#core/canonical-json";
+import { somSourceHost } from "#game-secret-of-mana/source-host";
 
 import { sourceContentHash } from "../../packages/disassembler/src/source-project/generation.ts";
 import { buildSnesSource } from "../../packages/plugin-snes/src/disassembler/source-build.ts";
@@ -41,7 +41,7 @@ inputs.push({
   sha256: sourceContentHash(fs.readFileSync(path.join(application, "package-lock.json"))),
 });
 const toolchainSha256 = sourceContentHash(canonicalJson({ inputs, node: process.version }));
-const loaded = await loadProjectEnvironment({ cwd: path.dirname(configFile), configFile });
+const loaded = await somSourceHost.loadEnvironment(configFile);
 try {
   const originalContent = fs.readFileSync(path.join(root, "Secret of Mana (USA).sfc"));
   const start = performance.now();

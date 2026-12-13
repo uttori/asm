@@ -1,14 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { waveImporter, writePcmWave, type PcmAudio } from "@uttori/asm-assets/audio";
-import { createIndexedPng, readAssetPng } from "@uttori/asm-assets/image";
-import { rgbaNativePng, rgbaPreviewPng } from "@uttori/asm-assets/preview";
-import { normalizeSomSource } from "@uttori/asm-assets/secret-of-mana/som-source";
-import { createSomSpriteInterchange } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
-import { bindingResourceKey } from "@uttori/asm-assets/source-binding";
-import { indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
-import { nesChrPng } from "@uttori/asm-plugin-65xx";
+import { waveImporter, writePcmWave, type PcmAudio } from "#assets/audio";
+import { createIndexedPng, readAssetPng } from "#assets/image";
+import { rgbaNativePng, rgbaPreviewPng } from "#assets/preview";
+import { normalizeSomSource } from "#assets/secret-of-mana/som-source";
+import { createSomSpriteInterchange } from "#assets/secret-of-mana/som-sprite-interchange";
+import { bindingResourceKey } from "#assets/source-binding";
+import { indexedSourceCodecs } from "#assets/source-codecs";
+import { nesChrPng } from "#plugin-65xx";
 
 import { test } from "../../../tests/ava-helper.js";
 import { spriteFixture } from "../../../tests/fixtures/sprite-source.js";
@@ -38,6 +38,47 @@ const somFixture = (name: string): Buffer =>
 const json = (value: unknown) => ({
   bytes: new TextEncoder().encode(JSON.stringify(value)),
   mediaType: "application/json",
+});
+
+test("a native graphics asset can show a composed PNG without encoding the image into ROM", (t) => {
+  const pixels = Uint8Array.of(210, 25, 62, 255);
+  const png = rgbaNativePng(pixels, 1, 1);
+  const request = {
+    source: json({
+      kind: "snes-palette-bgr555",
+      colors: [{ red: 1, green: 2, blue: 3, unusedHighBit: 0 }],
+      previewImage: "previews/portrait.png",
+    }),
+    options: {},
+    resources: {},
+    format: "snes.palette.bgr555",
+    previewImage: png,
+  };
+  const preview = convertRegisteredPreview(request);
+  t.is(preview.kind, "image");
+  t.is(preview.encodedBytes, 2);
+  t.is(preview.output, "palette");
+  t.is(preview.composedPngBase64, Buffer.from(png).toString("base64"));
+  t.truthy(preview.thumbnailPngBase64);
+});
+
+test("a raw JSON asset preserves bytes while displaying a decoded PNG", (t) => {
+  const png = rgbaNativePng(Uint8Array.of(210, 25, 62, 255), 1, 1);
+  const request = {
+    source: json({ kind: "raw", bytes: [0, 238, 255], previewImage: "previews/decoded.png" }),
+    options: {},
+    resources: {},
+    format: "uttori.data.raw",
+    previewImage: png,
+  };
+  const preview = convertRegisteredPreview(request);
+  t.is(preview.kind, "image");
+  t.is(preview.encodedBytes, 3);
+  t.is(preview.composedPngBase64, Buffer.from(png).toString("base64"));
+  t.throws(
+    () => convertRegisteredPreview({ ...request, source: json({ kind: "raw", bytes: [256] }) }),
+    { message: /Raw byte 0/ },
+  );
 });
 
 test("wave previews use the same fixed-size, signed samples as the live ROM tables", (t) => {
@@ -531,7 +572,7 @@ test("Tall atlases fit the thumbnail edge within the raster area budget", (t) =>
   t.deepEqual([width, height], [10, 192]);
 });
 
-test("SoM palette preview shows sixteen 8×8 squares from the ROM source object", (t) => {
+test("SoM palette preview shows sixteen 8x8 squares from the ROM source object", (t) => {
   const source = somFixture("palettes/rom-palettes.json");
   const preview = convertAssetPreview({
     source: { bytes: source, mediaType: "application/json" },

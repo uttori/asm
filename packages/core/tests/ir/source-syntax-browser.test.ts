@@ -9,8 +9,8 @@ test("portable compiled browser exports execute the source AST slice after JSON 
     stdin: {
       resolveDir: process.cwd(),
       contents: `
-    import {Assembler,MemoryAssemblyFileProvider,PluginManager} from '@uttori/asm-core';
-    import snes from '@uttori/asm-plugin-snes';
+    import {Assembler,MemoryAssemblyFileProvider,PluginManager} from '#core';
+    import snes from '#plugin-snes';
     globalThis.result=(async()=>{
       const manager=new PluginManager(); await manager.activatePlugins([{plugin:snes}]);
       const assembler=new Assembler({environment:manager.freeze(),target:'snes.sfc',fileProvider:new MemoryAssemblyFileProvider({})});
@@ -21,6 +21,8 @@ test("portable compiled browser exports execute the source AST slice after JSON 
       } finally {assembler.dispose();await manager.dispose();}
     })();`,
     },
+    // Resolve the compiled browser entries without the editor’s TypeScript source overrides.
+    tsconfig: "tsconfig.base.json",
     platform: "browser",
     conditions: ["browser"],
     bundle: true,

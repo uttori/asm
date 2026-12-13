@@ -7,13 +7,10 @@ only to reprocess information that was not imported, such as registers omitted b
 
 ## Import an instruction trace
 
-Install `@uttori/asm-disassembler` and run this as `import-trace.mjs` with Node 26 or newer:
+Install `#disassembler` and run this as `import-trace.mjs` with Node 26 or newer:
 
 ```js
-import {
-  importRuntimeTraceIntoProject,
-  loadAnalysisProjectViewSnapshot,
-} from "@uttori/asm-disassembler";
+import { importRuntimeTraceIntoProject, loadAnalysisProjectViewSnapshot } from "#disassembler";
 
 const [directory, file] = process.argv.slice(2);
 const { manifest } = loadAnalysisProjectViewSnapshot(directory);

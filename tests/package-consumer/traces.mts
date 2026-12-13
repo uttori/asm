@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ReplayDebugBackend, type ReplaySnapshot } from "@uttori/asm-debug-adapter";
+import { ReplayDebugBackend, type ReplaySnapshot } from "#debug-adapter";
 import {
   ANALYSIS_PROJECT_SCHEMA_VERSION,
   RomImage,
@@ -14,7 +14,7 @@ import {
   validateRuntimeInstructionTraceMetadata,
   publishAnalysisProject,
   type RuntimeInstructionTraceArtifact,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-trace-consumer-"));
 try {
@@ -157,7 +157,7 @@ try {
     subscription.dispose();
   }
   console.log(
-    "Installed trace/debug: guide, limits, cancellation, rollback, reimport, ownership, and replay lifecycle passed",
+    "Internal trace/debug: guide, limits, cancellation, rollback, reimport, ownership, and replay lifecycle passed",
   );
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });

@@ -8,8 +8,8 @@ test("portable SNES assembly bundles and runs without Node globals", async (t) =
   const result = await build({
     stdin: {
       contents: `
-        import { Assembler, MemoryAssemblyFileProvider } from "@uttori/asm-core";
-        import { createSnesAssemblerEnvironment } from "@uttori/asm-plugin-snes";
+        import { Assembler, MemoryAssemblyFileProvider } from "#core";
+        import { createSnesAssemblerEnvironment } from "#plugin-snes";
         globalThis.assemblyResult = (async () => {
           const assembler = new Assembler({
             environment: await createSnesAssemblerEnvironment(),
@@ -30,6 +30,8 @@ test("portable SNES assembly bundles and runs without Node globals", async (t) =
       sourcefile: "browser-example.js",
     },
     bundle: true,
+    // Use the browser conditions in the root import map, outside the editor source path overrides.
+    tsconfig: "tsconfig.base.json",
     platform: "browser",
     conditions: ["browser", "uttori-source"],
     format: "esm",

@@ -1,4 +1,4 @@
-import { type InstructionResolutionFrame, type TypedArchitectureEncoder, type TypedEncoderContext } from "@uttori/asm-core";
+import { type InstructionResolutionFrame, type TypedArchitectureEncoder, type TypedEncoderContext } from "#core";
 /** 65816 flags belong to this encoder instance and reset once per assembly pass. */
 export declare class Typed65816 implements TypedArchitectureEncoder {
     readonly optimizeDirectPage: () => boolean;

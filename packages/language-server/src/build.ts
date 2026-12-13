@@ -1,6 +1,9 @@
 /** Shared Build Binary helpers used by the language server and its tests. */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+
+import { gzipDebugMap } from "#core/debug-map";
 
 /** Minimal logging sink for build progress and user-actionable failures. */
 export type BuildLogger = {
@@ -37,7 +40,7 @@ export type ResolvedBuildEntry = {
 export interface BuildArtifactPairResult {
   /** Absolute destination of the assembled binary. */
   readonly outputPath: string;
-  /** Absolute sidecar path, formed by appending .debug.json to outputPath. */
+  /** Absolute sidecar path, formed by appending .debug.json.gz to outputPath. */
   readonly debugMapPath: string;
   /** Binary bytes differed from disk or the binary was absent; does not indicate a write count. */
   readonly outputChanged: boolean;
@@ -45,102 +48,128 @@ export interface BuildArtifactPairResult {
   readonly debugMapChanged: boolean;
 }
 
-/** Process-local suffix paired with the PID to distinguish successive artifact staging files. */
-let temporaryArtifactSequence = 0;
+/** Use a sibling on the same filesystem, unique across worker threads and processes. */
+const stagePath = (file: string): string =>
+  path.join(path.dirname(file), `.${path.basename(file)}.${randomUUID()}.tmp`);
 
 /**
- * Compares bytes without treating an absent destination as an I/O failure.
- * @param file Destination to inspect.
- * @param content Proposed contents.
- * @returns True only when the destination exists and all bytes match.
- * @throws {Error} Reading fails for a reason other than a missing file.
+ * Read a completed staging file in bounded chunks.
+ * @yields A borrowed slice valid until the next read. Comparison consumes it before advancing.
  */
-const sameFileContent = (file: string, content: Uint8Array): boolean => {
+function* fileChunks(file: string): Generator<Uint8Array> {
+  const fd = fs.openSync(file, "r");
   try {
-    return Buffer.from(content).equals(fs.readFileSync(file));
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let count: number;
+    while ((count = fs.readSync(fd, buffer)) > 0) {
+      yield buffer.subarray(0, count);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Compare incrementally so an unchanged debug map never needs a second map-sized buffer. */
+function sameFileContent(file: string, contents: Iterable<Uint8Array>): boolean {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, "r");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       return false;
     }
     throw error;
   }
-};
+  try {
+    const scratch = Buffer.allocUnsafe(64 * 1024);
+    for (const bytes of contents) {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const size = Math.min(scratch.length, bytes.length - offset);
+        // A filesystem read can be short even before EOF.
+        const read = fs.readSync(fd, scratch, 0, size, null);
+        if (!read || !scratch.subarray(0, read).equals(bytes.subarray(offset, offset + read))) {
+          return false;
+        }
+        offset += read;
+      }
+    }
+    return fs.readSync(fd, scratch, 0, 1, null) === 0;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
-/**
- * Writes an exclusive temporary sibling for a later same-filesystem rename.
- * @param file Final destination whose parent directory already exists.
- * @param content Complete artifact bytes to stage.
- * @returns Temporary path owned by the caller, which must rename or remove it.
- * @throws {Error} The staging path already exists or the write fails.
- */
-const stageArtifact = (file: string, content: Uint8Array): string => {
-  temporaryArtifactSequence += 1;
-  // Stage beside the destination so the later rename stays on the same filesystem.
-  const staged = path.join(
-    path.dirname(file),
-    `.${path.basename(file)}.${process.pid}.${temporaryArtifactSequence}.tmp`,
-  );
-  fs.writeFileSync(staged, content, { flag: "wx" });
-  return staged;
-};
+/** Publish a complete binary with a single rename, including when restoring the previous pair. */
+function replaceBinary(file: string, bytes: Uint8Array): void {
+  const staged = stagePath(file);
+  const fd = fs.openSync(staged, "wx");
+  try {
+    try {
+      fs.writeFileSync(fd, bytes);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(staged, file);
+  } finally {
+    fs.rmSync(staged, { force: true });
+  }
+}
 
 /**
  * Commits the binary and its identity-bearing debug map only after both are fully staged.
  * Each rename is atomic. Readers that race the two renames see either a valid pair or an
  * identity mismatch that the debugger rejects. A failed second rename attempts to restore
- * the prior binary. If both contents match disk, no files are rewritten; otherwise both are staged.
+ * the prior binary. If both contents match disk, no files are rewritten; otherwise only changed destinations are replaced.
  * @param outputPath Destination binary.
  * @param output Exact binary bytes.
  * @param debugMapJson Canonical debug-map JSON fingerprinting `output`.
  * @returns Paths and content-change state.
  * @throws {Error} Reading, staging, renaming, rollback, or temporary-file cleanup fails.
  */
-export function commitBuildArtifactPair(
+export async function commitBuildArtifactPair(
   outputPath: string,
   output: Uint8Array,
-  debugMapJson: string,
-): BuildArtifactPairResult {
+  debugMapJson: Iterable<string>,
+): Promise<BuildArtifactPairResult> {
   const resolvedOutput = path.resolve(outputPath);
-  const debugMapPath = `${resolvedOutput}.debug.json`;
-  const mapBytes = Buffer.from(debugMapJson, "utf8");
+  const debugMapPath = `${resolvedOutput}.debug.json.gz`;
   fs.mkdirSync(path.dirname(resolvedOutput), { recursive: true });
-
-  const outputChanged = !sameFileContent(resolvedOutput, output);
-  const debugMapChanged = !sameFileContent(debugMapPath, mapBytes);
-  if (!outputChanged && !debugMapChanged) {
-    return { outputPath: resolvedOutput, debugMapPath, outputChanged, debugMapChanged };
-  }
-
-  const oldOutput = fs.existsSync(resolvedOutput) ? fs.readFileSync(resolvedOutput) : undefined;
-  const stagedOutput = stageArtifact(resolvedOutput, output);
-  let stagedMap: string | undefined;
-  let outputCommitted = false;
+  const stagedMap = stagePath(debugMapPath);
+  const fd = fs.openSync(stagedMap, "wx");
   try {
-    stagedMap = stageArtifact(debugMapPath, mapBytes);
-    fs.renameSync(stagedOutput, resolvedOutput);
-    outputCommitted = true;
-    fs.renameSync(stagedMap, debugMapPath);
-    stagedMap = undefined;
-  } catch (error) {
-    if (outputCommitted) {
-      // The sidecar still has its old identity; restore the matching binary, or remove a new one.
-      if (oldOutput) {
-        const rollback = stageArtifact(resolvedOutput, oldOutput);
-        fs.renameSync(rollback, resolvedOutput);
-      } else if (fs.existsSync(resolvedOutput)) {
-        fs.unlinkSync(resolvedOutput);
+    // Compress only once. Compare the completed stream before replacing either destination.
+    try {
+      for await (const chunk of gzipDebugMap(debugMapJson)) {
+        fs.writeFileSync(fd, chunk);
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    const outputChanged = !sameFileContent(resolvedOutput, [output]);
+    const debugMapChanged = !sameFileContent(debugMapPath, fileChunks(stagedMap));
+    const previous =
+      outputChanged && fs.existsSync(resolvedOutput) ? fs.readFileSync(resolvedOutput) : undefined;
+    if (outputChanged) {
+      replaceBinary(resolvedOutput, output);
+    }
+    if (debugMapChanged) {
+      try {
+        fs.renameSync(stagedMap, debugMapPath);
+      } catch (error) {
+        // Restore a matching pair if the second rename fails after changing the binary.
+        if (previous) {
+          replaceBinary(resolvedOutput, previous);
+        } else if (outputChanged) {
+          fs.unlinkSync(resolvedOutput);
+        }
+        throw error;
       }
     }
-    throw error;
+    return { outputPath: resolvedOutput, debugMapPath, outputChanged, debugMapChanged };
   } finally {
-    if (fs.existsSync(stagedOutput)) {
-      fs.unlinkSync(stagedOutput);
-    }
-    if (stagedMap && fs.existsSync(stagedMap)) {
-      fs.unlinkSync(stagedMap);
-    }
+    fs.rmSync(stagedMap, { force: true });
   }
-  return { outputPath: resolvedOutput, debugMapPath, outputChanged, debugMapChanged };
 }
 
 /**

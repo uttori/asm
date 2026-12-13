@@ -6,6 +6,6 @@
     "declarationMap": false,
     "emitDeclarationOnly": false,
     "noEmit": true,
-    "rootDir": "src"
+    "rootDir": "../.."
   }
 }

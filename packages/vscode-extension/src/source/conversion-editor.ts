@@ -1,10 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { AssetSourceConversionPlan } from "@uttori/asm-workflows/asset-source";
-import { assetSourceAssemblyInventory } from "@uttori/asm-workflows/asset-source-inventory";
 import { workspace, WorkspaceEdit, Uri, Range, type TextDocument } from "vscode";
+
+import { sourceContentHash } from "#disassembler/source-project";
+import type { AssetSourceConversionPlan } from "#workflows/asset-source";
+import { assetSourceAssemblyInventory } from "#workflows/asset-source-inventory";
 
 /** Publish one native undo unit after the worker has staged recovery bytes. Existing text buffers must be clean. */
 export async function applyAssetSourceEdit(

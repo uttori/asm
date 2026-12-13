@@ -1,10 +1,10 @@
 import * as fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
+import { importDizRaw } from "#plugin-snes/disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
-import { importDizRaw } from "@uttori/asm-plugin-snes/disassembler";
 
 const fixture = `<?xml version="1.0" encoding="utf-8"?>
 <ProjectXmlSerializer-Root SaveVersion="104" Watermark="DiztinGUIsh">

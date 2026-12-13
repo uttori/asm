@@ -1,6 +1,6 @@
-import { Assembler as ModuleAssembler } from "@uttori/asm-core";
-import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
-import { RomImage, type RuntimeInstructionRecord } from "@uttori/asm-disassembler";
+import { Assembler as ModuleAssembler } from "#core";
+import { encodeObject, linkObjects } from "#core/linker";
+import { RomImage, type RuntimeInstructionRecord } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Assembler } from "../../../tests/test-assembler.js";

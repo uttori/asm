@@ -1,5 +1,5 @@
 import path from "node:path";
-import { rasterInterchangeAtlas } from "@uttori/asm-assets/raster-interchange";
+import { rasterInterchangeAtlas } from "#assets/raster-interchange";
 /** Native image options fully describe simple fixed rasters, so no game-specific mapping sidecar is needed. */
 export const rasterSourceConversionAdapter = {
     id: "indexed.raster",

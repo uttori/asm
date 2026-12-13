@@ -1,7 +1,8 @@
 import * as path from "node:path";
 
-import type { RomIdentity } from "@uttori/asm-disassembler";
 import type { ExtensionContext } from "vscode";
+
+import type { RomIdentity } from "#disassembler";
 
 /**
  * Remembered absolute ROM path with full-file/headerless hashes, copier-header byte count, and

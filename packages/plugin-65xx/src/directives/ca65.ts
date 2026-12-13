@@ -6,8 +6,8 @@
  * `.lobytes`, `.hibytes`, `.dbyt`.
  */
 
-import { parseExpressionNode } from "@uttori/asm-core";
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import { parseExpressionNode } from "#core";
+import type { PluginSessionCapabilities } from "#core/plugin";
 
 import {
   ca65CpuNames,

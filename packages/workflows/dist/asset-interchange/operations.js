@@ -1,5 +1,5 @@
 import path from "node:path";
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS } from "#assets/limits";
 import { cleanupAssetInterchange, recoverAssetInterchange } from "./maintenance.js";
 import { asepriteRasterCodec, indexedPngStructureCodec } from "./raster-codecs.js";
 import { assetPath, readAssetFile } from "./record-store.js";

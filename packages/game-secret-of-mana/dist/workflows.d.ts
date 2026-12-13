@@ -1,5 +1,5 @@
-import { type AssetOperationOptions, type AssetSourceHost } from "@uttori/asm-workflows/asset-interchange";
-import { executeAssetSourceOperation as convert, type AssetSourceConversionAdapter } from "@uttori/asm-workflows/asset-source";
+import { type AssetOperationOptions, type AssetSourceHost } from "#workflows/asset-interchange";
+import { executeAssetSourceOperation as convert, type AssetSourceConversionAdapter } from "#workflows/asset-source";
 import { somRoomSourceAdapter } from "./room-adapter.js";
 import { somSourceConversionAdapter } from "./source-adapter.js";
 import { somSpriteSourceAdapter } from "./sprite-adapter.js";
@@ -7,7 +7,7 @@ export { somSourceConversionAdapter, somSpriteSourceAdapter, somRoomSourceAdapte
 export type { SomSpriteSelection } from "./sprite-adapter.js";
 export type { SomRoomSelection } from "./room-adapter.js";
 /** Explicit host contributions; native conversion and interchange retain separate services and authority. */
-export declare const somAssetAdapters: readonly import("@uttori/asm-workflows/asset-interchange").AssetAdapterRegistration[];
+export declare const somAssetAdapters: readonly import("#workflows/asset-interchange").AssetAdapterRegistration[];
 /** Native conversion adapters for SoM sprite and room source files. */
 export declare const somSourceAdapters: readonly AssetSourceConversionAdapter[];
 /** SoM tools use this composed host; generic workflow code knows no game IDs. */
@@ -17,7 +17,7 @@ export declare const executeAssetSourceOperation: (value: unknown, options?: Par
     source: string;
     destination: string;
     outputSha256: string;
-    changes: readonly import("@uttori/asm-disassembler/source-project").SourceFileChange[];
+    changes: readonly import("../../disassembler/src/source-project.ts").SourceFileChange[];
     snapshots: readonly {
         readonly path: string;
         readonly sha256: string;
@@ -60,5 +60,5 @@ export declare const executeAssetSourceOperation: (value: unknown, options?: Par
     state: "completed";
 } | undefined>;
 /** Build a conversion service that uses the SoM host unless another is supplied. */
-export declare const createAssetSourceConversionService: (host?: AssetSourceHost) => import("@uttori/asm-workflows/asset-source").AssetSourceConversionService;
+export declare const createAssetSourceConversionService: (host?: AssetSourceHost) => import("#workflows/asset-source").AssetSourceConversionService;
 //# sourceMappingURL=workflows.d.ts.map

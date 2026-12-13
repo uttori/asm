@@ -1,19 +1,19 @@
 {
-  "$schema": "../../../../../node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json",
+  "$schema": "../../../../plugin-loader-node/asm-config.schema.json",
   "architecture": "snes.65816",
   "buildOutput": "build/rebuilt-content.sfc",
   "entryPoints": ["main.asm"],
   "includePaths": ["./"],
   "plugins": [
     {
-      "module": "@uttori/asm-plugin-snes",
+      "module": "snes",
       "options": {
         "checksumEnabled": false,
         "checksumMode": "asar"
       }
     },
     {
-      "module": "@uttori/asm-game-secret-of-mana"
+      "module": "secret-of-mana"
     }
   ],
   "target": "snes.sfc"

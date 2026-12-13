@@ -1,4 +1,4 @@
-import type { AddressToLineMapping } from "@uttori/asm-core";
+import type { AddressToLineMapping } from "#core";
 /** One retained raw block, paired with bytes from the immutable original ROM. */
 export interface RawBlockInput {
     /** Source path used to match linker incbin dependencies. */

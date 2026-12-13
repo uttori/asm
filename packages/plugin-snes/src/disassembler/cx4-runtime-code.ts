@@ -1,10 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type {
-  AnalysisControlFlowNodeRecord,
-  RomImage,
-  RuntimeEvidenceRecord,
-} from "@uttori/asm-disassembler";
+import type { AnalysisControlFlowNodeRecord, RomImage, RuntimeEvidenceRecord } from "#disassembler";
 
 import { decodeCx4Word } from "../architectures/cx4.js";
 
@@ -72,11 +68,11 @@ export function analyzeCx4RuntimeCode(
       context: [],
       incomingState,
       outgoingState: {},
-      effectiveAddresses: instruction.references.map(({ kind, address }) => ({
-        kind,
-        addressSpace: CX4_PROGRAM_SPACE,
-        ...(address === undefined ? { indirect: true } : { address }),
-      })),
+      effectiveAddresses: instruction.references.map(({ kind, address }) =>
+        address === undefined
+          ? { kind, addressSpace: CX4_PROGRAM_SPACE, indirect: true }
+          : { kind, addressSpace: CX4_PROGRAM_SPACE, address },
+      ),
       entryPoint: "captured:" + sample.evidence[0],
       evidencePath: [id],
       evidence: sample.evidence,

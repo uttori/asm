@@ -12,14 +12,14 @@ import {
   loadAnalysisProjectViewSnapshot,
   openAnalysisProjectStore,
   type ProjectLabel,
-} from "@uttori/asm-disassembler";
-import { sourceGit, openSourceProject } from "@uttori/asm-disassembler/source-project";
-import type { PreparedSnesGeneration, SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
+} from "#disassembler";
+import { sourceGit, openSourceProject } from "#disassembler/source-project";
+import type { PreparedSnesGeneration, SnesSourceBuild } from "#plugin-snes/disassembler";
 import {
   analyzeSnesProject,
   SnesProjectInitializationCancelledError,
-} from "@uttori/asm-plugin-snes/disassembler";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+} from "#plugin-snes/disassembler";
+import { executeSourceOperation } from "#workflows/source";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,7 +64,7 @@ try {
     const romFile = path.join(scratch, `fixture-${headerSize}.sfc`);
     const workspace = path.join(scratch, `workflow-${headerSize}`);
     fs.writeFileSync(romFile, fixtureRom(headerSize));
-    // Execute the actual guide, extracted by pack:check, with ordinary installed-package imports.
+    // Execute the actual guide, extracted by pack:check, with compiled module imports.
     const run = spawnSync(process.execPath, ["analysis-workflow.mjs", romFile, workspace], {
       encoding: "utf8",
       timeout: 60_000,
@@ -295,7 +295,7 @@ try {
       "--input-type=module",
       "-e",
       `
-    import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
+    import { openAnalysisProjectStore } from "#disassembler";
     const store = openAnalysisProjectStore(process.argv[1]);
     store.transaction(() => {
       store.replaceTables({ labels: [] });
@@ -334,7 +334,7 @@ try {
   fs.cpSync(directory, restored, { recursive: true, errorOnExist: true, force: false });
   assert.deepEqual(loadAnalysisProjectSnapshot(restored), beforeFailure);
   console.log(
-    "Installed storage: edits, stale/invalid writes, rollback, cancellation, process recovery, backup, and guide round trips passed",
+    "Internal storage: edits, stale/invalid writes, rollback, cancellation, process recovery, backup, and guide round trips passed",
   );
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });

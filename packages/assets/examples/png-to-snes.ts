@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
+import { AssetRegistry, convertAsset } from "#assets";
+import { pngImporter, withImageEncoders } from "#assets/image";
+import { snesNativeEncoders } from "#assets/snes";
 
 const registry = new AssetRegistry().registerImporter(pngImporter);
 for (const encoder of withImageEncoders(snesNativeEncoders)) {

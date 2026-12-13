@@ -2,15 +2,16 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
-import { validateDebugMap, type DebugMap } from "@uttori/asm-core";
+import { validateDebugMap, type DebugMap } from "#core";
 import {
   loadAnalysisProject,
   openAnalysisProjectStore,
   RomImage,
   publishAnalysisProject,
   type AnalysisProject,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { parseCliArguments, runCli } from "../src/index.js";
@@ -370,7 +371,7 @@ test("publishOutputFiles: stages artifacts, creates parents, and replaces regula
   const temporary = await temporaryDirectory(t, "uttori-cli-publish-");
   const nested = path.join(temporary, "new build", "out.bin");
   const text = path.join(temporary, "note.txt");
-  publishOutputFiles(
+  await publishOutputFiles(
     [
       { file: nested, contents: new Uint8Array([1, 2, 3]) },
       { file: text, contents: "hello" },
@@ -380,7 +381,7 @@ test("publishOutputFiles: stages artifacts, creates parents, and replaces regula
   t.deepEqual([...(await fs.readFile(nested))], [1, 2, 3]);
   t.is(await fs.readFile(text, "utf8"), "hello");
   await fs.chmod(nested, 0o640);
-  publishOutputFiles([{ file: nested, contents: new Uint8Array([9]) }], []);
+  await publishOutputFiles([{ file: nested, contents: new Uint8Array([9]) }], []);
   t.deepEqual([...(await fs.readFile(nested))], [9]);
   t.is((await fs.stat(nested)).mode & 0o777, 0o640);
 });
@@ -393,10 +394,10 @@ test("publishOutputFiles: refuses to overwrite inputs, aliases, or non-files", a
   await fs.writeFile(source, "keep");
   await fs.writeFile(output, "previous");
   await fs.mkdir(directory);
-  t.throws(() => publishOutputFiles([{ file: source, contents: "x" }], [source]), {
+  await t.throwsAsync(() => publishOutputFiles([{ file: source, contents: "x" }], [source]), {
     message: /overwrite an input file/,
   });
-  t.throws(
+  await t.throwsAsync(
     () =>
       publishOutputFiles(
         [
@@ -407,12 +408,12 @@ test("publishOutputFiles: refuses to overwrite inputs, aliases, or non-files", a
       ),
     { message: /must be distinct/ },
   );
-  t.throws(() => publishOutputFiles([{ file: directory, contents: "x" }], []), {
+  await t.throwsAsync(() => publishOutputFiles([{ file: directory, contents: "x" }], []), {
     message: /is not a regular file/,
   });
   const alias = path.join(temporary, "alias.asm");
   await fs.link(source, alias);
-  t.throws(() => publishOutputFiles([{ file: alias, contents: "x" }], [source]), {
+  await t.throwsAsync(() => publishOutputFiles([{ file: alias, contents: "x" }], [source]), {
     message: /overwrite an input file/,
   });
   t.is(await fs.readFile(source, "utf8"), "keep");
@@ -477,7 +478,7 @@ test("E2E: runCli assemble validates every destination before replacing existing
   t.is(await fs.readFile(source, "utf8"), text);
   const config = path.join(temporary, "project.json");
   const configText = JSON.stringify({
-    plugins: [{ module: "@uttori/asm-plugin-snes" }],
+    plugins: [{ module: "snes" }],
     target: "snes.sfc",
   });
   await fs.writeFile(config, configText);
@@ -486,7 +487,7 @@ test("E2E: runCli assemble validates every destination before replacing existing
   const nested = path.join(temporary, "new build", "result.sfc");
   t.is(await runCli([source, nested, "--debug"]), 0);
   t.deepEqual([...(await fs.readFile(nested))], [0x42]);
-  t.true((await fs.stat(`${nested}.debug.json`)).isFile());
+  t.true((await fs.stat(`${nested}.debug.json.gz`)).isFile());
 });
 
 test("E2E: CLI includeAsset rebuilds changed PNG inputs", async (t) => {
@@ -520,7 +521,9 @@ test("E2E: documented PNG, palette, tilemap and WAVE source assembles", async (t
   t.is(await runCli([source, output, "--debug"]), 0);
   const bytes = await fs.readFile(output);
   t.is(bytes.length, 354);
-  const map = readDebugMap(await fs.readFile(`${output}.debug.json`, "utf8"));
+  const map = readDebugMap(
+    gunzipSync(await fs.readFile(`${output}.debug.json.gz`)).toString("utf8"),
+  );
   t.deepEqual(validateDebugMap(map, bytes), []);
   t.deepEqual(map.sources.filter((entry) => entry.kind === "binary").length, 2);
   t.deepEqual(map.sources.filter((entry) => entry.kind === "resource").length, 1);
@@ -550,16 +553,7 @@ test("E2E: CLI plugin adds a lossless asset transform to the standard SNES targe
 };`,
   );
   t.is(
-    await runCli([
-      source,
-      output,
-      "--plugin",
-      "@uttori/asm-plugin-snes",
-      "--plugin",
-      plugin,
-      "--target",
-      "snes.sfc",
-    ]),
+    await runCli([source, output, "--plugin", "snes", "--plugin", plugin, "--target", "snes.sfc"]),
     0,
   );
   t.deepEqual([...(await fs.readFile(output))], [255, 254, 0]);
@@ -595,7 +589,9 @@ test("E2E: debug snapshots include definitions and binary dependencies without e
   );
   t.is(await runCli([source, output, "--debug"]), 0);
   const outputBytes = new Uint8Array(await fs.readFile(output));
-  const map = readDebugMap(await fs.readFile(`${output}.debug.json`, "utf8"));
+  const map = readDebugMap(
+    gunzipSync(await fs.readFile(`${output}.debug.json.gz`)).toString("utf8"),
+  );
   t.deepEqual([...outputBytes], [0xbd, 0x2b, 0, 0xaa]);
   t.deepEqual(validateDebugMap(map, outputBytes), []);
   t.deepEqual(map.sources.map((entry) => entry.path).toSorted(), [

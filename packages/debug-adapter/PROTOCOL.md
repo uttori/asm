@@ -1,4 +1,4 @@
-# `@uttori/asm-debug-adapter`
+# `#debug-adapter`
 
 Emulator-neutral debugger contracts and deterministic test infrastructure for Uttori ASM.
 
@@ -72,5 +72,5 @@ Outgoing traffic uses a bounded byte/message FIFO. Exceeding its configured back
 `NodeStdioSidecarTransport` provides the initial cross-platform process host. It spawns an explicit executable without a shell, transfers the session token only through `UTTORI_ASM_DEBUG_SESSION`, serializes pipe writes through the client, retains only a bounded token-redacted stderr tail, and uses bounded stdin-close → `SIGTERM` → `SIGKILL` cleanup. The conformance tests exercise the complete stack through real child processes and prove crash isolation plus restart on macOS. Emulator binaries still remain separate from this MIT package.
 
 Read the [architecture guide](https://github.com/uttori/asm/blob/master/packages/disassembler/ARCHITECTURE.md#debug-architecture) before
-changing the neutral contract, and use the [testing guide](https://github.com/uttori/asm/blob/master/TESTING.md) for
+changing the neutral contract, and use the [release workflow](https://github.com/uttori/asm/blob/master/.github/workflows/release-candidate.yml) for
 conformance, protocol, process, and hosted-matrix expectations.

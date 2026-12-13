@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import type { AssetSourceConversionPlan } from "@uttori/asm-workflows/asset-source";
 import * as vscode from "vscode";
+
+import type { AssetSourceConversionPlan } from "#workflows/asset-source";
 
 /** Exercise shipped commands and VS Code's native resource/text undo without the interchange wizard. */
 export async function runAssetSourceConversionSmoke(folder: vscode.WorkspaceFolder): Promise<void> {

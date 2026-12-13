@@ -5,7 +5,7 @@ import type {
   DecodedInstruction,
   DecodedOperand,
   DecodedReference,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { spc700Specifications, type Spc700InstructionSpecification } from "./spc700-spec.js";
 

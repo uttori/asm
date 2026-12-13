@@ -1,7 +1,5 @@
 import path from "node:path";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { SourceResearchRequest, SourceResearchResult } from "@uttori/asm-workflows/source";
 import {
   commands,
   Range,
@@ -11,6 +9,9 @@ import {
   WorkspaceEdit,
   type SymbolInformation,
 } from "vscode";
+
+import { sourceContentHash } from "#disassembler/source-project";
+import type { SourceResearchRequest, SourceResearchResult } from "#workflows/source";
 
 import type { SourceProcessClient } from "./process-client.js";
 import { readResearchResult } from "./result-readers.js";

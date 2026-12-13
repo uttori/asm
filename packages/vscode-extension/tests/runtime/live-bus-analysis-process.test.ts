@@ -1,4 +1,4 @@
-import type { NativeCaptureFilePosition } from "@uttori/asm-capture";
+import type { NativeCaptureFilePosition } from "#capture";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { busPosition } from "../../../../tests/helpers/capture-bus.js";

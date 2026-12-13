@@ -34,18 +34,15 @@ export type SourceRange = {
  * Creates a source span.
  * @param start The inclusive starting offset.
  * @param end The exclusive ending offset.
- * @param [line] Optional 0-based line number.
+ * @param [line] Optional 0-based line number. Operand-local spans omit the property.
  * @returns The source span.
  */
 export function createSourceSpan(start: number, end: number, line?: number): SourceSpan {
-  return {
-    start,
-    end,
-    // Operand-local spans omit physical lines so cached syntax remains plain JSON data.
-    ...(line === undefined ? {} : { line }),
-    columnStart: start,
-    columnEnd: end,
-  };
+  // Use fixed shapes to avoid allocating and spreading a temporary object for each token.
+  if (line === undefined) {
+    return { start, end, columnStart: start, columnEnd: end };
+  }
+  return { start, end, line, columnStart: start, columnEnd: end };
 }
 
 /**

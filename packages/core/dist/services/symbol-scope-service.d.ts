@@ -24,6 +24,8 @@ export interface SymbolScopeHost {
     readonly moduleSection?: string;
     /** Optional hook persisting canonical label bindings for relocatable modules. */
     recordLabelBinding?(name: string, entry: LabelEntry): void;
+    /** Record a program-counter declaration after qualification, independently of tooling symbols. */
+    recordLabelLocation?(name: string, relative?: boolean): void;
     /** Whether the pass is laying out sizes or emitting final bytes. */
     mode: "layout" | "emit";
     /** When true, unresolved forward references fail instead of deferring. */

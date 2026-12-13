@@ -1,38 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { sourceFilePublicationEpoch, acceptedSourceGeneration, sourceMergeStatus, verifySourceGeneration, readSourceLinkBuild, sourceProjectLocalInputs, sourceContentHash, assertSourcePath, } from "@uttori/asm-disassembler/source-project";
-import { buildSnesSource, inspectSnesSource, inspectSnesSourceModule, prepareSnesGeneration, snesGenerationOptionsHash, analyzeSnesProject, SNES_MAPPERS, prepareSnesSourceExpansion, prepareSnesSourceRelocation, createSnesAddressContext, } from "@uttori/asm-plugin-snes/disassembler";
-import { snesRomAddressSpace } from "@uttori/asm-plugin-snes/target";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore } from "#disassembler";
+import { sourceFilePublicationEpoch, acceptedSourceGeneration, sourceMergeStatus, verifySourceGeneration, readSourceLinkBuild, sourceProjectLocalInputs, sourceContentHash, assertSourcePath, } from "#disassembler/source-project";
+import { snesRomAddressSpace } from "../target/address-space.js";
+import { createSnesAddressContext } from "./address-identities.js";
+import { analyzeSnesProject } from "./project-initializer.js";
+import { SNES_MAPPERS } from "./rom-header.js";
+import { prepareSnesSourceExpansion } from "./rom-layout/source-expansion.js";
+import { prepareSnesSourceRelocation, } from "./rom-layout/source-relocation.js";
+import { buildSnesSource, inspectSnesSource, inspectSnesSourceModule, } from "./source-build.js";
+import { prepareSnesGeneration, snesGenerationOptionsHash } from "./source-generation.js";
 import { initializeSnesSourceProject } from "./source-initialize.js";
+import { assertSnesSourceLayout, validateSnesPlacementArrays, } from "./source-layout-contract.js";
 import { readLocalSnesRom, readSnesGenerationRom } from "./source-rom.js";
-/**
- * Validate the on-disk SNES layout contract against the configured ROM hash.
- * @param value Parsed JSON from the layout file.
- * @param romSha256 Expected content hash of the linked ROM.
- */
-function assertSourceLayout(value, romSha256) {
-    if (typeof value !== "object" ||
-        value === null ||
-        !("format" in value) ||
-        value.format !== "uttori-snes-layout" ||
-        !("version" in value) ||
-        value.version !== 1 ||
-        !("romSha256" in value) ||
-        value.romSha256 !== romSha256 ||
-        !("size" in value) ||
-        typeof value.size !== "number" ||
-        !Number.isSafeInteger(value.size) ||
-        value.size <= 0 ||
-        !("states" in value) ||
-        !isUnknownArray(value.states) ||
-        !("extents" in value) ||
-        !isUnknownArray(value.extents) ||
-        ("truncate" in value && (value.truncate !== true || "expansion" in value))) {
-        throw new Error("Invalid SNES source layout contract.");
-    }
-}
 /** Narrow a string to a supported SNES cartridge mapper id. */
 function isSnesMapper(value) {
     return SNES_MAPPERS.some((mapper) => mapper === value);
@@ -43,8 +24,6 @@ function isExpandableMapper(value) {
 }
 /** Accept plain JSON objects during contract parsing. */
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-/** Accept JSON arrays whose element types are validated separately. */
-const isUnknownArray = (value) => Array.isArray(value);
 /** Accept JSON arrays containing only strings. */
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
 /** Read compact contracts with explicit size limits before parsing untrusted workspace JSON. */
@@ -74,7 +53,7 @@ async function withSourceBuild(project, host, signal, run) {
         throw new Error("Source project configuration changed before inspection.");
     }
     const layout = JSON.parse(Buffer.from(readEnvironment(path.join(root, project.configuration.layout))).toString("utf8"));
-    assertSourceLayout(layout, project.configuration.romSha256);
+    assertSnesSourceLayout(layout, project.configuration.romSha256);
     const configFile = path.join(root, project.configuration.buildConfig);
     const configurationBytes = readEnvironment(configFile);
     const configuration = JSON.parse(Buffer.from(configurationBytes).toString("utf8"));
@@ -117,10 +96,7 @@ async function withSourceBuild(project, host, signal, run) {
     if (layout.objects !== undefined ||
         layout.references !== undefined ||
         layout.expansion !== undefined) {
-        if ((layout.objects !== undefined || layout.references !== undefined) &&
-            (!Array.isArray(layout.objects) || !Array.isArray(layout.references))) {
-            throw new Error("Source placements require both object and reference arrays.");
-        }
+        validateSnesPlacementArrays(layout);
         const store = openAnalysisProjectStore(sourceProjectLocalInputs(project).evidence);
         try {
             const manifest = store.manifest();
@@ -286,7 +262,7 @@ function expandSnesProject(project, host, operation) {
         addJsonEdit(project.configuration.buildConfig, (configuration) => {
             const plugins = isRecord(configuration) && Array.isArray(configuration.plugins)
                 ? configuration.plugins.filter((plugin) => isRecord(plugin) &&
-                    plugin.module === "@uttori/asm-plugin-snes" &&
+                    plugin.module === "snes" &&
                     (plugin.options === undefined || isRecord(plugin.options)))
                 : undefined;
             if (plugins?.length !== 1) {

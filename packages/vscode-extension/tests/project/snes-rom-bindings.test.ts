@@ -1,7 +1,8 @@
 import path from "node:path";
 
-import type { RomIdentity } from "@uttori/asm-disassembler";
 import type { ExtensionContext } from "vscode";
+
+import type { RomIdentity } from "#disassembler";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

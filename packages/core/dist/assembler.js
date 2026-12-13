@@ -11,6 +11,7 @@ import { withAstQualification, withSourceSyntax, withTypedExecution, incrementIn
 import { assetCallGuard, parseAssetCall } from "./ir/asset-call.js";
 import { parseDataList } from "./ir/data-node.js";
 import { inheritExpressionOccurrence, isReferenceExpressionNode, parseExpressionAtSite, parseExpressionNode, renderExpressionNode, } from "./ir/expression-node.js";
+import { visitInstructionScalars } from "./ir/instruction-references.js";
 import { compileLinkExpression, linkBinary, linkConstant, requireLinkConstant, } from "./ir/link-expression.js";
 import { cloneNormalizedCommand, createNormalizedCommand, classifyCommand, } from "./ir/normalized-command.js";
 import { bindInstructionOperands, OperandTemplateBindingError } from "./ir/parsed-operand.js";
@@ -42,7 +43,7 @@ import { ModuleFileProvider } from "./services/module-file-provider.js";
 import { OutputWriterService } from "./services/output-writer-service.js";
 import { createPluginSessionCapabilities } from "./services/plugin-session-capabilities.js";
 import { StructEngine } from "./services/struct-engine.js";
-import { parseStructInitializerEntries, structInitializerStart, } from "./services/struct-initializer.js";
+import { scanStructInitializerFields, structInitializerStart, } from "./services/struct-initializer.js";
 import { getStructMetadata } from "./services/struct-metadata.js";
 import { SymbolScopeService, parseUnnamedLabelReference, } from "./services/symbol-scope-service.js";
 import { TextEncodingEngine } from "./services/text-encoding-engine.js";
@@ -260,6 +261,8 @@ export class Assembler {
     #symbolReferenceKeys = new Set();
     /** Pure occurrence plans replay against the current scope instead of caching resolved references. */
     referencePlanner = new ReferencePlanner();
+    /** A forward count becomes the mutable point in the final map once its declaration is reached. */
+    #labelReferences = new Map();
     /** Static records need replay only when the same deduplication fields or analysis epoch change. */
     stableReferences = new WeakMap();
     referenceEpoch = 0;
@@ -269,6 +272,15 @@ export class Assembler {
     includeEdges = [];
     /** Whether byte-to-source metadata is collected during emission. */
     collectSourceMetadata;
+    #debugMapOnly;
+    /** Honor the active metadata switch while allowing artifact builds to skip navigation records. */
+    get collectToolingSymbols() {
+        return this.collectSourceMetadata && !this.#debugMapOnly;
+    }
+    /** Build-only sessions walk source references just once, without retaining navigation records. */
+    get collectSourceReferences() {
+        return this.collectToolingSymbols || (this.collectSourceMetadata && this.canEmitBytes);
+    }
     /** When false, `incsrc`/`include` record an edge but do not parse the included file. */
     followIncludes = true;
     activeStageExecutionState = null;
@@ -550,7 +562,7 @@ export class Assembler {
      * @param [options.assetTarget] Optional backing asset region for navigation.
      */
     recordSymbolDefinition(kind, name, options = {}) {
-        if (!this.collectSourceMetadata) {
+        if (!this.collectToolingSymbols) {
             return;
         }
         const file = options.file ?? this.currentFile;
@@ -594,9 +606,10 @@ export class Assembler {
      * @param [options.line] Optional source line override.
      * @param [options.span] Optional precise source span.
      * @param [options.containerName] Optional owning container name.
+     * @param [options.operandEnd] Exclusive end column of this instruction's operands.
      */
     recordSymbolReference(kind, name, options = {}) {
-        if (!this.collectSourceMetadata) {
+        if (!this.collectToolingSymbols) {
             return;
         }
         const file = options.file ?? this.currentFile;
@@ -614,14 +627,18 @@ export class Assembler {
             kind,
             location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
             containerName: options.containerName,
+            // Keep the execution context and bounds, without retaining parsed operands in worker snapshots.
+            ...(kind === "instruction"
+                ? { architecture: this.arch, operandEnd: options.operandEnd }
+                : {}),
         });
     }
     /**
      * Avoid rebuilding an already-recorded static occurrence. These fields match reference deduplication;
      * hierarchy and struct-container selection stay outside this shortcut because they can change later.
      */
-    recordStableSymbolReference(owner, kind, name, span) {
-        if (!this.collectSourceMetadata) {
+    recordStableSymbolReference(owner, kind, name, span, operandEnd) {
+        if (!this.collectToolingSymbols) {
             return;
         }
         const line = span?.line ?? this.currentLine;
@@ -634,7 +651,7 @@ export class Assembler {
             cached.span === span) {
             return;
         }
-        this.recordSymbolReference(kind, name, { span });
+        this.recordSymbolReference(kind, name, { span, operandEnd });
         this.stableReferences.set(owner, {
             epoch: this.referenceEpoch,
             file: this.currentFile,
@@ -644,13 +661,91 @@ export class Assembler {
             span,
         });
     }
+    /** Repeated anonymous spellings identify different targets in each section and macro stream. */
+    relativeLabelKey(name, address) {
+        const instance = name.startsWith("?") ? this.macroLabelInstance : 0;
+        return `\0${this.moduleSection ?? ""}\0${instance}\0${name}\0${address}`;
+    }
+    /** Capture the definition cursor before any trailing instruction, data or origin change. */
+    recordLabelLocation(name, relative = false) {
+        if (!this.collectSourceMetadata || !this.canEmitBytes) {
+            return;
+        }
+        const address = this.currentTargetAddress;
+        const key = relative ? this.relativeLabelKey(name, address) : name;
+        const pending = this.#labelReferences.get(key);
+        // Namespace expansion can install the same canonical binding twice for a single declaration.
+        if (typeof pending === "object") {
+            return;
+        }
+        const referenceCount = pending ?? 0;
+        if (this.moduleAssembly) {
+            const label = {
+                ...this.moduleAssembly.position(address),
+                source: this.moduleSource(),
+                name,
+                referenceCount,
+            };
+            this.moduleAssembly.labels.push(label);
+            this.#labelReferences.set(key, label);
+            return;
+        }
+        // Preserve the original bus address here. Reversing a file offset can pick a different ROM mirror.
+        const loadAddress = this.currentTargetBaseAddress;
+        const outputOffset = this.outputWriter.toOutputOffset(loadAddress);
+        const label = {
+            fileIdx: this.addressToLineMapping.getFileIndex(this.currentFile),
+            line: this.currentLine + 1,
+            name,
+            architecture: this.arch,
+            addressSpace: this.environment.getTarget(this.targetId)?.addressSpace ?? "target.logical",
+            address,
+            referenceCount,
+            ...(outputOffset >= 0 && loadAddress !== address
+                ? { relocation: { loadAddress, runAddress: address } }
+                : {}),
+            ...(outputOffset >= 0 ? { outputOffset } : {}),
+        };
+        this.addressToLineMapping.labels.push(label);
+        this.#labelReferences.set(key, label);
+    }
+    /** Retain one counter per binding, even when thousands of operands target the same label. */
+    countLabelReference(key) {
+        const entry = this.#labelReferences.get(key);
+        if (typeof entry === "object") {
+            entry.referenceCount++;
+        }
+        else {
+            this.#labelReferences.set(key, (entry ?? 0) + 1);
+        }
+    }
     /**
-     * Collects expression references.
-     * @param expression The expression.
-     * @param [fallbackSpan] The fallback span.
+     * Count bound operands only in final emission. Width probes and layout passes may read
+     * the same value repeatedly, and splitting a scoped name would also count its parent.
      */
+    countExpressionLabels(expression) {
+        if (!this.collectSourceMetadata || !this.canEmitBytes) {
+            return;
+        }
+        for (const reference of this.referencePlanner.expression(expression)) {
+            if (reference.type === "identifier" && !this.activeLoopVariables.has(reference.name)) {
+                const binding = this.symbolScope.resolveLabelBinding(reference.name);
+                if (binding && !binding.entry.isStatic) {
+                    this.countLabelReference(binding.name);
+                }
+            }
+        }
+    }
+    /** Directive expressions use the same syntax for navigation and build metadata. */
     collectExpressionReferences(expression, fallbackSpan) {
-        if (!expression) {
+        if (expression) {
+            this.countExpressionLabels(expression);
+            this.collectNavigationReferences(expression, fallbackSpan);
+        }
+    }
+    /** Physical navigation keeps the authored spelling even when a define changes the operand. */
+    collectNavigationReferences(expression, fallbackSpan) {
+        if (!this.collectToolingSymbols) {
             return;
         }
         for (const reference of this.referencePlanner.expression(expression)) {
@@ -699,7 +794,7 @@ export class Assembler {
                 });
                 return;
             case "defineReference":
-                this.collectExpressionReferences(expression, fallbackSpan);
+                this.collectNavigationReferences(expression, fallbackSpan);
                 return;
             case "member":
                 this.collectStructReferenceSegments(expression.object, fallbackSpan);
@@ -710,7 +805,7 @@ export class Assembler {
                 return;
             case "index":
                 this.collectStructReferenceSegments(expression.object, fallbackSpan);
-                this.collectExpressionReferences(expression.index, fallbackSpan);
+                this.collectNavigationReferences(expression.index, fallbackSpan);
                 return;
             case "relativeReference":
             default:
@@ -833,7 +928,7 @@ export class Assembler {
      */
     collectCommandReferences(command) {
         incrementInternalCounter("referenceCollections");
-        if (!this.collectSourceMetadata) {
+        if (!this.collectSourceReferences) {
             return;
         }
         const fallbackSpan = command.source.normalizedSpan;
@@ -888,7 +983,7 @@ export class Assembler {
             const raw = command.source.raw;
             const lineStarts = sourceLineStarts(raw);
             const literalStart = structInitializerStart(raw);
-            for (const field of parseStructInitializerEntries(raw.slice(literalStart))) {
+            for (const field of scanStructInitializerFields(raw.slice(literalStart))) {
                 this.recordSymbolReference("label", field.name, {
                     containerName,
                     span: createTextSpan(raw, literalStart + field.start, literalStart + field.start + field.name.length, command.source.line, lineStarts),
@@ -939,7 +1034,7 @@ export class Assembler {
                 span: command.source.tokenSpans[0] ?? fallbackSpan,
             });
             for (const arg of parsed.macroInvocation.args) {
-                this.collectExpressionReferences(this.frontEndService.parseAssemblyExpression(arg), fallbackSpan);
+                this.collectNavigationReferences(this.frontEndService.parseAssemblyExpression(arg), fallbackSpan);
             }
         }
         if (parsed.includeTarget?.target) {
@@ -949,19 +1044,21 @@ export class Assembler {
         }
         const instructionCandidate = command.kind === "opcodeCandidate" &&
             !this.directiveRegistry.has(this.canonicalizeDirectiveKeyword(command.keyword));
-        if (instructionCandidate && parsed.opcodeOperands?.mnemonic) {
-            this.recordStableSymbolReference(command, "instruction", parsed.opcodeOperands.mnemonic, command.source.tokenSpans[0] ?? fallbackSpan);
+        // Implied instructions have no operand payload but still need the active processor for hover.
+        if (instructionCandidate && !parsed.macroInvocation) {
+            this.recordStableSymbolReference(command, "instruction", command.keyword, command.source.tokenSpans[0] ?? fallbackSpan, command.source.tokenSpans.at(-1)?.end);
         }
-        if (command.syntax?.kind === "numericData") {
+        // Data and instruction counts use the bound operands at emission, after template expansion.
+        if (this.collectToolingSymbols && command.syntax?.kind === "numericData") {
             for (const operand of command.syntax.statement.operands) {
-                this.collectExpressionReferences(operand.expression, fallbackSpan);
+                this.collectNavigationReferences(operand.expression, fallbackSpan);
             }
         }
-        if (instructionCandidate && parsed.opcodeOperands) {
+        if (this.collectToolingSymbols && instructionCandidate && parsed.opcodeOperands) {
             const instruction = this.commandLoweringService.parseInstruction(command);
             if (instruction) {
                 for (const expression of this.referencePlanner.instruction(instruction.operands, command)) {
-                    this.collectExpressionReferences(expression, fallbackSpan);
+                    this.collectNavigationReferences(expression, fallbackSpan);
                 }
             }
         }
@@ -1419,7 +1516,8 @@ export class Assembler {
         this.moduleFiles = options.module ? new ModuleFileProvider(files) : undefined;
         this.fileProvider = this.moduleFiles ?? files;
         this.collectSourceMetadata =
-            options.module !== undefined || (options.collectSourceMetadata ?? true);
+            options.module !== undefined || options.collectSourceMetadata !== false;
+        this.#debugMapOnly = options.collectSourceMetadata === "debug-map";
         this.cursorAddress = {
             recordCurrentAddress: () => this.recordCurrentAddress(),
             setWritePosition: (address) => this.setWritePosition(address),
@@ -2123,16 +2221,20 @@ export class Assembler {
     }
     /**
      * Records one emitted byte against the active command source.
-     * @param logicalAddress Logical byte address.
+     * @param loadAddress Normalized bus address passed to the output mapper.
      * @param outputOffset Physical output offset, or a negative value when unmapped.
      */
-    recordSourceWrite(logicalAddress, outputOffset) {
+    recordSourceWrite(loadAddress, outputOffset) {
         if (!this.collectSourceMetadata) {
             return;
         }
         const command = this.#instructionWriteSource ?? this.traceCommandStack.at(-1);
         const target = this.environment.getTarget(this.targetId);
-        this.addressToLineMapping.includeByte(command?.file ?? this.currentFile, (command?.line ?? this.currentLine) + 1, this.arch, target?.addressSpace ?? "target.logical", logicalAddress, outputOffset);
+        this.addressToLineMapping.includeByte(command?.file ?? this.currentFile, (command?.line ?? this.currentLine) + 1, this.arch, target?.addressSpace ?? "target.logical", loadAddress, outputOffset, 
+        // Mapper normalization alone does not indicate that the program relocated this byte.
+        this.currentTargetAddress === this.currentTargetBaseAddress
+            ? loadAddress
+            : this.currentTargetAddress);
     }
     /** Record the actual typed field encoding without splitting or overlapping its row's byte ownership. */
     recordStructField(reference, expression, offset, width) {
@@ -2884,6 +2986,7 @@ export class Assembler {
             }
         }
         else if (node.kind === "assignment") {
+            this.countExpressionLabels(node.statement.expression);
             this.frontEndCommandService.executeAssignmentStatement(node.statement);
         }
         else {
@@ -2899,7 +3002,7 @@ export class Assembler {
     /** Keep nested write attribution and trace event ordering identical for typed and legacy data. */
     executeAttributedCommand(command, dispatch) {
         const startPC = normalizeAddressForWidth(this.currentTargetBaseAddress, this.addressWidth);
-        if (this.collectSourceMetadata) {
+        if (this.collectSourceReferences) {
             this.collectCommandReferences(command);
         }
         const traceListener = this.traceListener;
@@ -3203,7 +3306,25 @@ export class Assembler {
                         });
                     }
                     if (capture) {
+                        visitInstructionScalars(operands, (scalar) => this.countExpressionLabels(scalar.expression));
                         const operandText = node.command.parsed.opcodeOperands?.operandText ?? "";
+                        // A register spelling can be a jump target (JSL A). Only count it if the encoder
+                        // actually consumed that token as a symbol, never for a register use such as ASL A.
+                        for (const operand of operands.operands) {
+                            if (operand.kind !== "register") {
+                                continue;
+                            }
+                            const { start, end } = operand.span;
+                            if (node.resolved.values.some((value) => value.point === "operand" &&
+                                value.width.spelling === "symbol" &&
+                                value.span.start === start &&
+                                value.span.end === end)) {
+                                this.countExpressionLabels({
+                                    type: "identifier",
+                                    name: operandText.slice(start, end),
+                                });
+                            }
+                        }
                         // Match the legacy numeric observer: one finite value per displayed expression,
                         // even when a compound instruction reads the same operand more than once.
                         // Width probes are preparatory reads, not emitted instruction operands.
@@ -3500,10 +3621,13 @@ export class Assembler {
                 return { kind: "resolved", value: this.mathCore.math(resolved) };
             }
             if (resolved.type === "relativeReference") {
-                return {
-                    kind: "resolved",
-                    value: this.symbolScope.resolveRelativeReference(resolved, relativeAddress),
-                };
+                const value = this.symbolScope.resolveRelativeReference(resolved, relativeAddress);
+                // Relative streams are selected at the actual operand cursor, not by name alone.
+                if (this.collectSourceMetadata && this.canEmitBytes) {
+                    const name = resolved.stream === "unnamed" ? ":" : resolved.text;
+                    this.countLabelReference(this.relativeLabelKey(name, value));
+                }
+                return { kind: "resolved", value };
             }
             const path = referencePath(resolved);
             if (!path) {
@@ -3698,6 +3822,7 @@ export class Assembler {
      */
     activateStage(stage) {
         this.syncActiveStageExecutionState(stage);
+        this.#labelReferences.clear();
         if (this.moduleAssembly) {
             if (stage === "collectDefinitions") {
                 this.moduleFiles?.beginBuild();
@@ -3755,6 +3880,7 @@ export class Assembler {
         this.outputWriter.finishPass();
         this.moduleAssembly?.finish();
         if (this.getActiveStageCapabilities().canFinalize) {
+            this.#labelReferences.clear();
             this.includeSource.endAssemblySnapshot();
             this.mathCore.endAssemblySnapshot();
             this.defineEngine.clearSyntaxCache();
@@ -4386,7 +4512,7 @@ export class Assembler {
                 case "macroHeader":
                     throw new Error("Macro header requires a captured body.");
                 case "macroCall":
-                    if (this.collectSourceMetadata) {
+                    if (this.collectToolingSymbols) {
                         this.collectCommandReferences(node.command);
                     }
                     this.macroEngine.executeInvocation(operation, node.source);
@@ -4479,7 +4605,7 @@ export class Assembler {
             return;
         }
         if (node.kind === "typedInstruction") {
-            if (this.collectSourceMetadata) {
+            if (this.collectToolingSymbols) {
                 this.collectCommandReferences(node.command);
             }
         }

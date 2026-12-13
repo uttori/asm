@@ -2,11 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import test from "ava";
 
-import {
-  captureCrc32c,
-  decodeCaptureChunk,
-  validateCaptureCapabilities,
-} from "@uttori/asm-capture";
+import { captureCrc32c, decodeCaptureChunk, validateCaptureCapabilities } from "#capture";
 
 const fixture = new URL("./fixtures/nes-ppu/ppu-bus.chunk", import.meta.url);
 test("native NES PPU wire records retain palette aliases, restrictions and PRG provenance", async (t) => {

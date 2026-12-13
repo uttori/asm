@@ -1,4 +1,4 @@
-import { createIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng } from "#assets/image";
 
 import { test } from "../../../tests/ava-helper.js";
 import { convertSomFont } from "../src/font.js";

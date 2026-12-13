@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore, RESEARCH_COLLECTIONS, RomImage, } from "@uttori/asm-disassembler";
-import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
-import { createSnesAnalysisProject, analyzeSnesProject, exportSnes65816Source, buildSnesSource, snesGenerationOptionsHash, SNES_MAPPERS, } from "@uttori/asm-plugin-snes/disassembler";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore, RESEARCH_COLLECTIONS, RomImage, } from "#disassembler";
+import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "#disassembler/source-project";
+import { analyzeSnesProject, createSnesAnalysisProject } from "./project-initializer.js";
+import { SNES_MAPPERS } from "./rom-header.js";
+import { buildSnesSource } from "./source-build.js";
+import { exportSnes65816Source } from "./source-export.js";
+import { snesGenerationOptionsHash } from "./source-generation.js";
 /**
  * Load one research table from the analysis store for Git import.
  * @param store Open analysis project backing the staged export.
@@ -158,7 +162,7 @@ export async function initializeSnesSourceProject(options) {
             variables: [],
         });
         json("source/uttori-asm.config.json", {
-            plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+            plugins: [{ module: "snes", options: { checksumEnabled: false } }],
             target: "snes.sfc",
             architecture: "snes.65816",
             entryPoints: ["main.asm"],

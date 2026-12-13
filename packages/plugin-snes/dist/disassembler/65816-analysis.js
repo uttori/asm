@@ -1,5 +1,5 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { readAnalysisTargetState, analyzeStaticControlFlow, EvidencePool, HalfOpenIntervalIndex, withCompactAnalysisOwnership, } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { readAnalysisTargetState, analyzeStaticControlFlow, EvidencePool, HalfOpenIntervalIndex, withCompactAnalysisOwnership, } from "#disassembler";
 import { Cpu65816Decoder } from "../architectures/65816-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { applyCpu65816StateOverride, cpu65816DecodeState, cpu65816StateKey, emulationVectorCpu65816State, enterCpu65816Address, joinCpu65816States, nativeVectorCpu65816State, resetCpu65816State, transferCpu65816State, unknownCpu65816State, } from "./65816-state.js";
@@ -200,10 +200,29 @@ const annotationState = (state) => ({
  * Convert a static CFG result into publication-ready analysis records.
  * @param result Completed 65816 control-flow analysis.
  * @param runEvidence Evidence id identifying this analysis run.
- * @param retainGraph When false, omit redundant graph path records.
+ * @param retainGraph When false, consume the private worklist arrays and share repeated CPU states.
  */
 const recordsFor = (result, runEvidence, retainGraph) => {
     const evidencePool = new EvidencePool();
+    const states = new Map();
+    /** Different call paths often reach an instruction with identical register and stack values. */
+    const stateRecord = (state) => {
+        if (retainGraph) {
+            return cpu65816StateRecord(state);
+        }
+        const key = cpu65816StateKey(state);
+        const prior = states.get(key);
+        if (prior) {
+            return prior;
+        }
+        // Keys include the full abstract stack. Bound their lifetime even on runs with few repeats.
+        if (states.size >= 16_384) {
+            states.clear();
+        }
+        const record = cpu65816StateRecord(state);
+        states.set(key, record);
+        return record;
+    };
     const ids = new Map();
     // Paths and edges repeat the same CFG identities. Prefix each identity once so publication
     // does not allocate a distinct string for every occurrence along every discovery path.
@@ -248,8 +267,8 @@ const recordsFor = (result, runEvidence, retainGraph) => {
             mnemonic: node.mnemonic,
             mode: node.mode,
             context: node.context,
-            incomingState: cpu65816StateRecord(node.incomingState),
-            outgoingState: cpu65816StateRecord(node.outgoingState),
+            incomingState: stateRecord(node.incomingState),
+            outgoingState: stateRecord(node.outgoingState),
             effectiveAddresses: effectiveAddressRecords(node.effectiveAddresses),
             entryPoint: node.entryPoint,
             // The ownership forest below retains navigation without expanding every shared path prefix.

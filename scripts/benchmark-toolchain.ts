@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { fingerprintNodeToolchain } from "@uttori/asm-plugin-loader-node";
+import { fingerprintNodeToolchain } from "#plugin-loader-node";
 
 const output = process.argv[2];
 assert.ok(output, "Pass a JSON receipt path");

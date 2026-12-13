@@ -1,5 +1,5 @@
-import { RomImage } from "@uttori/asm-disassembler";
-import type { SourceRepository, verifySourceGeneration } from "@uttori/asm-disassembler/source-project";
+import { RomImage } from "#disassembler";
+import type { SourceRepository, verifySourceGeneration } from "#disassembler/source-project";
 /** A missing or unreadable local ROM is recoverable. Other I/O errors still surface to the caller. */
 export declare function readLocalSnesRom(file: string, headerSize?: RomImage["identity"]["headerSize"]): RomImage | undefined;
 /** Recover the reference image from immutable source blocks, preserving the accepted copier header. */

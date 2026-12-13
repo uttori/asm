@@ -1,4 +1,4 @@
-import { type ArchitectureEncoderContext, type InstructionDescriptor } from "@uttori/asm-core";
+import { type ArchitectureEncoderContext, type InstructionDescriptor } from "#core";
 /** Public source-entry facade. Instruction semantics belong exclusively to the typed encoder. */
 export declare class Arch65816 {
     readonly context: ArchitectureEncoderContext;

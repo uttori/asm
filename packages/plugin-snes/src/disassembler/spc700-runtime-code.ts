@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import type {
-  AnalysisControlFlowNodeRecord,
-  RomImage,
-  RuntimeEvidenceRecord,
-} from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import type { AnalysisControlFlowNodeRecord, RomImage, RuntimeEvidenceRecord } from "#disassembler";
 
 import { Spc700Decoder } from "../architectures/spc700-decoder.js";
 import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
@@ -24,8 +20,10 @@ export function decodeCapturedSpc700(
     logicalAddress: address,
     state: { directPage },
   });
-  if (decoded.kind === "instruction" && decoded.instruction.size === bytes.length)
+  if (decoded.kind === "instruction" && decoded.instruction.size === bytes.length) {
     return decoded.instruction;
+  }
+  return undefined;
 }
 
 /** Preserve IPL and writable-code versions. Only a complete observed upload can own cartridge bytes. */
@@ -39,18 +37,25 @@ export function analyzeSpc700RuntimeCode(
       sample.kind !== "runtime-instruction" ||
       sample.architecture !== "snes.spc700" ||
       sample.addressSpace !== SPC700_ARAM_ADDRESS_SPACE
-    )
+    ) {
       continue;
+    }
     const { psw, ipl } = sample.state;
-    if (typeof psw !== "number" || typeof ipl !== "number") continue;
+    if (typeof psw !== "number" || typeof ipl !== "number") {
+      continue;
+    }
     const directPage = psw & 0x20 ? 0x100 : 0;
     const instruction = decodeCapturedSpc700(sample.bytes, sample.address, directPage);
-    if (!instruction) continue;
+    if (!instruction) {
+      continue;
+    }
     const incomingState: Record<string, number> = { directPage, ipl };
     for (const [i] of sample.bytes.entries()) {
       for (const key of ["origin" + i, "generation" + i]) {
         const value = sample.state[key];
-        if (typeof value === "number") incomingState[key] = value;
+        if (typeof value === "number") {
+          incomingState[key] = value;
+        }
       }
     }
     const start = incomingState.origin0;
@@ -71,7 +76,9 @@ export function analyzeSpc700RuntimeCode(
         .update(JSON.stringify([sample.evidence, sample.address, sample.bytes, incomingState]))
         .digest("hex")
         .slice(0, 24);
-    if (nodes.has(id)) continue;
+    if (nodes.has(id)) {
+      continue;
+    }
     nodes.set(id, {
       id,
       kind: "cfg-node",

@@ -3,18 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { decodeAsepriteDocument, encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
-import {
-  interchangeIdentity,
-  type TilemapInterchangeBaseline,
-} from "@uttori/asm-assets/interchange";
-import { AddressToLineMapping } from "@uttori/asm-core";
-import type { SourceRepository } from "@uttori/asm-disassembler/source-project";
+import { decodeAsepriteDocument, encodeAsepriteDocument } from "#assets/aseprite";
+import { interchangeIdentity, type TilemapInterchangeBaseline } from "#assets/interchange";
+import { AddressToLineMapping } from "#core";
+import type { SourceRepository } from "#disassembler/source-project";
 import {
   executeAssetOperation,
   registerAssetAdapter,
   readAssetExportManifest,
-} from "@uttori/asm-workflows/asset-interchange";
+} from "#workflows/asset-interchange";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

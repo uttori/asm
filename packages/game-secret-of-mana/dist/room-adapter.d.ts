@@ -1,4 +1,4 @@
-import type { AssetSourceAdapter } from "@uttori/asm-workflows/asset-interchange";
+import type { AssetSourceAdapter } from "#workflows/asset-interchange";
 /** Complete declared room consumer closure. Native initial-state data is read from the normal 2 MiB USA build. */
 export interface SomRoomSelection {
     /** Edited room asset path; must appear in rooms. */

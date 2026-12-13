@@ -10,7 +10,7 @@ import {
   parseExpressionNode,
   type AssemblyLinkRecipe,
   type LinkRecipeSymbol,
-} from "@uttori/asm-core";
+} from "#core";
 
 /** One ld65 MEMORY area. */
 export type Ld65MemoryRegion = {

@@ -2,6 +2,8 @@ import { mkdtemp, readFile, writeFile, rm, stat, readdir } from "node:fs/promise
 import os from "node:os";
 import path from "node:path";
 
+import test from "ava";
+
 import {
   compressCaptureChunk,
   recoverCaptureFile,
@@ -14,8 +16,7 @@ import {
   validateCapturePosition,
   type CapturePositionV2,
   type CaptureTransportV2,
-} from "@uttori/asm-capture";
-import test from "ava";
+} from "#capture";
 
 import { LosslessCaptureFileRecorder, NativeCaptureFileRecorder } from "../src/capture-file.js";
 
@@ -129,8 +130,12 @@ test("GSU ACT2 authenticates the profile, physical fetch and incoming selectors"
 
 test("Cx4 ACT2 requires a two-byte cache word and observed ROM origins", (t) => {
   const bytes = Buffer.concat([chunk(), Buffer.alloc(8)]);
-  for (const offset of [48, 52, 68]) bytes.writeUInt32LE(76, offset);
-  for (const offset of [80, 84]) bytes.writeUInt32LE(5, offset);
+  for (const offset of [48, 52, 68]) {
+    bytes.writeUInt32LE(76, offset);
+  }
+  for (const offset of [80, 84]) {
+    bytes.writeUInt32LE(5, offset);
+  }
   bytes.writeBigUInt64LE(3n, 104);
   bytes[112] = 2;
   bytes.writeUInt16LE(23, 113);
@@ -159,8 +164,12 @@ test("Cx4 ACT2 requires a two-byte cache word and observed ROM origins", (t) => 
 
 test("SPC700 ACT2 distinguishes IPL, uploaded bytes and versioned ARAM", (t) => {
   const bytes = Buffer.concat([chunk(1n, 1n, 0xbc), Buffer.alloc(14)]);
-  for (const offset of [48, 52, 68]) bytes.writeUInt32LE(82, offset);
-  for (const offset of [80, 84]) bytes.writeUInt32LE(4, offset);
+  for (const offset of [48, 52, 68]) {
+    bytes.writeUInt32LE(82, offset);
+  }
+  for (const offset of [80, 84]) {
+    bytes.writeUInt32LE(4, offset);
+  }
   bytes.writeBigUInt64LE(0xffc0n, 104);
   bytes.writeUInt16LE(30, 113);
   bytes.fill(0, 116);
@@ -190,7 +199,9 @@ test("SPC700 ACT2 distinguishes IPL, uploaded bytes and versioned ARAM", (t) => 
 
 test("SA-1 mapped records bind the processor, incoming vector, BW-RAM and each consumed byte", (t) => {
   const bytes = Buffer.concat([chunk(), Buffer.alloc(23)]);
-  for (const offset of [48, 52, 68]) {bytes.writeUInt32LE(91, offset);}
+  for (const offset of [48, 52, 68]) {
+    bytes.writeUInt32LE(91, offset);
+  }
   bytes.writeUInt16LE(39, 113);
   bytes.writeUInt32LE(0x81000020, 132);
   bytes.fill(0xff, 136, 148);
@@ -198,7 +209,9 @@ test("SA-1 mapped records bind the processor, incoming vector, BW-RAM and each c
   bytes[154] = 3;
   const decode = (host: boolean) => {
     bytes.writeUInt16LE(host ? 2 : 1, 66);
-    for (const offset of [80, 84]) {bytes.writeUInt32LE(host ? 0 : 3, offset);}
+    for (const offset of [80, 84]) {
+      bytes.writeUInt32LE(host ? 0 : 3, offset);
+    }
     bytes.writeUInt32LE(captureCrc32c(bytes, true), 56);
     return decodeCaptureChunk(
       bytes,
@@ -233,9 +246,15 @@ test("an idle GSU produces a complete bound companion and rejects stale session 
     addressSpace: "snes.superfx.bus",
     file: path.join(directory, "superfx.act2"),
     transport: async (request) => {
-      if (request.operation === "capabilities") {return { ...capabilities, scope };}
-      if (request.operation === "read") {return { hex: "" };}
-      if (request.operation === "start") {return { ...position("0", "0", "armed"), scope };}
+      if (request.operation === "capabilities") {
+        return { ...capabilities, scope };
+      }
+      if (request.operation === "read") {
+        return { hex: "" };
+      }
+      if (request.operation === "start") {
+        return { ...position("0", "0", "armed"), scope };
+      }
       return { ...position("0", "0", "complete"), scope };
     },
   });

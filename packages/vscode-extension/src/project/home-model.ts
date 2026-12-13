@@ -1,7 +1,4 @@
-import type {
-  SourceBuildSummary,
-  SourceMergeStatus,
-} from "@uttori/asm-disassembler/source-project";
+import type { SourceBuildSummary, SourceMergeStatus } from "#disassembler/source-project";
 
 import type { BuildCoverageFreshness } from "../analysis/build-coverage.js";
 import {

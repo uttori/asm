@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { Assembler } from "@uttori/asm-core";
+import { Assembler } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { PluginManager } from "../../core/src/plugin/manager.js";
@@ -272,7 +272,7 @@ test("NMOS encoding-equivalent chip names resolve as architecture aliases", (t) 
 test("65xx package has a valid production plugin export", async (t) => {
   const manager = new PluginManager();
   await manager.activatePlugins([{ plugin: plugin65xx }]);
-  t.true(manager.activatedPlugins.some((manifest) => manifest.id === "uttori.asm-plugin-65xx"));
+  t.true(manager.activatedPlugins.some((manifest) => manifest.id === "uttori.65xx"));
   t.is(manager.freeze().resolveTargetId("6502-raw"), RAW_65XX_TARGET_ID);
   await manager.dispose();
 });

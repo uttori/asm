@@ -15,12 +15,12 @@ export declare function samplePlotPng(samples: readonly number[], minimum: numbe
 /**
  * Draw bounded min/max PCM buckets without changing the audio used for playback.
  * @param samples Signed source or decoded PCM16 frames.
- * @returns A 256×64 PNG waveform thumbnail.
+ * @returns A 256x64 PNG waveform thumbnail.
  */
 export declare function waveformPreviewPng(samples: Int16Array): Uint8Array;
 /**
  * Render one indexed tile to an owned RGBA buffer for a caller-owned PNG writer.
- * @param tile Display-order indexes for one 8×8 tile.
+ * @param tile Display-order indexes for one 8x8 tile.
  * @param palette RGBA8 entries in index order.
  * @returns Owned row-major RGBA8 pixels.
  */

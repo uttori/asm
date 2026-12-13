@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { sourceContentHash, sourceGit } from "@uttori/asm-disassembler/source-project";
+import * as vscode from "vscode";
+
+import { sourceContentHash, sourceGit } from "#disassembler/source-project";
 import type {
   SourceInitializationResult,
   PreparedSourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
-import * as vscode from "vscode";
+} from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
 
 /** Run both generated profiles against the local ares desktop build and the freshly initialized checkout. */
 export async function runSourceImportSmoke(

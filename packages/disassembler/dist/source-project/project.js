@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { openAnalysisProjectStore } from "../project/project-store.js";
 import { readResearchInputs, RESEARCH_INPUT_LIMIT_NAMES, } from "../research-inputs/inputs.js";
 import { sourceFilePublicationEpoch } from "./file-transaction.js";

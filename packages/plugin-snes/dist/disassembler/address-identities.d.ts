@@ -1,4 +1,4 @@
-import type { AddressSpaceDescriptor } from "@uttori/asm-disassembler";
+import type { AddressSpaceDescriptor } from "#disassembler";
 import { type AddressSpaceContext } from "../target/address-space.js";
 import type { SnesMapper } from "./rom-header.js";
 /** Address space id for headerless ROM file offsets (`RomImage` content bytes). */

@@ -1,15 +1,15 @@
 import path from "node:path";
 
-import type { CaptureNesBusAccessV2 } from "@uttori/asm-capture";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import type { CaptureNesBusAccessV2 } from "#capture";
+import { canonicalJson } from "#core/canonical-json";
 import {
   openAnalysisProjectStore,
   type ImportReport,
   type ResearchSnapshot,
   type RuntimeGraphicsFact,
   type RuntimeGraphicsAccessRecord,
-} from "@uttori/asm-disassembler";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+} from "#disassembler";
+import { sourceContentHash } from "#disassembler/source-project";
 
 import type { NesPPUCaptureSummary } from "./ppu.js";
 

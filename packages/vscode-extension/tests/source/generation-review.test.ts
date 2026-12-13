@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { sourceGit, type SourceMergePreview } from "@uttori/asm-disassembler/source-project";
+import { sourceGit, type SourceMergePreview } from "#disassembler/source-project";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../../tests/ava-helper.js";
 import { readSourceGenerationReview } from "../../src/source/generation-review.js";
 
 test("preview diffs show the proposed merge against current source before applying or committing", async (t) => {

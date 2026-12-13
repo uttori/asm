@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource } from "#core";
 
 import { createEncoderTestHost } from "../../../tests/architecture/test-stubs.js";
 import { test } from "../../../tests/ava-helper.js";

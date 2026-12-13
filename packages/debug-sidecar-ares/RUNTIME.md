@@ -58,7 +58,7 @@ record their build configuration. Keep ROMs and user saves outside distribution 
 
 ## Distribution and notices
 
-Native runtimes are distributed separately from the MIT npm packages. A runtime archive contains
+Native runtimes are distributed separately from the MIT-licensed CLI and editor. A runtime archive contains
 its executable, required databases, license texts, source patches, and manifest. The ares aggregate
 license and every linked dependency's notices must accompany it. The current headless macOS link
 includes ares/nall/mia/libco, SLJIT, libchdr, LZMA SDK, miniz, Zstandard, and TZXFile notices.
@@ -79,4 +79,4 @@ Two invocations with identical inputs must produce the same digest.
 
 Before publishing, rebuild from pinned sources and toolchains, verify the exact final artifact,
 and run the shared live conformance suite against that manifest-bound runtime. The portable
-JavaScript suite alone does not establish native platform support. See [testing and release gates](https://github.com/uttori/asm/blob/master/TESTING.md#debugger-and-native-runtime-gates).
+JavaScript suite alone does not establish native platform support. See [release workflow](https://github.com/uttori/asm/blob/master/.github/workflows/release-candidate.yml).

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import { Assembler, type AssemblerOptions } from "@uttori/asm-core";
+import { Assembler, type AssemblerOptions } from "#core";
 import {
   create65xxAssemblerEnvironment,
   RAW_65XX_TARGET_ID,
   NES_65XX_TARGET_ID,
-} from "@uttori/asm-plugin-65xx";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+} from "#plugin-65xx";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
-/** Assemble through installed exports and release each mutable session even on rejection. */
+/** Assemble through compiled module exports and release each mutable session even on rejection. */
 const assemble = (source: string, options: AssemblerOptions): Uint8Array => {
   const assembler = new Assembler(options);
   try {
@@ -143,5 +143,5 @@ endDataStructs`),
 );
 
 console.log(
-  `Installed processors: ${vectors} pinned 65xx vectors, NES output, SNES CPUs, and typed records passed`,
+  `Internal processors: ${vectors} pinned 65xx vectors, NES output, SNES CPUs, and typed records passed`,
 );

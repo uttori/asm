@@ -1,4 +1,4 @@
-import type { AssemblerEnvironment, AddressToLineMapping } from "@uttori/asm-core";
+import type { AssemblerEnvironment, AddressToLineMapping } from "#core";
 import type { SourceGeneration, SourceGenerationFile, SourceGenerationInputs } from "./generation.js";
 import type { SourceRepository } from "./git.js";
 import type { SourceBuildVerification } from "./merge.js";

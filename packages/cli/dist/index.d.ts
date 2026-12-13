@@ -1,5 +1,5 @@
-import { type AnalysisStoragePolicy } from "@uttori/asm-disassembler/storage";
-import { type SnesMapper } from "@uttori/asm-plugin-snes/disassembler";
+import type { AnalysisStoragePolicy } from "#disassembler/storage";
+import { type SnesMapper } from "#plugin-snes/config";
 /** Explicit subcommands. An invocation without one defaults to assemble. */
 export type CliCommand = "analyze" | "assemble" | "disassemble" | "evidence-import" | "evidence-report" | "project-compact" | "project-storage" | "project-validate";
 /** Parsed values only: no filesystem access, configuration loading, or path resolution has occurred. */

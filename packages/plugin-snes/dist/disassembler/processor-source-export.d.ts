@@ -1,4 +1,4 @@
-import type { RomImage } from "@uttori/asm-disassembler";
+import type { RomImage } from "#disassembler";
 import { Spc700AramImage } from "./spc700-address-space.js";
 import type { Spc700UploadStream } from "./spc700-upload.js";
 import { SuperFxRomImage } from "./superfx-address-space.js";

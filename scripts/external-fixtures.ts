@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Assembler } from "@uttori/asm-core";
-import { create65xxAssemblerEnvironment, NES_65XX_TARGET_ID } from "@uttori/asm-plugin-65xx";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { create65xxAssemblerEnvironment, NES_65XX_TARGET_ID } from "#plugin-65xx";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 import {
   EXTERNAL_FIXTURE_IDS,

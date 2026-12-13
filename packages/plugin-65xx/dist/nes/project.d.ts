@@ -1,4 +1,4 @@
-import { RomImage, type ResearchSnapshot, type StaticAnalysisSeed } from "@uttori/asm-disassembler";
+import { RomImage, type ResearchSnapshot, type StaticAnalysisSeed } from "#disassembler";
 import { type NesAnalysisState } from "./analysis.js";
 import { NesCartridge } from "./cartridge.js";
 /** Explicit iNES ingestion preserves the full-file identity and the ares-compatible payload identity. */
@@ -7,7 +7,7 @@ export declare function loadNesRom(file: string): {
     rom: RomImage;
 };
 /** Creates only the private evidence store; source project publication is owned by the CLI. */
-export declare function createNesAnalysisProject(projectDirectory: string, romFile: string): import("@uttori/asm-disassembler").AnalysisProjectManifest;
+export declare function createNesAnalysisProject(projectDirectory: string, romFile: string): import("#disassembler").AnalysisProjectManifest;
 /** Reanalysis preserves manual decisions and publishes atomically against the exact prior evidence revision. */
 export declare function analyzeNesProject(options: {
     readonly projectDirectory: string;
@@ -27,12 +27,12 @@ export declare function analyzeNesProject(options: {
     conflicts: number;
     unresolved: number;
     processedWorkItems: number;
-    incompleteReasons: readonly import("@uttori/asm-disassembler").StaticAnalysisIncompleteReason[];
-    addedCode: (import("@uttori/asm-disassembler").HalfOpenInterval & {
+    incompleteReasons: readonly import("#disassembler").StaticAnalysisIncompleteReason[];
+    addedCode: (import("#disassembler").HalfOpenInterval & {
         addressSpace: string;
         address: number;
         recordIds: string[];
     })[];
-    coverage: import("@uttori/asm-disassembler").StaticCoverageSummary;
+    coverage: import("#disassembler").StaticCoverageSummary;
 };
 //# sourceMappingURL=project.d.ts.map

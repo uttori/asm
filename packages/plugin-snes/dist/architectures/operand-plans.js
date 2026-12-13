@@ -1,4 +1,4 @@
-import { isReferenceExpressionNode, parseExpressionNode, } from "@uttori/asm-core";
+import { isReferenceExpressionNode, parseExpressionNode, } from "#core";
 /** Split only physical operand separators; punctuation inside expressions stays in its tree. */
 export function operandParts(text) {
     const result = [];

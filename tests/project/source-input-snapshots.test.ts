@@ -2,17 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { NodeAssemblySnapshotProvider } from "@uttori/asm-core";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import { create65xxAssemblerEnvironment, NesCartridge } from "@uttori/asm-plugin-65xx";
-import {
-  buildNesSource,
-  exportNesSource,
-  inspectNesSource,
-} from "@uttori/asm-plugin-65xx/disassembler";
-import { createSnesAssemblerEnvironment } from "@uttori/asm-plugin-snes";
-import { buildSnesSource, inspectSnesSource } from "@uttori/asm-plugin-snes/disassembler";
 import { stub } from "sinon";
+
+import { NodeAssemblySnapshotProvider } from "#core";
+import { sourceContentHash } from "#disassembler/source-project";
+import { create65xxAssemblerEnvironment, NesCartridge } from "#plugin-65xx";
+import { buildNesSource, exportNesSource, inspectNesSource } from "#plugin-65xx/disassembler";
+import { createSnesAssemblerEnvironment } from "#plugin-snes";
+import { buildSnesSource, inspectSnesSource } from "#plugin-snes/disassembler";
 
 import { test } from "../ava-helper.js";
 

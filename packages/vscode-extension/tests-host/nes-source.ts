@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { recoverCaptureFile, validateCaptureResult } from "@uttori/asm-capture";
-import { NativeCaptureFileRecorder } from "@uttori/asm-debug-adapter";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { NesSourceBuild } from "@uttori/asm-plugin-65xx/disassembler";
 import * as vscode from "vscode";
+
+import { recoverCaptureFile, validateCaptureResult } from "#capture";
+import { NativeCaptureFileRecorder } from "#debug-adapter";
+import { sourceContentHash } from "#disassembler/source-project";
+import type { NesSourceBuild } from "#plugin-65xx/disassembler";
 
 /** Bound editor transitions so failures terminate the disposable extension host. */
 async function until(check: () => boolean, phase: string): Promise<void> {

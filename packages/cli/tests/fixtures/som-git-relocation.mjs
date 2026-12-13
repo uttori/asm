@@ -5,11 +5,12 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import { sourceContentHash, sourceGit } from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
 import { TextDocumentEdit } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
+
+import { WorkspaceIndex } from "#core/tooling";
+import { sourceContentHash, sourceGit } from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 import { snesWorkspaceIndexOptions } from "../../../../tests/test-assembler.js";
 import { pathToUri, uriToPath } from "../../../language-server/src/providers.ts";

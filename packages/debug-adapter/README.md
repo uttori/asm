@@ -1,19 +1,16 @@
-# @uttori/asm-debug-adapter
+# Debug adapter
 
 Emulator-neutral debugger contracts, a Debug Adapter Protocol bridge, deterministic replay, and the authenticated sidecar protocol used by Uttori ASM.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes ESM JavaScript and TypeScript declarations.
-
-```sh
-npm install @uttori/asm-debug-adapter
-```
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below.
 
 ## Replay example
 
 ```js
-import { ReplayDebugBackend } from "@uttori/asm-debug-adapter";
+import { ReplayDebugBackend } from "#debug-adapter";
 
 const backend = new ReplayDebugBackend({
   snapshots: [

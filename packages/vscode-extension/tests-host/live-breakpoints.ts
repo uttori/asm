@@ -2,9 +2,10 @@ import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import type { DebugMap } from "@uttori/asm-core/debug-map";
-import { parseDebugAddress } from "@uttori/asm-debug-adapter";
 import * as vscode from "vscode";
+
+import { parseDebugMapBytes, type DebugMap } from "#core/debug-map";
+import { parseDebugAddress } from "#debug-adapter";
 
 import { resolveDebugSourceRoot } from "../src/debug/source-root.js";
 
@@ -137,7 +138,7 @@ export async function runLiveBreakpointSmoke(folder: vscode.WorkspaceFolder): Pr
   const resolve = (value: string): string =>
     path.resolve(folder.uri.fsPath, value.replaceAll("${workspaceFolder}", folder.uri.fsPath));
   const mapFile = resolve(configuration.debugMap);
-  const map: unknown = JSON.parse(fs.readFileSync(mapFile, "utf8"));
+  const map: unknown = await parseDebugMapBytes(await fs.promises.readFile(mapFile));
   if (!isDebugMap(map)) {
     assert.fail(`Debug map ${mapFile} is missing source ranges.`);
   }

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { ASSET_LIMITS, boundedSum, boundedProduct } from "@uttori/asm-assets/limits";
-import { durableReplace, syncDirectory } from "@uttori/asm-disassembler/source-project";
+import { ASSET_LIMITS, boundedSum, boundedProduct } from "#assets/limits";
+import { durableReplace, syncDirectory } from "#disassembler/source-project";
 
 import { assetPath } from "./paths.js";
 

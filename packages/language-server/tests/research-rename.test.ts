@@ -2,15 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Assembler, MemoryAssemblyFileProvider } from "@uttori/asm-core";
-import { writeResearchDocument } from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
-import { createSnesAssemblerEnvironment } from "@uttori/asm-plugin-snes";
-import { validateSnesStructMap, validateSnesRamMap } from "@uttori/asm-plugin-snes/disassembler";
 import { TextDocumentEdit, type WorkspaceEdit } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
-import { test } from "../../../tests/ava-helper.js";
+import { Assembler, MemoryAssemblyFileProvider } from "#core";
+import { writeResearchDocument } from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
+import { createSnesAssemblerEnvironment } from "#plugin-snes";
+import { validateSnesStructMap, validateSnesRamMap } from "#plugin-snes/disassembler";
+
+import { gitTest, test } from "../../../tests/ava-helper.js";
 import { snesWorkspaceIndexOptions } from "../../../tests/test-assembler.js";
 import { WorkspaceIndex } from "../../core/src/lsp/workspace-index.js";
 import { renderSnesRamDefines } from "../../plugin-snes/src/disassembler/ram-map.js";
@@ -34,7 +35,7 @@ test("recipe expression rename preserves literals, grouping, array indexes and f
 const structs = (value: unknown) =>
   renderSnesStructDefines({ ...validateSnesStructMap(value), sourceBytes: new Uint8Array() });
 
-test("RAM, constants, shared fields and struct types persist through repeated unsaved F2 and recipe rendering", async (t) => {
+gitTest("RAM, constants, shared fields and struct types persist through repeated unsaved F2 and recipe rendering", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-recipe-f2-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   await sourceGit(root, ["init", "-b", "main"]);
@@ -226,7 +227,7 @@ function apply(edit: WorkspaceEdit, before: readonly RenameBuffer[]): RenameBuff
   return [...buffers.values()];
 }
 
-test("F2 changes source and persistent research in one versioned edit, including repeated unsaved renames", async (t) => {
+gitTest("F2 changes source and persistent research in one versioned edit, including repeated unsaved renames", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-f2-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   await sourceGit(root, ["init", "-b", "main"]);
@@ -345,7 +346,7 @@ test("ordinary source uses normal text rename without a project database", (t) =
   );
 });
 
-test("F2 on an addressed table updates source, placement and generation recipe without moving original bindings", async (t) => {
+gitTest("F2 on an addressed table updates source, placement and generation recipe without moving original bindings", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-table-f2-"));
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   await sourceGit(root, ["init", "-b", "main"]);

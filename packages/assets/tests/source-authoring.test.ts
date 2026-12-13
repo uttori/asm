@@ -1,7 +1,7 @@
 import { deflateSync } from "node:zlib";
 
-import { MemoryAssemblyFileProvider, PluginManager, Assembler } from "@uttori/asm-core";
-import snesPlugin from "@uttori/asm-plugin-snes";
+import { MemoryAssemblyFileProvider, PluginManager, Assembler } from "#core";
+import snesPlugin from "#plugin-snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import { spriteFixture } from "../../../tests/fixtures/sprite-source.js";

@@ -3,7 +3,7 @@ import {
   type AnalysisProjectSnapshot,
   type AnalysisControlFlowNodeRecord,
   type RuntimeInstructionRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { formatInstructionAnnotationSummary } from "../editor-info/format.js";
 import type { AnalysisNavigationTarget } from "./navigation-target.js";

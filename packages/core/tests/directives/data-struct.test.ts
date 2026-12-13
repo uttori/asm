@@ -297,6 +297,91 @@ endDataStructs`,
   });
 });
 
+test("struct reference collection preserves initializer ranges and macro origin", (t) => {
+  const file = "records.asm";
+  const assembler = new Assembler(undefined, { collectSourceMetadata: true });
+  t.teardown(() => assembler.dispose());
+  assembler.assembleSource(
+    `hirom
+org $C00000
+struct Fixed $7E0000
+  .words: dw[2]
+endstruct
+dataType Part
+  .word: dw
+endDataType
+dataType Packet
+  .parts: Part[] max 2
+endDataType
+!Bias = 1
+dataStruct FixedRecord: Fixed, {
+  ; Later and !Bias here are comments.
+  words = [Later & $FFFF,
+    (!Bias + Later) & $FFFF]
+}
+dataStruct PacketRecord: Packet, {
+  parts = [
+    { word = Later & $FFFF },
+    ; Repeat the expression across two physical lines.
+    { word = (!Bias +
+      Later) & $FFFF }
+  ]
+}
+macro EmitRecord(target)
+  dataStruct MacroRecord: Fixed, { words = [<target> & $FFFF, Later & $FFFF] }
+endmacro
+%EmitRecord(Later)
+Later:
+db $FF`,
+    file,
+  );
+  t.deepEqual([...assembler.getBinaryOutput()], [12, 0, 13, 0, 12, 0, 13, 0, 12, 0, 12, 0, 255]);
+
+  const references = assembler.symbolReferences.filter(({ name }) =>
+    ["words", "Later", "Bias"].includes(name),
+  );
+  t.deepEqual(
+    references.map(({ name, kind, containerName, location: { line, range } }) => [
+      name,
+      kind,
+      containerName,
+      line,
+      range?.start.character,
+      range?.end.character,
+    ]),
+    [
+      ["words", "label", "FixedRecord", 14, 2, 7],
+      ["Later", "label", undefined, 14, 11, 16],
+      ["Bias", "define", undefined, 15, 5, 10],
+      ["Later", "label", undefined, 15, 13, 18],
+      ["Later", "label", undefined, 19, 13, 18],
+      ["Bias", "define", undefined, 21, 14, 19],
+      ["Later", "label", undefined, 22, 6, 11],
+      ["Later", "label", undefined, 28, undefined, undefined],
+      ["words", "label", "MacroRecord", 26, 33, 38],
+      ["Later", "label", undefined, 26, 42, 47],
+      ["Later", "label", undefined, 26, 57, 62],
+    ],
+  );
+  for (const { location } of references) {
+    t.is(location.file, file);
+    if (location.range) {
+      t.is(location.range.start.line, location.line);
+      t.is(location.range.end.line, location.line);
+    }
+  }
+  for (const { location } of references.slice(-3)) {
+    t.like(location.origin, {
+      kind: "macro",
+      name: "EmitRecord",
+      definition: { file, line: 25 },
+      template: { file, line: 26 },
+      invocation: { file, line: 28 },
+      arguments: [{ parameter: "target", text: "Later", location: { file, line: 28 } }],
+    });
+  }
+});
+
 test("failed records do not partially write earlier fields", (t) => {
   const assembler = new Assembler();
   const source = `${header.replace(".value: dw", ".low: db\n.high: db")}\ndataStruct Record, {low = 1, high = 256}`;

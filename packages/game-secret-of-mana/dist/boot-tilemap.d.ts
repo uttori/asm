@@ -1,4 +1,4 @@
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import type { AssetFormatContribution } from "#core/plugin";
 /** Both title maps use the same VRAM allocation. The ending loads a different set at tile zero. */
 declare const sheets: {
     ending: {

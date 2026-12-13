@@ -6,9 +6,10 @@
 
 import path from "node:path";
 
-import type { AssemblySymbolDefinition, AssemblySymbolKind } from "@uttori/asm-core";
-import type { ProjectOutlineNode, WorkspaceIndex } from "@uttori/asm-core/tooling";
 import { DocumentSymbol, Range, SymbolKind } from "vscode-languageserver";
+
+import type { AssemblySymbolDefinition, AssemblySymbolKind } from "#core";
+import type { ProjectOutlineNode, WorkspaceIndex } from "#core/tooling";
 
 import { definitionRange, pathToUri } from "./spans.js";
 

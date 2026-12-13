@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { readAssetPng, createIndexedPng } from "@uttori/asm-assets/image";
-import type { DebugMap } from "@uttori/asm-core/debug-map";
-import type { IntervalAnnotation, ProjectLabel } from "@uttori/asm-disassembler";
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import { readAssetPng, createIndexedPng } from "#assets/image";
+import type { DebugMap } from "#core/debug-map";
+import type { IntervalAnnotation, ProjectLabel } from "#disassembler";
+import { openAnalysisProjectStore } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { create65xxAssemblerEnvironment, NesCartridge } from "../src/index.js";

@@ -1,4 +1,4 @@
-import { type InstructionResolutionFrame } from "@uttori/asm-core";
+import { type InstructionResolutionFrame } from "#core";
 import type { ExpansionPlan } from "./operand-plans.js";
 /** Numeric width facts copied into a frame snapshot, never retained by immutable syntax. */
 export interface OperandExpansion {

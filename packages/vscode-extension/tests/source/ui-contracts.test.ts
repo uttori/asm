@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../../tests/ava-helper.js";
 import { host, resetHost } from "../helpers/editor-host.js";
 
 const ui = await import("../../src/source/ui-contracts.js");
@@ -120,7 +120,7 @@ test.serial(
   },
 );
 
-test("Git virtual files preserve exact binary history and deny mutation or unselected roots", async (t) => {
+gitTest("Git virtual files preserve exact binary history and deny mutation or unselected roots", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-git-provider-"));
   const files = new SourceGitFiles();
   t.teardown(() => {

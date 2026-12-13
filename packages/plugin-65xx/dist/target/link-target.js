@@ -1,4 +1,4 @@
-import { LinkError, addressedSourceLinkRecipe, } from "@uttori/asm-core";
+import { LinkError, addressedSourceLinkRecipe, } from "#core";
 import { nes65xxSessionStateKey } from "../session-state.js";
 /** Physical Asar ORG offsets and logical BASE addresses remain distinct from the iNES prefix. */
 export function createNesSourceLinkRecipe(context, sections) {

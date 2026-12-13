@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { validateCaptureRequest, verifyCaptureContext, validateCapturePosition, validateCaptureCapabilities, } from "@uttori/asm-capture";
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { DEBUG_BACKEND_PROTOCOL_VERSION, } from "@uttori/asm-debug-adapter";
-import { Cpu6502Decoder, formatCpu6502Instruction, ricoh2a03Cpu } from "@uttori/asm-plugin-65xx";
-import { Cpu65816Decoder, formatCpu65816Instruction, } from "@uttori/asm-plugin-snes";
+import { validateCaptureRequest, verifyCaptureContext, validateCapturePosition, validateCaptureCapabilities, } from "#capture";
+import { Uint8ArrayDecoderSource } from "#core";
+import { DEBUG_BACKEND_PROTOCOL_VERSION, } from "#debug-adapter";
+import { Cpu6502Decoder, formatCpu6502Instruction, ricoh2a03Cpu } from "#plugin-65xx";
+import { Cpu65816Decoder, formatCpu65816Instruction } from "#plugin-snes";
 import { ARES_65816_ADDRESS_SPACE, ARES_65816_ARCHITECTURE, ARES_65816_CARTRIDGE_ROM_ADDRESS_SPACE, ARES_65816_FRAME_ID, ARES_65816_THREAD_ID, ARES_65816_WRAM_ADDRESS_SPACE, ARES_RSP_CAPABILITIES, ARES_NES_CAPABILITIES, ARES_TRACE_BATCH_EVENTS, } from "./profile.js";
 import { parseAresTraceDetails } from "./trace-details.js";
 export * from "./profile.js";

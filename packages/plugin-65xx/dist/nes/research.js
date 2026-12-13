@@ -1,4 +1,4 @@
-import { matchesResearchMapping, } from "@uttori/asm-disassembler";
+import { matchesResearchMapping, } from "#disassembler";
 import { nesPrgOffset } from "./mapper.js";
 /** Flatten only mapper registers. CPU values never participate in a bank selector. */
 export function nesResearchState(mapper) {

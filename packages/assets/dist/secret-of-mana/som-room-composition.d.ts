@@ -11,9 +11,9 @@ export interface SomRoomActivePiece extends RoomPiece {
 }
 /** One expanded 8x8 native cell. Physical tile/palette identities are descriptive until a source adapter proves ownership. */
 export interface SomRoomCell {
-    /** Left edge of the 8×8 cell in composition pixels. */
+    /** Left edge of the 8x8 cell in composition pixels. */
     readonly x: number;
-    /** Top edge of the 8×8 cell in composition pixels. */
+    /** Top edge of the 8x8 cell in composition pixels. */
     readonly y: number;
     /** Static metatile id from the active layout grid. */
     readonly metatile: number;
@@ -34,7 +34,7 @@ export interface SomRoomPass {
     readonly layer: 1 | 2;
     /** Priority bit selecting cells for this pass. */
     readonly priority: 0 | 1;
-    /** Draw-ordered 8×8 cells belonging to the pass. */
+    /** Draw-ordered 8x8 cells belonging to the pass. */
     readonly cells: readonly SomRoomCell[];
 }
 /**
@@ -61,7 +61,7 @@ export interface SomRoomComposition {
     readonly graphics: Uint8Array;
     /** Per-byte coverage mask parallel to `graphics`. */
     readonly graphicsKnown: Uint8Array;
-    /** Decoded 8×8 index tiles referenced by map words. */
+    /** Decoded 8x8 index tiles referenced by map words. */
     readonly tiles: readonly Uint8Array[];
     /** CGRAM words captured with the preview tileset. */
     readonly paletteWords: Uint16Array;

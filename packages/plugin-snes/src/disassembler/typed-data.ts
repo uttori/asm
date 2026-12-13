@@ -1,8 +1,4 @@
-import {
-  HalfOpenIntervalIndex,
-  type EvidenceRecord,
-  type IntervalAnnotation,
-} from "@uttori/asm-disassembler";
+import { HalfOpenIntervalIndex, type EvidenceRecord, type IntervalAnnotation } from "#disassembler";
 
 import { SNES_FILE_ADDRESS_SPACE } from "./address-identities.js";
 

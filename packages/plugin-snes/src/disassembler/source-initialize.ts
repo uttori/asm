@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import {
   openAnalysisProjectStore,
   type ResearchDecision,
   RESEARCH_COLLECTIONS,
   type ResearchCollection,
   RomImage,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
   type InitializeSourceOptions,
   SourceInitialization,
@@ -23,15 +23,13 @@ import {
   synchronizeSourceResearch,
   type SourceGenerationFile,
   sourceStatus,
-} from "@uttori/asm-disassembler/source-project";
-import {
-  createSnesAnalysisProject,
-  analyzeSnesProject,
-  exportSnes65816Source,
-  buildSnesSource,
-  snesGenerationOptionsHash,
-  SNES_MAPPERS,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#disassembler/source-project";
+
+import { analyzeSnesProject, createSnesAnalysisProject } from "./project-initializer.js";
+import { SNES_MAPPERS } from "./rom-header.js";
+import { buildSnesSource } from "./source-build.js";
+import { exportSnes65816Source } from "./source-export.js";
+import { snesGenerationOptionsHash } from "./source-generation.js";
 
 /**
  * Create, analyze and verify a new Git source repository in owned staging, then publish it once.
@@ -203,7 +201,7 @@ export async function initializeSnesSourceProject(options: InitializeSourceOptio
       variables: [],
     });
     json("source/uttori-asm.config.json", {
-      plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+      plugins: [{ module: "snes", options: { checksumEnabled: false } }],
       target: "snes.sfc",
       architecture: "snes.65816",
       entryPoints: ["main.asm"],

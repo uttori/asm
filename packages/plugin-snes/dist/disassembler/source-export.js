@@ -1,23 +1,23 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { parseAssetCall, Uint8ArrayDecoderSource, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { SOURCE_EXPORT_FORMAT, SOURCE_EXPORT_SCHEMA_VERSION, HalfOpenIntervalIndex, sourceExportSha256, projectSourceLabelNames, validateSourceLabelName, } from "@uttori/asm-disassembler";
+import { parseAssetCall, Uint8ArrayDecoderSource, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { SOURCE_EXPORT_FORMAT, SOURCE_EXPORT_SCHEMA_VERSION, HalfOpenIntervalIndex, sourceExportSha256, projectSourceLabelNames, validateSourceLabelName, } from "#disassembler";
 import { Cpu65816Decoder, formatCpu65816Instruction, } from "../architectures/65816-decoder.js";
 import { decodeCx4Word } from "../architectures/cx4.js";
-import { CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { formatSuperFxInstruction } from "../architectures/superfx-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { createSnesAddressContext, SNES_CPU_ADDRESS_SPACE, SNES_FILE_ADDRESS_SPACE, } from "./address-identities.js";
 import { parseSnesAssetRequirements, verifySnesAssetRequirements, } from "./asset-requirements.js";
+import { CX4_PROGRAM_SPACE } from "./cx4-runtime-code.js";
 import { identifySnesHardwareRegister, renderSnesHardwareDefines, SNES_HARDWARE_DEFINES_SOURCE, } from "./hardware-registers.js";
 import { canonicalSnesWramAddress, indexSnesRamMap, loadSnesRamMap, renderSnesRamDefines, renderSnesRamMapSchema, SNES_RAM_DEFINES_SOURCE, SNES_RAM_MAP_SCHEMA_SOURCE, SNES_RAM_MAP_SOURCE, } from "./ram-map.js";
 import { isSnesMapper, parseSnesInternalRomHeader } from "./rom-header.js";
 import { formatStructDeclaration, omitAssemblyResearchReferences, resolveStructInlineWidth, wrapAssemblyComments, } from "./source-layout.js";
-import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
-import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
 import { SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
 import { spc700Source } from "./spc700-source.js";
+import { applySnesStructInstructionOperand, indexSnesStructInstructionUses, renderSnesStructUseComments, } from "./struct-instruction-uses.js";
+import { indexSnesStructFields, loadSnesStructMap, planSnesStructRomFields, renderSnesStructData, renderSnesStructDefines, renderSnesStructInitializerFields, SNES_STRUCT_DEFINES_SOURCE, SNES_STRUCT_MAP_SOURCE, } from "./struct-map.js";
 import { decodeCapturedSuperFx } from "./superfx-runtime-code.js";
 import { indexSnesTypedData, snesTypedDataAt, renderSnesTypedData, } from "./typed-data.js";
 /**
@@ -100,11 +100,22 @@ function isAssetIncludeFile(value) {
     return "entries" in value && Array.isArray(value.entries);
 }
 /** Source fragments are immutable assets in the generation payload and normal includes in the build. */
-const isNativeSourcePath = (value) => typeof value === "string" && /^assets\/native\/(?:[\w-]+\/)*[\w-]+\.asm$/.test(value);
+function isNativeSourcePath(value) {
+    const prefix = "assets/native/";
+    const extension = ".asm";
+    if (typeof value !== "string" || !value.startsWith(prefix) || !value.endsWith(extension)) {
+        return false;
+    }
+    // Validate each component to keep the interpolated include inside the native source tree.
+    return value
+        .slice(prefix.length, -extension.length)
+        .split("/")
+        .every((component) => component.length > 0 && !/[^\w-]/.test(component));
+}
 /** Validate a native source owner before interpolating its path or symbols into assembly. */
 function nativeAssemblyInclude(value, inlineAssembly) {
     if (typeof value !== "object" || value === null || !("assembly" in value)) {
-        return;
+        return undefined;
     }
     if (!("start" in value) ||
         !("end" in value) ||
@@ -129,8 +140,11 @@ function nativeAssemblyInclude(value, inlineAssembly) {
         throw new Error("A native source comment must be a single line of text.");
     }
     const size = value.end - value.start;
-    const symbols = Object.create(null);
-    for (const [name, offset] of Object.entries(value.symbols)) {
+    // Prototype names can be assembly symbols. Keep lookups and assignments entirely in this map.
+    const symbols = {};
+    Object.setPrototypeOf(symbols, null);
+    const symbolEntries = Object.entries(value.symbols);
+    for (const [name, offset] of symbolEntries) {
         if (!/^[A-Z_a-z]\w*$/.test(name) ||
             typeof offset !== "number" ||
             !Number.isSafeInteger(offset) ||
@@ -142,6 +156,7 @@ function nativeAssemblyInclude(value, inlineAssembly) {
     }
     const body = inlineAssembly?.get(value.assembly);
     return {
+        nativePath: value.assembly,
         start: value.start,
         end: value.end,
         directive: `incsrc "../${value.assembly}"`,
@@ -197,20 +212,34 @@ const loadAssetIncludeMap = (directory, inlineAssembly) => {
         }
         return undefined;
     }
-    const sourceBytes = fs.readFileSync(file);
+    return parseSnesAssetIncludeMap(fs.readFileSync(file), inlineAssembly);
+};
+/** Parse bounded source replacements from already-read bytes without loading or emitting assets. */
+export function parseSnesAssetIncludeMap(sourceBytes, inlineAssembly) {
     const data = JSON.parse(sourceBytes.toString("utf8"));
     if (!isAssetIncludeFile(data)) {
         throw new Error("asset-includes.json requires version 1 and an entries array.");
     }
     const entries = [];
-    for (const entry of data.entries) {
-        const assembly = nativeAssemblyInclude(entry, inlineAssembly);
+    const nativePaths = [];
+    for (const [index, entry] of data.entries.entries()) {
+        let assembly;
+        try {
+            assembly = nativeAssemblyInclude(entry, inlineAssembly);
+        }
+        catch (error) {
+            const detail = error instanceof Error ? error.message : String(error);
+            throw new Error(detail, { cause: error });
+        }
         if (assembly) {
             entries.push(assembly);
+            nativePaths.push(assembly.nativePath);
             continue;
         }
         if (!isAssetIncludeEntry(entry)) {
-            throw new Error("asset-includes.json has an invalid ROM span or includeAsset directive.");
+            throw new Error("asset-includes.json has an invalid ROM span or includeAsset directive.", {
+                cause: `/entries/${index}`,
+            });
         }
         entries.push(entry);
     }
@@ -227,19 +256,19 @@ const loadAssetIncludeMap = (directory, inlineAssembly) => {
             throw new Error("asset-includes.json has overlapping ROM spans.");
         }
     }
-    for (const path of inlineAssembly?.keys() ?? []) {
-        if (sourceDefinitions.includes(path) ||
-            !entries.some((entry) => entry.directive === `incsrc "../${path}"`)) {
-            throw new Error(`Inline assembly must own a native bank span: ${path}`);
+    for (const fragment of inlineAssembly?.keys() ?? []) {
+        if (sourceDefinitions.includes(fragment) || !nativePaths.includes(fragment)) {
+            throw new Error(`Inline assembly must own a native bank span: ${fragment}`);
         }
     }
     return {
         sourceBytes,
         entries: ordered,
+        nativePaths,
         sourceDefinitions,
         requirements: parseSnesAssetRequirements(data.requirements),
     };
-};
+}
 /** Project the legacy map onto declarations still needed by generated assembly. */
 function activeStructMap(map, includes) {
     const native = includes?.entries.filter((entry) => entry.replaceBindings);
@@ -278,8 +307,8 @@ function activeStructMap(map, includes) {
     }
     // Shared layouts are declared in dependency order. Keep ancestors of surviving bindings and
     // explicitly declared standalone layouts that were never part of the replacement.
-    const structures = [...map.structures]
-        .reverse()
+    const structures = map.structures
+        .toReversed()
         .filter((layout) => {
         if (replacedLayouts.has(layout.id) && !needed.has(layout.id)) {
             return false;
@@ -289,7 +318,7 @@ function activeStructMap(map, includes) {
         }
         return true;
     })
-        .reverse();
+        .toReversed();
     return { ...map, structures, bindings };
 }
 /**
@@ -852,6 +881,96 @@ const rawClassifications = new Set([
  * @returns Whether the candidate has direct runtime provenance.
  */
 const isCapturedRomInstruction = (node, runtimeEvidence) => node.id.startsWith("runtime:code:") && node.evidence.some((id) => runtimeEvidence.has(id));
+/** Each observation occupies six bytes, written as twelve lowercase hexadecimal digits. */
+function isPortObservation(value) {
+    return (typeof value === "string" &&
+        value.length >= 12 &&
+        value.length <= 16 * 12 &&
+        value.length % 12 === 0 &&
+        !/[^\da-f]/.test(value));
+}
+/** Render only validated, bounded byte observations from ROM-matched game-side instructions. */
+function dsp1CallerComments(records) {
+    const notes = new Set();
+    for (const record of records) {
+        const { dsp1Ports, dsp1Multiply } = record.incomingState;
+        if (!record.id.startsWith("runtime:code:") || !isPortObservation(dsp1Ports)) {
+            continue;
+        }
+        const bytes = Buffer.from(dsp1Ports, "hex");
+        for (let i = 0; i < bytes.length; i += 6) {
+            const flags = bytes[i + 5], sr = bytes[i + 4];
+            if (flags & 1) {
+                notes.add("DSP-1 status port");
+            }
+            else if (flags & 2 && (sr & 0x84) === 0x84) {
+                notes.add("DSP-1 command " + hex(bytes[i + 3], 2));
+            }
+            else {
+                notes.add(flags & 2 ? "DSP-1 data port write" : "DSP-1 data port read");
+            }
+        }
+        if (typeof dsp1Multiply === "string" && /^[\da-f]{18}$/.test(dsp1Multiply)) {
+            const words = Buffer.from(dsp1Multiply.slice(6), "hex");
+            notes.add("DSP-1 multiply " +
+                hex(words.readUInt16LE(0), 4) +
+                " × " +
+                hex(words.readUInt16LE(2), 4) +
+                " → " +
+                hex(words.readUInt16LE(4), 4) +
+                " (Q15, command at " +
+                hex(parseInt(dsp1Multiply.slice(0, 6), 16), 6) +
+                ")");
+        }
+    }
+    return boundedPortComments(notes, "DSP-1", 4);
+}
+/** Render mailbox activity on the game instruction that actually performed the transfer. */
+function st018CallerComments(records) {
+    const notes = new Set();
+    for (const record of records) {
+        const { st018Ports, st018Checksum } = record.incomingState;
+        if (!record.id.startsWith("runtime:code:") || !isPortObservation(st018Ports)) {
+            continue;
+        }
+        const bytes = Buffer.from(st018Ports, "hex");
+        for (let i = 0; i < bytes.length; i += 6) {
+            const port = bytes[i] & 6;
+            const value = bytes[i + 3], status = bytes[i + 4];
+            const write = Boolean(bytes[i + 5] & 2);
+            if (port === 2 && write) {
+                notes.add("ST018 mailbox write " + hex(value, 2));
+            }
+            if (port === 4 && !write) {
+                notes.add("ST018 mailbox status");
+            }
+            if (port === 0 && !write) {
+                notes.add(status & 1 ? "ST018 mailbox read " + hex(value, 2) : "ST018 empty mailbox read");
+            }
+        }
+        if (typeof st018Checksum === "string" && /^[\da-f]{14}$/.test(st018Checksum)) {
+            const result = Buffer.from(st018Checksum.slice(6), "hex").readUInt32LE(0);
+            notes.add("ST018 command $F6 at " +
+                hex(parseInt(st018Checksum.slice(0, 6), 16), 6) +
+                " returned data-ROM checksum " +
+                hex(result, 8));
+        }
+    }
+    // A single loop can own all four bytes and the completed checksum.
+    return boundedPortComments(notes, "ST018", 5);
+}
+/** Limit source comments for frequent callers. SQLite retains every observed variant. */
+function boundedPortComments(notes, device, limit) {
+    const sorted = [...notes].toSorted();
+    if (sorted.length > limit) {
+        const extra = sorted.length - limit;
+        return [
+            ...sorted.slice(0, limit),
+            extra + " more " + device + (extra === 1 ? " observation" : " observations"),
+        ];
+    }
+    return sorted;
+}
 /**
  * Reports whether project evidence requires one CFG instruction to remain raw bytes.
  * @param node Candidate instruction and its ROM extent.
@@ -1020,15 +1139,17 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             // A different processor, execution PC or decode at the same ROM bytes is ambiguous.
             if (!bytes ||
                 group.length !== records.length ||
-                records.some((node) => node.addressSpace !== SPC700_ARAM_ADDRESS_SPACE || node.address !== first.address))
+                records.some((node) => node.addressSpace !== SPC700_ARAM_ADDRESS_SPACE || node.address !== first.address)) {
                 continue;
+            }
             const targetLabel = (pc) => metadata
                 .get(offset + pc - first.address)
                 ?.find((line) => line.name &&
                 line.identity?.addressSpace === SPC700_ARAM_ADDRESS_SPACE &&
                 line.identity.address === pc)?.name;
             const line = spc700Source(bytes, first, targetLabel);
-            if (line && records.slice(1).every((node) => spc700Source(bytes, node, targetLabel) === line)) {
+            if (line &&
+                records.slice(1).every((node) => spc700Source(bytes, node, targetLabel) === line)) {
                 candidates.set(offset, {
                     nativeAddress: first.address,
                     spcAddress: first.address,
@@ -1043,8 +1164,9 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
         const cx4 = group.some((node) => node.addressSpace === CX4_PROGRAM_SPACE);
         if (cx4 || group.some((node) => node.addressSpace === "snes.superfx.bus")) {
             let processorSpace = "snes.superfx.bus";
-            if (cx4)
+            if (cx4) {
                 processorSpace = CX4_PROGRAM_SPACE;
+            }
             // A physical byte shared by different processors or decoder variants has no unique source spelling.
             if (group.length !== records.length ||
                 records.some((node) => node.addressSpace !== processorSpace)) {
@@ -1060,11 +1182,13 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
                     return undefined;
                 }
                 if (cx4) {
-                    if (bytes.length !== 2)
+                    if (bytes.length !== 2) {
                         return undefined;
-                    const decoded = decodeCx4Word(bytes[0] | bytes[1] << 8, node.address);
-                    if (decoded.instruction.specificationId !== node.specificationId)
+                    }
+                    const decoded = decodeCx4Word(bytes[0] | (bytes[1] << 8), node.address);
+                    if (decoded.instruction.specificationId !== node.specificationId) {
                         return undefined;
+                    }
                     return decoded.source;
                 }
                 const decoded = decodeCapturedSuperFx(bytes, node.address, node.incomingState);
@@ -1184,6 +1308,13 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
                 renderedSource = applySnesStructInstructionOperand(variant.instruction, renderedSource, use);
             }
         }
+        let instructionComments = use ? renderSnesStructUseComments(use) : undefined;
+        if (records.some((record) => record.incomingState.dsp1Ports !== undefined)) {
+            instructionComments = [...(instructionComments ?? []), ...dsp1CallerComments(records)];
+        }
+        if (records.some((record) => record.incomingState.st018Ports !== undefined)) {
+            instructionComments = [...(instructionComments ?? []), ...st018CallerComments(records)];
+        }
         candidates.set(offset, {
             nativeAddress: first.record.address,
             start: offset,
@@ -1193,7 +1324,7 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             execution,
             // A reset-map label can point to a different ROM bank than the executed transfer.
             flow: dynamicMap ? undefined : sourceFlowTarget(first.instruction, sourceAddress),
-            ...(use ? { structComments: renderSnesStructUseComments(use) } : {}),
+            instructionComments,
         });
         if (resolved.some(({ record }) => hasReviewedExtent(record))) {
             reviewedCandidates.add(offset);
@@ -1249,7 +1380,7 @@ const planInstructions = (rom, mapper, shards, metadata, annotations, ramVariabl
             source: renderedSource,
             nodeIds: [],
             flow: sourceFlowTarget(result.instruction, sourceAddress),
-            structComments: renderSnesStructUseComments(use),
+            instructionComments: renderSnesStructUseComments(use),
         });
         reviewedCandidates.add(offset);
     }
@@ -1638,11 +1769,11 @@ const planSnes65816Source = (project, rom, directory, options) => {
             }
         }
     }
+    // Global and temporary CLI installs have no schema beside the exported project.
     const defaultConfiguration = canonicalJson({
-        $schema: "./node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json",
         plugins: [
             {
-                module: "@uttori/asm-plugin-snes",
+                module: "snes",
                 options: { checksumEnabled: false, checksumMode: "asar" },
             },
         ],
@@ -1828,10 +1959,12 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 nextSpcAddress = undefined;
             }
             let desired = "65816";
-            if (spcAddress !== undefined)
+            if (spcAddress !== undefined) {
                 desired = "spc700";
-            else if (span.instruction?.cartridgeArchitecture)
+            }
+            else if (span.instruction?.cartridgeArchitecture) {
                 desired = span.instruction.cartridgeArchitecture;
+            }
             if (architecture !== desired) {
                 lines.push("arch " + desired);
                 architecture = desired;
@@ -1859,8 +1992,9 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
                 }
             }
             if (spcAddress !== undefined) {
-                if (nextSpcAddress === undefined)
+                if (nextSpcAddress === undefined) {
                     lines.push("base " + hex(spcAddress, 4));
+                }
                 nextSpcAddress = spcAddress + span.end - span.start;
             }
             for (const line of logical) {
@@ -1872,7 +2006,7 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
             if (span.instruction) {
                 // Explicit operand-size suffixes fix the encoding. Emitting ambient M/X directives here
                 // would make identical instructions churn whenever the preferred captured state changes.
-                for (const comment of span.instruction.structComments ?? []) {
+                for (const comment of span.instruction.instructionComments ?? []) {
                     // These comments belong to the instruction body; column zero would end label folding.
                     lines.push(`  ; ${comment}`);
                 }
@@ -2071,8 +2205,9 @@ const emitSnes65816Source = (project, rom, directory, options, plan) => {
         if (execution) {
             lines.push("; End " + execution + " coverage");
         }
-        if (nextSpcAddress !== undefined)
+        if (nextSpcAddress !== undefined) {
             lines.push("base off");
+        }
         if (architecture !== "65816") {
             lines.push("arch 65816");
         }

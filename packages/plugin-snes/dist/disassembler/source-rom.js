@@ -1,4 +1,4 @@
-import { RomImage } from "@uttori/asm-disassembler";
+import { RomImage } from "#disassembler";
 import { readGenerationBlobs } from "./source-generation-blobs.js";
 /** A missing or unreadable local ROM is recoverable. Other I/O errors still surface to the caller. */
 export function readLocalSnesRom(file, headerSize) {
@@ -25,7 +25,7 @@ export async function readSnesGenerationRom(repository, generation, sourceRoot, 
         throw new Error("The accepted generation has no immutable SNES source blocks.");
     }
     // The raw block inventory includes every original byte, even where native source emits it instead.
-    const files = [...blocks].sort((left, right) => left.path.localeCompare(right.path));
+    const files = blocks.toSorted((left, right) => left.path.localeCompare(right.path));
     const blockSize = 0x1000;
     for (const [index, file] of files.entries()) {
         const expectedName = `${raw}${(index * blockSize).toString(16).padStart(6, "0")}.bin`;

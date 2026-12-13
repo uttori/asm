@@ -1,8 +1,9 @@
 /** Source-first navigation for persisted analysis locations with conservative disassembly fallback. */
 import * as path from "node:path";
 
-import { formatDebugAddress } from "@uttori/asm-debug-adapter";
 import { Position, Selection, TextEditorRevealType, Uri, debug, window, workspace } from "vscode";
+
+import { formatDebugAddress } from "#debug-adapter";
 
 import {
   analysisDebugMapRanges,

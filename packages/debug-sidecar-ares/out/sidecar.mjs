@@ -1166,27 +1166,62 @@ function readCaptureTargetPayload(codec, version, state) {
     return Object.freeze({ codec, version: 2, state: snapshot });
   }
   if (version === 1 && codec === "snes.cx4") {
-    const validByte = (origin, generation) => bounded(generation, 4294967295) && (origin === 4294967295 || generation > 0 && bounded(origin, 16777215));
-    if (Object.keys(state).length !== 8 || !bounded(state.cachePage, 1) || !bounded(state.fillBase, 16777215) || !bounded(state.p, 32767) || !bounded(state.flags, 31) || !validByte(state.origin0, state.generation0) || !validByte(state.origin1, state.generation1)) {
+    const { cachePage, fillBase, p, flags, origin0, origin1, generation0, generation1 } = state;
+    const validByte = (origin, generation) => origin === 4294967295 || generation > 0 && bounded(origin, 16777215);
+    if (Object.keys(state).length !== 8 || !bounded(cachePage, 1) || !bounded(fillBase, 16777215) || !bounded(p, 32767) || !bounded(flags, 31) || !bounded(generation0, 4294967295) || !bounded(generation1, 4294967295) || !validByte(origin0, generation0) || !validByte(origin1, generation1)) {
       throw new Error("Invalid Cx4 cache instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state })
+      state: Object.freeze({
+        cachePage,
+        fillBase,
+        p,
+        flags,
+        origin0,
+        origin1,
+        generation0,
+        generation1
+      })
     });
   }
   if (version === 1 && codec === "snes.spc700") {
+    const {
+      a,
+      x,
+      y,
+      s,
+      psw,
+      ipl,
+      origin0,
+      origin1,
+      origin2,
+      generation0,
+      generation1,
+      generation2
+    } = state;
     const validOrigin = (v) => bounded(v, 16777279) || bounded(v, 4294967295) && (v >= 2147483648 && v <= 2147549183 || v === 4294967295);
-    if (Object.keys(state).length !== 12 || !bounded(state.ipl, 1) || !["a", "x", "y", "s", "psw"].every((key) => bounded(state[key], 255)) || ![0, 1, 2].every(
-      (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 4294967295)
-    )) {
+    if (Object.keys(state).length !== 12 || !bounded(ipl, 1) || !bounded(a, 255) || !bounded(x, 255) || !bounded(y, 255) || !bounded(s, 255) || !bounded(psw, 255) || !validOrigin(origin0) || !validOrigin(origin1) || !validOrigin(origin2) || !bounded(generation0, 4294967295) || !bounded(generation1, 4294967295) || !bounded(generation2, 4294967295)) {
       throw new Error("Invalid SPC700 instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state })
+      state: Object.freeze({
+        a,
+        x,
+        y,
+        s,
+        psw,
+        ipl,
+        origin0,
+        generation0,
+        origin1,
+        generation1,
+        origin2,
+        generation2
+      })
     });
   }
   if (version === 1 && codec === "snes.superfx") {
@@ -1413,7 +1448,9 @@ var validateCaptureCapabilities = (value, scope = "snes.65816.instructions") => 
   if (scope === "snes.sa1.instructions" || scope === "snes.65816.instructions" && isFieldRecord(value) && value.requiredReserveBytes === 94) {
     reserve = 94;
   }
-  if (scope === "snes.cx4.instructions") reserve = 76;
+  if (scope === "snes.cx4.instructions") {
+    reserve = 76;
+  }
   if (scope === "snes.spc700.instructions") {
     reserve = 84;
   }
@@ -1587,7 +1624,9 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     const hostMapping = scope === "snes.65816.instructions" && version === 2;
     const mapped = hostMapping || scope === "snes.sa1.instructions";
     let stateSize = nes ? 37 : 16;
-    if (cx4) stateSize = 23;
+    if (cx4) {
+      stateSize = 23;
+    }
     if (spc) {
       stateSize = 30;
     }
@@ -1693,9 +1732,11 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
           }
           state["origin" + slot] = origin;
         }
-        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, field) => {
-          state[name] = b[r + 32 + field];
-        });
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach(
+          (name, field) => {
+            state[name] = b[r + 32 + field];
+          }
+        );
       }
       if (state.e > 1 || (state.pb << 16 | state.pc) !== Number(address2)) {
         throw new Error("Captured PC/state mismatch.");
@@ -2181,6 +2222,48 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat as lstat2, readFile } from "node:fs/promises";
 import path from "node:path";
+
+// packages/capture/src/cartridge-ports.ts
+var DSP1_PORT_ROW_BYTES = 25;
+var ST018_PORT_ROW_BYTES = 27;
+var firmwareHashes = /* @__PURE__ */ new Set([
+  "91e87d11e1c30d172556bed2211cce2efa94ba595f58c5d264809ef4d363a97b",
+  "d789cb3c36b05c0b23b6c6f23be7aa37c6e78b6ee9ceac8d2d2aa9d8c4d35fa9"
+]);
+function verifyDsp1PortDescriptor(firmware, scope, bytes, rows2) {
+  if (firmware !== void 0 && (typeof firmware !== "string" || !firmwareHashes.has(firmware))) {
+    throw new Error("Unknown DSP-1 firmware identity.");
+  }
+  verifyPortLength(firmware, scope, bytes, rows2, DSP1_PORT_ROW_BYTES);
+}
+function verifySt018PortDescriptor(firmware, scope, bytes, rows2) {
+  if (firmware !== void 0 && (typeof firmware !== "string" || !/^[\da-f]{64}$/.test(firmware))) {
+    throw new Error("Invalid ST018 firmware identity.");
+  }
+  verifyPortLength(firmware, scope, bytes, rows2, ST018_PORT_ROW_BYTES);
+}
+function verifyPortLength(firmware, scope, bytes, rows2, rowBytes) {
+  if (firmware === void 0 || scope !== "snes.65816.instructions") {
+    if (bytes !== void 0 || rows2 !== void 0) {
+      throw new Error("Unexpected cartridge port stream.");
+    }
+    return;
+  }
+  if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0 || BigInt(bytes) !== captureU64(rows2) * BigInt(rowBytes)) {
+    throw new Error("Cartridge capture length disagrees with its native terminal.");
+  }
+}
+var DEVICE_ASSET_ROW_BYTES = 33;
+function verifyDeviceAssetDescriptor(scope, bytes, rows2) {
+  if (rows2 === void 0 && bytes === void 0) {
+    return;
+  }
+  if (scope !== "snes.65816.instructions" || typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0 || BigInt(bytes) !== captureU64(rows2) * BigInt(DEVICE_ASSET_ROW_BYTES)) {
+    throw new Error("Device asset stream disagrees with the native terminal.");
+  }
+}
+
+// packages/capture/src/capture-context.ts
 async function verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal) {
   const session = boundaries[chip + "Session"];
   const through = boundaries[chip + "EventThrough"];
@@ -2284,7 +2367,7 @@ var verifyContext = async (directory, identity, scope, signal) => {
   }
   for (const [name, artifact] of Object.entries(files)) {
     signal?.throwIfAborted();
-    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
+    if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|device-assets\.bin|(?:dsp1|st018)-ports\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(
       name
     )) {
       throw new Error("Invalid capture context artifact descriptor.");
@@ -2304,6 +2387,27 @@ var verifyContext = async (directory, identity, scope, signal) => {
     }
   }
   const machine = JSON.parse(await readFile(path.join(directory, "machine.json"), "utf8"));
+  const ports = files["dsp1-ports.bin"];
+  const boundaries = manifest.boundaries;
+  verifyDsp1PortDescriptor(
+    isRecord2(machine) ? machine.dsp1Firmware : void 0,
+    manifest.scope,
+    isRecord2(ports) ? ports.bytes : void 0,
+    isRecord2(boundaries) ? boundaries.dsp1PortRows : void 0
+  );
+  const st018 = files["st018-ports.bin"];
+  verifySt018PortDescriptor(
+    isRecord2(machine) ? machine.st018Firmware : void 0,
+    manifest.scope,
+    isRecord2(st018) ? st018.bytes : void 0,
+    isRecord2(boundaries) ? boundaries.st018PortRows : void 0
+  );
+  const assetFile = files["device-assets.bin"];
+  verifyDeviceAssetDescriptor(
+    manifest.scope,
+    isRecord2(assetFile) ? assetFile.bytes : void 0,
+    isRecord2(boundaries) ? boundaries.deviceAssetRows : void 0
+  );
   const checker = isRecord2(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
   if (checker !== hasCheckerInputs || checker !== Boolean(files["checker-inputs.bin"])) {
     throw new Error("Checker input evidence does not match the captured board.");
@@ -2311,7 +2415,6 @@ var verifyContext = async (directory, identity, scope, signal) => {
   if (scope === "complete") {
     for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
       const present = Boolean(files[chip + ".act2"]);
-      const boundaries = manifest.boundaries;
       if (!present && (!isRecord2(boundaries) || boundaries[chip + "Session"] === void 0 && boundaries[chip + "EventThrough"] === void 0)) {
         continue;
       }
@@ -4053,14 +4156,10 @@ import path3 from "node:path";
 
 // packages/core/src/source-location.ts
 function createSourceSpan(start, end, line) {
-  return {
-    start,
-    end,
-    // Operand-local spans omit physical lines so cached syntax remains plain JSON data.
-    ...line === void 0 ? {} : { line },
-    columnStart: start,
-    columnEnd: end
-  };
+  if (line === void 0) {
+    return { start, end, columnStart: start, columnEnd: end };
+  }
+  return { start, end, line, columnStart: start, columnEnd: end };
 }
 function createTextSpan(text, start, end, line, lineStarts = sourceLineStarts(text)) {
   let low = 0;
@@ -4408,7 +4507,7 @@ function findTopLevelRange(input) {
       bracketDepth--;
       continue;
     }
-    if (depth === 0 && bracketDepth === 0 && input.slice(i, i + 2) === "..") {
+    if (char === "." && input[i + 1] === "." && depth === 0 && bracketDepth === 0) {
       if (i === 0) {
         continue;
       }
@@ -4950,12 +5049,14 @@ var ExpressionParser = class {
         return token.node;
       case "literal": {
         const numericValue = parseLiteralValue(token.value);
-        return {
-          type: "literal",
-          value: token.value,
-          ...Number.isFinite(numericValue) && { numericValue },
-          ...token.span && { span: token.span }
-        };
+        const literal = { type: "literal", value: token.value };
+        if (Number.isFinite(numericValue)) {
+          literal.numericValue = numericValue;
+        }
+        if (token.span) {
+          literal.span = token.span;
+        }
+        return literal;
       }
       case "string":
         return {
@@ -5170,7 +5271,7 @@ function isRawQuotedCharacter(text, start) {
   while (text[after] === " " || text[after] === "	") {
     after++;
   }
-  const next = text[after];
+  const next = text.at(after);
   return next === "=" || payload === delimiter && (next === void 0 || next === "," || next === ";");
 }
 var splitRespectingFunctions = (input) => {
@@ -5217,16 +5318,19 @@ var splitRespectingFunctions = (input) => {
 function copySyntaxValue(value) {
   return copySyntaxTree(value, false);
 }
+function checkSyntaxLimits(nodes, depth) {
+  if (nodes > 1e6) {
+    throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
+  }
+  if (depth > 128) {
+    throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
+  }
+}
 function copySyntaxTree(value, immutable) {
   const ancestors = /* @__PURE__ */ new Set();
   let nodes = 0;
   const copy = (entry, depth) => {
-    if (++nodes > 1e6) {
-      throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
-    }
-    if (depth > 128) {
-      throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
-    }
+    checkSyntaxLimits(++nodes, depth);
     if (entry === null || typeof entry === "string" || typeof entry === "boolean") {
       return entry;
     }
@@ -5313,8 +5417,17 @@ function syntaxRecord(shape) {
     if (!syntaxObject(value)) {
       return false;
     }
-    const fields = value;
-    return Object.keys(fields).every((key) => Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, guard]) => guard(fields[key]));
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(shape, key)) {
+        return false;
+      }
+    }
+    for (const [key, guard] of Object.entries(shape)) {
+      if (!guard(value[key])) {
+        return false;
+      }
+    }
+    return true;
   };
 }
 function syntaxUnion(...guards) {
@@ -9823,26 +9936,93 @@ var summaries = {
   BIT: "Test accumulator bits without storing a result.",
   BMI: "Branch when negative.",
   BNE: "Branch when not equal (zero clear).",
-  BPL: "Branch when positive.",
+  BPL: "Branch when positive or zero.",
+  BRA: "Branch always.",
   BRK: "Trigger a software interrupt.",
   BVC: "Branch when overflow is clear.",
   BVS: "Branch when overflow is set.",
+  CLC: "Clear carry.",
+  CLD: "Clear decimal mode.",
+  CLI: "Clear the interrupt disable flag.",
+  CLV: "Clear overflow.",
   CMP: "Compare memory with the accumulator.",
   CPX: "Compare memory with X.",
   CPY: "Compare memory with Y.",
+  CPZ: "Compare memory with Z.",
+  DEA: "Decrement the accumulator.",
+  DEC: "Decrement the operand.",
+  DEX: "Decrement X.",
+  DEY: "Decrement Y.",
+  DEZ: "Decrement Z.",
   EOR: "Exclusive-OR memory with the accumulator.",
+  INA: "Increment the accumulator.",
+  INC: "Increment the operand.",
+  INX: "Increment X.",
+  INY: "Increment Y.",
+  INZ: "Increment Z.",
   JMP: "Jump to an address.",
   JSR: "Call a subroutine.",
   LDA: "Load the accumulator.",
   LDX: "Load X.",
   LDY: "Load Y.",
+  LDZ: "Load Z.",
+  LSR: "Shift right one bit, filling the high bit with zero.",
   NOP: "Perform no operation.",
   ORA: "Bitwise OR memory with the accumulator.",
+  PHA: "Push the accumulator onto the stack.",
+  PHP: "Push processor status onto the stack.",
+  PHX: "Push X onto the stack.",
+  PHY: "Push Y onto the stack.",
+  PLA: "Pull the accumulator from the stack.",
+  PLP: "Pull processor status from the stack.",
+  PLX: "Pull X from the stack.",
+  PLY: "Pull Y from the stack.",
+  ROL: "Rotate left through carry.",
+  ROR: "Rotate right through carry.",
+  RTI: "Return from an interrupt.",
+  RTS: "Return from a subroutine.",
   SBC: "Subtract memory and borrow from the accumulator.",
+  SEC: "Set carry.",
+  SED: "Set decimal mode.",
+  SEI: "Set the interrupt disable flag.",
   STA: "Store the accumulator.",
+  STP: "Stop the processor.",
   STX: "Store X.",
-  STY: "Store Y."
+  STY: "Store Y.",
+  TAX: "Copy the accumulator to X.",
+  TAY: "Copy the accumulator to Y.",
+  TRB: "Test and clear memory bits selected by the accumulator.",
+  TSB: "Test and set memory bits selected by the accumulator.",
+  TSX: "Copy the stack pointer to X.",
+  TXA: "Copy X to the accumulator.",
+  TXS: "Copy X to the stack pointer.",
+  TYA: "Copy Y to the accumulator.",
+  WAI: "Wait for an interrupt."
 };
+function summaryFor(mnemonic, entries2, hasZ) {
+  if (summaries[mnemonic]) {
+    return summaries[mnemonic];
+  }
+  if (mnemonic === "STZ") {
+    return hasZ ? "Store Z." : "Store zero in memory.";
+  }
+  const bit = mnemonic.at(-1);
+  switch (mnemonic.slice(0, -1)) {
+    case "BBR":
+    case "BBC":
+      return `Branch if bit ${bit} is clear.`;
+    case "BBS":
+      return `Branch if bit ${bit} is set.`;
+    case "RMB":
+    case "CLB":
+      return `Clear bit ${bit}.`;
+    case "SMB":
+    case "SEB":
+      return `Set bit ${bit}.`;
+    default:
+      return entries2.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`;
+  }
+}
 function buildInstructionCatalog(forms) {
   const grouped = /* @__PURE__ */ new Map();
   for (const form of forms) {
@@ -9850,9 +10030,10 @@ function buildInstructionCatalog(forms) {
     entries2.push(form);
     grouped.set(form.mnemonic, entries2);
   }
+  const hasZ = grouped.has("LDZ");
   return [...grouped.entries()].toSorted(([left], [right]) => left.localeCompare(right)).map(([mnemonic, entries2]) => ({
     mnemonic,
-    summary: summaries[mnemonic] ?? (entries2.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`),
+    summary: summaryFor(mnemonic, entries2, hasZ),
     modes: entries2.map((form) => ({
       mode: form.mode,
       syntax: syntax[form.mode],
@@ -9862,8 +10043,8 @@ function buildInstructionCatalog(forms) {
   }));
 }
 
-// node_modules/@uttori/data-tools/node_modules/pako/dist/pako.mjs
-var Z_FIXED = 4;
+// node_modules/pako/dist/pako.mjs
+var Z_FIXED$1 = 4;
 var Z_BINARY = 0;
 var Z_TEXT = 1;
 var Z_UNKNOWN = 2;
@@ -10439,10 +10620,10 @@ var _tr_flush_block = (s, buf, stored_len, last) => {
     max_blindex = build_bl_tree(s);
     opt_lenb = s.opt_len + 3 + 7 >>> 3;
     static_lenb = s.static_len + 3 + 7 >>> 3;
-    if (static_lenb <= opt_lenb || s.strategy === Z_FIXED) opt_lenb = static_lenb;
+    if (static_lenb <= opt_lenb || s.strategy === Z_FIXED$1) opt_lenb = static_lenb;
   } else opt_lenb = static_lenb = stored_len + 5;
   if (stored_len + 4 <= opt_lenb && buf !== -1) _tr_stored_block(s, buf, stored_len, last);
-  else if (s.strategy === Z_FIXED || static_lenb === opt_lenb) {
+  else if (s.strategy === Z_FIXED$1 || static_lenb === opt_lenb) {
     send_bits(s, (STATIC_TREES << 1) + (last ? 1 : 0), 3);
     compress_block(s, static_ltree, static_dtree);
   } else {
@@ -10481,20 +10662,33 @@ var adler32 = (adler, buf, len, pos) => {
   return s1 | s2 << 16 | 0;
 };
 var makeTable = () => {
-  let c, table = [];
-  for (var n = 0; n < 256; n++) {
+  const table = new Uint32Array(256 * 8);
+  let c;
+  for (let n = 0; n < 256; n++) {
     c = n;
-    for (var k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
     table[n] = c;
+  }
+  for (let n = 0; n < 256; n++) {
+    c = table[n];
+    for (let k = 256; k < 256 * 8; k += 256) {
+      c = table[c & 255] ^ c >>> 8;
+      table[k + n] = c;
+    }
   }
   return table;
 };
-var crcTable = new Uint32Array(makeTable());
+var crcTable = makeTable();
 var crc32 = (crc, buf, len, pos) => {
   const t = crcTable;
   const end = pos + len;
+  let i = pos;
   crc ^= -1;
-  for (let i = pos; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
+  for (const end8 = end - 7; i < end8; i += 8) {
+    crc ^= buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16 | buf[i + 3] << 24;
+    crc = t[1792 + (crc & 255)] ^ t[1536 + (crc >>> 8 & 255)] ^ t[1280 + (crc >>> 16 & 255)] ^ t[1024 + (crc >>> 24)] ^ t[768 + buf[i + 4]] ^ t[512 + buf[i + 5]] ^ t[256 + buf[i + 6]] ^ t[buf[i + 7]];
+  }
+  for (; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
   return crc ^ -1;
 };
 var messages_default = {
@@ -12282,7 +12476,10 @@ var inflate$1 = (strm, flush) => {
         copy = 0;
         do {
           len = input[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.name += String.fromCharCode(len);
+          if (state.head && len && state.length < 65536) {
+            state.head.name += String.fromCharCode(len);
+            state.length++;
+          }
         } while (len && copy < have);
         if (state.flags & 512 && state.wrap & 4) state.check = crc32(state.check, input, copy, next);
         have -= copy;
@@ -12297,7 +12494,10 @@ var inflate$1 = (strm, flush) => {
         copy = 0;
         do {
           len = input[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.comment += String.fromCharCode(len);
+          if (state.head && len && state.length < 65536) {
+            state.head.comment += String.fromCharCode(len);
+            state.length++;
+          }
         } while (len && copy < have);
         if (state.flags & 512 && state.wrap & 4) state.check = crc32(state.check, input, copy, next);
         have -= copy;
@@ -18447,7 +18647,7 @@ function validate65xxPluginOptions(configured) {
 }
 var plugin = definePlugin({
   manifest: {
-    id: "uttori.asm-plugin-65xx",
+    id: "uttori.65xx",
     name: "Uttori ASM 65xx",
     version: "1.0.0",
     apiVersion: PLUGIN_API_VERSION,

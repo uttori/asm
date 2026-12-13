@@ -6,7 +6,7 @@ import {
   DEBUG_SIDECAR_SESSION_ENV,
   DebugSidecarServer,
   assertDebugSidecarSessionToken,
-} from "@uttori/asm-debug-adapter";
+} from "#debug-adapter";
 
 import { AresProcessHost, parseAresRuntimeManifest } from "./ares-process-host.js";
 import { ARES_RSP_BACKEND_ID, AresRspDebugBackend } from "./ares-rsp-backend.js";

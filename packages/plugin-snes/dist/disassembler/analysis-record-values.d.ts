@@ -1,4 +1,4 @@
-import type { StaticAnalysisIncompleteReason, StaticCoverageSummary, StaticEffectiveAddress } from "@uttori/asm-disassembler";
+import type { StaticAnalysisIncompleteReason, StaticCoverageSummary, StaticEffectiveAddress } from "#disassembler";
 import type { Cpu65816AbstractState } from "./65816-state.js";
 import type { Spc700AbstractState } from "./spc700-state.js";
 import type { SuperFxAbstractState } from "./superfx-state.js";

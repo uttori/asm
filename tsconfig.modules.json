@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "packages",
+    "outDir": ".module-build"
+  },
+  "include": ["packages/*/src/**/*.ts"],
+  "exclude": [
+    "packages/vscode-extension",
+    "packages/language-server",
+    "packages/plugin-author",
+    "**/node_modules/**"
+  ]
+}

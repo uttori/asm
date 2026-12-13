@@ -59,10 +59,16 @@ export function createBootTilemap(bytes, kind) {
 /** Keep a physical tile row on each line so an individual map edit is also readable in Git. */
 export function stringifyBootTilemap(bytes, kind) {
     const map = createBootTilemap(bytes, kind);
-    const cells = map.layers[0].data;
+    const [layer] = map.layers;
+    const cells = layer.data;
     const rows = Array.from({ length: height }, (_, y) => cells.slice(y * width, (y + 1) * width).join(", "));
-    // Only the native cell array is condensed. Tiled ignores whitespace in its JSON interchange.
-    return (JSON.stringify(map, null, 2).replace(/"data": \[[\d,\s]*\]/u, `"data": [\n        ${rows.join(",\n        ")}\n      ]`) + "\n");
+    // Serialize the surrounding JSON once, leaving the tile rows to the compact formatter.
+    const template = { ...map, layers: [{ ...layer, data: [] }] };
+    return (JSON.stringify(template, null, 2).replace('"data": []', `"data": [\n        ${rows.join(",\n        ")}\n      ]`) + "\n");
+}
+/** Tiled documents and their nested entries are parsed before their fields are validated. */
+function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** Build the native one-byte tile plane. The runtime supplies the separate attribute byte. */
 export const bootTilemapFormat = {
@@ -71,16 +77,19 @@ export const bootTilemapFormat = {
     targets: ["snes.sfc"],
     convert(source) {
         const map = JSON.parse(new TextDecoder().decode(source.bytes));
-        const layer = map?.layers?.[0];
-        if (map?.type !== "map" ||
+        const layers = isRecord(map) && Array.isArray(map.layers) ? map.layers : [];
+        const layer = layers[0];
+        if (!isRecord(map) ||
+            map.type !== "map" ||
             map.orientation !== "orthogonal" ||
             map.infinite ||
             map.tilewidth !== tileSize ||
             map.tileheight !== tileSize ||
             map.width !== width ||
             map.height !== height ||
-            map.layers?.length !== 1 ||
-            layer?.type !== "tilelayer" ||
+            layers.length !== 1 ||
+            !isRecord(layer) ||
+            layer.type !== "tilelayer" ||
             layer.x !== 0 ||
             layer.y !== 0 ||
             layer.width !== width ||
@@ -89,13 +98,14 @@ export const bootTilemapFormat = {
             layer.data.length !== width * height) {
             throw new Error("Boot tilemaps require one 32 x 29 orthogonal tile layer of 8 x 8 cells.");
         }
-        const kind = map.tilesets?.length === 1 ? "ending" : "title";
+        const tilesets = Array.isArray(map.tilesets) ? map.tilesets : [];
+        const kind = tilesets.length === 1 ? "ending" : "title";
         const expected = sheets[kind];
-        if (!Array.isArray(map.tilesets) ||
-            map.tilesets.length !== expected.length ||
+        if (tilesets.length !== expected.length ||
             !expected.every((sheet, i) => {
-                const actual = map.tilesets[i];
-                return (actual?.image === sheet.image &&
+                const actual = tilesets[i];
+                return (isRecord(actual) &&
+                    actual.image === sheet.image &&
                     actual.columns === sheet.columns &&
                     actual.firstgid === sheet.firstgid &&
                     actual.tilecount === sheet.tilecount &&
@@ -108,10 +118,11 @@ export const bootTilemapFormat = {
         }
         const last = expected[expected.length - 1];
         const limit = last.firstgid + last.tilecount;
-        const bytes = Uint8Array.from(layer.data, (gid, index) => {
+        const cells = layer.data;
+        const bytes = Uint8Array.from(cells, (gid, index) => {
             // Tiled's flip and rotation flags cannot be stored in the compact low byte.
-            if (!Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
-                throw new Error(`Invalid or transformed boot tile GID ${gid} at cell ${index}.`);
+            if (typeof gid !== "number" || !Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
+                throw new Error(`Invalid or transformed boot tile GID ${JSON.stringify(gid)} at cell ${index}.`);
             }
             return gid === 0 ? blankTile[kind] : gid - 1;
         });

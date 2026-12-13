@@ -1,4 +1,4 @@
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { PluginSessionCapabilities } from "#core/plugin";
 
 import { SnesSpcRuntimeService } from "../services/spc-runtime.js";
 import type { SnesSessionState } from "../session-state.js";

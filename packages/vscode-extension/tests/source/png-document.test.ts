@@ -3,14 +3,10 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
-import {
-  createIndexedPng,
-  pngImporter,
-  rewriteIndexedPng,
-  type IndexedImage,
-} from "@uttori/asm-assets/image";
 import test from "ava";
 import type { CustomDocumentEditEvent, Uri } from "vscode";
+
+import { createIndexedPng, pngImporter, rewriteIndexedPng, type IndexedImage } from "#assets/image";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

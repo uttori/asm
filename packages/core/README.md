@@ -1,21 +1,19 @@
-# @uttori/asm-core
+# Assembler core
 
 Architecture-neutral assembly, symbols, macros, includes, diagnostics, and plugin contracts.
 The core requires an explicit plugin environment and target. It has no default processor.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes ESM JavaScript and TypeScript declarations.
-
-```sh
-npm install @uttori/asm-core @uttori/asm-plugin-snes
-```
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below. For command-line use, install
+[`uttori-asm`](../cli/README.md#install).
 
 ## Usage
 
 ```js
-import { Assembler } from "@uttori/asm-core";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 const assembler = new Assembler({
   environment: await createSnesAssemblerEnvironment(),
@@ -44,12 +42,12 @@ fillWith([$AA, $00, $55], 4) ; AA 00 55 AA
 
 ## Entry Points
 
-- `@uttori/asm-core`: assembly sessions, environments, and portable browser entry.
-- `@uttori/asm-core/canonical-json`: stable JSON identities for equality, hashes, and review files.
-- `@uttori/asm-core/plugin`: plugin registration and lifecycle contracts.
-- `@uttori/asm-core/tooling`: Node workspace indexing, symbol navigation and catalogs.
-- `@uttori/asm-core/frontend`: explicit source analysis and lowering contracts for hosts.
-- `@uttori/asm-core/debug-map`: source mapping and binary identity helpers.
+- `#core`: assembly sessions, environments, and portable browser entry.
+- `#core/canonical-json`: stable JSON identities for equality, hashes, and review files.
+- `#core/plugin`: plugin registration and lifecycle contracts.
+- `#core/tooling`: Node workspace indexing, symbol navigation and catalogs.
+- `#core/frontend`: explicit source analysis and lowering contracts for hosts.
+- `#core/debug-map`: source mapping and binary identity helpers.
 
 Processor rules, mapping, output formats, and target-specific options belong to plugins.
 
@@ -90,10 +88,10 @@ repeated reference ranges and excluding register operands. See [API.md](API.md).
 
 ## Native objects and linking
 
-The Node entry point `@uttori/asm-core/linker` exposes `encodeObject`, `decodeObject`, `encodeLibrary`, `decodeLibrary`, and `linkObjects`. Assemble with `module: { id: "main" }`, then pass `assembler.getAssemblyModule()` to `encodeObject`. Objects contain their own payloads and dependency receipts; linking does not reopen assembly or asset paths.
+The Node entry point `#core/linker` exposes `encodeObject`, `decodeObject`, `encodeLibrary`, `decodeLibrary`, and `linkObjects`. Assemble with `module: { id: "main" }`, then pass `assembler.getAssemblyModule()` to `encodeObject`. Objects contain their own payloads and dependency receipts; linking does not reopen assembly or asset paths.
 
 ```js
-import { encodeObject, encodeLibrary, linkObjects } from "@uttori/asm-core/linker";
+import { encodeObject, encodeLibrary, linkObjects } from "#core/linker";
 
 const mainObject = encodeObject(mainAssembler.getAssemblyModule());
 const library = encodeLibrary([
@@ -108,8 +106,8 @@ const linked = linkObjects({
 // linked.output, linked.debugMap, linked.symbols, linked.allocations
 ```
 
-Recipes assign section contributions to ROM load and RAM run regions, retain container bytes, and provide symbols/assertions and bank/page assumptions. The supplied target policy validates mapper/container semantics; use `createSnesLinkTarget` from `@uttori/asm-plugin-snes/target` or `createNesLinkTarget` from `@uttori/asm-plugin-65xx`. A generic link without a policy performs generic field/layout checks only. Checksum recomputation requires a target finalizer.
+Recipes assign section contributions to ROM load and RAM run regions, retain container bytes, and provide symbols/assertions and bank/page assumptions. The supplied target policy validates mapper/container semantics; use `createSnesLinkTarget` from `#plugin-snes/target` or `createNesLinkTarget` from `#plugin-65xx`. A generic link without a policy performs generic field/layout checks only. Checksum recomputation requires a target finalizer.
 
 Library extraction reaches a fixed point across archives in input order. The first indexed provider wins; duplicate globals in selected members fail. Instruction forms stay fixed. Symbolic near data/direct-page fields require explicit runtime assumptions unless the source deliberately masks/extracts the encoded field.
 
-`buildLinkedObjects` from `@uttori/asm-disassembler/source-project` verifies an optional original ROM and atomically selects a complete ROM/debug-map/symbol/allocation set. Hosts supplying cached link operations should pass their exact `toolchainSha256`; target policy revisions and options also enter the input identity. Existing CLI/editor build commands continue to use their established source workflow.
+`buildLinkedObjects` from `#disassembler/source-project` verifies an optional original ROM and atomically selects a complete ROM/debug-map/symbol/allocation set. Hosts supplying cached link operations should pass their exact `toolchainSha256`; target policy revisions and options also enter the input identity. Existing CLI/editor build commands continue to use their established source workflow.

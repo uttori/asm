@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { pngImporter, type IndexedImage } from "@uttori/asm-assets/image";
-import { sourceContentHash, sourceGit } from "@uttori/asm-disassembler/source-project";
 import * as vscode from "vscode";
+
+import { pngImporter, type IndexedImage } from "#assets/image";
+import { sourceContentHash, sourceGit } from "#disassembler/source-project";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

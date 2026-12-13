@@ -1,4 +1,4 @@
-import type { AssemblerEnvironment, AddressToLineMapping } from "@uttori/asm-core";
+import type { AssemblerEnvironment, AddressToLineMapping } from "#core";
 
 import type {
   SourceGeneration,

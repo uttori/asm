@@ -5,7 +5,7 @@ import {
   resetCpu65816State,
   transferCpu65816State,
   unknownCpu65816State,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#plugin-snes/disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { RomImage, type StaticInstruction } from "../../disassembler/src/index.js";

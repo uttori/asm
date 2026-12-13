@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 import { test } from "../../../tests/ava-helper.js";
 import { commitBuildArtifactPair, emptyOutputMessage, resolveBuildEntry } from "../src/build.js";
@@ -21,6 +22,7 @@ test("language server bundling rejects undefined imports and preserves the previ
   fs.mkdirSync(directory, { recursive: true });
   t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(directory, "src"));
+  fs.writeFileSync(path.join(directory, "src/build-worker.ts"), "export {};\n");
   fs.writeFileSync(path.join(directory, "src/index-worker.ts"), "export {};\n");
   fs.mkdirSync(path.join(directory, "out"));
   fs.mkdirSync(path.join(directory, "node_modules"));
@@ -33,7 +35,10 @@ test("language server bundling rejects undefined imports and preserves the previ
   // Preserve production-relative paths so the real inventory and transitive receipt writer execute.
   fs.copyFileSync(path.resolve("packages/language-server/esbuild.mjs"), buildScript);
   fs.mkdirSync(path.join(root, "scripts"));
-  fs.writeFileSync(path.join(root, "package-lock.json"), "{}\n");
+  // Receipts cover both resolution maps, even for a synthetic server without private imports.
+  for (const file of ["package.json", "package-lock.json", "tsconfig.editor-paths.json"]) {
+    fs.writeFileSync(path.join(root, file), "{}\n");
+  }
   for (const file of ["bundle-notices.mjs", "runtime-bundles.mjs"]) {
     fs.copyFileSync(path.resolve("scripts", file), path.join(root, "scripts", file));
   }
@@ -180,21 +185,36 @@ test("Build Binary refuses to write a 0-byte image from an include fragment", (t
   }
 });
 
-test("commitBuildArtifactPair publishes matching artifacts and reports unchanged rebuilds", (t) => {
+test("commitBuildArtifactPair publishes matching artifacts and reports unchanged rebuilds", async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-asm-artifact-pair-"));
   try {
     const output = path.join(directory, "build", "game.sfc");
     const bytes = Uint8Array.from([0xea, 0xdb]);
     const map = `${JSON.stringify({ output: { size: bytes.length }, fingerprint: "test" })}\n`;
-    const first = commitBuildArtifactPair(output, bytes, map);
+    const first = await commitBuildArtifactPair(output, bytes, [map]);
     t.true(first.outputChanged);
     t.true(first.debugMapChanged);
     t.deepEqual(fs.readFileSync(first.outputPath), Buffer.from(bytes));
-    t.is(fs.readFileSync(first.debugMapPath, "utf8"), map);
+    t.is(gunzipSync(fs.readFileSync(first.debugMapPath)).toString("utf8"), map);
 
-    const second = commitBuildArtifactPair(output, bytes, map);
+    const second = await commitBuildArtifactPair(output, bytes, [map.slice(0, 10), map.slice(10)]);
     t.false(second.outputChanged);
     t.false(second.debugMapChanged);
+    const extended = () => [map, "é".repeat(70_000)];
+    t.true((await commitBuildArtifactPair(output, bytes, extended())).debugMapChanged);
+    t.false((await commitBuildArtifactPair(output, bytes, extended())).debugMapChanged);
+    // A matching prefix followed by stale trailing bytes must be replaced.
+    t.true((await commitBuildArtifactPair(output, bytes, [map])).debugMapChanged);
+    t.is(gunzipSync(fs.readFileSync(first.debugMapPath)).toString("utf8"), map);
+    function* brokenMap() {
+      yield map + "partial";
+      throw new Error("serialization failed");
+    }
+    await t.throwsAsync(commitBuildArtifactPair(output, Uint8Array.of(1), brokenMap()), {
+      message: "serialization failed",
+    });
+    t.deepEqual(fs.readFileSync(first.outputPath), Buffer.from(bytes));
+    t.is(gunzipSync(fs.readFileSync(first.debugMapPath)).toString("utf8"), map);
     t.deepEqual(
       fs.readdirSync(path.dirname(output)).filter((entry) => entry.endsWith(".tmp")),
       [],

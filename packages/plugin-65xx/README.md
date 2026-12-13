@@ -1,21 +1,22 @@
-# @uttori/asm-plugin-65xx
+# 65xx plugin
 
 6502-family encoders with raw-binary, ca65-style raw, and NES iNES targets. Includes NMOS, CMOS,
 Commodore, Hudson, Mitsubishi, and MEGA65 variants. The 65816 belongs to the SNES plugin.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes ESM JavaScript and TypeScript declarations.
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below. For command-line use, install
+[`uttori-asm`](../cli/README.md#install).
 
-```sh
-npm install @uttori/asm-core @uttori/asm-plugin-65xx
-```
+Contributors can run the [NES demo](demo/assemble.ts) from the repository root with
+`node --conditions=uttori-source --import=tsx packages/plugin-65xx/demo/assemble.ts`.
 
 ## Usage
 
 ```js
-import { Assembler } from "@uttori/asm-core";
-import { create65xxAssemblerEnvironment, RAW_65XX_TARGET_ID } from "@uttori/asm-plugin-65xx";
+import { Assembler } from "#core";
+import { create65xxAssemblerEnvironment, RAW_65XX_TARGET_ID } from "#plugin-65xx";
 
 const assembler = new Assembler({
   environment: await create65xxAssemblerEnvironment(),
@@ -31,11 +32,11 @@ try {
 }
 ```
 
-For CLI use, also install `@uttori/asm-cli` and configure the plugin and target explicitly:
+The `uttori-asm` CLI includes this plugin. Select its module ID and target explicitly.
 
 ```json
 {
-  "plugins": [{ "module": "@uttori/asm-plugin-65xx", "options": { "origin": 32768 } }],
+  "plugins": [{ "module": "65xx", "options": { "origin": 32768 } }],
   "target": "65xx.raw",
   "architecture": "65xx.6502"
 }
@@ -69,7 +70,7 @@ have been removed. The strict regression corpus covers all
 
 ## NES disassembly projects
 
-`@uttori/asm-plugin-65xx/disassembler` provides Node-side iNES cartridge analysis,
+`#plugin-65xx/disassembler` provides Node-side iNES cartridge analysis,
 NROM/MMC3 mapping and fixed-layout editable source generation. `65xx.2a03` is the
 Ricoh profile; NMOS decoding shares the encoder tables and preserves all opcode
 encodings, including noncanonical unofficial forms.
@@ -154,7 +155,7 @@ deltas. Immediate, indexed, indirect and ambiguous RMW hardware operands remain
 numeric. Duplicate unofficial opcode encodings retain explicit byte directives.
 
 CHR-ROM banks emit indexed PNGs with `includeAsset(..., "nes.chr.2bpp")`.
-The registered codec preserves indexes 0..3 as row-major 8×8 tiles with separate
+The registered codec preserves indexes 0..3 as row-major 8x8 tiles with separate
 low/high bitplanes; diagnostic colors do not assert a gameplay palette. Verified
 `graphics` annotations can split named assets at complete 16-byte tile boundaries.
 Anonymous ranges use neutral filenames without redundant source labels; bank

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { createRuntimeRecordValidator, validateLoadedShards } from "../model/project-validation.js";
 import { createRuntimeCaptureSource } from "../runtime/capture-instruction-source.js";
 import { mergeRuntimeEvidence } from "../runtime/runtime-evidence.js";
@@ -64,8 +64,10 @@ export async function importRuntimeTraceSourceIntoProject(source, directory, con
                 kind: "memory",
             },
         };
-        if (Object.hasOwn(processorSpaces, architecture)) {
-            const space = processorSpaces[architecture];
+        const space = Object.hasOwn(processorSpaces, architecture)
+            ? processorSpaces[architecture]
+            : undefined;
+        if (space) {
             if (manifest.target !== "snes.sfc" || source.metadata.addressSpace !== space.id) {
                 throw new Error(`A ${architecture} instruction capture requires a SNES project and address space ${space.id}.`);
             }

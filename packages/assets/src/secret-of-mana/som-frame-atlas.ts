@@ -1,9 +1,5 @@
-import {
-  extractIndexedRegion,
-  pngImporter,
-  renderIndexedPlacements,
-} from "@uttori/asm-assets/image";
-import { encodePlanarTiles } from "@uttori/asm-assets/snes";
+import { extractIndexedRegion, pngImporter, renderIndexedPlacements } from "#assets/image";
+import { encodePlanarTiles } from "#assets/snes";
 
 import type { IndexedImage } from "../image.js";
 import type { IndexedPixels } from "../indexed-edit.js";
@@ -397,7 +393,7 @@ export interface InspectedFrameAtlas {
   image: IndexedImage;
   /** Frame layout metadata bound to catalogue palette words. */
   layout: FrameLayout;
-  /** Pose-grouped 8×8 index tiles extracted from the sheet. */
+  /** Pose-grouped 8x8 index tiles extracted from the sheet. */
   tiles: Map<string, IndexedPixels[]>;
 }
 

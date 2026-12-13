@@ -1,3 +1,4 @@
+export { DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH, DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, } from "./defaults.js";
 import { type ResearchMapping } from "../model/research-mapping.js";
 /**
  * Target-neutral control-flow kinds emitted by a static-analysis adapter.
@@ -149,10 +150,6 @@ export interface StaticTargetOverride {
     /** Evidence identifiers justifying this override. */
     readonly evidence: readonly string[];
 }
-/** Default work-item budget when `analyzeStaticControlFlow` omits `maxWorkItems`. */
-export declare const DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS = 1000000;
-/** Default call-context depth when `analyzeStaticControlFlow` omits `maxCallDepth`. */
-export declare const DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH = 16;
 /**
  * Deterministic worklist caps.
  * Omitted limits use {@link DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS} and

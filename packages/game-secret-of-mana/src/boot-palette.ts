@@ -1,5 +1,8 @@
-import { readAssetPng } from "@uttori/asm-assets/image";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import { readAssetPng } from "#assets/image";
+import type { AssetFormatContribution } from "#core/plugin";
+
+/** Expand the high five bits back to the corresponding exact SNES swatch channel. */
+const expanded = (channel: number) => (channel & 0xf8) | (channel >>> 5);
 
 /** Eight square pixels per side make each native color directly editable in the swatch strip. */
 export const bootPaletteFormat: AssetFormatContribution = {
@@ -16,7 +19,6 @@ export const bootPaletteFormat: AssetFormatContribution = {
       const first = column * 4;
       const [r, g, b, a] = rgba.subarray(first, first + 4);
       // Only exact 5-bit colors can survive a save and reload of this palette.
-      const expanded = (channel: number) => (channel & 0xf8) | (channel >>> 5);
       if (a !== 255 || r !== expanded(r) || g !== expanded(g) || b !== expanded(b)) {
         throw new Error("Boot swatches must be opaque colors on the SNES BGR555 scale.");
       }

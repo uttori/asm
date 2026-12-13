@@ -7,9 +7,9 @@ import {
   openSourceProject,
   sourceContentHash,
   type SourceTargetDescriptor,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../tests/ava-helper.js";
 import {
   executeSourceOperation,
   inspectSourceModules,

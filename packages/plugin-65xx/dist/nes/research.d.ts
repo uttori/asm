@@ -1,4 +1,4 @@
-import { type AnalysisProjectShards, type IntervalAnnotation, type ResearchMapping, type StaticAnalysisSeed, type StaticTargetOverride } from "@uttori/asm-disassembler";
+import { type AnalysisProjectShards, type IntervalAnnotation, type ResearchMapping, type StaticAnalysisSeed, type StaticTargetOverride } from "#disassembler";
 import type { NesAnalysisState } from "./analysis.js";
 import type { NesCartridge } from "./cartridge.js";
 import { type NesMapperState } from "./mapper.js";

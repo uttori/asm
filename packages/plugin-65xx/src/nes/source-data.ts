@@ -1,4 +1,4 @@
-import type { IntervalAnnotation } from "@uttori/asm-disassembler";
+import type { IntervalAnnotation } from "#disassembler";
 
 import type { NesCartridge } from "./cartridge.js";
 

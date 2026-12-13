@@ -1,4 +1,4 @@
-import type { SessionStateKey } from "@uttori/asm-core/plugin";
+import type { SessionStateKey } from "#core/plugin";
 
 /** Plugin-owned session slot id. Keep in sync with the contribution in `index.ts`. */
 export const SNES_SESSION_STATE_ID = "snes.session-state";

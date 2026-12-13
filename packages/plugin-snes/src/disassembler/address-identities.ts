@@ -1,4 +1,4 @@
-import type { AddressSpaceDescriptor } from "@uttori/asm-disassembler";
+import type { AddressSpaceDescriptor } from "#disassembler";
 
 import {
   DEFAULT_SA1_BANKS,

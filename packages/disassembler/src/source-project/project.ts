@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { openAnalysisProjectStore } from "../project/project-store.js";
 import {

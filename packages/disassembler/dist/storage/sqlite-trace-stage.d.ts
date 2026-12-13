@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import type { RuntimeTraceCheckpoint } from "../runtime/runtime-trace.js";
 /**
  * Disposable, leased SQLite counters for one content-addressed import. The checkpoint and all

@@ -1,4 +1,4 @@
-import type { SessionStateKey } from "@uttori/asm-core/plugin";
+import type { SessionStateKey } from "#core/plugin";
 import type { Ld65Config } from "./linker-config.js";
 /** Plugin-owned session slot id. Keep in sync with the contribution in `index.ts`. */
 export declare const NES_65XX_SESSION_STATE_ID = "65xx.nes-session-state";

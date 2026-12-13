@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../../tests/ava-helper.js";
 import {
   acceptedSourceGeneration,
   pinSourceCandidate,
@@ -398,7 +398,9 @@ test("scratch cleanup retries transient recursive removal errors", async (t) => 
   let options: fs.RmOptions | undefined;
   try {
     fs.rmSync = ((file, settings) => {
-      if (String(file) === payload) {options = settings;}
+      if (String(file) === payload) {
+        options = settings;
+      }
       return remove(file, settings);
     }) as typeof fs.rmSync;
     scratch.dispose();

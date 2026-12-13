@@ -4,7 +4,7 @@ import type {
   InstructionDescriptor,
   InstructionFlow,
   InstructionStateEffect,
-} from "@uttori/asm-core";
+} from "#core";
 
 /** One fixed-width SPC700 addressing form. */
 export interface Spc700ModeDefinition {
@@ -157,13 +157,18 @@ const summaries: Partial<Record<string, string>> = {
   AND: "Bitwise AND.",
   AND1: "AND carry with a memory bit.",
   ASL: "Arithmetic shift left.",
-  BBC0: "Branch if direct-page bit 0 is clear.",
-  BBS0: "Branch if direct-page bit 0 is set.",
+  BCC: "Branch if carry is clear.",
+  BCS: "Branch if carry is set.",
+  BEQ: "Branch if equal (zero set).",
+  BMI: "Branch if negative.",
+  BNE: "Branch if not equal (zero clear).",
+  BPL: "Branch if positive or zero.",
   BRA: "Branch always.",
   BRK: "Software interrupt.",
+  BVC: "Branch if overflow is clear.",
+  BVS: "Branch if overflow is set.",
   CALL: "Call an absolute subroutine.",
   CBNE: "Compare accumulator and branch if not equal.",
-  CLR0: "Clear direct-page bit 0.",
   CLRC: "Clear carry.",
   CLRP: "Select direct page zero.",
   CLRV: "Clear overflow and half-carry.",
@@ -200,7 +205,6 @@ const summaries: Partial<Record<string, string>> = {
   ROL: "Rotate left through carry.",
   ROR: "Rotate right through carry.",
   SBC: "Subtract with borrow.",
-  SET0: "Set direct-page bit 0.",
   SETC: "Set carry.",
   SETP: "Select direct page one.",
   SLEEP: "Wait for an interrupt.",
@@ -211,6 +215,27 @@ const summaries: Partial<Record<string, string>> = {
   TSET: "Test and set accumulator bits in memory.",
   XCN: "Exchange accumulator nibbles.",
 };
+
+/** Numbered direct-page instructions encode the bit in the opcode. MOV1 and similar carry forms do not. */
+function summaryFor(mnemonic: string): string {
+  // CLRC, CLRP and SETC share prefixes with the numbered forms.
+  if (summaries[mnemonic]) {
+    return summaries[mnemonic];
+  }
+  const bit = mnemonic.at(-1);
+  switch (mnemonic.slice(0, -1)) {
+    case "BBC":
+      return `Branch if direct-page bit ${bit} is clear.`;
+    case "BBS":
+      return `Branch if direct-page bit ${bit} is set.`;
+    case "CLR":
+      return `Clear direct-page bit ${bit}.`;
+    case "SET":
+      return `Set direct-page bit ${bit}.`;
+    default:
+      return `${mnemonic} instruction.`;
+  }
+}
 
 /** Conditional branch mnemonics whose opcode does not encode a bit number. */
 export const spc700ConditionalBranches: ReadonlySet<string> = new Set([
@@ -303,7 +328,6 @@ export const spc700Specifications: readonly Spc700InstructionSpecification[] = O
       throw new Error(`Invalid SPC700 opcode entry '${entry}'.`);
     }
     const definition = spc700Modes[modeKeyText];
-    const summaryKey = mnemonic.replace(/[0-7]$/, "0");
     return Object.freeze({
       id: `snes.spc700.${opcode.toString(16).padStart(2, "0")}`,
       architecture: "snes.spc700",
@@ -313,7 +337,7 @@ export const spc700Specifications: readonly Spc700InstructionSpecification[] = O
       syntax: definition.syntax,
       minimumSize: definition.size,
       maximumSize: definition.size,
-      summary: summaries[mnemonic] ?? summaries[summaryKey] ?? `${mnemonic} instruction.`,
+      summary: summaryFor(mnemonic),
       flow: flowFor(mnemonic, definition.id),
       effects: effects[mnemonic] ?? [],
     });

@@ -1,5 +1,5 @@
-import type { AssemblyLinkRecipe, LinkMemoryRegion } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import type { AssemblyLinkRecipe, LinkMemoryRegion } from "#core";
+import { canonicalJson } from "#core/canonical-json";
 
 /** Reuse one shared target configuration, or combine disjoint authored Asar contributions into a single gap-preserving layout. */
 export function mergeModuleRecipes(recipes: readonly AssemblyLinkRecipe[]): AssemblyLinkRecipe {

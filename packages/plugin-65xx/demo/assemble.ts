@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { Assembler } from "@uttori/asm-core";
+import { Assembler } from "#core";
 
 import { create65xxAssemblerEnvironment, NES_65XX_TARGET_ID } from "../src/index.ts";
 

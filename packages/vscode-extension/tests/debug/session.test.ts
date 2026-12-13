@@ -2,10 +2,8 @@ import * as fs from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
-import { type CaptureFileSummary } from "@uttori/asm-capture";
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
-import { LosslessCaptureFileRecorder } from "@uttori/asm-debug-adapter";
 import sinon from "sinon";
 import type {
   DebugAdapterDescriptorFactory,
@@ -15,6 +13,10 @@ import type {
   Uri as VsCodeUri,
   WorkspaceFolder,
 } from "vscode";
+
+import { type CaptureFileSummary } from "#capture";
+import { AddressToLineMapping, createDebugMap } from "#core";
+import { LosslessCaptureFileRecorder } from "#debug-adapter";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -477,7 +479,8 @@ test.serial(
       output: bytes,
       mapping: new AddressToLineMapping(),
     });
-    fs.writeFileSync(debugMap, JSON.stringify(map));
+    // Older launch profiles can still name the plain sidecar after a gzip build.
+    fs.writeFileSync(debugMap + ".gz", gzipSync(JSON.stringify(map)));
     const subscriptions = registerDebugging("/extension");
     t.teardown(() => {
       for (const subscription of subscriptions) {
@@ -718,6 +721,65 @@ test.serial("registerDebugging exposes commands and cancels live analysis", (t) 
     disposable.dispose();
   }
 });
+
+test.serial(
+  "F5 builds the selected assembly folder and remembers its private runtime",
+  async (t) => {
+    reset();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-native-launch-"));
+    t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+    const folder = { uri: uri(root), name: "native", index: 1 };
+    host.folders = [{ uri: uri("/other"), name: "other" }, folder];
+    const manifest = path.join(root, "manifest.json");
+    const emulator = path.join(root, "ares");
+    fs.writeFileSync(manifest, JSON.stringify(aresManifest));
+    fs.writeFileSync(emulator, "");
+    const artifacts = {
+      outputPath: path.join(root, "new.sfc"),
+      debugMapPath: path.join(root, "new.debug.json.gz"),
+      outputSha256: "rom",
+      debugMapFingerprint: "map",
+    };
+    const saved = context();
+    const build = sinon.stub().resolves(artifacts);
+    const subscriptions = registerDebugging("/extension", saved, build);
+    t.teardown(() => subscriptions.forEach((item) => item.dispose()));
+    const launch = {
+      type: "uttori-asm",
+      request: "launch",
+      name: "Native",
+      backend: "ares",
+      buildBeforeLaunch: true,
+      program: "/stale.sfc",
+    };
+    const resolve = () => host.configurationProvider!.resolveDebugConfiguration!(folder, launch);
+    host.trusted = false;
+    await t.throwsAsync(async () => resolve(), { message: /trust/ });
+    t.true(build.notCalled);
+    host.trusted = true;
+    host.quickPick = { label: "ares", backend: "ares" };
+    host.dialogs = [manifest, emulator, root].map((file) => [uri(file)]);
+    const result = await resolve();
+    t.true(build.calledOnceWithExactly(folder));
+    t.like(result, {
+      program: artifacts.outputPath,
+      debugMap: artifacts.debugMapPath,
+      outputSha256: "rom",
+      debugMapFingerprint: "map",
+      sourceRoot: root,
+      runtimeManifest: manifest,
+      emulator,
+      runtimeDirectory: root,
+      saveDirectory: path.join(root, ".uttori-local/saves"),
+    });
+    host.quickPick = undefined;
+    t.deepEqual(await resolve(), result);
+    t.is(configuredEmulatorRuntime(saved, uri("/other")), undefined);
+    t.false(host.executed.includes("asm.source.buildProject"));
+    build.resolves(undefined);
+    t.is(await resolve(), undefined);
+  },
+);
 
 test.serial(
   "F5 source launches consume one verified build and abort on failure or missing trust",

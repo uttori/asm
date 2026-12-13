@@ -2,13 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { readSourceCaptureCatalog, sourceGit } from "@uttori/asm-disassembler/source-project";
-import { loadNesRom } from "@uttori/asm-plugin-65xx/disassembler";
+import { openAnalysisProjectStore } from "#disassembler";
+import { readSourceCaptureCatalog, sourceGit } from "#disassembler/source-project";
+import { loadNesRom } from "#plugin-65xx/disassembler";
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../tests/ava-helper.js";
+import { configureFixtureGitIdentity } from "../../../tests/helpers/git.js";
 import { writeNesCaptureFixture } from "../../../tests/helpers/nes-capture.js";
 import { executeSourceOperation } from "../../workflows/src/source.js";
+
+test.before(configureFixtureGitIdentity);
 
 /** Mapper 0 with a trainer and trailing bytes exercises container offsets independently of private ROMs. */
 function fixture(): Buffer {

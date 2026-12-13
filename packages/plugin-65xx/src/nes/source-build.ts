@@ -5,8 +5,8 @@ import {
   NodeAssemblySnapshotProvider,
   createDebugMap,
   type AssemblerEnvironment,
-} from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   checkRawBlockConsumption,
   publishSourceBuild,
@@ -18,7 +18,7 @@ import {
   type SourceLinkBuild,
   linkSourceAssembly,
   sourceMappingFromLink,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { NesCartridge } from "./cartridge.js";
 import { validateNesMapper } from "./mapper.js";

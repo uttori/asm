@@ -1,4 +1,4 @@
-import { type InstructionResolutionFrame, type TypedArchitectureEncoder, type TypedEncoderContext } from "@uttori/asm-core";
+import { type InstructionResolutionFrame, type TypedArchitectureEncoder, type TypedEncoderContext } from "#core";
 /** All SPC forms execute structural operands; opcode writes retain each family's established ordering. */
 export declare class TypedSpc700 implements TypedArchitectureEncoder {
     /** Relocatable object emission covers the full opcode matrix. */

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+import { sourceGit } from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 const application = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const clone = path.join(application, "experiments/secret-of-mana-git-workflow-full");

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { assertLinkRecipe } from "@uttori/asm-core/linker";
+import { assertLinkRecipe } from "#core/linker";
 import { discoverProjectConfigurationPath } from "./configuration.js";
 /** Recognize the exact data-only selector before activating plugins or interpreting portable recipe fields. */
 export function isModuleRecipeSelection(value) {

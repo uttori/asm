@@ -2,10 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { decompressSomLz } from "@uttori/asm-assets/secret-of-mana/lz";
-import somAssetPlugin from "@uttori/asm-game-secret-of-mana";
-import { PluginManager } from "@uttori/asm-core";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { decompressSomLz } from "#assets/secret-of-mana/lz";
+import { PluginManager } from "#core";
+import { sourceContentHash } from "#disassembler/source-project";
+import somAssetPlugin from "#game-secret-of-mana";
 
 import { test } from "../../../tests/ava-helper.js";
 import snesPlugin, { createSnesAssemblerEnvironment } from "../src/assembler.js";

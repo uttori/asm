@@ -110,7 +110,7 @@ export function validateSpritePaletteAliases(catalog) {
     }
 }
 /**
- * Show stored colors as 8×8 swatches with a one-pixel grid and source grouping.
+ * Show stored colors as 8x8 swatches with a one-pixel grid and source grouping.
  * @param catalog Shared palette catalogue.
  * @param id Six-digit ROM address.
  * @returns Swatch image.

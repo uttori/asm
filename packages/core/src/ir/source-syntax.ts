@@ -159,9 +159,49 @@ export function immutableSyntaxValue(value: unknown): SyntaxValue {
   return result;
 }
 
+/** Decode and freeze an owned JSON payload without copying its tree again. */
+export function immutableSyntaxFromJson(json: string): SyntaxValue {
+  const root: unknown = JSON.parse(json);
+  let nodes = 0;
+  const freeze: (value: unknown, depth: number) => asserts value is SyntaxValue = (
+    value,
+    depth,
+  ) => {
+    checkSyntaxLimits(++nodes, depth);
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error("Plugin syntax payload must be plain JSON data.");
+    }
+    if (value === null || typeof value !== "object") {
+      return;
+    }
+    // JSON.parse owns every container and guarantees dense arrays and ordinary data properties.
+    const children = Array.isArray(value) ? value : Object.values(value);
+    for (const child of children) {
+      freeze(child, depth + 1);
+    }
+    Object.freeze(value);
+  };
+  freeze(root, 0);
+  if (root !== null && typeof root === "object") {
+    immutableRoots.add(root);
+  }
+  return root;
+}
+
 /** Object.freeze alone cannot prove recursive immutability or prior structural validation. */
 export function isImmutableSyntaxValue(value: unknown): value is SyntaxValue {
   return value !== null && typeof value === "object" && immutableRoots.has(value);
+}
+
+/** Bound total allocation independently from recursive stack depth. */
+function checkSyntaxLimits(nodes: number, depth: number): void {
+  // A 64 KiB initializer needs over 900,000 values once expressions and spans are included.
+  if (nodes > 1_000_000) {
+    throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
+  }
+  if (depth > 128) {
+    throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
+  }
 }
 
 /** Share validation and allocation limits between mutable plugin snapshots and immutable built-ins. */
@@ -169,14 +209,7 @@ function copySyntaxTree(value: unknown, immutable: boolean): SyntaxValue {
   const ancestors = new Set<object>();
   let nodes = 0;
   const copy = (entry: unknown, depth: number): SyntaxValue => {
-    // A 64 KiB record initializer needs over 900,000 values once expressions and source
-    // spans are included. Bound total allocation independently from recursive stack depth.
-    if (++nodes > 1_000_000) {
-      throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
-    }
-    if (depth > 128) {
-      throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
-    }
+    checkSyntaxLimits(++nodes, depth);
     if (entry === null || typeof entry === "string" || typeof entry === "boolean") {
       return entry;
     }

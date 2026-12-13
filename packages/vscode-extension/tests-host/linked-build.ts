@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { assertLinkRecipe } from "@uttori/asm-core/linker";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
 import * as vscode from "vscode";
+
+import { assertLinkRecipe } from "#core/linker";
+import { sourceGit } from "#disassembler/source-project";
 
 import {
   createAsarSourceBuildFixture,
   createLinkedBuildFixture,
 } from "../../../tests/fixtures/linked-build.js";
+import { runGitTests } from "../../../tests/helpers/git.js";
 import { SourceProcessClient } from "../src/source/process-client.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -101,6 +103,10 @@ export async function runLinkedBuildSmoke(folder: vscode.WorkspaceFolder): Promi
   assert.equal(adaptedBuild.ok, true, String(adaptedBuild.message));
   assert.deepEqual(fs.readFileSync(String(adaptedBuild.outputPath)), Buffer.from(adapted.original));
   console.log("Asar source adapter Build Binary matches the complete original ROM in the editor.");
+  // Only the migration portion initializes and inspects a Git source project.
+  if (!runGitTests) {
+    return;
+  }
   const extension = vscode.extensions.getExtension("uttori.uttori-asm-vscode");
   assert(extension);
   const client = new SourceProcessClient(

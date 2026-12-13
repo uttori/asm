@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {
@@ -112,8 +112,7 @@ test("analysis projects preserve deterministic records without ROM bytes", async
     publishAnalysisProject(temporary, input);
     const first = loadAnalysisProject(temporary).shards;
     const loaded = loadAnalysisProject(temporary);
-    const { shards: ignored, ...manifest } = loaded.manifest;
-    void ignored;
+    const { shards: _shards, ...manifest } = loaded.manifest;
     publishAnalysisProject(
       temporary,
       { manifest, shards: loaded.shards },

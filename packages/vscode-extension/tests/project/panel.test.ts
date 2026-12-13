@@ -1,14 +1,14 @@
 import * as fs from "node:fs";
 import { registerHooks } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 
 import type { Uri, WebviewView } from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 
-import type { SourceController } from "../../src/source/controller.js";
-
 import { test } from "../../../../tests/ava-helper.js";
+import type { SourceController } from "../../src/source/controller.js";
 
 function isUri(value: object): value is Uri {
   return (
@@ -117,7 +117,13 @@ const ignoreVisibility = (): void => {};
 const ignorePanelMessage = (_message: { type?: string; value?: unknown }): void => {};
 
 const harness = (options?: {
-  getClient?: () => { sendRequest: (method: string) => Promise<unknown> } | undefined;
+  getClient?: () =>
+    | {
+        isRunning: () => boolean;
+        sendRequest: (method: string) => Promise<unknown>;
+      }
+    | undefined;
+  folder?: string;
   initConfig?: () => Promise<void>;
   getSource?: () =>
     | {
@@ -134,7 +140,7 @@ const harness = (options?: {
   host.config = {};
   host.name = "Example";
   host.trusted = true;
-  host.folders = undefined;
+  host.folders = options?.folder ? [{ uri: { fsPath: options.folder } }] : undefined;
   host.picked = undefined;
   host.documents = [];
   const sent: Array<{
@@ -235,6 +241,7 @@ test.serial(
         configured += 1;
       },
       getClient: () => ({
+        isRunning: () => true,
         sendRequest: async (method: string) => {
           if (method === "asm/status") {
             return {
@@ -341,6 +348,7 @@ test.serial(
     t.true(h.sent.filter((message) => message.type === "snapshot").length > beforeHidden);
     const offline = harness({
       getClient: () => ({
+        isRunning: () => true,
         sendRequest: async () => {
           throw new Error("language server offline");
         },
@@ -363,6 +371,73 @@ test.serial(
     await idle.onMessage({ type: "removeEntryPoint", value: 1 });
   },
 );
+
+test.serial("Home recognizes standalone assembly before and after client startup", async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-home-"));
+  t.teardown(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const configFile = "uttori-asm.config.json";
+  fs.writeFileSync(path.join(folder, configFile), '{"entryPoints":["main.asm"]}');
+  const requests: string[] = [];
+  let running = false;
+  const h = harness({
+    folder,
+    getClient: () => ({
+      isRunning: () => running,
+      sendRequest: async (method) => {
+        requests.push(method);
+        if (method === "asm/status") {
+          return { configFile, fileCount: 115, target: "snes.sfc", entryPoints: ["main.asm"] };
+        }
+        return { targets: [], architectures: [] };
+      },
+    }),
+  });
+  await h.provider.refresh();
+  t.deepEqual(requests, []);
+  t.is(h.provider.lastSnapshot?.mode, "assembly");
+  t.is(h.provider.lastSnapshot?.status.configFile, configFile);
+  t.false(h.provider.lastSnapshot?.indexReady);
+  running = true;
+  await h.provider.refresh();
+  t.deepEqual(requests, ["asm/status", "asm/projectMetadata"]);
+  t.true(h.provider.lastSnapshot?.indexReady);
+  t.is(h.provider.lastSnapshot?.status.fileCount, 115);
+  t.deepEqual(h.provider.lastSnapshot?.assembly?.entryPoints, ["main.asm"]);
+  t.false(h.sent.some((message) => message.mode === "none"));
+});
+
+test.serial("a delayed status response cannot replace a more recent Home refresh", async (t) => {
+  const started = Promise.withResolvers<void>();
+  const delayed = Promise.withResolvers<{ fileCount: number }>();
+  let running = false;
+  let firstRequest = true;
+  const h = harness({
+    getClient: () => ({
+      isRunning: () => running,
+      sendRequest: async (method) => {
+        if (method === "asm/projectMetadata") {
+          return { targets: [], architectures: [] };
+        }
+        if (firstRequest) {
+          firstRequest = false;
+          started.resolve();
+          return delayed.promise;
+        }
+        return { configFile: "new-project.json", fileCount: 12 };
+      },
+    }),
+  });
+  await h.provider.refresh();
+  running = true;
+  const first = h.provider.refresh();
+  await started.promise;
+  // The new workspace has already reported its config when the old response arrives.
+  await h.provider.refresh();
+  delayed.resolve({ fileCount: 1 });
+  await first;
+  t.is(h.provider.lastSnapshot?.status.configFile, "new-project.json");
+  t.is(h.sent.at(-1)?.mode, "assembly");
+});
 
 test.serial("Home hydrates source identity without LSP or asm.target", async (t) => {
   const h = harness({

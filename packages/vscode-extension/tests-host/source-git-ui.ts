@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { sourceGit, sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
 import * as vscode from "vscode";
+
+import { sourceGit, sourceContentHash } from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
 
 /** Minimal stable built-in Git extension API used only by the native acceptance fixture. */
 interface GitRepository {
@@ -76,12 +77,6 @@ export async function runSourceGitUiSmoke(folder: vscode.WorkspaceFolder): Promi
         evidence: path.join(clone, "disassembly/analysis"),
         rom: path.join(clone, "Secret of Mana (USA).sfc"),
       }),
-    );
-    fs.mkdirSync(path.join(root, "node_modules"));
-    fs.symlinkSync(
-      path.resolve(clone, "../../node_modules/@uttori"),
-      path.join(root, "node_modules/@uttori"),
-      "dir",
     );
     assert.equal(
       vscode.workspace.updateWorkspaceFolders(vscode.workspace.workspaceFolders!.length, 0, {

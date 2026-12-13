@@ -2,25 +2,20 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { crc32 } from "node:zlib";
-import { Assembler, NodeAssemblySnapshotProvider, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { artifactHash, assertLinkRecipe, encodeLibrary, encodeObject, linkObjects, } from "@uttori/asm-core/linker";
-import { publishLinkedBuild } from "@uttori/asm-disassembler/source-project";
-import plugin65xx from "@uttori/asm-plugin-65xx";
-import { discoverProjectConfigurationPath, loadProjectEnvironment, } from "@uttori/asm-plugin-loader-node";
-import { isModuleRecipeSelection } from "@uttori/asm-plugin-loader-node/build-configuration";
-import snesPlugin from "@uttori/asm-plugin-snes";
+import { Assembler, NodeAssemblySnapshotProvider, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { artifactHash, assertLinkRecipe, encodeLibrary, encodeObject, linkObjects, } from "#core/linker";
+import { publishLinkedBuild } from "#disassembler/source-project";
+import { discoverProjectConfigurationPath, loadProjectEnvironment, } from "#plugin-loader-node";
+import { isModuleRecipeSelection } from "#plugin-loader-node/build-configuration";
 import { readAssemblyBuildManifest, readAssemblyBuildOperation, } from "./build-contracts.js";
+import { createBundledPlugins } from "./bundled-plugins.js";
 import { sourceToolchain } from "./source-host.js";
 import { mergeModuleRecipes } from "./source-recipes.js";
 export * from "./build-contracts.js";
 /** Compose built-ins at an executable boundary; configured plugins still use the ordinary API/version checks. */
 export function createAssemblyBuildHost(plugins = []) {
-    const bundledPlugins = new Map([
-        ["@uttori/asm-plugin-snes", snesPlugin],
-        ["@uttori/asm-plugin-65xx", plugin65xx],
-        ...plugins,
-    ]);
+    const bundledPlugins = createBundledPlugins(plugins);
     return {
         loadEnvironment: (options) => loadProjectEnvironment({ ...options, bundledPlugins }),
         fingerprint: sourceToolchain,
@@ -40,9 +35,9 @@ async function loadEnvironment(root, config, target, files, host) {
     if (configFile) {
         files.readFile(configFile);
     }
-    let plugin = "@uttori/asm-plugin-snes";
+    let plugin = "snes";
     if (target?.startsWith("65xx.")) {
-        plugin = "@uttori/asm-plugin-65xx";
+        plugin = "65xx";
     }
     return host.loadEnvironment({
         cwd: root,

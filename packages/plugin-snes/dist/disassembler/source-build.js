@@ -1,7 +1,7 @@
 import path from "node:path";
-import { Assembler, parseExpressionNode, isReferenceExpressionNode, NodeAssemblySnapshotProvider, createDebugMap, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceContentHash, linkSourceAssembly, sourceMappingFromLink, } from "@uttori/asm-disassembler/source-project";
+import { Assembler, parseExpressionNode, isReferenceExpressionNode, NodeAssemblySnapshotProvider, createDebugMap, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceContentHash, linkSourceAssembly, sourceMappingFromLink, } from "#disassembler/source-project";
 import { verifySnesAssetSymbolPlacements, } from "./asset-requirements.js";
 import { checkSnesSourceLayout, checkSnesPlacements, } from "./rom-layout/check.js";
 import { checkSnesCodeFlow } from "./rom-layout/code-flow.js";

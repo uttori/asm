@@ -1,5 +1,5 @@
 import { open, link, unlink, lstat } from "node:fs/promises";
-import { compressCaptureChunk, captureU64, captureScope, captureChunkRecords, decodeCaptureChunk, captureCrc32c, isInstructionCaptureScope, validateCaptureCapabilities, validateCapturePosition, validateCaptureMetadata, nativePosition, exportCaptureJson, } from "@uttori/asm-capture";
+import { compressCaptureChunk, captureU64, captureScope, captureChunkRecords, decodeCaptureChunk, captureCrc32c, isInstructionCaptureScope, validateCaptureCapabilities, validateCapturePosition, validateCaptureMetadata, nativePosition, exportCaptureJson, } from "#capture";
 import { CaptureContextRecorder } from "./capture-context.js";
 /** Yields briefly so native capture pumps can make progress between chunks. */
 const pause = () => new Promise((resolve) => setTimeout(resolve, 10));

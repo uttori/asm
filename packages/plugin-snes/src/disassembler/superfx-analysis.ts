@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource, type DecodedInstruction } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource, type DecodedInstruction } from "#core";
 import {
   analyzeStaticControlFlow,
   type AnalysisRecord,
@@ -12,7 +12,7 @@ import {
   type StaticInstruction,
   type StaticTargetOverride,
   type StaticAnalysisResult,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { SuperFxDecoder } from "../architectures/superfx-decoder.js";
 import {

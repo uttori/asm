@@ -29,5 +29,5 @@ export declare function cleanupAssetInterchange(directory: string, value: unknow
     applied: boolean;
 }>;
 /** Recovery uses the journal's exact before/after bytes and rejects unknown external replacements. */
-export declare function recoverAssetInterchange(directory: string, direction: "before" | "after", host?: Pick<AssetSourceHost, "beforePublish" | "completed">, signal?: AbortSignal): Promise<import("@uttori/asm-disassembler/source-project").SourceFileTransaction | undefined>;
+export declare function recoverAssetInterchange(directory: string, direction: "before" | "after", host?: Pick<AssetSourceHost, "beforePublish" | "completed">, signal?: AbortSignal): Promise<import("#disassembler/source-project").SourceFileTransaction | undefined>;
 //# sourceMappingURL=maintenance.d.ts.map

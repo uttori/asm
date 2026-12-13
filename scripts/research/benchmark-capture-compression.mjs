@@ -15,7 +15,7 @@ import { relative } from "node:path";
 import { performance } from "node:perf_hooks";
 import * as zlib from "node:zlib";
 
-import { readCaptureFileHeader, captureCrc32c, decodeCaptureChunk } from "@uttori/asm-capture";
+import { readCaptureFileHeader, captureCrc32c, decodeCaptureChunk } from "#capture";
 
 /** @type {{chunks: number, repeats: number, output: string | undefined}} */
 const options = { chunks: 128, repeats: 3, output: undefined };
@@ -68,7 +68,7 @@ function readAt(fd, length, offset) {
  * CRC and semantic record validation are performed separately for selected chunks only.
  * @param {number} fd Caller-owned descriptor.
  * @param {number} size Initial archive size in bytes.
- * @param {import('@uttori/asm-capture').CaptureFileHeader} header Validated session identity.
+ * @param {import('#capture').CaptureFileHeader} header Validated session identity.
  * @returns {{chunks: {offset: number, length: number, count: number}[], payloadBytes: number, events: string}} Positions and declared totals of checkpointed chunks.
  */
 function indexArchive(fd, size, header) {

@@ -1,6 +1,6 @@
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
-import { PluginError } from "@uttori/asm-core/plugin";
+import { PluginError } from "#core/plugin";
 /** Workspace project configuration filename discovered when no path is set. */
 export const PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
 const TOP_LEVEL_KEYS = new Set([

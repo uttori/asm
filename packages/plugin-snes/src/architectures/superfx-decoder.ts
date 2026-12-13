@@ -6,7 +6,7 @@ import type {
   DecodedOperand,
   DecodedReference,
   InstructionFlow,
-} from "@uttori/asm-core";
+} from "#core";
 
 import {
   superFxFusedSpecifications,

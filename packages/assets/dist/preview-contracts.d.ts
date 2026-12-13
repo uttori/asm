@@ -5,6 +5,8 @@ export interface AssetPreviewInput {
     readonly source: AssetInput;
     /** Named companion inputs resolved relative to the preview request. */
     readonly resources: Readonly<Record<string, AssetInput>>;
+    /** Validated-size PNG bytes for a composed preview of a native image asset. */
+    readonly previewImage?: Uint8Array;
     /** Registered preview format id selecting the adapter. */
     readonly format: string;
     /** Format-specific options validated by the host before conversion. */

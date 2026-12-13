@@ -1,10 +1,11 @@
-import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "@uttori/asm-assets/audio";
-import { readAssetPng } from "@uttori/asm-assets/image";
-import { rgbaNativePng, rgbaPreviewPng, samplePlotPng, waveformPreviewPng, } from "@uttori/asm-assets/preview";
-import { encodeInspectedFrameSegment, encodeInspectedFrameSegments, frameAtlasSegmentOrder, inspectFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { convertRoomAsset, parseRoomAsset, parseRoomPreview, renderRoomAsset, } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
-import { effectiveSomSourcePalette, normalizeSomSource, } from "@uttori/asm-assets/secret-of-mana/som-source";
-import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, spritePalettePreview, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
+import { createHash } from "node:crypto";
+import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "#assets/audio";
+import { readAssetPng } from "#assets/image";
+import { rgbaNativePng, rgbaPreviewPng, samplePlotPng, waveformPreviewPng } from "#assets/preview";
+import { encodeInspectedFrameSegment, encodeInspectedFrameSegments, frameAtlasSegmentOrder, inspectFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "#assets/secret-of-mana/som-frame-atlas";
+import { convertRoomAsset, parseRoomAsset, parseRoomPreview, renderRoomAsset, } from "#assets/secret-of-mana/som-room-assets";
+import { effectiveSomSourcePalette, normalizeSomSource } from "#assets/secret-of-mana/som-source";
+import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, spritePalettePreview, } from "#assets/secret-of-mana/som-sprite-palettes";
 import { convertBossImage, convertBrrWave, convertSomPacked3bpp, sliceBrrSegment, SOM_PACKED_3BPP_FORMAT, } from "./assembly.js";
 import { convertSomFont } from "./font.js";
 import { titleForestFormat } from "./title-forest.js";
@@ -119,7 +120,7 @@ function convertSomFramePreview(input) {
     };
 }
 /**
- * Preview one shared ROM palette with native 8×8 swatches and its exact encoded size.
+ * Preview one shared ROM palette with native 8x8 swatches and its exact encoded size.
  * @param input Catalogue source and selected address.
  * @returns BGR555 metadata and a magnifiable swatch PNG.
  */
@@ -187,9 +188,17 @@ function convertSomRoomPreview(input) {
     if (resource.mediaType !== "application/json") {
         throw new Error("Room preview resource must be JSON.");
     }
-    const preview = renderRoomAsset(room, parseRoomPreview(resource.bytes), {
-        layer: input.options.layer,
+    const parsed = parseRoomPreview(resource.bytes, {
+        readTilesets(path) {
+            const shared = Object.hasOwn(input.resources, path) ? input.resources[path] : undefined;
+            if (shared && shared.mediaType !== "application/json") {
+                throw new Error(`Shared room tilesets '${path}' must be JSON.`);
+            }
+            return shared?.bytes;
+        },
+        hashTilesets: (json) => createHash("sha256").update(json).digest("hex"),
     });
+    const preview = renderRoomAsset(room, parsed, { layer: input.options.layer });
     return {
         kind: "image",
         sourceBytes: input.source.bytes.length,
@@ -281,15 +290,15 @@ function convertSourceImagePreview(input) {
         converted = convertPackedWorldTiles(input.source, input.options);
     }
     const selected = input.output ?? converted.primaryOutput;
-    const output = Object.entries(converted.outputs).find(([id]) => id === selected)?.[1];
-    if (!output)
+    if (!Object.hasOwn(converted.outputs, selected)) {
         throw new Error(`Asset format '${input.format}' has no output '${selected}'.`);
+    }
     const { rgba, width, height } = readAssetPng(input.source.bytes).toRGBA({ copy: false });
     return {
         kind: "image",
         format: input.format,
         sourceBytes: input.source.bytes.length,
-        encodedBytes: output.bytes.length,
+        encodedBytes: converted.outputs[selected].bytes.length,
         output: selected,
         metadata: { width, height },
         thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),

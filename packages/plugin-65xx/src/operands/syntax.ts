@@ -5,8 +5,8 @@ import {
   type OperandScalar,
   type ParsedInstructionOperands,
   type ParsedOperand,
-} from "@uttori/asm-core";
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+} from "#core";
+import { parseInstructionOperands } from "#core/plugin";
 
 /** Syntax-time policy for width inference. No instruction execution interprets source spelling. */
 export interface ExpansionPlan {

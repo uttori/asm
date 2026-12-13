@@ -1,8 +1,6 @@
 # Contributing to Uttori ASM
 
-Thanks for improving Uttori ASM. This guide is the starting point for contributors who are new to TypeScript or emulator tooling and for maintainers changing the project format, analysis engine, debugger, or whatever else.
-
-Read this file once from top to bottom before making a structural change. Then use the links in the area-specific table rather than trying to infer ownership from directory names.
+This guide covers the development environment, module boundaries, tests and release checks.
 
 ## Start Here
 
@@ -32,11 +30,43 @@ npm run verify
 npm run pack:check
 ```
 
-The complete gate map, including fixtures and the Extension Host smoke, is in [testing and release gates](TESTING.md).
+Tests that invoke Git run locally. CI skips these tests, including Git source workflows in the
+CLI archive and VS Code smoke tests. The [release workflow](.github/workflows/release-candidate.yml)
+also verifies redistributable fixtures and the installed VS Code extension on macOS, Linux and Windows.
+
+## npm release
+
+The private root package owns the dependency graph and sets the `uttori-asm` CLI version.
+The editor keeps its own VSIX manifest and version.
+Plugin IDs in project files and the plugin API version are independent of the CLI version.
+
+From a clean checkout with Node.js 26 or newer, run the following. Substitute the version from
+`package.json` when it changes.
+
+```sh
+npm ci
+npm run verify
+npm run pack:check
+npm login
+npm whoami
+npm publish --dry-run --ignore-scripts ./release/uttori-asm-1.0.0.tgz
+npm publish ./release/uttori-asm-1.0.0.tgz --access public --ignore-scripts
+```
+
+For a standalone archive check, run `npm run make-types` first. The check builds the CLI,
+validates its receipt, stages only the executable, notices, license, README, two schemas and
+generated manifest, then packs once. It installs the result offline outside the repository
+with no sibling dependencies. Separate internal tests cover private imports, browser support,
+types and plugin contracts.
+
+Use the archive path and SHA-512 integrity printed by the **successful** check. An older archive
+can remain after a failed run. Do not pack or publish the checkout or an internal directory. Confirm
+the npm account, name and version before an authorized release and publish that exact tested file.
+The [editor](packages/vscode-extension/README.md) and native ares runtime ship separately.
 
 ## Choose the right starting document
 
-| If you are changing…                                               | Read first                                                                           | Primary implementation                                           |
+| If you are changing...                                             | Read first                                                                           | Primary implementation                                           |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | parser, expressions, symbols, macros, assembly stages, diagnostics | [root README](README.md)                                                             | `packages/core/src/`                                             |
 | plugin contracts or a new target                                   | [plugin-author example](packages/plugin-author/README.md)                            | `packages/core/src/plugin/`, then a plugin package               |
@@ -51,7 +81,7 @@ The complete gate map, including fixtures and the Extension Host smoke, is in [t
 | VS Code commands, trees, annotations, launch settings              | [extension reference](packages/vscode-extension/README.md)                           | `packages/vscode-extension/src/`                                 |
 | performance-sensitive analysis/persistence                         | [performance guide](packages/disassembler/PERFORMANCE.md)                            | relevant implementation plus `scripts/benchmark-disassembler.ts` |
 
-The implementation, public package documentation, and executable validation gates are the source of
+The implementation, module documentation, and executable validation gates are the source of
 truth. Update all three together when capability status or validation evidence changes, and keep
 unproven claims explicit.
 
@@ -64,7 +94,7 @@ Uttori ASM has strict ownership boundaries:
   reversible edits, never SNES address translation.
 - Target plugins own instruction specifications, mapper behavior, target state, importers, and native
   source rendering.
-- Hosts—the CLI, language server, and VS Code extension—compose plugins and user interaction.
+- Hosts-the CLI, language server, and VS Code extension-compose plugins and user interaction.
 - The debug adapter owns the emulator-neutral contract and DAP translation.
 - Sidecars contain emulator-specific translation. Emulator code and GPL runtime artifacts do not
   enter the MIT packages.
@@ -103,22 +133,24 @@ The deeper dependency and data-flow description is in
 6. Run the repository and package gates appropriate to the risk.
 7. Update the relevant package documentation when user-facing behavior changes.
 
-Do not change package versions while the project remains unreleased unless the release owner asks
-for a version change. Dependency additions still require a reviewed `package-lock.json` update.
-
-The worktree may contain unrelated work. Do not reset, delete, reformat, or regenerate files outside
-your change merely to make `git status` shorter.
+Include `package-lock.json` with dependency changes. Version changes belong in release pull requests.
 
 ## TypeScript and documentation expectations
 
-Public npm exports resolve to compiled ESM in `dist/`. The explicit `uttori-source` condition selects
+Private `#` imports in the root [package.json](package.json) select built JavaScript by default. The explicit `uttori-source` condition selects
 TypeScript source for repository development. Root scripts, AVA workers, source subprocesses, and
 esbuild use that condition. Direct development commands should include `--conditions=uttori-source`
 alongside `--import=tsx`. Consumer verification deliberately enables neither. Keep this distinction
 so tests cannot pass against stale output or mask an installed-package resolution error.
 
+Add private entry points to the root `imports` map. Keep ownership rules in
+[the module boundary tests](tests/project/module-ownership.test.ts). The VS Code manifest
+creates a separate Node package scope. The editor, its tests and related tooling resolve the same
+source files through [TypeScript path mappings](tsconfig.editor-paths.json). Check any new entry
+point used there with `npm run vscode:typecheck` and `npm run vscode:build`.
+
 When changing SNES analysis or source generation, rebuild every host you are verifying:
-`npm run make-types --workspace @uttori/asm-plugin-snes`, `npm run cli:build`, and
+`npm run make-types`, `npm run cli:build`, and
 `npm run vscode:build`. The editor forks its own bundled maintenance worker; a rebuilt CLI
 does not update that worker. Exercise import, reanalysis, export, and verification through
 `packages/vscode-extension/tests/source/process-client.test.ts` as well as plugin tests.
@@ -137,35 +169,20 @@ that editor's own API declarations and checks SQLite in the real Extension Host.
 - Reject unsupported versions and malformed identities. Never silently coerce a newer schema.
 - Use half-open ranges (`start` inclusive, `end` exclusive).
 - Preserve stable ids and deterministic ordering. Avoid routine timestamps in mergeable artifacts.
-- Add or update concise, meaningful JSDoc for public APIs and for types, interfaces, type aliases,
-  fields, and internal algorithms with non-obvious semantics. Explain relevant units, defaults,
-  valid ranges, ownership, lifecycle, side effects, failure behavior, or invariants. Avoid
-  restating obvious names or signatures and adding boilerplate tags without useful information.
+- Document units, valid ranges, ownership, defaults and failure modes when a signature leaves them unclear.
 - `npm run lint` enforces JSDoc coverage in `packages/*/src`: every top-level declaration, public
   or protected class member, and direct field of an exported interface or object type needs a
   description. Private members and fields of internal types are exempt. In TypeScript files, tags
   carry no `{Type}` (the signature owns it), multi-line blocks start their text on the line after
   `/**`, and parameters read `@param name Description`.
-- Add short inline comments immediately before complex branches and non-obvious logic. Explain
-  why the path exists, which invariant it protects, or why ordering matters, especially around
-  validation, fallbacks, state transitions, cancellation/recovery, and compatibility behavior.
-  Keep explanations close to the code, usually one or two sentences. Do not narrate each statement.
-- Any performance or allocation optimization must have an adjacent inline invariant comment and
-  thorough JSDoc where applicable. Explain its complexity, ordering, allocation, determinism, and
-  validation constraints so a locally attractive rewrite cannot reintroduce the original problem.
-- Comments should explain why a constraint exists. Tests should show the externally observable
-  contract. Update or remove stale comments when behavior changes. Tests and final summaries do
-  not replace explanations in the source.
-- Do not write nested ternaries, including within template interpolations. Use named intermediate
-  values, explicit if/else branches, or a small helper to make the decision readable.
+- Explain ordering, fallback and allocation constraints next to the code that relies on them.
+- Use explicit branches or named intermediate values for decisions with multiple conditions.
 - Do not spread input-sized collections into function arguments (`push`, `unshift`, `splice`,
   `Math.min`/`Math.max`, or similar calls). Fitting in memory does not avoid the engine's argument
   limit. Append iteratively, use numeric folds, or use a stack that preserves processing order.
   Array/object spread is unaffected. Call spread is acceptable when a small bound is enforced
   before the call. Test large-input regressions in a normal Node child because AVA workers have
   a larger native stack and can hide this failure.
-- Before finishing, review changed code for missing explanations, misleading or redundant
-  comments, and nested ternaries. Apply these expectations to all new or substantively modified code.
 - Run `npm run fmt` to format owned files. If a new path is not covered by the root scripts, add it to
   the appropriate formatting, lint, and TypeScript scope.
 
@@ -190,10 +207,7 @@ unreached, conflicting, or unsupported bytes must remain visible and round-trip 
 ## Repository scripts
 
 Keep `scripts/` for maintained build, CI, release, fixture-regeneration, and validation tooling.
-One-off benchmarks, profiling experiments, private-project migrations, and obsolete runners belong
-in the gitignored `Local Only/scripts/` directory. Local tools are not available in fresh clones and
-must not be imported by tracked code or required by package commands, tests, or CI. Preserve their
-inputs and adjust relative imports when moving them; run local tools from the repository root.
+Tracked code, package commands and CI must work with only the files available in a fresh clone.
 
 The supported benchmark entry points are `npm run benchmark`, `npm run benchmark:disassembler`, and
 `npm run benchmark:lsp-indexing`. Forward flags after `--` instead of adding package aliases for each
@@ -206,22 +220,19 @@ npm run benchmark:disassembler -- --fast --fixture synthetic-512k --operation so
 npm run benchmark:lsp-indexing -- --fast
 ```
 
-Retain shared benchmark reports, goldens, and budget evaluation helpers with their maintained
-runners. Use `scripts/derive-disassembler-budgets.ts` directly with an explicitly reviewed input
-report and output policy; baseline paths and host-specific flags belong in the performance guide.
-Historical research under `docs/performance/` may describe archived local tools. Those commands
-require the local archive and are not portable repository checks.
+The [performance guide](packages/disassembler/PERFORMANCE.md) explains how to derive and
+compare host-specific budgets from a local benchmark report.
 
 ## Tests
 
-AVA is the test runner. A focused test is the fastest development loop:
+The test runner is AVA.
 
 Put package behavior tests in `packages/<package>/tests/`, following `src/` paths where practical.
 Keep repository structure checks in `tests/project/`, cross-package scenarios in `tests/integration/`,
 and script tests in `tests/scripts/`. Shared test harnesses belong in `tests/helpers/`.
 
 ```sh
-npx ava packages/disassembler/tests/project-store.test.ts
+npx ava packages/disassembler/tests/project/project-store.test.ts
 npx ava packages/plugin-snes/tests/65816-decoder.test.ts
 npx ava tests/project/vscode-extension/debugger.test.ts
 ```
@@ -274,7 +285,7 @@ pointer, not the authority for recovery or conflict detection.
 
 ### Add an analysis rule
 
-1. Put generic traversal behavior in `@uttori/asm-disassembler`. Put processor semantics in the
+1. Put generic traversal behavior in `#disassembler`. Put processor semantics in the
    target plugin adapter.
 2. State the evidence required to accept a boundary or target.
 3. Stop or emit an explicit conflict/unresolved result when that evidence is absent.
@@ -357,12 +368,10 @@ The following never belong in a commit, npm tarball, VSIX, test snapshot, benchm
 - commercial ROM bytes or extracted copyrighted assets.
 - files from `Local Only/`.
 - session tokens, private runtime manifests, or machine-specific credentials.
-- generated analysis/source trees derived from a private ROM. Or
+- generated analysis and source trees derived from a private ROM.
 - emulator binaries/libraries unless an explicit distribution review and allow-listed manifest
   authorizes them.
 
-`Local Only/Secret of Mana (USA).sfc` is intentionally authorized only for local testing. Its
-byte-identical gate validates the conservative rebuild path, not perfect Diz semantic equivalence.
 See [External fixtures](fixtures/external/README.md) for redistributable and ROM-backed setup.
 
 If a test does not need real game content, create the smallest synthetic byte array or use the
@@ -370,29 +379,14 @@ redistributable dummy ROM.
 
 ## Updating documentation
 
-Change documentation in the same pull request when behavior, a command, a file format, a capability,
-or a validation claim changes. Use this ownership order:
+Document commands, formats and supported behavior in the relevant README or guide.
+Describe system boundaries in `packages/disassembler/ARCHITECTURE.md`. Use the
+[release workflow](.github/workflows/release-candidate.yml) for CI commands and fixtures.
 
-- Package READMEs and guides document installation, commands, and public behavior.
-- `packages/disassembler/ARCHITECTURE.md`: system boundaries and invariants.
-- `TESTING.md`: commands, CI, fixtures, and release evidence.
-- ADR: a durable decision with alternatives and consequences.
-
-Run `npm run docs:check` after public documentation changes.
-
-## Pull-request checklist
-
-- [ ] The change lives in the package that owns the behavior.
-- [ ] Public input is validated from `unknown`, bounded, and version checked.
-- [ ] Unknown/conflicting evidence remains explicit and no mapper/instruction boundary is guessed.
-- [ ] Stable ids, canonical ordering, and merge-friendly project output are preserved.
-- [ ] Focused success, failure, truncation, and identity-mismatch tests pass.
-- [ ] Performance changes include explanatory JSDoc/inline invariants and benchmark evidence.
-- [ ] `npm run verify`, `npm run pack:check`, and relevant fixture/smoke gates pass.
-- [ ] Public declarations and bundles were regenerated by their scripts, not hand-edited.
-- [ ] Package/VSIX contents contain no ROM, local-only, GPL, emulator, or secret material.
-- [ ] User docs record the result without overclaiming.
-- [ ] Package versions are unchanged unless a release change was explicitly requested.
+Keep project plans, implementation checklists and run logs out of published documentation.
+Examples should work from a fresh checkout. Describe optional inputs explicitly and let
+readers supply their paths. Local links must resolve to tracked files or directories
+in this repository. Run `npm run docs:check` to verify links and heading anchors.
 
 ## Troubleshooting
 

@@ -1,4 +1,4 @@
-import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "@uttori/asm-core";
+import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "#core";
 /** State that changes how SPC700 direct-page operands resolve. */
 export interface Spc700DecodeState {
     /** Direct-page base selected by PSW.P: normally `$0000`, `$0100`, or unknown. */

@@ -1,9 +1,5 @@
-import {
-  executeAssetSourceOperation,
-  executeAssetOperation,
-} from "@uttori/asm-game-secret-of-mana/workflows";
-import { type AssetOperation } from "@uttori/asm-workflows/asset-interchange";
-import { type AssetSourceOperation } from "@uttori/asm-workflows/asset-source";
+import type { AssetOperation } from "#workflows/asset-interchange";
+import type { AssetSourceOperation } from "#workflows/asset-source";
 
 /** Saved-document commands are distinct from source capture import; apply requires the exact reviewed plan ID. */
 export const assetUsage = `Usage:
@@ -163,6 +159,8 @@ export async function runAssetCli(argv: readonly string[]): Promise<number> {
     if (!operation) {
       console.log(assetUsage);
     } else {
+      const { executeAssetSourceOperation, executeAssetOperation } =
+        await import("#game-secret-of-mana/workflows");
       if (operation.action === "asset-convert") {
         const result = await executeAssetSourceOperation(operation);
         if (!result) {

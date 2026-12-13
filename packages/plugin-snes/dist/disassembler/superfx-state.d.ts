@@ -1,4 +1,4 @@
-import type { DecodedInstruction } from "@uttori/asm-core";
+import type { DecodedInstruction } from "#core";
 import type { SuperFxDecodeState } from "../architectures/superfx-decoder.js";
 import { type SuperFxAltState } from "../architectures/superfx-spec.js";
 /**

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { analyzeSnes65816 } from "@uttori/asm-plugin-snes/disassembler";
+import { analyzeSnes65816 } from "#plugin-snes/disassembler";
 
 import { validateAnalysisOwnership } from "../../../src/model/analysis-ownership.ts";
 import { RomImage } from "../../../src/model/rom-image.ts";
@@ -18,6 +18,10 @@ validateAnalysisOwnership(result.records);
 const nodes = result.records.filter((record) => record.kind === "cfg-node");
 assert.equal(nodes.length, count + 1);
 assert.ok(nodes.every((node) => node.evidencePath.length === 1 && node.functionEntry));
+// This straight-line NOP sequence never changes CPU state. Publishing two independent state
+// objects per instruction would multiply the retained graph on context-heavy projects.
+const initial = nodes[0].incomingState;
+assert.ok(nodes.every((node) => node.incomingState === initial && node.outgoingState === initial));
 const byId = new Map(nodes.map((node) => [node.id, node]));
 let tail = nodes.at(-1);
 let pathLength = 1;

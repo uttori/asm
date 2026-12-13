@@ -1,4 +1,4 @@
-import { HalfOpenIntervalIndex, } from "@uttori/asm-disassembler";
+import { HalfOpenIntervalIndex } from "#disassembler";
 import { SNES_FILE_ADDRESS_SPACE } from "./address-identities.js";
 const WIDTHS = {
     data8: 1,

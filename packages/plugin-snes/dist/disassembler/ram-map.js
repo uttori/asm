@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 /** Format identifier for a user-maintained SNES RAM map. */
 export const SNES_RAM_MAP_FORMAT = "uttori-asm-snes-ram-map";
 /** Current RAM-map schema version. */

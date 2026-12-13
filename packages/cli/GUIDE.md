@@ -5,7 +5,6 @@ ROM analysis, evidence import, and byte-verified source export. It composes the 
 core, project configuration loader, and architecture plugins.
 
 - [Assemble](#assemble), [options](#assemble-options), and [arguments and errors](#arguments-paths-and-errors)
-- [Programmatic use](#programmatic-use)
 - [SNES](#snes): defaults, analysis, runtime evidence, and source export
 - [Development](#development)
 
@@ -14,19 +13,18 @@ core, project configuration loader, and architecture plugins.
 Requires Node.js 26 or newer.
 
 ```sh
-npm install --save-dev @uttori/asm-cli
+npm install --save-dev uttori-asm
 npx uttori-asm --help
 ```
 
 Use `npx` for a local installation. The unprefixed `uttori-asm` commands below assume the executable is on PATH (for example, inside an npm script or after a global installation):
 
 ```sh
-npx --package @uttori/asm-cli uttori-asm main.asm output.bin
 npx uttori-asm main.asm output.bin
 uttori-asm main.asm output.bin
 ```
 
-Inside this repository, the root command delegates to this workspace:
+To run the CLI from source, use this command from the repository root.
 
 ```sh
 npm run cli -- main.asm output.bin
@@ -40,7 +38,7 @@ npx uttori-asm patch.asm patched.bin --base-image original.bin
 npx uttori-asm main.asm output.bin --debug
 ```
 
-An omitted output path uses the target's extension. `--debug` also writes `<output>.debug.json`.
+An omitted output path uses the target's extension. `--debug` also writes `<output>.debug.json.gz`.
 `--base-image` preserves unwritten bytes. Target checksum finalization still applies.
 Assembly creates output directories and replaces the chosen output. Use a separate output path to preserve a base ROM.
 Binary and debug-map destinations must be distinct from each other and the source / config.
@@ -52,6 +50,9 @@ Use `--help` for the full command and option list.
 
 Project configuration takes precedence over host defaults. Command-line overrides take precedence
 over project configuration. A configuration file replaces the CLI's SNES default, so list its plugins.
+The CLI recognizes `snes`, `65xx` and
+`secret-of-mana` as bundled module IDs. It resolves other requests from the
+project or an explicit path. Only load plugins you trust.
 See [configuration and path resolution](https://github.com/uttori/asm/blob/master/packages/plugin-loader-node/CONFIGURATION.md) and the [SNES defaults](#default-behavior).
 
 Explicit `assemble-object`, `library`, `link`, and `build` commands produce relocatable objects,
@@ -66,7 +67,7 @@ libraries, and linked builds with JSON receipts; see the [linked build guide](..
 | `--target id`                      | Override the configured target                                                                                       |
 | `--architecture id`                | Override the initial architecture                                                                                    |
 | `--base-image path`                | Read and patch an existing binary image                                                                              |
-| `--debug`                          | Collect source metadata and write `<output>.debug.json`                                                              |
+| `--debug`                          | Collect source metadata and write `<output>.debug.json.gz`                                                           |
 | `--debug-map path`                 | Collect source metadata and write the debug map at `path`                                                            |
 | `--include-path path`              | Source or binary lookup directory, relative to the current directory. Repeatable. Replaces configured `includePaths` |
 | `--plugin-option plugin:key=value` | Override one option of a loaded plugin, named by module or plugin ID. Values are JSON-decoded when possible          |
@@ -121,39 +122,14 @@ entry source or selected config. An explicitly chosen base-image output can stil
 in place. Choose a separate output to retain it. Publication is atomic per file, not across both files
 if termination or a rename error occurs between them.
 
-The CLI installs no signal handlers and exposes no `AbortSignal` on `runCli`. Ctrl-C uses Node's
+The CLI installs no signal handlers. Ctrl-C uses Node's
 default termination behavior (commonly shell status 130 on POSIX). It does not promise graceful
-cleanup or a returned API status. Before publication, interruption preserves the old assembly
-artifacts. A staged temporary sibling may remain. Hosts needing
-cooperative cancellation should use the underlying project APIs.
-
-## Programmatic Use
-
-The package exports `parseCliArguments()`, `runCli()`, the `CliArguments` and `CliCommand` types, and the generated `usage` text:
-
-```ts
-import { runCli } from "@uttori/asm-cli";
-
-process.exitCode = await runCli(["main.asm", "output.bin"]);
-```
-
-`parseCliArguments(argv)` parses assembly and analysis tokens without file I/O or plugin loading and throws `Error` for invalid arguments.
-It does not parse the `source`, `asset`, or linked-build commands; `runCli` dispatches those directly.
-Paths remain unresolved, list fields and the outer plugin-option map are shallow-frozen.
-Required input / ROM presence is checked during execution so `--help` can stand alone.
-
-`runCli(argv = process.argv.slice(2))` uses the process working directory, filesystem, and console.
-It returns `0` or `1` and attempts session and plugin disposal before settling, including when cleanup itself fails.
-It neither calls `process.exit()` nor changes `process.exitCode`, the executable wrapper sets the status.
-Plugins are trusted in-process code.
-Serialize calls when changing the process working directory or intercepting console output.
-There is no graceful-cancellation API.
-
-Use `@uttori/asm-core` directly when the host needs structured results and owns file handling.
+cleanup. Before publication, interruption preserves the old assembly
+artifacts. A staged temporary sibling may remain.
 
 ## SNES
 
-The bundled `@uttori/asm-plugin-snes` provides the default assembly target. The CLI's standalone ROM analysis
+The bundled `snes` provides the default assembly target. The CLI's standalone ROM analysis
 and native instruction-trace import commands below currently operate on SNES projects. Git source
 commands support SNES and iNES ROMs; `source relocate` and `source expand` are SNES-only, and
 `source graphics` queries NES graphics evidence. Installing another architecture plugin changes
@@ -162,7 +138,7 @@ for mapper, instruction, and hardware details.
 
 ### Default Behavior
 
-When neither `uttori-asm.config.json` nor an explicit `--plugin` is present, the CLI activates the bundled `@uttori/asm-plugin-snes` package and selects its `snes.sfc` target. Core itself has no default target.
+When neither `uttori-asm.config.json` nor an explicit `--plugin` is present, the CLI activates the bundled `snes` plugin and selects its `snes.sfc` target. Core itself has no default target.
 
 If the output path is omitted, the selected target supplies its default extension:
 
@@ -348,14 +324,12 @@ Research files and capture evidence are never disposable caches.
 ## Development
 
 ```sh
-npm run typecheck --workspace @uttori/asm-cli
-npm run build --workspace @uttori/asm-cli
-npm run smoke --workspace @uttori/asm-cli
+npm run cli:typecheck
+npm run cli:build
+npm run cli:smoke
 ```
 
-The Node 26 executable is generated at `out/cli.mjs`. Compiled ESM and declarations are generated
-under `dist/`. Programmatic imports work in ordinary Node without a TypeScript loader. Packing the
-workspace rebuilds both forms through its `prepack` hook.
+The build writes the Node 26 executable to `packages/cli/out/cli.mjs`. The internal modules and declarations live under `packages/cli/dist/`. Only the executable is shipped as code. See the [npm release procedure](../../CONTRIBUTING.md#npm-release).
 
 Contributor setup, ownership, tests, and release expectations are in the repository [contributor guide](../../CONTRIBUTING.md).
 

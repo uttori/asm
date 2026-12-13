@@ -7,11 +7,11 @@ import { sourceExportFixture } from "./helpers/source-export-fixture.js";
 const hash = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
 
-// Golden identities cover every emitted file, including ambiguous contexts and research labels.
+// Golden identities cover every emitted file, including the plugin selection, ambiguous contexts and research labels.
 for (const [count, expected] of [
-  [1024, "db6e631c8e265539c38b4d3bb8ad41365ca791eafbb22390d731e6a446bb96d8"],
-  [2048, "5b2699b4d9b9abf2247ce4691809ca104884e5841266760431b3b793f517dc70"],
-  [4096, "e900746db0b444cb89277759739d2423a8a2831796d46cb2f2c2f1ddc48a1419"],
+  [1024, "7fe49e693b73c7a51f035f314b0dc6fd91d83b6c4fa359b971d967a06bcfd06c"],
+  [2048, "2cd8727c14b435a051ea5b68d25fda490abd9d6de498b5b3ce96c0e90870061b"],
+  [4096, "32de7d534fbf380532deb50959bea8b6d37029db2fe0c4d4ad7bc6c71e02daf8"],
 ] as const) {
   test(`indexed NES export preserves labels and conflicting contexts at ${count} candidates`, (t) => {
     const { rom, nodes, labels } = sourceExportFixture(count);

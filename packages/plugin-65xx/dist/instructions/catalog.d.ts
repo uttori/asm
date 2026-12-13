@@ -1,4 +1,4 @@
-import type { InstructionDescriptor } from "@uttori/asm-core";
+import type { InstructionDescriptor } from "#core";
 import type { InstructionForm } from "./schema.js";
 /**
  * Groups forms by mnemonic for editor tooling (hover, completion, signatures).

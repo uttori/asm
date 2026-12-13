@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 
-import { AddressToLineMapping } from "@uttori/asm-core";
-import { createDebugMap } from "@uttori/asm-core/debug-map";
 import * as vscode from "vscode";
+
+import { AddressToLineMapping } from "#core";
+import { createDebugMap } from "#core/debug-map";
 
 /** Prove F5 activates an idle extension and registers its adapter without opening assembly first. */
 export async function runColdDebugActivationSmoke(

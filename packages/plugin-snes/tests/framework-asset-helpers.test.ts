@@ -1,8 +1,14 @@
 import { promises as fs } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import {
+  decodeFrameworkRelativePointerTable,
+  decodeFrameworkSamplePointers,
+  deriveFrameworkAssetExtractionRanges,
+  deriveFrameworkSampleExtractionRanges,
+} from "#plugin-snes/disassembler";
+
 import { test } from "../../../tests/ava-helper.js";
-import { decodeFrameworkRelativePointerTable, decodeFrameworkSamplePointers, deriveFrameworkAssetExtractionRanges, deriveFrameworkSampleExtractionRanges } from "@uttori/asm-plugin-snes/disassembler";
 
 const fixtureFile = fileURLToPath(
   new URL("./fixtures/framework-asset-helpers.json", import.meta.url),

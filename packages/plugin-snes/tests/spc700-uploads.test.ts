@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { RomImage, type AnalysisProject, type ProjectRegion } from "@uttori/asm-disassembler";
+import { RomImage, type AnalysisProject, type ProjectRegion } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -195,7 +195,9 @@ test("a matching observed SPC site shares static coverage; different runtime PCs
   const { rom, project } = fixture();
   const { records, evidence: derived } = analyzeSpc700Uploads(rom, project.shards);
   const site = records.find((row) => row.kind === "cfg-node" && row.address === 0x200);
-  if (site?.kind !== "cfg-node") throw new Error("Missing SPC fixture entry");
+  if (site?.kind !== "cfg-node") {
+    throw new Error("Missing SPC fixture entry");
+  }
   const observed = {
     ...site,
     id: "runtime:code:spc700:fixture",

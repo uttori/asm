@@ -4,7 +4,7 @@ import type {
   InstructionDescriptor,
   InstructionFlow,
   InstructionStateEffect,
-} from "@uttori/asm-core";
+} from "#core";
 
 /** Processor flag consulted when an addressing mode depends on accumulator or index width. */
 export type Cpu65816WidthFlag = "m" | "x";

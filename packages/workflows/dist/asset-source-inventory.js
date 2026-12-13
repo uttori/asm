@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseSourceProject } from "@uttori/asm-disassembler/source-project";
+import { parseSourceProject } from "#disassembler/source-project";
 /** A current build proves only its consumed calls. Unassembled source files conservatively retain the old input. */
 export function assetSourceAssemblyInventory(root) {
     // Editor URIs and native Git may spell the same macOS temporary root with different symlink prefixes.

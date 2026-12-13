@@ -1,4 +1,4 @@
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+import { parseInstructionOperands } from "#core/plugin";
 import { expansionPlan, operandParts, operandScalarSyntax, } from "./operand-plans.js";
 /** Preserve leading-zero register aliases while rejecting values beyond the hardware register file. */
 function register(text) {

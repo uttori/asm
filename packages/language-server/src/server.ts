@@ -2,19 +2,9 @@
  * Assembly language-server entry point and LSP 3.18 request routing.
  * Importing this module creates the transport, registers handlers, and starts listening.
  */
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { crc32 } from "node:zlib";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { createDebugMap } from "@uttori/asm-core/debug-map";
-import { discoverSourceProject, parseSourceProject } from "@uttori/asm-disassembler/source-project";
-import {
-  discoverProjectConfigurationPath,
-  PROJECT_CONFIG_FILENAME,
-  validateProjectConfiguration,
-} from "@uttori/asm-plugin-loader-node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import {
   createConnection,
@@ -22,7 +12,9 @@ import {
   Diagnostic,
   DiagnosticSeverity,
   DidChangeConfigurationNotification,
+  LogMessageNotification,
   LSPErrorCodes,
+  MessageType,
   PositionEncodingKind,
   ProposedFeatures,
   Range,
@@ -34,19 +26,22 @@ import {
   type InitializeResult,
 } from "vscode-languageserver/node";
 
+import { discoverSourceProject, parseSourceProject } from "#disassembler/source-project";
+import {
+  discoverProjectConfigurationPath,
+  PROJECT_CONFIG_FILENAME,
+  validateProjectConfiguration,
+} from "#plugin-loader-node";
+
 import {
   AssetPreviewService,
   type AssetPreviewRequest,
   type AssetPreviewResponse,
 } from "./asset-preview-service.js";
-import {
-  commitBuildArtifactPair,
-  emptyOutputMessage,
-  formatElapsed,
-  resolveBuildEntry,
-} from "./build.js";
+import { runBuildWorker, type BuildResult } from "./build-worker-client.js";
+import { formatElapsed, resolveBuildEntry } from "./build.js";
 import { bundledProjectOptions } from "./bundled-plugins.js";
-import { OverlayFileProvider, type WorkspaceIndex } from "./core.js";
+import type { WorkspaceIndex } from "./core.js";
 import { IndexWorkerClient } from "./index-worker-client.js";
 import {
   ProjectEnvironmentController,
@@ -140,34 +135,6 @@ const defaultSettings: ServerSettings = {
   workspaceTrusted: false,
 };
 
-/** Custom asm.build response: successful artifact metadata, or a failure message. */
-type BuildResult = {
-  /** True only after a nonempty binary and its matching debug map have been committed. */
-  ok: boolean;
-  /** Absolute committed binary path, present on success. */
-  outputPath?: string;
-  /** Emitted byte count, retained alongside outputSize for build-command clients. */
-  bytes?: number;
-  /** Committed binary size in bytes, used with outputSha256 to identify the artifact. */
-  outputSize?: number;
-  /** SHA-256 hex digest of the exact emitted binary. */
-  outputSha256?: string;
-  /** Absolute path to the committed .debug.json sidecar. */
-  debugMapPath?: string;
-  /** Canonical debug-map fingerprint used to detect mismatched debugger metadata. */
-  debugMapFingerprint?: string;
-  /** Resolved target ID recorded in the debug map. */
-  target?: string;
-  /** Resolved architecture used for assembly. */
-  architecture?: string;
-  /** Whether binary contents differed from disk before the commit, including an absent file. */
-  outputChanged?: boolean;
-  /** Whether sidecar contents differed from disk before the commit, including an absent file. */
-  debugMapChanged?: boolean;
-  /** Human-readable failure reason when ok is false; failures are also written to the LSP log. */
-  message?: string;
-};
-
 /** Latest requested settings, including a rejected configuration while the prior index stays live. */
 let settings: ServerSettings = defaultSettings;
 /** Editor overrides kept separate so rereading config files can replace their previous defaults. */
@@ -207,7 +174,7 @@ let configurationDiagnostic:
       message: string;
     }
   | undefined;
-/** Serializes async plugin replacement; each queued task absorbs its reported failure. */
+/** Serializes plugin environment replacements; each task absorbs its reported failure. */
 let configurationQueue = Promise.resolve();
 
 /**
@@ -728,19 +695,18 @@ function resolveOptionalBuildPath(
 }
 
 /**
- * Synchronously assembles the selected project entry with current editor overlays and commits
- * its binary/debug-map pair. The caller must await configurationQueue before invoking it.
- * Logs progress, disposes the build session, and returns failures as data rather than throwing.
+ * Assembles the selected entry with the current editor overlays and publishes the artifact pair.
+ * The worker receives the selected plugin configuration and editor buffers as one snapshot.
  * @param requestedFile Active editor path; configured entry points take precedence.
  * @param output Binary destination overriding settings; omitted to use settings/target defaults.
  * @param baseImage Base binary overriding settings; omitted to use the configured base image.
  * @returns Committed artifact metadata, or a logged failure with a user-facing message.
  */
-function buildBinary(
+async function buildBinary(
   requestedFile: string | undefined,
   output?: string,
   baseImage?: string,
-): BuildResult {
+): Promise<BuildResult> {
   const startedAt = Date.now();
   const log = connection.console;
   try {
@@ -749,9 +715,12 @@ function buildBinary(
         "Native manifest builds run through the editor build worker or uttori-asm build. Absolute LSP assembly cannot build this manifest.",
       );
     }
+    if (configurationRejected) {
+      throw new Error(configurationDiagnostic?.message ?? "Assembly project configuration failed.");
+    }
     const resolved = resolveBuildEntry(requestedFile, settings.entryPoints, workspaceRoot());
     const file = resolved.file;
-    log.info("Build Binary starting");
+    log.info(`Build Binary starting in ${workspaceRoot()}`);
     log.info(`  requested: ${requestedFile ?? "(none)"}`);
     log.info(`  assembling: ${file}`);
     log.info(`  reason: ${resolved.reason}`);
@@ -768,106 +737,30 @@ function buildBinary(
     log.info(`  buildOutput setting: ${output ?? settings.buildOutput ?? "(default extension)"}`);
     log.info(`  baseImage setting: ${baseImage ?? settings.baseImage ?? "(none)"}`);
 
-    if (!fs.existsSync(file)) {
+    const overlays = currentOverlays();
+    if (!overlays.has(file) && !fs.existsSync(file)) {
       const message = `Entry file does not exist: ${file}`;
       log.error(message);
       return { ok: false, message };
     }
 
-    const provider = new OverlayFileProvider(currentOverlays());
-    const baseImagePath = resolveOptionalBuildPath(baseImage ?? settings.baseImage, file);
-    if (baseImagePath) {
-      log.info(`  base image path: ${baseImagePath}`);
-      if (!fs.existsSync(baseImagePath)) {
-        const message = `Base image does not exist: ${baseImagePath}`;
-        log.error(message);
-        return { ok: false, message };
-      }
-    }
-    const assembler = environmentController.createAssembler({
-      ...(baseImagePath ? { baseImage: new Uint8Array(fs.readFileSync(baseImagePath)) } : {}),
-      fileProvider: provider,
-      collectSourceMetadata: true,
-    });
-    try {
-      const includePaths = [
-        ...new Set([path.dirname(file), ...environmentController.current.loaded.includePaths]),
-      ];
-      log.info(`  assembler includePaths: ${includePaths.join(", ")}`);
-      assembler.setIncludePaths(includePaths);
-      assembler.setCurrentFile(file);
-      const source = provider.readTextFile(file);
-      log.info(
-        `  source: ${source.length} chars from ${provider.overlay.has(file) ? "editor buffer" : "disk"}`,
-      );
-      const programStarted = Date.now();
-      const program = assembler.buildProgramModel(source, file, 0);
-      log.info(`  program model: ${program.nodes.length} nodes (${formatElapsed(programStarted)})`);
-      const assembleStarted = Date.now();
-      assembler.assembleProgram(program);
-      log.info(`  assembleProgram finished (${formatElapsed(assembleStarted)})`);
-      const bytes = assembler.getBinaryOutput();
-      log.info(`  emitted ${bytes.length} bytes (output buffer ${assembler.outputBytes.length})`);
-      if (bytes.length === 0) {
-        const message = emptyOutputMessage(file, resolved.usedEntryPoint);
-        log.error(message);
-        return { ok: false, message };
-      }
-      const outputPath =
-        resolveOptionalBuildPath(output ?? settings.buildOutput, file) ?? defaultOutputPath(file);
-      const { loaded } = environmentController.current;
-      // AddressToLineMapping records disk identities by default. Editor builds may use unsaved
-      // overlays, so replace those identities with the exact bytes the assembler consumed.
-      if (loaded.configuration.configFile) {
-        provider.readFiles.add(loaded.configuration.configFile);
-      }
-      // Definition-only includes and incbin inputs can change emitted bytes without owning ranges.
-      // Include them in the fingerprinted snapshot so editor facts cannot outlive their dependencies.
-      for (const dependency of provider.readFiles) {
-        assembler.addressToLineMapping.getFileIndex(dependency);
-      }
-      if (baseImagePath) {
-        assembler.addressToLineMapping.getFileIndex(baseImagePath);
-      }
-      assembler.addressToLineMapping.fileList = assembler.addressToLineMapping.fileList.map(
-        (entry) => {
-          const sourceBytes = provider.readFile(entry.name);
-          return {
-            name: entry.name,
-            size: sourceBytes.length,
-            crc: crc32(sourceBytes),
-            sha256: createHash("sha256").update(sourceBytes).digest("hex"),
-          };
-        },
-      );
-      const debugMap = createDebugMap({
-        target: loaded.target,
-        output: bytes,
-        mapping: assembler.addressToLineMapping,
+    const result = await runBuildWorker(
+      {
+        file,
+        usedEntryPoint: resolved.usedEntryPoint,
+        outputPath:
+          resolveOptionalBuildPath(output ?? settings.buildOutput, file) ?? defaultOutputPath(file),
+        baseImagePath: resolveOptionalBuildPath(baseImage ?? settings.baseImage, file),
         sourceRoot: workspaceRoot(),
-      });
-      const committed = commitBuildArtifactPair(outputPath, bytes, canonicalJson(debugMap));
-      log.info(`  writing ${bytes.length} bytes → ${committed.outputPath}`);
-      log.info(`  debug map → ${committed.debugMapPath}`);
-      log.info(
-        `Build Binary succeeded in ${formatElapsed(startedAt)}: ${bytes.length} bytes → ${committed.outputPath}`,
-      );
-      return {
-        ok: true,
-        outputPath: committed.outputPath,
-        bytes: bytes.length,
-        outputSize: bytes.length,
-        outputSha256: debugMap.output.sha256,
-        debugMapPath: committed.debugMapPath,
-        debugMapFingerprint: debugMap.fingerprint.value,
-        target: debugMap.target,
-        architecture: loaded.architecture,
-        outputChanged: committed.outputChanged,
-        debugMapChanged: committed.debugMapChanged,
-      };
-    } finally {
-      assembler.dispose();
-    }
+        overlays,
+        configuration: environmentController.current.loaded.configuration,
+      },
+      log,
+    );
+    log.info(
+      `Build Binary succeeded in ${formatElapsed(startedAt)}: ${result.bytes} bytes → ${result.outputPath}`,
+    );
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log.error(`Build Binary failed in ${formatElapsed(startedAt)}: ${message}`);
@@ -900,21 +793,41 @@ function argumentPath(value: string | undefined): string | undefined {
   return value.startsWith("file:") ? uriToPath(value) : value;
 }
 
-connection.onExecuteCommand(async (params) => {
+/** Announce queued builds even when project configuration is still loading. */
+function logBuildStage(message: string): Promise<void> {
+  return connection.sendNotification(LogMessageNotification.type, {
+    type: MessageType.Info,
+    message,
+  });
+}
+
+let activeBuild: Promise<BuildResult> | undefined;
+
+connection.onExecuteCommand((params) => {
   if (params.command !== "asm.build") {
     return undefined;
   }
-  await configurationQueue;
+  if (activeBuild) {
+    return { ok: false, message: "A binary build is already running for this workspace." };
+  }
   const args = executeCommandArguments(params);
   const argument = (argumentIndex: number): string | undefined => {
     const value = args[argumentIndex];
     return typeof value === "string" ? value : undefined;
   };
-  return buildBinary(
-    argumentPath(argument(0)),
-    argumentPath(argument(1)),
-    argumentPath(argument(2)),
-  );
+  const pendingConfiguration = configurationQueue;
+  activeBuild = (async () => {
+    await logBuildStage(`Waiting for build configuration in ${workspaceRoot()}.`);
+    await pendingConfiguration;
+    return buildBinary(
+      argumentPath(argument(0)),
+      argumentPath(argument(1)),
+      argumentPath(argument(2)),
+    );
+  })().finally(() => {
+    activeBuild = undefined;
+  });
+  return activeBuild;
 });
 
 connection.onRequest("asm/projectMetadata", async () => {
@@ -1206,13 +1119,15 @@ connection.onRenameRequest(async (params, token) => {
 connection.languages.semanticTokens.on((params) =>
   semanticTokensFor(requireIndex(), uriToPath(params.textDocument.uri)),
 );
-connection.onShutdown(() => {
+connection.onShutdown(async () => {
   if (reindexTimer) {
     clearTimeout(reindexTimer);
   }
   reindexWorker.dispose();
   configurationIndexer.dispose();
-  return environmentController.dispose();
+  await configurationQueue;
+  await activeBuild;
+  await environmentController.dispose();
 });
 
 documents.listen(connection);

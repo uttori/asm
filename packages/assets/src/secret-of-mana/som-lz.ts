@@ -124,7 +124,10 @@ export function compressSomLzWithTokens(source: Uint8Array, plan: Uint8Array): U
   assert(mode < DISTANCE_MASKS.length, "Invalid LZ token plan mode.");
   const mask = DISTANCE_MASKS[mode];
   const size = (plan[2] << 8) | plan[3];
-  assert(source.length === size, "Edited LZ data must fit its original decoded allocation exactly.");
+  assert(
+    source.length === size,
+    "Edited LZ data must fit its original decoded allocation exactly.",
+  );
   let matches = true;
   const output = new Uint8Array(plan.length + size);
   output.set(plan.subarray(0, LZ_HEADER_BYTES));

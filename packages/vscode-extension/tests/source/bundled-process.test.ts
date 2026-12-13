@@ -3,10 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sourceExportSha256 } from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
+import { sourceExportSha256 } from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../../tests/ava-helper.js";
 import { SourceProcessClient } from "../../src/source/process-client.js";
 import {
   readGenerationCommit,

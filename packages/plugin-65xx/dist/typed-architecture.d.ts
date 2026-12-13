@@ -1,4 +1,4 @@
-import type { InstructionResolutionFrame, TypedArchitectureEncoder, TypedEncoderContext } from "@uttori/asm-core";
+import type { InstructionResolutionFrame, TypedArchitectureEncoder, TypedEncoderContext } from "#core";
 import { type CpuDefinition, type InstructionForm } from "./instructions/schema.js";
 /** All shipped 65xx forms use this selector for both layout and emission. */
 export declare class TypedArch65xx implements TypedArchitectureEncoder {
@@ -10,7 +10,7 @@ export declare class TypedArch65xx implements TypedArchitectureEncoder {
     /** Assembly forms enabled for this CPU's feature set. */
     readonly forms: readonly InstructionForm[];
     /** Editor/LSP instruction catalog derived from `forms`. */
-    readonly catalog: import("@uttori/asm-core").InstructionDescriptor[];
+    readonly catalog: import("#core").InstructionDescriptor[];
     /** Lookup of enabled forms grouped by canonical mnemonic. */
     readonly formsByMnemonic: Map<string, readonly InstructionForm[]>;
     constructor(cpu: CpuDefinition);

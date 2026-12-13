@@ -43,18 +43,18 @@ code, and processor state can be undecidable from ROM bytes alone.
 
 The arrows show composition, not permission to leak lower-layer types upward.
 
-| Package/workspace                | Owns                                                                                                                                       | Must not own                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| `@uttori/asm-core`               | parsing, expressions, stages, symbols, diagnostics, plugin contracts, decoder-neutral types, debug maps                                    | SNES opcodes, mappers, project storage, emulator APIs    |
-| `@uttori/asm-disassembler`       | ROM identity, project schema/storage, transactions, generic analysis, evidence, coverage, call graph, asset declarations, export manifests | SNES mapping/opcodes, Diz fields, DAP, emulator commands |
-| `@uttori/asm-plugin-snes`        | 65816/SPC700/SuperFX specifications, state transfer, SNES mapping/detection, Diz import, native source rendering                           | VS Code UI, DAP, native process lifecycle                |
-| `@uttori/asm-plugin-65xx`        | other 65xx-family specifications and targets                                                                                               | SNES-specific behavior                                   |
-| `@uttori/asm-plugin-loader-node` | trusted Node plugin discovery and configuration                                                                                            | plugin semantics                                         |
-| `@uttori/asm-cli`                | command parsing and explicit workflow orchestration                                                                                        | duplicate analysis or mapper algorithms                  |
-| `@uttori/asm-debug-adapter`      | neutral backend, replay, conformance, framing, DAP translation                                                                             | emulator SDK/command types, project mutation             |
-| ares sidecar                     | native transport translation, runtime validation, child lifecycle                                                                          | DAP, VS Code models, project format                      |
-| language server                  | editor protocol and workspace analysis over the plugin environment                                                                         | independent opcode catalogs                              |
-| VS Code extension                | commands, views, trust policy, navigation, DAP host                                                                                        | analysis inference or emulator implementation            |
+| Module                | Owns                                                                                                                                       | Must not own                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `#core`               | parsing, expressions, stages, symbols, diagnostics, plugin contracts, decoder-neutral types, debug maps                                    | SNES opcodes, mappers, project storage, emulator APIs    |
+| `#disassembler`       | ROM identity, project schema/storage, transactions, generic analysis, evidence, coverage, call graph, asset declarations, export manifests | SNES mapping/opcodes, Diz fields, DAP, emulator commands |
+| `#plugin-snes`        | 65816/SPC700/SuperFX specifications, state transfer, SNES mapping/detection, Diz import, native source rendering                           | VS Code UI, DAP, native process lifecycle                |
+| `#plugin-65xx`        | other 65xx-family specifications and targets                                                                                               | SNES-specific behavior                                   |
+| `#plugin-loader-node` | trusted Node plugin discovery and configuration                                                                                            | plugin semantics                                         |
+| `#cli`                | command parsing and explicit workflow orchestration                                                                                        | duplicate analysis or mapper algorithms                  |
+| `#debug-adapter`      | neutral backend, replay, conformance, framing, DAP translation                                                                             | emulator SDK/command types, project mutation             |
+| ares sidecar          | native transport translation, runtime validation, child lifecycle                                                                          | DAP, VS Code models, project format                      |
+| language server       | editor protocol and workspace analysis over the plugin environment                                                                         | independent opcode catalogs                              |
+| VS Code extension     | commands, views, trust policy, navigation, DAP host                                                                                        | analysis inference or emulator implementation            |
 
 `npm run check:boundaries` checks critical dependency and forbidden-identifier rules. A boundary that
 needs target behavior receives an explicit target/plugin callback or descriptor.
@@ -176,7 +176,7 @@ Disposable caches and WAL have separate maintenance controls. See the
 
 ## Conservative static analysis
 
-The generic engine in `@uttori/asm-disassembler` owns a deterministic bounded worklist. A target
+The generic engine in `#disassembler` owns a deterministic bounded worklist. A target
 adapter supplies:
 
 - decode at a qualified address.
@@ -229,7 +229,7 @@ Malformed optional metadata becomes a diagnostic, not a reason to fabricate pres
 Asset interval annotations retain versioned declarations and optional compression capacity/bank
 policy. Known v1 native IDs resolve for analysis display without rewriting persisted data. The
 disassembler does not load converters, render previews, or reencode declared ROM ranges.
-`@uttori/asm-assets` owns standalone conversion and exact byte transforms; source assembly applies
+`#assets` owns standalone conversion and exact byte transforms; source assembly applies
 them only through declared plugin registrations. ROM export remains conservative and keeps original
 raw bytes until an explicit source recipe supplies a verified replacement.
 

@@ -1,18 +1,18 @@
 import { readFileSync } from "node:fs";
 
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { pngImporter, withImageEncoders } from "@uttori/asm-assets/image";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
+import { AssetRegistry, convertAsset } from "#assets";
+import { waveImporter, withAudioEncoder } from "#assets/audio";
+import { pngImporter, withImageEncoders } from "#assets/image";
+import { snesNativeEncoders } from "#assets/snes";
 import {
   Assembler as CoreAssembler,
   MemoryAssemblyFileProvider,
   PluginManager,
   definePlugin,
   PLUGIN_API_VERSION,
-} from "@uttori/asm-core";
-import { createDebugMap, validateDebugMap } from "@uttori/asm-core/debug-map";
-import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
+} from "#core";
+import { createDebugMap, validateDebugMap } from "#core/debug-map";
+import { encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Assembler, snesTestAssemblerOptions } from "../../../tests/test-assembler.js";
@@ -484,7 +484,7 @@ test("third-party lossless transforms install on the standard SNES target", asyn
       name: "Example assets",
       version: "1.0.0",
       apiVersion: PLUGIN_API_VERSION,
-      requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }],
+      requires: [{ pluginId: "uttori.snes", version: "1.0.0" }],
     },
     activate(context) {
       context.registerAssetTransform({
@@ -500,7 +500,7 @@ test("third-party lossless transforms install on the standard SNES target", asyn
   await manager.activatePlugins([{ plugin: snesPlugin }, { plugin: custom }]);
   const environment = manager.freeze();
   const provider = new MemoryAssemblyFileProvider({ "input.bin": Uint8Array.from([0, 1, 255]) });
-  const assembler = new (await import("@uttori/asm-core")).Assembler({
+  const assembler = new (await import("#core")).Assembler({
     environment,
     target: "snes.sfc",
     fileProvider: provider,
@@ -512,7 +512,7 @@ test("third-party lossless transforms install on the standard SNES target", asyn
   t.deepEqual(assembler.getBinaryOutput().subarray(0, 3), Uint8Array.from([255, 254, 0]));
   t.is(assembler.symbolScope.getLabelValue("End", false), 0x808003);
   t.is(environment.getAssetTransform("xor", "snes.sfc")?.id, "example.xor");
-  const chain = new (await import("@uttori/asm-core")).Assembler({
+  const chain = new (await import("#core")).Assembler({
     environment,
     target: "snes.sfc",
     fileProvider: provider,
@@ -522,7 +522,7 @@ test("third-party lossless transforms install on the standard SNES target", asyn
     "main.asm",
   );
   t.deepEqual(chain.getBinaryOutput().subarray(0, 3), Uint8Array.from([0, 1, 255]));
-  const oversized = new (await import("@uttori/asm-core")).Assembler({
+  const oversized = new (await import("#core")).Assembler({
     environment,
     target: "snes.sfc",
     fileProvider: provider,
@@ -620,7 +620,7 @@ test("emission descriptors retain evaluated declarations and isolate mutating fo
       "palette.bin": Buffer.from([9]),
       "dictionary.bin": Buffer.from([10]),
     }),
-    assembler = new (await import("@uttori/asm-core")).Assembler({
+    assembler = new (await import("#core")).Assembler({
       environment: manager.freeze(),
       target: "snes.sfc",
       fileProvider: provider,
@@ -720,7 +720,7 @@ test("one conversion supplies multiple selected parts across passes and re-reads
     "input.bin": Uint8Array.from([1, 2]),
     "dict.bin": Uint8Array.from([3]),
   });
-  const assembler = new (await import("@uttori/asm-core")).Assembler({
+  const assembler = new (await import("#core")).Assembler({
     environment: manager.freeze(),
     target: "snes.sfc",
     fileProvider: provider,

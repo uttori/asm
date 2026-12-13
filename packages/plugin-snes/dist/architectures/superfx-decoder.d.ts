@@ -1,4 +1,4 @@
-import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "@uttori/asm-core";
+import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, DecodedInstruction } from "#core";
 import { type SuperFxAltState } from "./superfx-spec.js";
 /** Decode-time GSU selector state. Unknown fields produce explicit ambiguity. */
 export interface SuperFxDecodeState {

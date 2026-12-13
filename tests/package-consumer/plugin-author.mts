@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-import { Assembler, MemoryAssemblyFileProvider, Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { PluginManager } from "@uttori/asm-core/plugin";
+import { Assembler, MemoryAssemblyFileProvider, Uint8ArrayDecoderSource } from "#core";
+import { PluginManager } from "#core/plugin";
 
 import plugin from "./src/index.js";
 
@@ -61,5 +61,5 @@ for (const options of [{ byte: -1 }, { byte: 256 }, { byte: 1.5 }, { byte: "66" 
   }
 }
 console.log(
-  "Exact installed plugin-author example: assembly, repeated sessions, decoder errors, options, freeze and disposal passed.",
+  "Internal plugin-author example: assembly, repeated sessions, decoder errors, options, freeze and disposal passed.",
 );

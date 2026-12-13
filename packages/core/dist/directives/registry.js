@@ -88,7 +88,10 @@ export class DirectiveRegistry {
     registerImmutableTyped(keywords, parse, validate, execute) {
         const names = typeof keywords === "string" ? [keywords] : keywords;
         const codec = immutableSyntaxCodec("1", parse, validate);
-        this.registerSyntax(names, `core.directive.${names[0]}`, codec, (payload, command) => execute(codec.read(payload), command));
+        this.registerSyntax(names, `core.directive.${names[0]}`, codec, (payload, command) => {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- executeSyntax validates this exact frozen payload with the codec's guard.
+            execute(payload, command);
+        });
         for (const name of names) {
             this.syntaxHandlers.get(name).immutable = true;
         }

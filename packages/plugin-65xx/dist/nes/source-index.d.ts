@@ -1,4 +1,4 @@
-import { HalfOpenIntervalIndex, type AnalysisControlFlowNodeRecord, type ProjectLabel, type ProjectComment } from "@uttori/asm-disassembler";
+import { HalfOpenIntervalIndex, type AnalysisControlFlowNodeRecord, type ProjectLabel, type ProjectComment } from "#disassembler";
 import type { NesCartridge } from "./cartridge.js";
 import { type NesMapperState } from "./mapper.js";
 /** One export's physical intervals and mapping-qualified research candidates; never retained across exports. */

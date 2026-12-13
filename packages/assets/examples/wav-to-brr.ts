@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
+import { AssetRegistry, convertAsset } from "#assets";
+import { waveImporter, withAudioEncoder } from "#assets/audio";
+import { snesNativeEncoders } from "#assets/snes";
 
 const registry = new AssetRegistry().registerImporter(waveImporter);
 for (const encoder of withAudioEncoder(snesNativeEncoders)) {

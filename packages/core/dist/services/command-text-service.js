@@ -27,7 +27,7 @@ export function isRawQuotedCharacter(text, start) {
     while (text[after] === " " || text[after] === "\t") {
         after++;
     }
-    const next = text[after];
+    const next = text.at(after);
     return (next === "=" || (payload === delimiter && (next === undefined || next === "," || next === ";")));
 }
 /** Structured records and parenthesized directives can continue across physical lines. */

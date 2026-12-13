@@ -1,4 +1,4 @@
-import type { InterchangeCapabilities } from "@uttori/asm-assets/interchange";
+import type { InterchangeCapabilities } from "#assets/interchange";
 import type { AssetExportManifest, AssetImportReview } from "./contracts.js";
 /** Require a plain JSON object, rejecting arrays and null. */
 export declare function object(value: unknown): Record<string, unknown>;

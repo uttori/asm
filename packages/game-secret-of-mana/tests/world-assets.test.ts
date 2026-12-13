@@ -1,4 +1,4 @@
-import { createIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng } from "#assets/image";
 
 import { test } from "../../../tests/ava-helper.js";
 import { convertPackedWorldTiles, convertWorldRows } from "../src/world-assets.js";
@@ -14,7 +14,7 @@ test("packed flight tiles separate palette selectors from low-first pixel pairs"
   const options = { tiles: 2, paletteGroups: "per-tile" };
   const { outputs } = convertPackedWorldTiles(source(), options);
   t.deepEqual([...outputs.selectors.bytes], [0x31]);
-  t.deepEqual([...outputs.tiles.bytes.slice(32, 36)], [0x10, 0x32, 0x54, 0x76]);
+  t.deepEqual(outputs.tiles.bytes.slice(32, 36), Uint8Array.of(0x10, 0x32, 0x54, 0x76));
   t.throws(() => convertPackedWorldTiles(source(), { tiles: 2 }), { message: /0-15/ });
   t.throws(() => convertPackedWorldTiles(source(), { tiles: 2, paletteGroups: "wrong" }), {
     message: /paletteGroups/,
@@ -52,14 +52,14 @@ test("world row starts, bank-crossing runs and shared rows round-trip from one g
   };
   const encode = () => convertWorldRows(source(), { layout: "world.json" }, resources).outputs;
   const outputs = encode();
-  t.deepEqual([...outputs.offsets.bytes.slice(0, 6)], [0xef, 0xff, 0xff, 0xff, 0xff, 0xff]);
+  t.deepEqual(outputs.offsets.bytes.slice(0, 6), Uint8Array.of(0xef, 0xff, 0xff, 0xff, 0xff, 0xff));
   t.is(outputs.bankBits.bytes[0], 0);
   t.is(outputs.firstBank.bytes[16], 0xff);
   t.is(outputs.secondBank.bytes[0], 0);
   indexes[0] = 1;
   const changed = encode();
   t.is(changed.bankBits.bytes[0], 0xfe);
-  t.deepEqual([...changed.offsets.bytes.slice(2, 6)], [0, 0, 0, 0]);
+  t.deepEqual(changed.offsets.bytes.slice(2, 6), Uint8Array.of(0, 0, 0, 0));
   const chained = {
     ...layout,
     sharedRows: [

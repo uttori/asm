@@ -1,4 +1,4 @@
-import { type DebugBackendConnectOptions } from "@uttori/asm-debug-adapter";
+import { type DebugBackendConnectOptions } from "#debug-adapter";
 import { GdbRspClient, type GdbRspTransport } from "./gdb-rsp-client.js";
 /** Only ares runtime manifest schema version accepted by `parseAresRuntimeManifest`. */
 export declare const ARES_RUNTIME_MANIFEST_VERSION: 1;

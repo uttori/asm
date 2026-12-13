@@ -1,4 +1,4 @@
-import { CA65_SYNTAX_PROFILE, } from "@uttori/asm-core";
+import { CA65_SYNTAX_PROFILE } from "#core";
 /** Session-state slot id owned by the 65xx ca65 profile. */
 export const CA65_65XX_SESSION_STATE_ID = "65xx.ca65-session-state";
 /**

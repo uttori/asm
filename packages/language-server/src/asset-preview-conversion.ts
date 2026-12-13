@@ -1,18 +1,18 @@
 /** Portable conversion used by the editor worker; the assembler uses the same asset library. */
-import { AssetRegistry, convertAsset, type AssetOutput } from "@uttori/asm-assets";
-import { readPcmAudio, waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { rawEncoder, rawImporter, jsonImporter } from "@uttori/asm-assets/data";
-import { pngImporter, readAssetPng, withImageEncoders } from "@uttori/asm-assets/image";
-import { rgbaNativePng, rgbaPreviewPng, waveformPreviewPng } from "@uttori/asm-assets/preview";
+import { AssetRegistry, convertAsset, type AssetOutput } from "#assets";
+import { readPcmAudio, waveImporter, withAudioEncoder } from "#assets/audio";
+import { rawEncoder, rawImporter, jsonImporter } from "#assets/data";
+import { pngImporter, readAssetPng, withImageEncoders } from "#assets/image";
+import { rgbaNativePng, rgbaPreviewPng, waveformPreviewPng } from "#assets/preview";
 import type {
   AssetPreviewAdapter,
   AssetPreviewInput,
   AssetPreviewResult,
-} from "@uttori/asm-assets/preview-contracts";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
-import { asepriteRasterImporter } from "@uttori/asm-assets/source-codecs";
-import { NES_CHR_CODEC, nesAssetFormats } from "@uttori/asm-plugin-65xx";
-export type { AssetPreviewInput, AssetPreviewResult } from "@uttori/asm-assets/preview-contracts";
+} from "#assets/preview-contracts";
+import { snesNativeEncoders } from "#assets/snes";
+import { asepriteRasterImporter } from "#assets/source-codecs";
+import { NES_CHR_CODEC, nesAssetFormats } from "#plugin-65xx";
+export type { AssetPreviewInput, AssetPreviewResult } from "#assets/preview-contracts";
 const registry = new AssetRegistry()
   .registerImporter(rawImporter)
   .registerImporter(jsonImporter)
@@ -90,6 +90,17 @@ export function convertAssetPreview(
     output: outputName,
     metadata: selected.metadata,
   };
+  if (input.previewImage) {
+    // Decode with the same bounded policy as a primary PNG. Keep the authored full image.
+    const { rgba, width, height } = readAssetPng(input.previewImage).toRGBA({ copy: false });
+    return {
+      ...common,
+      metadata: { ...common.metadata, width, height },
+      kind: "image",
+      thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),
+      composedPngBase64: Buffer.from(input.previewImage).toString("base64"),
+    };
+  }
   const preview: AssetOutput | undefined = Object.hasOwn(result.outputs, "preview")
     ? result.outputs.preview
     : undefined;

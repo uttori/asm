@@ -1,8 +1,9 @@
 import { EventEmitter } from "node:events";
 import net from "node:net";
 
-import type { DebugSubscription } from "@uttori/asm-debug-adapter";
 import sinon from "sinon";
+
+import type { DebugSubscription } from "#debug-adapter";
 
 import { test } from "../ava-helper.js";
 

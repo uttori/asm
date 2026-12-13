@@ -1,2 +1,2 @@
-export { SourceOperationError, } from "@uttori/asm-disassembler/source-project";
+export { SourceOperationError } from "#disassembler/source-project";
 //# sourceMappingURL=source-results.js.map

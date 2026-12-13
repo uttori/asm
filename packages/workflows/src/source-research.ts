@@ -11,13 +11,13 @@ import {
   type AddressSpaceDescriptor,
   type ResearchAnalysisChange,
   type ResearchAnalysisRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
   sourceProjectLocalInputs,
   sourceContentHash,
   type SourceProject,
-} from "@uttori/asm-disassembler/source-project";
-import { loadNesRom, nesResearchInputs } from "@uttori/asm-plugin-65xx/disassembler";
+} from "#disassembler/source-project";
+import { loadNesRom, nesResearchInputs } from "#plugin-65xx/disassembler";
 
 /** True for a plain object that can hold JSON object fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {

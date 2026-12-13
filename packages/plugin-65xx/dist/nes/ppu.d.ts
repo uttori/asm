@@ -1,4 +1,4 @@
-import { type NesPPUState, type CaptureFileHeader, type CaptureNesBusAccessV2 } from "@uttori/asm-capture";
+import { type NesPPUState, type CaptureFileHeader, type CaptureNesBusAccessV2 } from "#capture";
 /** NPP1 is a halted graphics view, not a save state or a rendered frame. */
 export declare const NES_PPU_SNAPSHOT_BYTES = 13056;
 /** Halted NPP1 graphics view: registers, mappings, and owned storage copies. */

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { openDatabase } from "./sqlite.js";
 /**
  * Exact duplicate detection that spills long ID histories after 4 Mi characters. The disk index
  * stores complete IDs, so no hash collision can hide a duplicate. Call close() after every scan.
@@ -34,7 +34,7 @@ export class RecordIdSet {
     #spill() {
         this.#directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-record-ids-"));
         try {
-            this.#database = new DatabaseSync(path.join(this.#directory, "ids.sqlite"));
+            this.#database = openDatabase(path.join(this.#directory, "ids.sqlite"));
             // The index is disposable validation state, never project storage. Bound the page cache and
             // omit journaling. Any error or interrupted scan cannot authorize project publication.
             this.#database.exec("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-4096; CREATE TABLE ids (id TEXT PRIMARY KEY) WITHOUT ROWID; BEGIN;");

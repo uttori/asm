@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { acquireFileLease } from "../internal/durable-files.js";
+import { openDatabase } from "../internal/sqlite.js";
 /** Cached counters are exact nonnegative integers, including zero for absent evidence kinds. */
 function checkpointCount(value, key) {
     const count = Reflect.get(value, key);
@@ -55,7 +55,7 @@ export class SqliteTraceStage {
         this.#lease = acquireFileLease(`${file}.lock`);
         let database;
         try {
-            database = new DatabaseSync(file);
+            database = openDatabase(file);
             database.exec(`PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=-65536;
         CREATE TABLE IF NOT EXISTS trace_facts(id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, count INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS trace_checkpoint(payload TEXT NOT NULL);`);

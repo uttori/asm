@@ -1,5 +1,4 @@
-import type { AssemblerPlugin } from "@uttori/asm-core/plugin";
-import { type LoadProjectEnvironmentOptions, type LoadedProjectEnvironment } from "@uttori/asm-plugin-loader-node";
+import { type BundledPlugin, type LoadProjectEnvironmentOptions, type LoadedProjectEnvironment } from "#plugin-loader-node";
 import { type AssemblyBuildOperation, type AssemblyBuildResult } from "./build-contracts.js";
 export * from "./build-contracts.js";
 /** Hosts own plugin composition and exact executable identities. No environment survives one operation. */
@@ -20,7 +19,7 @@ export interface AssemblyBuildHost {
     };
 }
 /** Compose built-ins at an executable boundary; configured plugins still use the ordinary API/version checks. */
-export declare function createAssemblyBuildHost(plugins?: Iterable<readonly [string, AssemblerPlugin]>): AssemblyBuildHost;
+export declare function createAssemblyBuildHost(plugins?: Iterable<readonly [string, BundledPlugin]>): AssemblyBuildHost;
 /** Cancellation and live editor checks stay local instead of crossing IPC as callbacks. */
 export interface AssemblyBuildControls {
     /** Cooperative cancellation forwarded to assembly and link steps. */

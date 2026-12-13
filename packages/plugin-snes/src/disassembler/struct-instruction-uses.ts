@@ -1,5 +1,5 @@
-import type { DecodedInstruction } from "@uttori/asm-core";
-import type { RomImage } from "@uttori/asm-disassembler";
+import type { DecodedInstruction } from "#core";
+import type { RomImage } from "#disassembler";
 
 import { omitResearchReferences } from "./source-layout.js";
 import {

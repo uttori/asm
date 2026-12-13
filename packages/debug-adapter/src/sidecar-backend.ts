@@ -211,8 +211,10 @@ const architectureCapabilities = (
       instructionDetails: boolean(traceRecord.instructionDetails, "Trace instructionDetails"),
     };
   })();
+  const step = boolean(candidate.step, `${context}.step`);
   const stepKinds = readStepKinds(candidate.stepKinds, `${context}.stepKinds`);
-  if (boolean(candidate.step, `${context}.step`) !== (stepKinds.length > 0)) {
+  const hasStepKinds = stepKinds.length > 0;
+  if (step !== hasStepKinds) {
     throw new Error(`${context}.step must agree with its explicit stepKinds.`);
   }
   return {
@@ -221,7 +223,7 @@ const architectureCapabilities = (
     memorySpaces,
     trace,
     pause: boolean(candidate.pause, `${context}.pause`),
-    step: boolean(candidate.step, `${context}.step`),
+    step,
     stepKinds,
     registers: boolean(candidate.registers, `${context}.registers`),
     memory,
@@ -242,13 +244,15 @@ const backendCapabilities = (value: unknown, context: string): DebugBackendCapab
   ) {
     throw new Error(`${context}.architectures must use unique architecture identifiers.`);
   }
+  const step = boolean(candidate.step, `${context}.step`);
   const stepKinds = readStepKinds(candidate.stepKinds, `${context}.stepKinds`);
-  if (boolean(candidate.step, `${context}.step`) !== (stepKinds.length > 0)) {
+  const hasStepKinds = stepKinds.length > 0;
+  if (step !== hasStepKinds) {
     throw new Error(`${context}.step must agree with its explicit stepKinds.`);
   }
   return Object.freeze({
     pause: boolean(candidate.pause, `${context}.pause`),
-    step: boolean(candidate.step, `${context}.step`),
+    step,
     stepKinds: Object.freeze(stepKinds),
     registers: boolean(candidate.registers, `${context}.registers`),
     memory: boolean(candidate.memory, `${context}.memory`),
@@ -821,4 +825,4 @@ import {
   validateCaptureResult,
   type CaptureRequestV2,
   type CaptureResultV2,
-} from "@uttori/asm-capture";
+} from "#capture";

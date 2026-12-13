@@ -1,4 +1,4 @@
-import { expandIndexedGrid } from "@uttori/asm-assets/image";
+import { expandIndexedGrid } from "#assets/image";
 import { decodeBodyFrame } from "./som-body-frame.js";
 /**
  * True when a block stores a list rather than a ROM address.
@@ -50,7 +50,7 @@ function placementValue(p) {
  * Existing external references are an explicit read-only inventory, never guessed pixels.
  * @param layout Frame atlas sidecar.
  * @param frame Pose whose blocks expand into occurrences.
- * @returns Derived 8×8 occurrences.
+ * @returns Derived 8x8 occurrences.
  */
 export function deriveFramePlacements(layout, frame) {
     if (!Array.isArray(frame.blocks) || !frame.blocks.length) {

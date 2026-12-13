@@ -1,4 +1,4 @@
-import { parseAssetCall } from "@uttori/asm-core";
+import { parseAssetCall } from "#core";
 /** Check realized offsets even when no instruction or data cell uses the label. */
 export function verifySnesAssetSymbolPlacements(mapping, placements, contentOffset) {
     const assets = new Map(mapping.assets.map((asset) => [asset.outputOffset, asset]));

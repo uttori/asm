@@ -1,4 +1,4 @@
-import { parseDirectiveExpression } from "@uttori/asm-core/plugin";
+import { parseDirectiveExpression } from "#core/plugin";
 import { shouldAutoCloseSpcblock } from "../asar/compatibility.js";
 /**
  * Tokenizes an `spcblock` directive line into a validated syntax payload.

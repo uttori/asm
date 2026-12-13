@@ -56,5 +56,5 @@ export declare class SidecarDebugBackend implements DebugBackend {
     /** @inheritdoc */
     onEvent(listener: (event: DebugBackendEvent) => void): DebugSubscription;
 }
-import { type CaptureRequestV2, type CaptureResultV2 } from "@uttori/asm-capture";
+import { type CaptureRequestV2, type CaptureResultV2 } from "#capture";
 //# sourceMappingURL=sidecar-backend.d.ts.map

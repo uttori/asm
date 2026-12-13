@@ -39,7 +39,7 @@ export declare function isCaptureImportNotes(value: unknown): value is CaptureIm
 /** Missing reports are ordinary legacy imports. Malformed existing reports fail rather than resetting history. */
 export declare function readCaptureImportNotes(directory: string, sha256: string): CaptureImportNotes | undefined;
 /** Record the first successful import only; reimports retain the original analysis comparison. */
-export declare function writeCaptureImportNotes(directory: string, report: ImportReport): void;
+export declare function writeCaptureImportNotes(directory: string, report: ImportReport, assetNote?: string): void;
 /** Snapshot pending identities before analysis so captures imported during a pass remain pending. */
 export declare function pendingCaptureImportNotes(directory: string): CaptureImportNotes[];
 /** Publish new-code links only after successful analysis; failures leave reports pending for retry. */

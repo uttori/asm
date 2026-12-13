@@ -1,4 +1,4 @@
-import type { AddressToLineMapping } from "@uttori/asm-core";
+import type { AddressToLineMapping } from "#core";
 /** Conversion progress over the immutable original ROM, excluding any newly added capacity. */
 export interface SourceBuildCoverage {
     /** Content hash of the immutable original ROM used for the coverage contract. */

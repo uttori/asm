@@ -6,12 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { validateCapturePosition } from "@uttori/asm-capture";
-import {
-  DebugSidecarClient,
-  NodeStdioSidecarTransport,
-  SidecarDebugBackend,
-} from "@uttori/asm-debug-adapter";
+import { validateCapturePosition } from "#capture";
+import { DebugSidecarClient, NodeStdioSidecarTransport, SidecarDebugBackend } from "#debug-adapter";
 
 import { ARES_RSP_CAPABILITIES } from "../packages/debug-sidecar-ares/src/profile.js";
 

@@ -1,4 +1,4 @@
-import { renderIndexedPlacements, rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { renderIndexedPlacements, rewriteIndexedPng } from "#assets/image";
 import { decodeBodyFrame, patchBodyFrameCoordinates } from "./som-body-frame.js";
 import { inspectFrameAtlas, encodeInspectedFrameSegment } from "./som-frame-atlas.js";
 import { deriveFramePlacements, validateFrameComposition } from "./som-frame-composition.js";

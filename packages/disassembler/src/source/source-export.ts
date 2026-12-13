@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
+import type { AssemblyLinkRecipe } from "#core";
 
 import type { RomIdentity } from "../model/rom-image.js";
 

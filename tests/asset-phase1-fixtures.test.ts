@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decodeBrrPcm } from "@uttori/asm-assets/audio";
+import { decodeBrrPcm } from "#assets/audio";
 
 import { test } from "./ava-helper.js";
 import { Assembler } from "./test-assembler.js";

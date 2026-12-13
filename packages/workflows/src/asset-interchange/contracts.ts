@@ -1,14 +1,11 @@
-import type { AsepriteDocument } from "@uttori/asm-assets/aseprite";
+import type { AsepriteDocument } from "#assets/aseprite";
 import type {
   InterchangeCapabilities,
   InterchangeChanges,
   TilemapInterchangeBaseline,
-} from "@uttori/asm-assets/interchange";
-import type { RasterInterchangeBaseline } from "@uttori/asm-assets/raster-interchange";
-import type {
-  SourceFileReplacement,
-  SourceRepository,
-} from "@uttori/asm-disassembler/source-project";
+} from "#assets/interchange";
+import type { RasterInterchangeBaseline } from "#assets/raster-interchange";
+import type { SourceFileChange, SourceRepository } from "#disassembler/source-project";
 
 import type { SourceProjectInspection } from "../source.js";
 
@@ -80,6 +77,8 @@ export interface AssetAdapterContext {
   readonly signal?: AbortSignal;
   /** Read and retain exact declaration/resource bytes; returned copies cannot mutate the normal build snapshot. */
   read(name: string): Uint8Array;
+  /** Retain an existing resource, or return undefined if its in-project leaf path is absent. */
+  readOptional(name: string): Uint8Array | undefined;
 }
 
 /** Complete fixed output replacement attributed by the adapter, including any explicit derived/checksum effects. */
@@ -98,8 +97,8 @@ export interface AssetNativeEffect {
 
 /** Validated logical changes and prospective source bytes; no file writes are permitted in adapter planning. */
 export interface AssetAdapterPlan {
-  /** Source file replacements proposed by the adapter. */
-  readonly files: readonly SourceFileReplacement[];
+  /** Existing replacements or guarded creations. Every published file has non-null output bytes. */
+  readonly files: readonly (SourceFileChange & { readonly after: Uint8Array })[];
   /** Native byte effects attributed to the planned replacements. */
   readonly effects: readonly AssetNativeEffect[];
 }
@@ -232,8 +231,8 @@ export interface AssetImportReview {
   readonly files: readonly {
     /** Source-relative file path. */
     readonly path: string;
-    /** Hex digest of bytes before the import. */
-    readonly before: string;
+    /** Hex digest of bytes before the import, or null for a new source file. */
+    readonly before: string | null;
     /** Hex digest of bytes after the import. */
     readonly after: string;
   }[];

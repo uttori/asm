@@ -2,16 +2,16 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { validateDebugMap } from "@uttori/asm-core/debug-map";
+import type { AssemblyLinkRecipe } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { validateDebugMap } from "#core/debug-map";
 import {
   artifactHash,
   assertLinkRecipe,
   linkObjects,
   type LinkOptions,
   type LinkResult,
-} from "@uttori/asm-core/linker";
+} from "#core/linker";
 
 import {
   acquireFileLease,

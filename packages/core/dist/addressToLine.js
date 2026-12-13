@@ -36,6 +36,8 @@ export class AddressToLineMapping {
     addrToLineInfo = [];
     /** Coalesced half-open logical and output ranges. */
     ranges = [];
+    /** Final label locations are separate from debugger byte ownership. */
+    labels = [];
     /** Final encoder evaluations, collected without evaluating expressions a second time. */
     instructions = [];
     /** Successful final-pass asset emissions; binary files have no source lines. */
@@ -51,6 +53,7 @@ export class AddressToLineMapping {
         this.#fileIndexes.clear();
         this.addrToLineInfo = [];
         this.ranges = [];
+        this.labels = [];
         this.instructions = [];
         this.assets = [];
         this.structFields = [];
@@ -61,9 +64,9 @@ export class AddressToLineMapping {
      * @param bytes Build snapshot.
      */
     registerDependencySnapshot(filename, bytes) {
-        const index = this.getFileIndex(filename);
-        const identity = sourceIdentity(filename, bytes);
-        this.fileList[index] = { name: filename, ...identity };
+        // If this is a new path, initialize its slot from the same consumed bytes to avoid hashing disk.
+        const entry = { name: filename, ...sourceIdentity(filename, bytes) };
+        this.fileList[this.#getFileIndex(filename, entry)] = entry;
     }
     /**
      * Adds a legacy point mapping. New debugger consumers should use ranges.
@@ -81,12 +84,15 @@ export class AddressToLineMapping {
      * @param line One-based source line.
      * @param architecture Architecture contribution id.
      * @param addressSpace Address-space contribution id.
-     * @param address Logical byte address.
+     * @param address Bus address used to write this byte.
      * @param outputOffset Physical output offset, or a negative value when unmapped.
+     * @param runAddress Runtime cursor under an active base override, otherwise the write address.
      */
-    includeByte(filename, line, architecture, addressSpace, address, outputOffset) {
+    includeByte(filename, line, architecture, addressSpace, address, outputOffset, runAddress = address) {
         const fileIdx = this.getFileIndex(filename);
         const mappedOutput = Number.isInteger(outputOffset) && outputOffset >= 0;
+        // Unmapped writes have no image from which to load bytes. Keep their existing range identity.
+        const runtime = mappedOutput ? runAddress : address;
         const previous = this.ranges.at(-1);
         if (previous &&
             previous.fileIdx === fileIdx &&
@@ -94,6 +100,9 @@ export class AddressToLineMapping {
             previous.architecture === architecture &&
             previous.addressSpace === addressSpace &&
             previous.end === address &&
+            // A base change can split an otherwise contiguous write on the same source line.
+            (previous.relocation?.runAddress ?? previous.start) + (previous.end - previous.start) ===
+                runtime &&
             ((mappedOutput && previous.outputEnd === outputOffset) ||
                 (!mappedOutput && previous.outputStart === undefined))) {
             // The open tail range is owned by this mapping, so extending it in place keeps its key order.
@@ -110,6 +119,7 @@ export class AddressToLineMapping {
             addressSpace,
             start: address,
             end: address + 1,
+            ...(address !== runtime ? { relocation: { loadAddress: address, runAddress: runtime } } : {}),
             ...(mappedOutput ? { outputStart: outputOffset, outputEnd: outputOffset + 1 } : {}),
         });
     }
@@ -158,11 +168,15 @@ export class AddressToLineMapping {
      * @returns Stable file-table index.
      */
     getFileIndex(filename) {
+        return this.#getFileIndex(filename);
+    }
+    /** Allocate a file index using an existing snapshot identity when one is available. */
+    #getFileIndex(filename, entry) {
         const cached = this.#fileIndexes.get(filename);
         if (cached !== undefined && this.fileList[cached]?.name === filename) {
             return cached;
         }
-        const index = this.#findFileIndex(filename);
+        const index = this.#findFileIndex(filename, entry);
         this.#fileIndexes.set(filename, index);
         return index;
     }
@@ -171,14 +185,14 @@ export class AddressToLineMapping {
      * @param filename Source path.
      * @returns Stable file-table index.
      */
-    #findFileIndex(filename) {
+    #findFileIndex(filename, entry) {
         const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
         for (let i = 0; i < this.filenameCrcs.length; i++) {
             if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {
                 return i;
             }
         }
-        this.fileList.push({ name: filename, ...sourceIdentity(filename) });
+        this.fileList.push(entry ?? { name: filename, ...sourceIdentity(filename) });
         this.filenameCrcs.push(filenameCrc);
         return this.fileList.length - 1;
     }

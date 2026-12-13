@@ -32,6 +32,8 @@ var path = __toESM(require("node:path"), 1);
 
 // packages/core/src/debug-map.ts
 var import_node_crypto = require("node:crypto");
+var import_node_util = require("node:util");
+var import_node_zlib = require("node:zlib");
 
 // packages/core/src/canonical-json.ts
 var compareKeys = (a, b) => a.localeCompare(b);
@@ -77,40 +79,56 @@ var canonicalJson = (value) => `${JSON.stringify(canonicalValue(value), void 0, 
 // packages/core/src/debug-map.ts
 var DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 var DEBUG_MAP_SCHEMA_VERSION = 1;
+var DEBUG_MAP_FILE_SUFFIX = /\.debug\.json(?:\.gz)?$/;
 var sha256 = (value) => (0, import_node_crypto.createHash)("sha256").update(value).digest("hex");
-function debugMapFingerprint(payload) {
-  const hash2 = (0, import_node_crypto.createHash)("sha256");
-  const keys = Object.keys(
-    Object.fromEntries(
-      Object.keys(payload).toSorted((a, b) => a.localeCompare(b)).map((key) => [key, true])
-    )
+function* serializeDebugMap(payload) {
+  const sorted = Object.fromEntries(
+    Object.entries(payload).toSorted(([a], [b]) => a.localeCompare(b))
   );
-  hash2.update("{");
+  yield "{";
   let separator = "\n";
-  for (const key of keys) {
-    const value = payload[key];
+  for (const [key, value] of Object.entries(sorted)) {
     if (!Array.isArray(value) || value.length === 0) {
-      const property = canonicalJson({ [key]: value }).slice(2, -3);
-      if (property) {
-        hash2.update(separator).update(property);
+      const property2 = canonicalJson({ [key]: value }).slice(2, -3);
+      if (property2) {
+        yield separator + property2;
         separator = ",\n";
       }
       continue;
     }
-    hash2.update(`${separator}  ${JSON.stringify(key)}: [
-`);
+    const property = `  ${JSON.stringify(key)}: [
+`;
+    yield separator + property;
     for (let start = 0; start < value.length; start += 1024) {
-      const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+      const elements = canonicalJson({ [key]: value.slice(start, start + 1024) }).slice(
+        "{\n".length + property.length,
+        -"\n  ]\n}\n".length
+      );
       if (start > 0) {
-        hash2.update(",\n");
+        yield ",\n";
       }
-      hash2.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+      yield elements;
     }
-    hash2.update("\n  ]");
+    yield "\n  ]";
     separator = ",\n";
   }
-  return hash2.update(`${separator === "\n" ? "" : "\n"}}
-`).digest("hex");
+  yield separator === "\n" ? "}\n" : "\n}\n";
+}
+var decompress = (0, import_node_util.promisify)(import_node_zlib.gunzip);
+async function parseDebugMapBytes(bytes, maxBytes) {
+  if (maxBytes !== void 0 && bytes.byteLength > maxBytes) {
+    throw new Error("Debug map exceeds its inspection budget.");
+  }
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const json = buffer[0] === 31 && buffer[1] === 139 ? await decompress(buffer, { maxOutputLength: maxBytes }) : buffer;
+  return JSON.parse(json.toString("utf8"));
+}
+function debugMapFingerprint(payload) {
+  const hash2 = (0, import_node_crypto.createHash)("sha256");
+  for (const chunk of serializeDebugMap(payload)) {
+    hash2.update(chunk);
+  }
+  return hash2.digest("hex");
 }
 var validateDebugMap = (map, output) => {
   const { fingerprint, ...payload } = map;
@@ -136,12 +154,23 @@ var validateDebugMap = (map, output) => {
   return issues;
 };
 
-// packages/vscode-extension/src/editor-info/provider.ts
+// packages/vscode-extension/src/editor-info/format.ts
 function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function isOptionalRelocation(value) {
+  return value === void 0 || isRecord2(value) && Number.isSafeInteger(value.loadAddress) && Number.isSafeInteger(value.runAddress) && value.loadAddress !== value.runAddress;
+}
+function isDebugMapLabel(value) {
+  return isRecord2(value) && typeof value.name === "string" && typeof value.architecture === "string" && typeof value.addressSpace === "string" && Number.isSafeInteger(value.sourceId) && Number.isSafeInteger(value.line) && Number.isSafeInteger(value.address) && isOptionalRelocation(value.relocation) && (value.outputOffset === void 0 || Number.isSafeInteger(value.outputOffset)) && typeof value.referenceCount === "number" && Number.isSafeInteger(value.referenceCount) && value.referenceCount >= 0;
+}
+
+// packages/vscode-extension/src/editor-info/provider.ts
+function isRecord3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 function isStoredDebugMap(value) {
-  return isRecord2(value) && isRecord2(value.fingerprint) && typeof value.fingerprint.algorithm === "string" && typeof value.fingerprint.value === "string" && isRecord2(value.output) && typeof value.output.size === "number" && typeof value.output.sha256 === "string" && typeof value.target === "string" && Array.isArray(value.sources) && Array.isArray(value.ranges) && (value.instructions === void 0 || Array.isArray(value.instructions)) && (value.assets === void 0 || Array.isArray(value.assets));
+  return isRecord3(value) && isRecord3(value.fingerprint) && typeof value.fingerprint.algorithm === "string" && typeof value.fingerprint.value === "string" && isRecord3(value.output) && typeof value.output.size === "number" && typeof value.output.sha256 === "string" && typeof value.target === "string" && Array.isArray(value.sources) && Array.isArray(value.ranges) && (value.labels === void 0 || Array.isArray(value.labels) && value.labels.every(isDebugMapLabel)) && (value.instructions === void 0 || Array.isArray(value.instructions)) && (value.assets === void 0 || Array.isArray(value.assets));
 }
 function isAcceptedDebugMap(map) {
   return map.format === DEBUG_MAP_FORMAT && map.schemaVersion === DEBUG_MAP_SCHEMA_VERSION && map.fingerprint.algorithm === "sha256";
@@ -169,18 +198,18 @@ async function readStoredDebugMap(file) {
     if ((await handle.stat()).size !== bytes.length) {
       throw new Error("Debug map changed during inspection.");
     }
-    return JSON.parse(bytes.toString("utf8"));
+    return await parseDebugMapBytes(bytes, DEBUG_MAP_MAX_BYTES);
   } finally {
     await handle.close();
   }
 }
 function isExecutionSummaryRow(value) {
-  return isRecord2(value) && typeof value.rangeIndex === "number" && typeof value.limited === "boolean" && Array.isArray(value.locations) && value.locations.every(
-    (location) => isRecord2(location) && typeof location.addressSpace === "string" && typeof location.address === "number" && typeof location.executionCount === "number" && Array.isArray(location.outputOffsets) && location.outputOffsets.every((offset) => typeof offset === "number")
+  return isRecord3(value) && typeof value.rangeIndex === "number" && typeof value.limited === "boolean" && Array.isArray(value.locations) && value.locations.every(
+    (location) => isRecord3(location) && typeof location.addressSpace === "string" && typeof location.address === "number" && typeof location.executionCount === "number" && Array.isArray(location.outputOffsets) && location.outputOffsets.every((offset) => typeof offset === "number")
   );
 }
 function isAnnotationRow(value) {
-  return isRecord2(value) && typeof value.line === "number" && isRecord2(value.annotation) && typeof value.annotation.id === "string" && (value.annotation.detailsLimited === void 0 || typeof value.annotation.detailsLimited === "boolean");
+  return isRecord3(value) && typeof value.line === "number" && isRecord3(value.annotation) && typeof value.annotation.id === "string" && (value.annotation.detailsLimited === void 0 || typeof value.annotation.detailsLimited === "boolean");
 }
 var hash = (bytes) => (0, import_node_crypto2.createHash)("sha256").update(bytes).digest("hex");
 var rangeKey = (range) => JSON.stringify(range);
@@ -280,7 +309,7 @@ var EditorInformationProvider = class {
    * @returns Whether this file can invalidate known source facts or map discovery.
    */
   tracks(file) {
-    return this.#trackedFiles.has(path.resolve(file)) || file.endsWith(".debug.json");
+    return this.#trackedFiles.has(path.resolve(file)) || DEBUG_MAP_FILE_SUFFIX.test(file);
   }
   /** Worker responses publish dependency paths so the UI watcher can invalidate without reading maps. */
   trackedFiles() {
@@ -417,7 +446,7 @@ var EditorInformationProvider = class {
           continue;
         }
         let output;
-        const outputFile = file.replace(/\.debug\.json$/, "");
+        const outputFile = file.replace(DEBUG_MAP_FILE_SUFFIX, "");
         if (outputFile !== file) {
           tracked.add(outputFile);
           try {
@@ -448,23 +477,25 @@ var EditorInformationProvider = class {
           }
         }
         const lines = /* @__PURE__ */ new Map();
-        for (const range of map.ranges) {
-          const source = sources.get(range.sourceId);
+        const indexLine = (record) => {
+          const source = sources.get(record.sourceId);
           if (!source) {
-            continue;
+            return;
           }
           let byLine = lines.get(source);
           if (!byLine) {
             byLine = /* @__PURE__ */ new Map();
             lines.set(source, byLine);
           }
-          let entries = byLine.get(range.line);
+          let entries = byLine.get(record.line);
           if (!entries) {
             entries = [];
-            byLine.set(range.line, entries);
+            byLine.set(record.line, entries);
           }
-          entries.push(range);
-        }
+          entries.push(record);
+        };
+        map.ranges.forEach(indexLine);
+        map.labels?.forEach(indexLine);
         const instructions = /* @__PURE__ */ new Map();
         for (const instruction of map.instructions ?? []) {
           const key = `${instruction.sourceId}:${instruction.line}`;
@@ -581,8 +612,31 @@ var EditorInformationProvider = class {
       if (!byLine) {
         continue;
       }
-      const ranges = [...byLine].filter(([line]) => visible.some((range) => line >= range.start && line <= range.end)).flatMap(([, entries]) => entries).slice(0, 2e3);
-      if (!ranges.length) {
+      const lines = /* @__PURE__ */ new Map();
+      const ranges = [];
+      let remaining = 2e3;
+      for (const [line, records] of byLine) {
+        if (!visible.some((range) => line >= range.start && line <= range.end)) {
+          continue;
+        }
+        const row = { ranges: [], labels: [] };
+        for (const record of records) {
+          if ("start" in record) {
+            ranges.push(record);
+            row.ranges.push(record);
+          } else {
+            row.labels.push(record);
+          }
+          if (--remaining === 0) {
+            break;
+          }
+        }
+        lines.set(line, row);
+        if (!remaining) {
+          break;
+        }
+      }
+      if (!lines.size) {
         continue;
       }
       const matching = projects.filter(
@@ -592,7 +646,7 @@ var EditorInformationProvider = class {
         continue;
       }
       let snippets;
-      if (requirements.bytes && artifact.output) {
+      if (requirements.bytes && artifact.output && ranges.length) {
         snippets = await readOutputSnippets(artifact.output, ranges);
         if (epoch !== this.#epoch) {
           return /* @__PURE__ */ new Map();
@@ -647,37 +701,42 @@ var EditorInformationProvider = class {
             }
           }
         }
-        const lines = new Set(ranges.map((range) => range.line));
-        for (const line of lines) {
+        const fileSpaces = project?.manifest.addressSpaces.filter((space) => space.kind === "file").map((space) => space.id) ?? ["output.file"];
+        for (const [line, row] of lines) {
           const entries = [
-            ...new Map(
-              ranges.filter((range) => range.line === line).map((range) => [rangeKey(range), range])
-            ).values()
+            ...new Map(row.ranges.map((range) => [rangeKey(range), range])).values()
           ];
           const locations = /* @__PURE__ */ new Map();
-          const fileSpaces = project?.manifest.addressSpaces.filter((space) => space.kind === "file").map((space) => space.id) ?? ["output.file"];
           let limited = false;
           const annotations = /* @__PURE__ */ new Map();
           const spans = /* @__PURE__ */ new Map();
+          const addLocation = (addressSpace, address, offset) => {
+            if (offset !== void 0) {
+              for (const fileSpace of fileSpaces) {
+                locations.set(`${fileSpace}:${offset}`, {
+                  addressSpace: fileSpace,
+                  address: offset,
+                  file: true
+                });
+              }
+            }
+            locations.set(`${addressSpace}:${address}`, {
+              addressSpace,
+              address,
+              file: fileSpaces.includes(addressSpace)
+            });
+          };
+          for (const label of row.labels) {
+            addLocation(label.addressSpace, label.address, label.outputOffset);
+          }
           for (const range of entries) {
             if (range.outputStart !== void 0 && range.outputEnd !== void 0) {
               spans.set(`${range.outputStart}:${range.outputEnd}`, {
                 start: range.outputStart,
                 end: range.outputEnd
               });
-              for (const addressSpace of fileSpaces) {
-                locations.set(`${addressSpace}:${range.outputStart}`, {
-                  addressSpace,
-                  address: range.outputStart,
-                  file: true
-                });
-              }
             }
-            locations.set(`${range.addressSpace}:${range.start}`, {
-              addressSpace: range.addressSpace,
-              address: range.start,
-              file: fileSpaces.includes(range.addressSpace)
-            });
+            addLocation(range.addressSpace, range.start, range.outputStart);
           }
           for (const range of entries) {
             const summary = requirements.counts ? this.#summaries.get(summaryKey(range)) : void 0;
@@ -713,11 +772,12 @@ var EditorInformationProvider = class {
           );
           const info = {
             identity,
-            label: project?.directory ?? artifact.file.replace(/\.debug\.json$/, ""),
+            label: project?.directory ?? artifact.file.replace(DEBUG_MAP_FILE_SUFFIX, ""),
             ranges: entries,
+            ...row.labels.length ? { labels: row.labels } : {},
             locations: [...locations.values()],
             instructions: [...new Set(instructions)],
-            ...requirements.bytes && artifact.output ? { bytes } : {},
+            ...snippets && spans.size ? { bytes } : {},
             ...spans.size ? { outputSize } : {},
             ...requirements.state ? { annotations: [...annotations.values()] } : {},
             limited
@@ -745,7 +805,7 @@ if (!import_node_worker_threads.parentPort) {
 var port = import_node_worker_threads.parentPort;
 var sequence = 0;
 var pending = /* @__PURE__ */ new Map();
-function isRecord3(value) {
+function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isStringSet(value) {
@@ -760,24 +820,24 @@ function isStringSet(value) {
   return true;
 }
 function isLineRange(value) {
-  return isRecord3(value) && typeof value.start === "number" && typeof value.end === "number";
+  return isRecord4(value) && typeof value.start === "number" && typeof value.end === "number";
 }
 function isRequirements(value) {
-  return isRecord3(value) && typeof value.counts === "boolean" && typeof value.bytes === "boolean" && typeof value.state === "boolean";
+  return isRecord4(value) && typeof value.counts === "boolean" && typeof value.bytes === "boolean" && typeof value.state === "boolean";
 }
 function isDiscoverMaps(value) {
   return Array.isArray(value) && value.every(
-    (entry) => isRecord3(entry) && typeof entry.file === "string" && Array.isArray(entry.sourceRoots) && entry.sourceRoots.every((root) => typeof root === "string")
+    (entry) => isRecord4(entry) && typeof entry.file === "string" && Array.isArray(entry.sourceRoots) && entry.sourceRoots.every((root) => typeof root === "string")
   );
 }
 function isEditorProjectManifest(value) {
-  return isRecord3(value) && typeof value.target === "string" && isRecord3(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number" && Array.isArray(value.addressSpaces) && value.addressSpaces.every(
-    (space) => isRecord3(space) && typeof space.id === "string" && typeof space.kind === "string"
+  return isRecord4(value) && typeof value.target === "string" && isRecord4(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number" && Array.isArray(value.addressSpaces) && value.addressSpaces.every(
+    (space) => isRecord4(space) && typeof space.id === "string" && typeof space.kind === "string"
   );
 }
 function isProjects(value) {
   return Array.isArray(value) && value.every(
-    (entry) => isRecord3(entry) && typeof entry.directory === "string" && isEditorProjectManifest(entry.manifest)
+    (entry) => isRecord4(entry) && typeof entry.directory === "string" && isEditorProjectManifest(entry.manifest)
   );
 }
 function host(method, args = []) {

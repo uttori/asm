@@ -1,4 +1,4 @@
-import type { DirectiveSyntaxContribution, PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { DirectiveSyntaxContribution, PluginSessionCapabilities } from "#core/plugin";
 import { type SnesSessionState } from "../session-state.js";
 import { parseSnesDirective } from "./syntax-parser.js";
 /**

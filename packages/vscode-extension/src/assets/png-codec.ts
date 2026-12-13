@@ -1,6 +1,6 @@
 import { Worker } from "node:worker_threads";
 
-import type { IndexedImage } from "@uttori/asm-assets/image";
+import type { IndexedImage } from "#assets/image";
 
 /** Conversion budget for one request, measured from when the worker receives it. */
 const REQUEST_TIMEOUT_MS = 15000;

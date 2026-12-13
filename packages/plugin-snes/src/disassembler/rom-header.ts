@@ -1,32 +1,11 @@
-import type { MappingCandidate } from "@uttori/asm-disassembler";
-import { RomImage } from "@uttori/asm-disassembler";
+import type { MappingCandidate } from "#disassembler";
+import { RomImage } from "#disassembler";
 
+import { isSnesMapper, type SnesMapper } from "../config.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { createSnesAddressContext } from "./address-identities.js";
 
-/** Supported SNES cartridge mappers, including `norom` for unmapped linear dumps. */
-export const SNES_MAPPERS = [
-  "lorom",
-  "hirom",
-  "exlorom",
-  "exhirom",
-  "sfxrom",
-  "sa1rom",
-  "bigsa1rom",
-  "norom",
-] as const;
-
-/** Cartridge mapper id matching `SNES_MAPPERS`. */
-export type SnesMapper = (typeof SNES_MAPPERS)[number];
-
-/**
- * Accepts a supported cartridge mapper id.
- * @param value Candidate mapper name.
- * @returns True when `value` is one of `SNES_MAPPERS`.
- */
-export function isSnesMapper(value: string): value is SnesMapper {
-  return SNES_MAPPERS.some((mapper) => mapper === value);
-}
+export { SNES_MAPPERS, isSnesMapper, type SnesMapper } from "../config.js";
 
 /** One 16-bit vector slot in the bank-$00 SNES CPU vector table. */
 export interface SnesCpuVectorDefinition {

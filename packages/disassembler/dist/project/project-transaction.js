@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { ANALYSIS_PROJECT_MANIFEST, } from "../model/project-types.js";
 import { validateAnalysisProjectManifest, validateLoadedShards, } from "../model/project-validation.js";
 import { SqliteAnalysisStore, ANALYSIS_PROJECT_SQLITE_FILE } from "../storage/sqlite-store.js";

@@ -1,9 +1,6 @@
 import { Worker } from "node:worker_threads";
 
-import {
-  WORKSPACE_ANALYSIS_SNAPSHOT_VERSION,
-  type WorkspaceAnalysisSnapshot,
-} from "@uttori/asm-core/tooling";
+import { WORKSPACE_ANALYSIS_SNAPSHOT_VERSION, type WorkspaceAnalysisSnapshot } from "#core/tooling";
 
 import type { ProjectEnvironmentSettings } from "./project-environment.js";
 

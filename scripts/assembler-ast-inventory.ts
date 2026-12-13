@@ -151,7 +151,7 @@ export async function assemblerAstInventory() {
           [`packages/core/tests/${fixture}`],
           [`packages/core/tests/${fixture}`],
           [family],
-          "@uttori/asm-core",
+          "#core",
         );
       }
       for (const row of rows.filter((entry) => entry.target === summary.id)) {
@@ -228,7 +228,7 @@ export async function assemblerAstInventory() {
             ],
             ["packages/plugin-snes/tests/cx4.test.ts"],
             catalog.getInstructions(arch.id),
-            "@uttori/asm-plugin-snes",
+            "snes",
           );
           continue;
         }
@@ -268,7 +268,7 @@ export async function assemblerAstInventory() {
               : "packages/plugin-65xx/tests/assembler.test.ts",
           ],
           catalog.getInstructions(arch.id),
-          snes ? "@uttori/asm-plugin-snes" : "@uttori/asm-plugin-65xx",
+          snes ? "snes" : "65xx",
         );
         if (snes) {
           const row = rows.at(-1)!;
@@ -315,7 +315,7 @@ export async function assemblerAstInventory() {
             [fixture],
             [fixture],
             directive.keywords,
-            snes ? "@uttori/asm-plugin-snes" : "@uttori/asm-plugin-65xx",
+            snes ? "snes" : "65xx",
           );
           Object.assign(rows.at(-1)!, {
             currentRoute: "pure parse -> validated JSON payload -> bound typed execution",
@@ -348,7 +348,7 @@ export async function assemblerAstInventory() {
         ["packages/core/tests/ir/expression-boundaries.test.ts"],
         ["packages/plugin-snes/tests/assembler.test.ts"],
         catalog.getDirectives(),
-        "@uttori/asm-core",
+        "#core",
       );
       const session = new Assembler({ environment, target: summary.id });
       try {

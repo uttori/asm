@@ -17,7 +17,6 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
 type DebuggerManifest = {
-  dependencies: Record<string, string>;
   contributes: {
     debuggers: Array<{
       type: string;
@@ -25,7 +24,11 @@ type DebuggerManifest = {
       configurationAttributes: {
         launch: {
           required?: string[];
-          properties: { backend: { enum: string[] }; sourceProject: { type: string } };
+          properties: {
+            backend: { enum: string[] };
+            sourceProject: { type: string };
+            buildBeforeLaunch: { type: string; default: boolean };
+          };
         };
       };
       configurationSnippets: Array<{ body: Record<string, unknown> }>;
@@ -34,10 +37,7 @@ type DebuggerManifest = {
 };
 
 function isDebuggerManifest(value: unknown): value is DebuggerManifest {
-  if (!isRecord(value) || !isRecord(value.dependencies) || !isRecord(value.contributes)) {
-    return false;
-  }
-  if (!Object.values(value.dependencies).every((entry) => typeof entry === "string")) {
+  if (!isRecord(value) || !isRecord(value.contributes)) {
     return false;
   }
   if (!Array.isArray(value.contributes.debuggers)) {
@@ -68,6 +68,9 @@ function isDebuggerManifest(value: unknown): value is DebuggerManifest {
       !isRecord(launch.properties) ||
       !isRecord(launch.properties.backend) ||
       !isStringArray(launch.properties.backend.enum) ||
+      !isRecord(launch.properties.buildBeforeLaunch) ||
+      typeof launch.properties.buildBeforeLaunch.type !== "string" ||
+      typeof launch.properties.buildBeforeLaunch.default !== "boolean" ||
       !isRecord(launch.properties.sourceProject) ||
       typeof launch.properties.sourceProject.type !== "string"
     ) {
@@ -90,8 +93,12 @@ test("VS Code contributes and activates the inline Uttori ASM debugger", (t) => 
   const manifest = parsed;
   const debuggerContribution = elementAt(manifest.contributes.debuggers, 0);
   t.is(debuggerContribution?.type, "uttori-asm");
-  // Git source launches obtain both paths from the successful build instead of static launch JSON.
+  // Native and Git source builds both supply the binary and map at launch time.
   t.is(debuggerContribution?.configurationAttributes.launch.required, undefined);
+  t.like(debuggerContribution?.configurationAttributes.launch.properties.buildBeforeLaunch, {
+    type: "boolean",
+    default: false,
+  });
   t.is(
     debuggerContribution?.configurationAttributes.launch.properties.sourceProject.type,
     "boolean",
@@ -105,12 +112,29 @@ test("VS Code contributes and activates the inline Uttori ASM debugger", (t) => 
     debuggerContribution?.configurationSnippets.map(({ body }) => body.backend),
     ["replay", "ares"],
   );
-  t.is(manifest.dependencies["@uttori/asm-debug-adapter"], "1.0.0");
-  t.is(manifest.dependencies["@uttori/asm-debug-sidecar-ares"], "1.0.0");
+  // The shared live profile must work without a specific build layout or emulator installation path.
+  const live = debuggerContribution?.configurationSnippets.find(
+    ({ body }) => body.backend === "ares",
+  );
+  t.deepEqual(live?.body, {
+    type: "uttori-asm",
+    request: "launch",
+    name: "Debug Uttori ASM (ares)",
+    backend: "ares",
+    buildBeforeLaunch: true,
+  });
+  // The VSIX must bundle the debugger and sidecar without installing modules into the editor.
+  t.false(Object.hasOwn(manifest, "dependencies"));
+  const session = fs.readFileSync(
+    path.join(root, "packages/vscode-extension/src/debug/session.ts"),
+    "utf8",
+  );
+  t.true(session.includes('from "#debug-adapter"'));
+  t.true(session.includes('from "#debug-sidecar-ares/profile"'));
 
   const extension = fs.readFileSync(
     path.join(root, "packages/vscode-extension/src/extension.ts"),
     "utf8",
   );
-  t.regex(extension, /registerDebugging\(context\.extensionPath, context\)/);
+  t.regex(extension, /registerDebugging\(context\.extensionPath, context, buildForLaunch\)/);
 });

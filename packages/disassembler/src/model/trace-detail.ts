@@ -1,4 +1,4 @@
-import { canonicalValue } from "@uttori/asm-core/canonical-json";
+import { canonicalValue } from "#core/canonical-json";
 
 import type { RuntimeStateValue } from "./project-types.js";
 

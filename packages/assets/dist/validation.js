@@ -7,7 +7,10 @@
  * @returns The validated integer.
  */
 export function integer(value, label, minimum, maximum) {
-    if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+    if (typeof value !== "number" ||
+        !Number.isSafeInteger(value) ||
+        value < minimum ||
+        value > maximum) {
         throw new RangeError(`${label} must be an integer in ${minimum}..${maximum}.`);
     }
     return value;

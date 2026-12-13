@@ -14,8 +14,8 @@ import {
   type ResearchSnapshot,
   type StaticAnalysisSeed,
   type AnalysisControlFlowNodeRecord,
-} from "@uttori/asm-disassembler";
-import { lostCodeRanges } from "@uttori/asm-disassembler/source-project";
+} from "#disassembler";
+import { lostCodeRanges } from "#disassembler/source-project";
 
 import { analyzeNes, decodeNesInstruction, type NesAnalysisState } from "./analysis.js";
 import { NesCartridge } from "./cartridge.js";

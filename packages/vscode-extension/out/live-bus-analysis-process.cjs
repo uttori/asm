@@ -373,27 +373,62 @@ function readCaptureTargetPayload(codec, version, state) {
     return Object.freeze({ codec, version: 2, state: snapshot });
   }
   if (version === 1 && codec === "snes.cx4") {
-    const validByte = (origin, generation) => bounded(generation, 4294967295) && (origin === 4294967295 || generation > 0 && bounded(origin, 16777215));
-    if (Object.keys(state).length !== 8 || !bounded(state.cachePage, 1) || !bounded(state.fillBase, 16777215) || !bounded(state.p, 32767) || !bounded(state.flags, 31) || !validByte(state.origin0, state.generation0) || !validByte(state.origin1, state.generation1)) {
+    const { cachePage, fillBase, p, flags, origin0, origin1, generation0, generation1 } = state;
+    const validByte = (origin, generation) => origin === 4294967295 || generation > 0 && bounded(origin, 16777215);
+    if (Object.keys(state).length !== 8 || !bounded(cachePage, 1) || !bounded(fillBase, 16777215) || !bounded(p, 32767) || !bounded(flags, 31) || !bounded(generation0, 4294967295) || !bounded(generation1, 4294967295) || !validByte(origin0, generation0) || !validByte(origin1, generation1)) {
       throw new Error("Invalid Cx4 cache instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state })
+      state: Object.freeze({
+        cachePage,
+        fillBase,
+        p,
+        flags,
+        origin0,
+        origin1,
+        generation0,
+        generation1
+      })
     });
   }
   if (version === 1 && codec === "snes.spc700") {
+    const {
+      a,
+      x,
+      y,
+      s,
+      psw,
+      ipl,
+      origin0,
+      origin1,
+      origin2,
+      generation0,
+      generation1,
+      generation2
+    } = state;
     const validOrigin = (v) => bounded(v, 16777279) || bounded(v, 4294967295) && (v >= 2147483648 && v <= 2147549183 || v === 4294967295);
-    if (Object.keys(state).length !== 12 || !bounded(state.ipl, 1) || !["a", "x", "y", "s", "psw"].every((key3) => bounded(state[key3], 255)) || ![0, 1, 2].every(
-      (i) => validOrigin(state["origin" + i]) && bounded(state["generation" + i], 4294967295)
-    )) {
+    if (Object.keys(state).length !== 12 || !bounded(ipl, 1) || !bounded(a, 255) || !bounded(x, 255) || !bounded(y, 255) || !bounded(s, 255) || !bounded(psw, 255) || !validOrigin(origin0) || !validOrigin(origin1) || !validOrigin(origin2) || !bounded(generation0, 4294967295) || !bounded(generation1, 4294967295) || !bounded(generation2, 4294967295)) {
       throw new Error("Invalid SPC700 instruction state.");
     }
     return Object.freeze({
       codec,
       version,
-      state: Object.freeze({ ...state })
+      state: Object.freeze({
+        a,
+        x,
+        y,
+        s,
+        psw,
+        ipl,
+        origin0,
+        generation0,
+        origin1,
+        generation1,
+        origin2,
+        generation2
+      })
     });
   }
   if (version === 1 && codec === "snes.superfx") {
@@ -634,7 +669,9 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
     const hostMapping = scope === "snes.65816.instructions" && version === 2;
     const mapped = hostMapping || scope === "snes.sa1.instructions";
     let stateSize = nes ? 37 : 16;
-    if (cx4) stateSize = 23;
+    if (cx4) {
+      stateSize = 23;
+    }
     if (spc) {
       stateSize = 30;
     }
@@ -740,9 +777,11 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
           }
           state["origin" + slot] = origin;
         }
-        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name2, field) => {
-          state[name2] = b[r + 32 + field];
-        });
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach(
+          (name2, field) => {
+            state[name2] = b[r + 32 + field];
+          }
+        );
       }
       if (state.e > 1 || (state.pb << 16 | state.pc) !== Number(address)) {
         throw new Error("Captured PC/state mismatch.");
@@ -1395,7 +1434,23 @@ var ANALYSIS_PROJECT_MANIFEST = "analysis.json";
 
 // packages/disassembler/src/runtime/runtime-analysis-profile.ts
 var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
-var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+var SNES_ANALYSIS_STATE_FIELDS = [
+  "p",
+  "P",
+  "e",
+  "E",
+  "db",
+  "DB",
+  "d",
+  "D",
+  // Import and SQLite grouping must preserve the same port values and completed transactions.
+  "dsp1Ports",
+  "dsp1Firmware",
+  "dsp1Multiply",
+  "st018Ports",
+  "st018Firmware",
+  "st018Checksum"
+];
 var SA1_ANALYSIS_STATE_FIELDS = [
   ...SNES_ANALYSIS_STATE_FIELDS,
   "origin0",
@@ -3179,7 +3234,14 @@ var import_node_path3 = __toESM(require("node:path"), 1);
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
-var import_node_sqlite = require("node:sqlite");
+
+// packages/disassembler/src/internal/sqlite.ts
+function openDatabase(file) {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  return new DatabaseSync(file);
+}
+
+// packages/disassembler/src/internal/record-id-set.ts
 var RecordIdSet = class {
   #ids = /* @__PURE__ */ new Set();
   #characters = 0;
@@ -3208,7 +3270,7 @@ var RecordIdSet = class {
   #spill() {
     this.#directory = import_node_fs.default.mkdtempSync(import_node_path.default.join(import_node_os.default.tmpdir(), "uttori-record-ids-"));
     try {
-      this.#database = new import_node_sqlite.DatabaseSync(import_node_path.default.join(this.#directory, "ids.sqlite"));
+      this.#database = openDatabase(import_node_path.default.join(this.#directory, "ids.sqlite"));
       this.#database.exec(
         "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-4096; CREATE TABLE ids (id TEXT PRIMARY KEY) WITHOUT ROWID; BEGIN;"
       );
@@ -4720,7 +4782,6 @@ var analysisAddress = (record3) => {
 var import_node_crypto5 = require("node:crypto");
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
-var import_node_sqlite2 = require("node:sqlite");
 
 // packages/disassembler/src/internal/source-inputs.ts
 var import_node_crypto2 = require("node:crypto");
@@ -7578,7 +7639,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       throw new Error(`Analysis database does not exist: ${file}`);
     }
     this.file = file;
-    this.#database = new import_node_sqlite2.DatabaseSync(file, { open: true });
+    this.#database = openDatabase(file);
     this.#clearHistory = registerRuntimeHistory(this.#database);
     this.#database.function(
       "analysis_json",
@@ -8063,14 +8124,16 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       const protectedIds = new Set(
         snapshot.decisions.filter((decision) => decision.collection === collection).map((decision) => decision.id)
       );
-      const records = (updates[collection] ?? []).filter((record3) => !protectedIds.has(record3.id));
-      const current = [...records];
-      for (const decision of snapshot.decisions) {
-        if (decision.collection === collection && decision.value !== null) {
-          current.push(decision.value);
+      const incoming = updates[collection] ?? [];
+      const records = [];
+      records.length = incoming.length + protectedIds.size;
+      let derivedCount = 0;
+      for (const record3 of incoming) {
+        if (!protectedIds.has(record3.id)) {
+          records[derivedCount++] = record3;
         }
       }
-      Object.assign(projected, { [collection]: current });
+      records.length = derivedCount;
       const find = this.#database.prepare(`SELECT payload FROM ${collection} WHERE id=?`);
       for (const id of protectedIds) {
         const row = find.get(id);
@@ -8093,6 +8156,13 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
         }
       }
       changed = this.replaceTables({ [collection]: records }) || changed;
+      records.length = derivedCount;
+      for (const decision of snapshot.decisions) {
+        if (decision.collection === collection && decision.value !== null) {
+          records.push(decision.value);
+        }
+      }
+      Object.assign(projected, { [collection]: records });
       onProgress?.(collection);
     }
     let view;
@@ -8995,8 +9065,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       return;
     }
     this.sourceExportSnapshot((groups) => {
-      for (const group of groups) {
-        void group;
+      for (const _group of groups) {
       }
     }, signal);
   }

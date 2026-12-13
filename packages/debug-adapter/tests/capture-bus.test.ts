@@ -4,6 +4,19 @@ import path from "node:path";
 
 import test from "ava";
 
+import {
+  recoverCaptureFile,
+  readCaptureFileHeader,
+  exportCaptureJson,
+  captureCrc32c,
+  decodeCaptureChunk,
+  validateCaptureCapabilities,
+  validateCapturePosition,
+  validateCaptureRequest,
+  type CaptureTransportV2,
+  type CaptureBusAccessV2,
+} from "#capture";
+
 import { captureFixtureHeader } from "../../../tests/helpers/capture-archive.js";
 import {
   busCapabilities,
@@ -13,14 +26,6 @@ import {
   busScope,
   busSession,
 } from "../../../tests/helpers/capture-bus.js";
-import { recoverCaptureFile, readCaptureFileHeader, exportCaptureJson,
-  captureCrc32c,
-  decodeCaptureChunk,
-  validateCaptureCapabilities,
-  validateCapturePosition,
-  validateCaptureRequest,
-  type CaptureTransportV2,
-  type CaptureBusAccessV2 } from "@uttori/asm-capture";
 import { LosslessCaptureFileRecorder } from "../src/capture-file.js";
 
 test("bus decoding retains every actor/phase, exact counters, unowned contexts and raster timing", (t) => {

@@ -1,5 +1,5 @@
-import { Assembler } from "@uttori/asm-core";
-import type { IntervalAnnotation } from "@uttori/asm-disassembler";
+import { Assembler } from "#core";
+import type { IntervalAnnotation } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

@@ -32,7 +32,7 @@ For testing, open `packages/vscode-extension` as the VS Code workspace, select *
 
 If VS Code reports **Extension host did not start in 10 seconds** and no Uttori output channels appear, check **Output → Log (Window)** in the development window and **Log (Extension Host)** in the launching window. A `debugBrk: true` timeout paired with JavaScript debugger `ECONNREFUSED ::1:<port>` errors means the debugger has failed to attach to the paused host before extensions can activate. Stop that launch and use **Run Uttori Assembly Extension (No Debugger)**, or **Run → Run Without Debugging** with the original launch configuration. Increasing the timeout does not fix that connection failure.
 
-`npm run vscode:smoke` builds the editor/server/sidecars, downloads the pinned VS Code test host once, and exercises real extension activation, LSP registration, analysis view commands, and a temporary build. Contributor boundaries, Workspace Trust rules, and the complete gate matrix are in [CONTRIBUTING.md](https://github.com/uttori/asm/blob/master/CONTRIBUTING.md) and [Testing and release gates](https://github.com/uttori/asm/blob/master/TESTING.md).
+`npm run vscode:smoke` builds the editor/server/sidecars, downloads the pinned VS Code test host once, and exercises real extension activation, LSP registration, analysis view commands, and a temporary build. Contributor boundaries, Workspace Trust rules, and the complete gate matrix are in [CONTRIBUTING.md](https://github.com/uttori/asm/blob/master/CONTRIBUTING.md) and [release workflow](https://github.com/uttori/asm/blob/master/.github/workflows/release-candidate.yml).
 
 ## Creating and editing a Git source project
 
@@ -72,7 +72,9 @@ Opening a location first looks for an exact current debug-map source range with 
 
 ## Analysis Annotations
 
-Source editors show configurable information independently of instruction documentation. The default compact preset shows file/CPU locations and available qualified execution counts. Use **Assembly: Choose Editor Information Preset** for compact, authoring, or disassembly defaults; **Configure Inline Fields** chooses common fields. Authoring uses successful build maps and output bytes without a native analysis project. Resolved operands are captured during encoding and require a rebuild for older maps. The **eye button beside Build Binary** toggles inline information without disabling hover. The clickable **Inline** status bar item explains unavailable information; **Assembly: Show Inline Source Information Status** lists changed or missing dependencies and map failures. Long source lines no longer move nearby annotations offscreen. `asm.editorInfo.*` settings control each surface, template fields, placement, and budgets; explicit legacy visibility and column settings remain supported. Decorations use the editor theme. See [Editor Information](README.md#editor-information) for configuration examples.
+For relocated code and data, `${output_offsets}` shows the file offset, load address and runtime address together. For example, `$3074A / $C3074A → $0200` identifies an SPC700 driver stored in the cartridge and uploaded to audio RAM. After `base off`, the display returns to two addresses.
+
+Source editors show configurable information independently of instruction documentation. The default compact preset shows file/CPU locations and available qualified execution counts. All presets show the address and reference count on label lines. Run **Build Binary** once for older maps. For custom templates, add `refs ${label_reference_count}` to display the count. Use **Assembly: Choose Editor Information Preset** for compact, authoring, or disassembly defaults; **Configure Inline Fields** chooses common fields. Authoring uses successful build maps and output bytes without a native analysis project. Resolved operands are captured during encoding and require a rebuild for older maps. The **eye button beside Build Binary** toggles inline information without disabling hover. The clickable **Inline** status bar item explains unavailable information; **Assembly: Show Inline Source Information Status** lists changed or missing dependencies and map failures. Long source lines no longer move nearby annotations offscreen. `asm.editorInfo.*` settings control each surface, template fields, placement, and budgets; explicit legacy visibility and column settings remain supported. Decorations use the editor theme. See [Editor Information](README.md#editor-information) for configuration examples.
 
 **Assembly: Inspect Line Information** loads detailed project/runtime state, transitions, memory, evidence, and control-flow previews on request, with page selection for long output. Stored evidence is unchanged. CPU aliases retain their own execution counts. Source/dependency changes invalidate the snapshot immediately. Debugger disassembly and navigation keep their existing annotation formatter.
 
@@ -108,9 +110,23 @@ The extension rejects stale maps whose binary identity does not match. Without a
 
 ## Live Debugging
 
-The extension ships the MIT ares protocol sidecar, but never bundles an emulator executable, its runtime resources, or a test ROM. Live launch is allowed only in a trusted workspace and requires explicit paths to a versioned runtime manifest, the manifest-matched emulator executable, and its portable runtime root. The exact `program` bytes must still match the debug map before the emulator starts.
+The extension ships the MIT ares protocol sidecar. Live debugging requires a trusted workspace and a separate debugger-enabled ares runtime. The extension verifies that the binary matches its debug map before the emulator starts.
 
-For the selected ares backend:
+For an assembly project with a configured entry point, share this profile in `.vscode/launch.json`.
+
+```json
+{
+  "type": "uttori-asm",
+  "request": "launch",
+  "name": "Build and debug in ares",
+  "backend": "ares",
+  "buildBeforeLaunch": true
+}
+```
+
+**F5** uses the extension's bundled builder for the launch folder. It launches only the binary and debug map from that build. Omit `preLaunchTask`, `program` and `debugMap`. The first launch prompts for a local runtime if none is configured. Saves default to `.uttori-local/saves/` in the project. Use `sourceProject` for a Git source build or `sourceOriginal` to launch the original ROM.
+
+For a prebuilt binary, supply the artifact and runtime paths explicitly.
 
 ```json
 {
@@ -246,7 +262,6 @@ existing import and retention budgets still apply. Stream remains the default si
 See [native file capture](https://github.com/uttori/asm/blob/master/packages/debug-sidecar-ares/CAPTURE.md) for setup, scope,
 measured throughput, recovery and platform limitations.
 
-The `ares-realtime-desktop-runtime` follow-up adds faster native checksums and live bus analysis.
 With `native-file` and a lossless bus mode selected, enable `asm.debug.liveBusAnalysis` to choose
 a matching project and see provisional counts/backlog in the status bar. The isolated worker
 publishes only after complete archive validation. `asm.debug.liveBusMaxLagMiB` defaults to 256.

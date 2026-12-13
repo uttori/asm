@@ -1,5 +1,5 @@
 /** Editable sources for the flight map, its bank-split row stream and Mode 7 character data. */
-import type { AssetInput } from "@uttori/asm-assets";
+import type { AssetInput } from "#assets";
 /** Pack rows of eight pixels low nibble first. A flight tile has one shared palette selector. */
 export declare function convertPackedWorldTiles(source: AssetInput, options: Readonly<Record<string, unknown>>): {
     primaryOutput: string;

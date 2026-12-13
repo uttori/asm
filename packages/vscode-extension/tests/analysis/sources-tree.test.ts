@@ -1,6 +1,6 @@
 import { registerHooks } from "node:module";
 
-import type { AnalysisEvidenceSource } from "@uttori/asm-disassembler";
+import type { AnalysisEvidenceSource } from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import type { AnalysisSourcesProvider } from "../../src/analysis/sources-tree.js";

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { asepriteAtlasCodec } from "@uttori/asm-assets/aseprite";
-import { createIndexedPng } from "@uttori/asm-assets/image";
-import type { FrameLayout } from "@uttori/asm-assets/secret-of-mana/som-types";
+import { asepriteAtlasCodec } from "#assets/aseprite";
+import { createIndexedPng } from "#assets/image";
+import type { FrameLayout } from "#assets/secret-of-mana/som-types";
 import {
   acceptedSourceGeneration,
   applySourceGeneration,
@@ -18,13 +18,10 @@ import {
   sourceRepository,
   verifySourceGeneration,
   SOURCE_INPUT_ARCHIVE_FILE,
-} from "@uttori/asm-disassembler/source-project";
-import { somSpriteSourceAdapter } from "@uttori/asm-game-secret-of-mana/workflows";
-import {
-  AssetInterchangeService,
-  asepriteRasterCodec,
-} from "@uttori/asm-workflows/asset-interchange";
-import { inspectSourceProject } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { somSpriteSourceAdapter } from "#game-secret-of-mana/workflows";
+import { AssetInterchangeService, asepriteRasterCodec } from "#workflows/asset-interchange";
+import { inspectSourceProject } from "#workflows/source";
 
 import {
   buildSpriteSource,

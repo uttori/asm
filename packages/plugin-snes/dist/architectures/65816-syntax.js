@@ -1,4 +1,4 @@
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+import { parseInstructionOperands } from "#core/plugin";
 import { expansionPlan, operandParts, operandScalarSyntax, } from "./operand-plans.js";
 /** Parse all punctuation and compatibility policies before entering the instruction runtime. */
 export function parse65816Operands(mnemonic, text) {

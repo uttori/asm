@@ -32,6 +32,7 @@ export { RESEARCH_COLLECTIONS, type ResearchCollection, type ResearchRecord, typ
 export { type ResearchSymbolIdentity, type ResearchSymbolEdit, type ResearchSymbolChange, changeResearchSymbol, renameResearchSymbol, } from "./research-inputs/symbols.js";
 export { type ResearchAnalysisRecord, type ResearchAnalysisChange, type ResearchAnalysisEdit, changeResearchAnalysis, } from "./research-inputs/analysis.js";
 export { type HalfOpenInterval, HalfOpenIntervalIndex } from "./internal/interval-index.js";
+export { readDeviceAssets } from "./runtime/device-assets.js";
 export { createRuntimeCaptureSource } from "./runtime/capture-instruction-source.js";
 export { createRuntimeBusCaptureSource } from "./runtime/capture-bus-source.js";
 export { type RuntimeCaptureSource, openRuntimeCaptureSource } from "./runtime/capture-source.js";

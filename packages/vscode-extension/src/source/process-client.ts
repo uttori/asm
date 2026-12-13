@@ -1,9 +1,9 @@
 import { fork, type ChildProcess } from "node:child_process";
 
-import type { AssetOperation } from "@uttori/asm-workflows/asset-interchange";
-import type { AssetSourceOperation } from "@uttori/asm-workflows/asset-source";
-import type { AssemblyBuildOperation } from "@uttori/asm-workflows/build";
-import type { SourceOperation } from "@uttori/asm-workflows/source";
+import type { AssetOperation } from "#workflows/asset-interchange";
+import type { AssetSourceOperation } from "#workflows/asset-source";
+import type { AssemblyBuildOperation } from "#workflows/build";
+import type { SourceOperation } from "#workflows/source";
 
 import { WorkerRequestSlots, workerTimeout } from "../workers/lifecycle.js";
 

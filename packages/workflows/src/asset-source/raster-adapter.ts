@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { rasterInterchangeAtlas } from "@uttori/asm-assets/raster-interchange";
+import { rasterInterchangeAtlas } from "#assets/raster-interchange";
 
 import type { AssetSourceConversionAdapter } from "../asset-source-conversion.js";
 

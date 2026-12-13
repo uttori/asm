@@ -4,13 +4,13 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { verifyCaptureContext, readCaptureFileHeader } from "@uttori/asm-capture";
+import { verifyCaptureContext, readCaptureFileHeader } from "#capture";
 import {
   importRuntimeTraceSourceIntoProject,
   loadAnalysisProjectViewSnapshot,
   commitAnalysisProjectViewUpdate,
   createRuntimeCaptureSource,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 /** @typedef {{session:string,start:{masterClock:string},end:{masterClock:string,eventThrough:string}}} ContextBoundaries */
 

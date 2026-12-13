@@ -1,4 +1,4 @@
-import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type StaticAnalysisResult } from "@uttori/asm-disassembler";
+import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type StaticAnalysisResult } from "#disassembler";
 import { SuperFxRomImage } from "./superfx-address-space.js";
 import { type SuperFxAbstractState } from "./superfx-state.js";
 /** Configured GSU entry point seeded into SuperFX control-flow analysis. */

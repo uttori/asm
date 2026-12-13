@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { TraceCache } from "../internal/trace-cache.js";
 import type {
@@ -585,8 +585,12 @@ export const createRuntimeInstructionTraceImporter = (
       // Keep bytes and decoding state together: independent sets could pair self-modified code
       // with register values that were never observed when those bytes executed.
       let state = detail.state;
-      if (compactWdc) state = snesAnalysisTraceState(state);
-      if (compactSpc) state = spc700AnalysisTraceState(state);
+      if (compactWdc) {
+        state = snesAnalysisTraceState(state);
+      }
+      if (compactSpc) {
+        state = spc700AnalysisTraceState(state);
+      }
       const content = JSON.stringify({ address, bytes: detail.bytes, state });
       // Full snapshots may contain large or mostly unique register objects. Fixed-size keys
       // bound per-variant key allocations without dropping any captured register fields.
@@ -709,8 +713,12 @@ export const createRuntimeInstructionTraceImporter = (
     recovery = prepared.recovery;
     const sourceSha256 = prepared.sourceSha256;
     let profile = "full";
-    if (compactWdc) profile = SNES_ANALYSIS_TRACE_PROFILE;
-    if (compactSpc) profile = "spc700-analysis-v1";
+    if (compactWdc) {
+      profile = SNES_ANALYSIS_TRACE_PROFILE;
+    }
+    if (compactSpc) {
+      profile = "spc700-analysis-v1";
+    }
     storage?.onSource?.(sourceSha256, profile);
     const evidenceId = `runtime:instruction-trace:${sourceSha256}`;
     const evidenceIds = [evidenceId];

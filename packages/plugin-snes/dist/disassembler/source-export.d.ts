@@ -1,7 +1,7 @@
-import { type DecodedInstruction, type AssemblyModuleOptions } from "@uttori/asm-core";
-import { type AnalysisProjectManifest, type AnalysisProjectShards, type RomImage, type SourceExportManifest } from "@uttori/asm-disassembler";
-import { type InstructionExportRecord } from "@uttori/asm-disassembler/storage";
-import { type SnesAssetSymbolPlacement } from "./asset-requirements.js";
+import { type DecodedInstruction, type AssemblyModuleOptions } from "#core";
+import { type AnalysisProjectManifest, type AnalysisProjectShards, type RomImage, type SourceExportManifest } from "#disassembler";
+import { type InstructionExportRecord } from "#disassembler/storage";
+import { type SnesAssetRequirement, type SnesAssetSymbolPlacement } from "./asset-requirements.js";
 import { type SnesRamMapVariable } from "./ram-map.js";
 import { type SnesMapper } from "./rom-header.js";
 /** Options for `exportSnes65816Source`. `sourceProjectSha256` is required provenance. */
@@ -28,6 +28,30 @@ export interface SnesSourceExportOptions {
     /** Verified native assets whose source is emitted within the bank, keyed by source-relative path. */
     readonly inlineAssembly?: ReadonlyMap<string, string>;
 }
+/** Parsed `asset-includes.json` describing bounded includeAsset replacements. */
+interface AssetIncludeMap {
+    readonly sourceBytes: Uint8Array;
+    readonly requirements: readonly SnesAssetRequirement[];
+    /** Relative source paths that own emitting spans, including archived inline assembly. */
+    readonly nativePaths: readonly string[];
+    /** Non-emitting definitions shared by the native source fragments. */
+    readonly sourceDefinitions: readonly string[];
+    readonly entries: readonly {
+        readonly start: number;
+        readonly end: number;
+        readonly directive: string;
+        /** Named positions emitted directly by the assembly file, measured from its start. */
+        readonly assemblySymbols?: Readonly<Record<string, number>>;
+        /** Source text when the generation archives this assembly instead of publishing an include. */
+        readonly inlineAssembly?: string;
+        /** The native code supplies the symbols for legacy bindings fully inside this span. */
+        readonly replaceBindings?: true;
+        /** Curated asset caption replacing displaced entry captions; native annotations remain intact. */
+        readonly comment?: string;
+    }[];
+}
+/** Parse bounded source replacements from already-read bytes without loading or emitting assets. */
+export declare function parseSnesAssetIncludeMap(sourceBytes: Buffer, inlineAssembly?: SnesSourceExportOptions["inlineAssembly"]): AssetIncludeMap;
 /**
  * Formats one decoded instruction with explicit native operand-width qualification.
  * @param instruction Decoded 65816 instruction.

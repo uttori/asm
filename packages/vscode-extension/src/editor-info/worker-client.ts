@@ -1,11 +1,21 @@
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 
-import type { DebugMapInstruction, DebugMapRange } from "@uttori/asm-core/debug-map";
-import type { InstructionAnalysisAnnotation } from "@uttori/asm-disassembler";
+import {
+  DEBUG_MAP_FILE_SUFFIX,
+  type DebugMapInstruction,
+  type DebugMapRange,
+} from "#core/debug-map";
+import type { InstructionAnalysisAnnotation } from "#disassembler";
 
 import { WorkerRequestSlots, workerTimeout } from "../workers/lifecycle.js";
-import type { EditorLocation, InformationRequirements, LineInformation } from "./format.js";
+import {
+  isDebugMapLabel,
+  isOptionalRelocation,
+  type EditorLocation,
+  type InformationRequirements,
+  type LineInformation,
+} from "./format.js";
 import type {
   EditorInformationHost,
   EditorInformationService,
@@ -25,6 +35,7 @@ function isDebugMapRange(value: unknown): value is DebugMapRange {
     typeof value.addressSpace === "string" &&
     typeof value.start === "number" &&
     typeof value.end === "number" &&
+    isOptionalRelocation(value.relocation) &&
     typeof value.sourceId === "number" &&
     typeof value.line === "number" &&
     (value.outputStart === undefined || typeof value.outputStart === "number") &&
@@ -77,6 +88,8 @@ function isLineInformation(value: unknown): value is LineInformation {
     typeof value.label === "string" &&
     Array.isArray(value.ranges) &&
     value.ranges.every(isDebugMapRange) &&
+    (value.labels === undefined ||
+      (Array.isArray(value.labels) && value.labels.every(isDebugMapLabel))) &&
     Array.isArray(value.locations) &&
     value.locations.every(isEditorLocation) &&
     Array.isArray(value.instructions) &&
@@ -299,7 +312,7 @@ export class EditorInformationWorker implements EditorInformationService {
   }
   /** Whether the worker maintains facts for the given source path. */
   tracks(file: string): boolean {
-    return this.#tracked.has(path.resolve(file)) || file.endsWith(".debug.json");
+    return this.#tracked.has(path.resolve(file)) || DEBUG_MAP_FILE_SUFFIX.test(file);
   }
   /** Return configuration or dependency diagnostics for one tracked file. */
   async diagnostics(file: string, dirty: ReadonlySet<string>): Promise<readonly string[]> {

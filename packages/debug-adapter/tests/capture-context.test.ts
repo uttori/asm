@@ -2,6 +2,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, readdir, symlink } from "node:
 import os from "node:os";
 import path from "node:path";
 
+import test from "ava";
+
 import {
   verifyCaptureContext,
   verifyCaptureReplayContext,
@@ -9,8 +11,7 @@ import {
   validateCaptureRequest,
   type CaptureTransportV2,
   type CapturePositionV2,
-} from "@uttori/asm-capture";
-import test from "ava";
+} from "#capture";
 
 import { verifyRuntimeCaptureCompanion } from "../../disassembler/src/runtime/capture-companion.js";
 import { LosslessCaptureFileRecorder } from "../src/capture-file.js";
@@ -183,7 +184,10 @@ test("Checker reads are required and checksum-verified independently of serial p
   const file = path.join(root, "checker.act2");
   const directory = file + ".context";
   const recorder = await LosslessCaptureFileRecorder.create({
-    ...metadata, file, format: "act2", transport: fixture().transport,
+    ...metadata,
+    file,
+    format: "act2",
+    transport: fixture().transport,
   });
   await writeFile(path.join(directory, "machine.json"), JSON.stringify({ checkerInputs: "panel" }));
   const input = path.join(directory, "checker-inputs.bin");

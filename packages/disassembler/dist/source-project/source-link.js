@@ -1,7 +1,7 @@
 import path from "node:path";
-import { AddressToLineMapping, parseExpressionNode, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { artifactHash, assertLinkRecipe, encodeObject, linkObjects, } from "@uttori/asm-core/linker";
+import { AddressToLineMapping, parseExpressionNode, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { artifactHash, assertLinkRecipe, encodeObject, linkObjects, } from "#core/linker";
 import { assertSourcePath } from "./git.js";
 /** Narrow parsed JSON to a plain object record. */
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -195,6 +195,12 @@ export function sourceMappingFromLink(result, root, outputBias = 0) {
                 outputStart: range.outputStart - outputBias,
                 outputEnd: range.outputEnd - outputBias,
             }),
+    }));
+    mapping.labels = (map.labels ?? []).map(({ sourceId, ...label }) => Object.assign(label, {
+        fileIdx: sourceId,
+        ...(label.outputOffset === undefined
+            ? {}
+            : { outputOffset: label.outputOffset - outputBias }),
     }));
     mapping.instructions = (map.instructions ?? []).map(({ sourceId, ...instruction }) => Object.assign(instruction, {
         fileIdx: sourceId,

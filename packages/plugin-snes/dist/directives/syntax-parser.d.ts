@@ -1,6 +1,6 @@
-import { type SyntaxParseInput } from "@uttori/asm-core/plugin";
+import { type SyntaxParseInput } from "#core/plugin";
 /** Typed union of every lowered SNES directive payload shape. */
-export declare const snesDirectiveSchema: import("@uttori/asm-core/plugin").SyntaxGuard<{
+export declare const snesDirectiveSchema: import("#core/plugin").SyntaxGuard<{
     operation: "mapper";
     mapper: string;
     banks: number[] | undefined;
@@ -28,26 +28,26 @@ export declare const snesDirectiveSchema: import("@uttori/asm-core/plugin").Synt
     keyword: string;
 } | {
     operation: "freespacebyte";
-    expression: import("@uttori/asm-core").ExpressionNode;
+    expression: import("../../../core/src/index.ts").ExpressionNode;
 } | {
     operation: "prot";
     labels: string[];
 } | {
     operation: "spcblock";
     block: {
-        destination: import("@uttori/asm-core").ExpressionNode;
+        destination: import("../../../core/src/index.ts").ExpressionNode;
         destinationText: string;
         modeError: string | undefined;
     };
 } | {
     operation: "endspcblock";
     block: {
-        execute: import("@uttori/asm-core").ExpressionNode | undefined;
+        execute: import("../../../core/src/index.ts").ExpressionNode | undefined;
         error: string | undefined;
     };
 } | {
     operation: "startpos";
-    expression: import("@uttori/asm-core").ExpressionNode | undefined;
+    expression: import("../../../core/src/index.ts").ExpressionNode | undefined;
     error: string | undefined;
 }>;
 /** Infers the validated payload type from a syntax guard union. */

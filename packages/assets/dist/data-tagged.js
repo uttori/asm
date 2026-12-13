@@ -273,14 +273,19 @@ export function decodeTaggedRecordViews(bytes, layout, owner, roots) {
             }
         }
     }
-    const records = [...physical.values()].toSorted((left, right) => left.record.range.start - right.record.range.start || left.record.range.end - right.record.range.end);
+    const records = [...physical.values()].toSorted((left, right) => left.record.range.start - right.record.range.start ||
+        left.record.range.end - right.record.range.end);
     const overlaps = [];
     let farthest;
     for (const current of records) {
         if (farthest && current.record.range.start < farthest.record.range.end) {
             // A later root may legally enter an operand; keep both views and let the caller adjudicate.
-            overlaps.push({ first: farthest.record.range, second: current.record.range,
-                firstRootIds: farthest.rootIds, secondRootIds: current.rootIds });
+            overlaps.push({
+                first: farthest.record.range,
+                second: current.record.range,
+                firstRootIds: farthest.rootIds,
+                secondRootIds: current.rootIds,
+            });
         }
         if (!farthest || current.record.range.end > farthest.record.range.end) {
             farthest = current;

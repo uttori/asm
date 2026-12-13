@@ -1,4 +1,4 @@
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 import { verifyRuntimeCaptureCompanion } from "./capture-companion.js";
 import { validateRuntimeBusTraceMetadata, } from "./runtime-bus-trace.js";
 import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, } from "./runtime-trace-file.js";
@@ -9,7 +9,7 @@ import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, } from "./runtime-trace-file.js";
  * @returns Provisional stream. Read rejects torn tails or changed identity.
  */
 export const createRuntimeBusCaptureSource = async (file, options = {}) => {
-    const { readCaptureFileHeader, recoverCaptureFile } = await import("@uttori/asm-capture");
+    const { readCaptureFileHeader, recoverCaptureFile } = await import("#capture");
     const limits = { ...options, maxBytes: options.maxBytes ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES };
     options.signal?.throwIfAborted();
     const header = await readCaptureFileHeader(file, limits);

@@ -2,9 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { IndexedImage } from "@uttori/asm-assets/image";
-import { ASSET_LIMITS, PNG_EDITOR_BACKUP_BYTES } from "@uttori/asm-assets/limits";
 import { EventEmitter, type CustomDocument, type CustomDocumentEditEvent, type Uri } from "vscode";
+
+import type { IndexedImage } from "#assets/image";
+import { ASSET_LIMITS, PNG_EDITOR_BACKUP_BYTES } from "#assets/limits";
 
 import type { BinaryDrafts } from "./binary-drafts.js";
 import type { PngCodec } from "./png-codec.js";

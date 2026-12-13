@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Assembler } from "@uttori/asm-core";
+import { Assembler } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

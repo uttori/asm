@@ -7,13 +7,13 @@ import {
   decodeAsepriteDocument,
   encodeAsepriteDocument,
   type AsepriteDocument,
-} from "@uttori/asm-assets/aseprite";
-import { readIndexedOwnership } from "@uttori/asm-assets/indexed-ownership";
+} from "#assets/aseprite";
+import { readIndexedOwnership } from "#assets/indexed-ownership";
 import {
   interchangeIdentity,
   inspectTilemapInterchange,
   type TilemapInterchangeBaseline,
-} from "@uttori/asm-assets/interchange";
+} from "#assets/interchange";
 
 import { test } from "../../../tests/ava-helper.js";
 import { AssetRecordStore } from "../../workflows/src/asset-interchange/record-store.js";

@@ -1,4 +1,4 @@
-import type { InstructionDescriptor } from "@uttori/asm-core";
+import type { InstructionDescriptor } from "#core";
 
 import { buildCpu65816Catalog } from "../architectures/65816-spec.js";
 import { buildSpc700Catalog } from "../architectures/spc700-spec.js";

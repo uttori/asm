@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { Assembler, MemoryAssemblyFileProvider, type AssemblyModule } from "@uttori/asm-core";
+import { Assembler, MemoryAssemblyFileProvider, type AssemblyModule } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { cpu65816Specifications } from "../src/architectures/65816-spec.js";

@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
 import { Worker } from "node:worker_threads";
 
-import {
-  assetSourceMediaType,
-  resolveAssetResourceSnapshot,
-  type AssetValueNode,
-} from "@uttori/asm-core";
-import { type WorkspaceIndex } from "@uttori/asm-core/tooling";
+import { assetSourceMediaType, resolveAssetResourceSnapshot, type AssetValueNode } from "#core";
+import { type WorkspaceIndex } from "#core/tooling";
 
 import { assetCallContainingLine } from "./asset-language.js";
 import type { AssetPreviewInput, AssetPreviewResult } from "./asset-preview-conversion.js";
@@ -115,6 +112,19 @@ function readInput(
     throw new Error(`Asset '${name}' exceeds the preview input limit.`);
   }
   return { path: resolved, bytes, mediaType: assetSourceMediaType(resolved) };
+}
+
+/** Read editor-only artwork metadata without passing it through the native encoder. */
+function nativePreviewImage(bytes: Uint8Array): string | undefined {
+  const model: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (typeof model !== "object" || model === null || !("previewImage" in model)) {
+    return undefined;
+  }
+  const name = model.previewImage;
+  if (typeof name !== "string" || !/\.png$/i.test(name) || isAbsolute(name)) {
+    throw new Error("Asset previewImage must be a relative PNG path.");
+  }
+  return name;
 }
 
 /**
@@ -231,12 +241,30 @@ export class AssetPreviewService {
         },
         mediaType: (resolved) => assetSourceMediaType(resolved, format),
       });
+      let previewImage: Uint8Array | undefined;
+      if (
+        source.mediaType === "application/json" &&
+        (format.id === "uttori.data.raw" || /^snes\.(?:tile|tilemap|palette)\./.test(format.id))
+      ) {
+        const name = nativePreviewImage(source.bytes);
+        if (name !== undefined) {
+          // A model can share a composed image with sibling assets. Anchor it to the model
+          // so moving the assembly consumer does not change which picture it displays.
+          const image = readInput(provider, source.path, [], name);
+          if (total + image.bytes.length > MAX_TOTAL_BYTES) {
+            throw new Error(`Asset preview inputs exceed ${MAX_TOTAL_BYTES} bytes combined.`);
+          }
+          resourceSnapshots.set(image.path, image.bytes);
+          previewImage = image.bytes;
+        }
+      }
       const input: AssetPreviewInput = {
         source: { bytes: source.bytes, mediaType: source.mediaType },
         resources,
         format: format.id,
         options: allOptions,
         output,
+        previewImage,
       };
       const observedInputs = [...resourceSnapshots].map(([path, bytes]) => ({ path, bytes }));
       const hash = createHash("sha256");
@@ -250,6 +278,9 @@ export class AssetPreviewService {
         a.localeCompare(b),
       )) {
         hash.update(name).update(resource.bytes);
+      }
+      if (previewImage) {
+        hash.update("\0previewImage\0").update(previewImage);
       }
       const key = hash.digest("hex");
       const cached = this.#cache.get(key);

@@ -1,5 +1,5 @@
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
-import { assertSourcePath } from "@uttori/asm-disassembler/source-project";
+import { ASSET_LIMITS } from "#assets/limits";
+import { assertSourcePath } from "#disassembler/source-project";
 // Public metadata validation has no dependency on Node conversion/orchestration, so editor UI bundles can load it safely.
 /** True for a plain object that can hold JSON object fields. */
 function isObject(value) {
@@ -110,7 +110,11 @@ export function readAssetImportReview(value) {
     const files = input.files.map((entry) => {
         const file = object(entry), name = text(file.path);
         assertSourcePath(name);
-        return { path: name, before: digest(file.before), after: digest(file.after) };
+        return {
+            path: name,
+            before: file.before === null ? null : digest(file.before),
+            after: digest(file.after),
+        };
     }), effects = input.effects.map((entry) => {
         const effect = object(entry);
         return {

@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { canonicalEquals, canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals, canonicalJson } from "#core/canonical-json";
 import { buildAnalysisSourceCatalog, } from "../analysis/analysis-sources.js";
 import { explainProjectEvidence, } from "../analysis/project-evidence.js";
+import { openDatabase } from "../internal/sqlite.js";
 import { TraceCache } from "../internal/trace-cache.js";
 import { EvidencePool } from "../model/evidence-pool.js";
 import { ANALYSIS_PROJECT_MANIFEST, } from "../model/project-types.js";
@@ -310,7 +310,7 @@ export class SqliteAnalysisStore {
             throw new Error(`Analysis database does not exist: ${file}`);
         }
         this.file = file;
-        this.#database = new DatabaseSync(file, { open: true });
+        this.#database = openDatabase(file);
         this.#clearHistory = registerRuntimeHistory(this.#database);
         // SQL can inspect packed and compressed payloads without transferring full records to JS callers.
         this.#database.function("analysis_json", { deterministic: true }, (value) => value === null ? "{}" : decodeSqlitePayload(value));
@@ -779,14 +779,18 @@ export class SqliteAnalysisStore {
             const protectedIds = new Set(snapshot.decisions
                 .filter((decision) => decision.collection === collection)
                 .map((decision) => decision.id));
-            const records = (updates[collection] ?? []).filter((record) => !protectedIds.has(record.id));
-            const current = [...records];
-            for (const decision of snapshot.decisions) {
-                if (decision.collection === collection && decision.value !== null) {
-                    current.push(decision.value);
+            const incoming = updates[collection] ?? [];
+            // Preallocate one list for both views. Growing a filtered copy and then cloning
+            // it can exhaust Electron's heap before the first batch of a large CFG reaches SQLite.
+            const records = [];
+            records.length = incoming.length + protectedIds.size;
+            let derivedCount = 0;
+            for (const record of incoming) {
+                if (!protectedIds.has(record.id)) {
+                    records[derivedCount++] = record;
                 }
             }
-            Object.assign(projected, { [collection]: current });
+            records.length = derivedCount;
             const find = this.#database.prepare(`SELECT payload FROM ${collection} WHERE id=?`);
             for (const id of protectedIds) {
                 const row = find.get(id);
@@ -810,6 +814,15 @@ export class SqliteAnalysisStore {
             }
             // The collection determines the record type; replaceTables retains byte-identical rows.
             changed = this.replaceTables({ [collection]: records }) || changed;
+            // SQLite consumed the observation shadows synchronously. Only the selected research
+            // values belong in the projected graph returned to the caller and validated below.
+            records.length = derivedCount;
+            for (const decision of snapshot.decisions) {
+                if (decision.collection === collection && decision.value !== null) {
+                    records.push(decision.value);
+                }
+            }
+            Object.assign(projected, { [collection]: records });
             onProgress?.(collection);
         }
         let view;
@@ -1729,8 +1742,8 @@ export class SqliteAnalysisStore {
             return;
         }
         this.sourceExportSnapshot((groups) => {
-            for (const group of groups) {
-                void group;
+            for (const _group of groups) {
+                // Consuming the iterator stages the cache without retaining rendered output.
             }
         }, signal);
     }

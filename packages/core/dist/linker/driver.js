@@ -33,6 +33,13 @@ export function linkObjects(options) {
             pending.push(name);
         }
     };
+    // Count external uses only in selected objects. Import declarations, recipe expressions and
+    // encoder range checks can require a symbol without adding a source reference to it.
+    const externalReferences = new Map();
+    const reference = (name) => {
+        externalReferences.set(name, (externalReferences.get(name) ?? 0) + 1);
+        request(name);
+    };
     const accept = (module) => {
         if (module.target !== recipe.target) {
             throw new LinkError("target-mismatch", `Module '${module.id}' targets '${module.target}', recipe targets '${recipe.target}'.`);
@@ -43,7 +50,7 @@ export function linkObjects(options) {
         moduleIds.add(module.id);
         for (const symbol of module.symbols) {
             if (symbol.value) {
-                externalNames(symbol.value, request);
+                externalNames(symbol.value, reference);
             }
             if (symbol.visibility === "import") {
                 request(symbol.name);
@@ -57,7 +64,7 @@ export function linkObjects(options) {
             exports.set(symbol.name, module.id);
         }
         for (const fixup of module.fixups) {
-            externalNames(fixup.expression, request);
+            externalNames(fixup.expression, reference);
             for (const check of fixup.encoding.checks ?? []) {
                 externalNames(check.expression, request);
             }
@@ -139,7 +146,7 @@ export function linkObjects(options) {
     }));
     return {
         output: layout.output,
-        debugMap: linkedDebugMap(modules, symbols, layout.output, recipe.target),
+        debugMap: linkedDebugMap(modules, symbols, layout.output, recipe.target, externalReferences),
         inputSha256,
         symbols: finalSymbols,
         allocations: layout.allocations,
@@ -161,8 +168,20 @@ function externalNames(expression, accept) {
         externalNames(expression.right, accept);
     }
 }
+/** Only final placement determines where the image lives. Uninitialized sections have no load bytes. */
+function relocationAt(allocation, offset) {
+    if (allocation.outputOffset === undefined || allocation.loadAddress === allocation.runAddress) {
+        return {};
+    }
+    return {
+        relocation: {
+            loadAddress: allocation.loadAddress + offset,
+            runAddress: allocation.runAddress + offset,
+        },
+    };
+}
 /** Build the existing debugger format entirely from object receipts, without reading source paths again. */
-function linkedDebugMap(modules, symbols, output, target) {
+function linkedDebugMap(modules, symbols, output, target, externalReferences) {
     const mapping = new AddressToLineMapping();
     const sourceIds = new Map();
     const dependencies = new Map(modules.map((module) => [
@@ -192,6 +211,26 @@ function linkedDebugMap(modules, symbols, output, target) {
         for (const dependency of module.dependencies) {
             sourceId(module, dependency.path);
         }
+        // Labels use the final run address and independent load offset, including for BSS and
+        // end-of-section markers where there is no byte range from which to infer either one.
+        const exported = new Set(module.symbols.filter((s) => s.visibility === "export").map((s) => s.name));
+        for (const label of module.labels ?? []) {
+            const allocation = symbols.allocations.get(allocationKey(module.id, label.section));
+            const imported = exported.has(label.name) ? (externalReferences.get(label.name) ?? 0) : 0;
+            mapping.labels.push({
+                fileIdx: sourceId(module, label.source.file),
+                line: label.source.line,
+                name: label.name,
+                architecture: label.source.architecture,
+                addressSpace: allocation.addressSpace,
+                address: allocation.runAddress + label.offset,
+                ...relocationAt(allocation, label.offset),
+                referenceCount: label.referenceCount + imported,
+                ...(allocation.outputOffset === undefined
+                    ? {}
+                    : { outputOffset: allocation.outputOffset + label.offset }),
+            });
+        }
         for (const range of module.ranges) {
             const allocation = symbols.allocations.get(allocationKey(module.id, range.section));
             mapping.ranges.push({
@@ -201,6 +240,7 @@ function linkedDebugMap(modules, symbols, output, target) {
                 addressSpace: allocation.addressSpace,
                 start: allocation.runAddress + range.offset,
                 end: allocation.runAddress + range.offset + range.size,
+                ...relocationAt(allocation, range.offset),
                 ...(allocation.outputOffset === undefined
                     ? {}
                     : {

@@ -6,10 +6,10 @@ import {
   compareByteImages,
   openAnalysisProjectStore,
   type AnalysisProject,
-} from "@uttori/asm-disassembler";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import { loadProjectEnvironment } from "@uttori/asm-plugin-loader-node";
-import snesPlugin from "@uttori/asm-plugin-snes";
+} from "#disassembler";
+import { sourceContentHash } from "#disassembler/source-project";
+import { loadProjectEnvironment } from "#plugin-loader-node";
+import snesPlugin from "#plugin-snes";
 import {
   exportSnes65816Source,
   inspectSnesSource,
@@ -17,7 +17,7 @@ import {
   analyzeSnesProject,
   type SnesSourceExportOptions,
   type CreateSnesAnalysisProjectOptions,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#plugin-snes/disassembler";
 
 /** Test-only sink writes rendered bytes into disposable fixtures; production rendering has no disk writer. */
 export function renderSourceFixture(
@@ -35,7 +35,7 @@ export function renderSourceFixture(
     const defaults = {
       "ram-map.json": { format: "uttori-asm-snes-ram-map", schemaVersion: 1, variables: [] },
       "uttori-asm.config.json": {
-        plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+        plugins: [{ module: "snes", options: { checksumEnabled: false } }],
         target: "snes.sfc",
         architecture: "snes.65816",
         entryPoints: ["main.asm"],
@@ -72,7 +72,7 @@ export async function verifyRenderedFixture(options: {
   const loaded = await loadProjectEnvironment({
     cwd: root,
     configFile,
-    bundledPlugins: new Map([["@uttori/asm-plugin-snes", snesPlugin]]),
+    bundledPlugins: new Map([["snes", snesPlugin]]),
   });
   try {
     const rom = RomImage.load(options.romFile);

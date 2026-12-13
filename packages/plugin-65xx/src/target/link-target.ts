@@ -3,8 +3,8 @@ import {
   addressedSourceLinkRecipe,
   type LinkTargetPolicy,
   type AddressedAssemblySection,
-} from "@uttori/asm-core";
-import type { TargetFactoryContext } from "@uttori/asm-core/plugin";
+} from "#core";
+import type { TargetFactoryContext } from "#core/plugin";
 
 import { nes65xxSessionStateKey } from "../session-state.js";
 

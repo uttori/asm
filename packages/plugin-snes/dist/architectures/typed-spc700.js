@@ -1,4 +1,4 @@
-import { RelocatableInstruction, linkBinary, linkConstant, isReferenceExpressionNode, } from "@uttori/asm-core";
+import { RelocatableInstruction, linkBinary, linkConstant, isReferenceExpressionNode, } from "#core";
 import { expandOperandPlan, chooseOperandPreparation, generatedValue, preparedParts, } from "./operand-values.js";
 import { spc700Modes, spc700Specifications } from "./spc700-spec.js";
 import { parseSpcOperands, spcSyntax } from "./spc700-syntax.js";

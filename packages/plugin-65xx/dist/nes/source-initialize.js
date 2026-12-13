@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "@uttori/asm-disassembler/source-project";
-import { loadNesRom, createNesAnalysisProject, analyzeNesProject, exportNesSource, buildNesSource, nesGenerationOptionsHash, } from "@uttori/asm-plugin-65xx/disassembler";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore } from "#disassembler";
+import { SourceInitialization, openSourceProject, sourceGit, sourceRepository, sourceContentHash, retainSourceGeneration, SOURCE_INPUT_ARCHIVE_FILE, SOURCE_GENERATION_FILE, synchronizeSourceResearch, sourceStatus, } from "#disassembler/source-project";
+import { analyzeNesProject, createNesAnalysisProject, loadNesRom } from "./project.js";
+import { buildNesSource } from "./source-build.js";
+import { exportNesSource } from "./source-export.js";
+import { nesGenerationOptionsHash } from "./source-generation.js";
 /** Verify a complete cartridge in staging before adding an editable Git project beside original inputs. */
 export async function initializeNesSourceProject(options) {
     const destination = path.resolve(options.directory);

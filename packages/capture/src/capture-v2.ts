@@ -408,16 +408,20 @@ export const validateCaptureCapabilities = (
   scope: CaptureScopeV2 = "snes.65816.instructions",
 ): CaptureCapabilitiesV2 => {
   captureScope(scope);
-  let reserve: 71 | 64 | 76 | 80 | 84 | 88 | 91 | 94 | 128 = scope === "nes.2a03.instructions" ? 91 : 71;
+  let reserve: 71 | 64 | 76 | 80 | 84 | 88 | 91 | 94 | 128 =
+    scope === "nes.2a03.instructions" ? 91 : 71;
   // SA-1 boards negotiate extra space for resolved fetches on their primary 65816 stream.
   if (
     scope === "snes.sa1.instructions" ||
     (scope === "snes.65816.instructions" &&
       isFieldRecord(value) &&
       value.requiredReserveBytes === 94)
-  )
-    {reserve = 94;}
-  if (scope === "snes.cx4.instructions") reserve = 76;
+  ) {
+    reserve = 94;
+  }
+  if (scope === "snes.cx4.instructions") {
+    reserve = 76;
+  }
   if (scope === "snes.spc700.instructions") {
     reserve = 84;
   }
@@ -930,7 +934,9 @@ export function decodeCaptureChunk(
     const hostMapping = scope === "snes.65816.instructions" && version === 2;
     const mapped = hostMapping || scope === "snes.sa1.instructions";
     let stateSize = nes ? 37 : 16;
-    if (cx4) stateSize = 23;
+    if (cx4) {
+      stateSize = 23;
+    }
     if (spc) {
       stateSize = 30;
     }
@@ -1009,7 +1015,9 @@ export function decodeCaptureChunk(
         origin2: b.readUInt32LE(r + 12),
       };
       for (let index = n; index < 3; index++) {
-        if (state["origin" + index] !== 0xffffffff) {throw new Error("Unused GSU fetch origin.");}
+        if (state["origin" + index] !== 0xffffffff) {
+          throw new Error("Unused GSU fetch origin.");
+        }
       }
     } else if (nes) {
       state = {
@@ -1061,12 +1069,16 @@ export function decodeCaptureChunk(
         // Slots beyond the fetched opcode and operands must carry the unknown sentinel.
         for (let slot = 0; slot < 4; slot++) {
           const origin = b.readUInt32LE(r + 16 + 4 * slot);
-          if (slot >= n && origin !== 0xffffffff) {throw new Error("Unused SA-1 fetch origin.");}
+          if (slot >= n && origin !== 0xffffffff) {
+            throw new Error("Unused SA-1 fetch origin.");
+          }
           state["origin" + slot] = origin;
         }
-        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach((name, field) => {
-          state[name] = b[r + 32 + field];
-        });
+        ["cxb", "dxb", "exb", "fxb", "bwbank", "bitmap2bpp", "vectorEntry"].forEach(
+          (name, field) => {
+            state[name] = b[r + 32 + field];
+          },
+        );
       }
       if (state.e > 1 || ((state.pb << 16) | state.pc) !== Number(address)) {
         throw new Error("Captured PC/state mismatch.");

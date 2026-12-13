@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { canonicalEquals, canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals, canonicalJson } from "#core/canonical-json";
 
 import type { ResearchCollection, ResearchSnapshot } from "../research-inputs/inputs.js";
 import { decodeSqlitePayload, encodeSqlitePayload } from "./sqlite-payload.js";

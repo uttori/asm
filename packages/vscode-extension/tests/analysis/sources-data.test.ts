@@ -8,7 +8,7 @@ import {
   RomImage,
   publishAnalysisProject,
   type AnalysisProject,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { readAnalysisSourceCatalog } from "../../src/analysis/sources-data.js";

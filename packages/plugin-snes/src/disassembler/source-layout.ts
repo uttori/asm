@@ -1,16 +1,30 @@
-/** Resolve the compact-record column budget from the SNES plugin's tracked render recipe. */
-export function resolveStructInlineWidth(
-  configuration: {
-    readonly plugins?: readonly {
-      readonly module: string;
-      readonly options?: { readonly structInlineWidth?: unknown };
-    }[];
-  },
-  override?: number,
-): number {
-  const plugin = configuration.plugins?.find((entry) => entry.module === "@uttori/asm-plugin-snes");
-  const width = override === undefined ? plugin?.options?.structInlineWidth : override;
-  if (width === undefined) {return 100;}
+/** Read the renderer option from parsed compiler JSON before applying the default column budget. */
+export function resolveStructInlineWidth(configuration: unknown, override?: number): number {
+  if (typeof configuration !== "object" || configuration === null || Array.isArray(configuration)) {
+    throw new Error("Source compiler configuration must be an object.");
+  }
+  const plugins = "plugins" in configuration ? configuration.plugins : undefined;
+  if (plugins != null && !Array.isArray(plugins)) {
+    throw new Error("Source compiler plugins must be an array.");
+  }
+  // Other plugins can carry unrelated options. Only the SNES plugin controls this renderer.
+  const entries: readonly unknown[] = plugins ?? [];
+  const plugin = entries.find(
+    (entry) =>
+      typeof entry === "object" && entry !== null && "module" in entry && entry.module === "snes",
+  );
+  const options =
+    typeof plugin === "object" && plugin !== null && "options" in plugin
+      ? plugin.options
+      : undefined;
+  const configuredWidth =
+    typeof options === "object" && options !== null && "structInlineWidth" in options
+      ? options.structInlineWidth
+      : undefined;
+  const width = override ?? configuredWidth;
+  if (width === undefined) {
+    return 100;
+  }
   if (typeof width !== "number" || !Number.isSafeInteger(width) || width < 0) {
     throw new Error("structInlineWidth must be a nonnegative integer number of columns.");
   }
@@ -37,7 +51,9 @@ export const formatStructDeclaration = (
   // A single large array already rules out compact layout. Avoid copying it just to measure the row.
   if (fields.every((field) => !field.description && field.assignment.length < inlineWidth)) {
     const inline = `${prefix}{ ${fields.map((field) => field.assignment).join(", ")} }`;
-    if (inline.length <= inlineWidth && !inline.includes("\n")) {return [inline];}
+    if (inline.length <= inlineWidth && !inline.includes("\n")) {
+      return [inline];
+    }
   }
   const indent = prefix.match(/^\s*/)?.[0] ?? "";
   const fieldIndent = `${indent}  `;

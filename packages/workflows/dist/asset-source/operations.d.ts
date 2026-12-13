@@ -29,7 +29,7 @@ export declare function executeAssetSourceOperation(value: unknown, options?: {
     source: string;
     destination: string;
     outputSha256: string;
-    changes: readonly import("@uttori/asm-disassembler/source-project").SourceFileChange[];
+    changes: readonly import("#disassembler/source-project").SourceFileChange[];
     snapshots: readonly {
         readonly path: string;
         readonly sha256: string;

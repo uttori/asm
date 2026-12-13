@@ -1,5 +1,5 @@
-import { type SomInterchangePaletteSlot } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
-import type { AssetSourceAdapter } from "@uttori/asm-workflows/asset-interchange";
+import { type SomInterchangePaletteSlot } from "#assets/secret-of-mana/som-sprite-interchange";
+import type { AssetSourceAdapter } from "#workflows/asset-interchange";
 /** Explicit complete catalogue consumer closure. Paths are portable relative to the selected source project. */
 export interface SomSpriteSelection {
     /** Edited atlas ID; must match one atlases entry with the same image and layout. */

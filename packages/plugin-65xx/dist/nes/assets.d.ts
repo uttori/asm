@@ -1,4 +1,4 @@
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import type { AssetFormatContribution } from "#core/plugin";
 /** NES tiles contain eight low-plane rows followed by eight high-plane rows, MSB pixel first. */
 export declare const NES_CHR_CODEC = "nes.chr.2bpp";
 /** Explicit single-byte tile alphabet; no ASCII fallback or implicit control codes. */

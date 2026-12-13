@@ -1,4 +1,4 @@
-import { Assembler, Uint8ArrayDecoderSource } from "@uttori/asm-core";
+import { Assembler, Uint8ArrayDecoderSource } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

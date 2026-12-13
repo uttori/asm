@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 
 import {
@@ -29,9 +30,18 @@ import {
 
 export type { CatalogEntry, HomeSnapshot, ProjectMetadata, ProjectStatus } from "./home-model.js";
 
-/** Empty index/settings used until the language server is running. */
+/** Identify a configured workspace while the language server loads the effective build settings. */
 export function fallbackProjectStatus(): ProjectStatus {
   const config = workspace.getConfiguration("asm");
+  let configFile = config.get<string>("configFile", "");
+  const folders = workspace.workspaceFolders;
+  // A standalone config needs no VS Code settings. Skip ambiguous roots and leave parsing to the server.
+  if (!configFile && workspace.isTrusted && folders?.length === 1) {
+    const filename = "uttori-asm.config.json";
+    if (existsSync(path.join(folders[0].uri.fsPath, filename))) {
+      configFile = filename;
+    }
+  }
   return {
     fileCount: 0,
     symbolCount: 0,
@@ -40,7 +50,7 @@ export function fallbackProjectStatus(): ProjectStatus {
     lastReindexRootCount: 0,
     lastReindexCachedRoots: 0,
     lastReindexAnalyzedRoots: 0,
-    configFile: config.get<string>("configFile", ""),
+    configFile,
     target: config.get<string>("target", ""),
     architecture: config.get<string>("architecture", ""),
     buildOutput: config.get<string>("buildOutput", ""),
@@ -48,20 +58,6 @@ export function fallbackProjectStatus(): ProjectStatus {
     entryPoints: config.get<string[]>("entryPoints", []),
     includePaths: config.get<string[]>("includePaths", []),
   };
-}
-
-/** vscode-languageclient `State.Running`. Imported as a number so unit tests can stub vscode without loading the client. */
-const LANGUAGE_CLIENT_RUNNING = 3;
-
-/** Language-client stubs without a state still answer requests; Starting/Stopped clients do not. */
-function isLanguageClientReady(client: LanguageClient | undefined): client is LanguageClient {
-  if (!client) {
-    return false;
-  }
-  if (!("state" in client)) {
-    return true;
-  }
-  return (client as { state?: number }).state === LANGUAGE_CLIENT_RUNNING;
 }
 
 /**
@@ -162,7 +158,11 @@ export class HomeProvider implements WebviewViewProvider {
     if (request !== this.#snapshotRequest) {
       return;
     }
-    await this.publish(await this.snapshot({ lsp: true }));
+    // A slow response from an earlier refresh must not replace the newly selected project.
+    const snapshot = await this.snapshot({ lsp: true });
+    if (request === this.#snapshotRequest) {
+      await this.publish(snapshot);
+    }
   }
 
   /** Push one snapshot to context keys, status bar, and the webview. */
@@ -171,7 +171,7 @@ export class HomeProvider implements WebviewViewProvider {
     this.#metadata = snapshot.metadata;
     this.options.onSnapshot?.(snapshot);
     await publishHomeContext(snapshot);
-    if (!this.#view) {
+    if (!this.#view || this.#last !== snapshot) {
       return;
     }
     void this.#view.webview.postMessage({
@@ -310,7 +310,7 @@ export class HomeProvider implements WebviewViewProvider {
     let metadata = this.#metadata;
     let indexReady = this.#last?.indexReady ?? false;
     const client = options.lsp === false ? undefined : this.getClient();
-    if (isLanguageClientReady(client)) {
+    if (client?.isRunning()) {
       try {
         const [lspStatus, lspMetadata] = await Promise.all([
           client.sendRequest<ProjectStatus>("asm/status"),

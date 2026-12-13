@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { openAnalysisProjectStore, validateProjectRom } from "@uttori/asm-disassembler";
-import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, validateSourceCodeWithdrawals, } from "@uttori/asm-disassembler/source-project";
+import { inspect } from "node:util";
+import { canonicalJson } from "#core/canonical-json";
+import { openAnalysisProjectStore, validateProjectRom } from "#disassembler";
+import { assertSourcePath, sourceLinkFiles, sourceLinkEntry, readSourceLinkBuild, sourceGit, retainSourceGeneration, sourceContentHash, verifySourceGeneration, createSourceScratch, validateSourceCodeWithdrawals, } from "#disassembler/source-project";
 import { lostCodeRanges } from "./code-preservation.js";
 import { verifySnesSourceBuild } from "./source-build.js";
 import { exportSnes65816Source } from "./source-export.js";
@@ -102,7 +103,7 @@ export async function prepareSnesGeneration(options) {
         generated.set(file.path, file);
     };
     let openedStore;
-    let failure;
+    let outcome;
     try {
         const store = openAnalysisProjectStore(options.evidenceDirectory);
         openedStore = store;
@@ -328,36 +329,41 @@ export async function prepareSnesGeneration(options) {
             parent: options.parent,
             signal: options.signal,
         });
-        return {
-            generation,
-            verification,
-            files: generated.size,
-            codeBytes: manifest.spans
-                .filter((span) => span.role === "code")
-                .reduce((sum, span) => sum + span.end - span.start, 0),
-            withdrawnCode,
+        outcome = {
+            result: {
+                generation,
+                verification,
+                files: generated.size,
+                codeBytes: manifest.spans
+                    .filter((span) => span.role === "code")
+                    .reduce((sum, span) => sum + span.end - span.start, 0),
+                withdrawnCode,
+            },
         };
     }
     catch (error) {
-        failure = error;
-        throw error;
+        outcome = { error };
     }
-    finally {
+    try {
         try {
             openedStore?.close();
         }
         finally {
-            try {
-                scratch.dispose();
-            }
-            catch (error) {
-                // Keep the original failure visible when cleanup also fails.
-                if (failure !== undefined) {
-                    throw new AggregateError([failure, error], `Source preparation failed: ${String(failure)}; scratch cleanup failed: ${String(error)}`, { cause: error });
-                }
-                throw error;
-            }
+            scratch.dispose();
         }
     }
+    catch (error) {
+        // Keep the preparation failure visible even if releasing the store or scratch also fails.
+        if ("error" in outcome) {
+            const failure = outcome.error instanceof Error ? outcome.error.message : inspect(outcome.error);
+            const cleanup = error instanceof Error ? error.message : inspect(error);
+            throw new AggregateError([outcome.error, error], `Source preparation failed: ${failure}; scratch cleanup failed: ${cleanup}`, { cause: error });
+        }
+        throw error;
+    }
+    if ("error" in outcome) {
+        throw outcome.error;
+    }
+    return outcome.result;
 }
 //# sourceMappingURL=source-generation.js.map

@@ -1,7 +1,7 @@
-import { assertSourcePath } from "@uttori/asm-disassembler/source-project";
-import type { SourceCaptureIdentity } from "@uttori/asm-disassembler/source-project";
-import type { AssetSourceConversionPlan } from "@uttori/asm-workflows/asset-source";
-import type { SourceResearchResult, SourceResultMap } from "@uttori/asm-workflows/source";
+import { assertSourcePath } from "#disassembler/source-project";
+import type { SourceCaptureIdentity } from "#disassembler/source-project";
+import type { AssetSourceConversionPlan } from "#workflows/asset-source";
+import type { SourceResearchResult, SourceResultMap } from "#workflows/source";
 
 /** Narrow worker payloads to plain objects before field validation. */
 function record(value: unknown): value is Record<string, unknown> {

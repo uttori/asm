@@ -1,4 +1,4 @@
-import { renderIndexedPlacements, rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { renderIndexedPlacements, rewriteIndexedPng } from "#assets/image";
 
 import type { IndexedPixels } from "../indexed-edit.js";
 import { decodeBodyFrame, patchBodyFrameCoordinates } from "./som-body-frame.js";

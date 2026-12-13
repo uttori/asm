@@ -1,4 +1,4 @@
-import type { InstructionAnalysisAnnotation } from "@uttori/asm-disassembler";
+import type { InstructionAnalysisAnnotation } from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {
@@ -79,10 +79,10 @@ const annotation: InstructionAnalysisAnnotation = {
 
 test("instruction annotations render compact and complete target-neutral text", (t) => {
   const summary = formatInstructionAnnotationSummary(annotation);
-  t.true(summary.includes("▶ 3×"));
+  t.true(summary.includes("▶ 3x"));
   t.true(summary.includes("coverage executed"));
   t.true(summary.includes("EA0 PlayerHP@$7E1234"));
-  t.true(summary.includes("R wram:$7E1234=$00FF 1B ×2"));
+  t.true(summary.includes("R wram:$7E1234=$00FF 1B x2"));
   t.true(summary.includes("Δm $0008→$0010"));
 
   const details = formatInstructionAnnotationDetails(annotation);

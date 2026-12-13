@@ -1,4 +1,4 @@
-import type { SourceBuildResult, SourceMergeStatus, SourceTargetDescriptor, prepareSourceGeneration, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, pruneSourcePins, pruneSourceScratch } from "@uttori/asm-disassembler/source-project";
+import type { SourceBuildResult, SourceMergeStatus, SourceTargetDescriptor, prepareSourceGeneration, previewSourceGeneration, applySourceGeneration, finishSourceGeneration, abortSourceGeneration, pruneSourcePins, pruneSourceScratch } from "#disassembler/source-project";
 import type { SourceCaptureImportBatchResult } from "./source-capture-imports.js";
 import type { SourceResearchResult } from "./source-research.js";
 import type { SourceCaptureResult } from "./source-target.js";
@@ -63,5 +63,5 @@ export interface SourceResultMap {
     /** Import capture archives into the project. */
     import: SourceCaptureResult | SourceCaptureImportBatchResult;
 }
-export { SourceOperationError, type SourceFailureCode, } from "@uttori/asm-disassembler/source-project";
+export { SourceOperationError, type SourceFailureCode } from "#disassembler/source-project";
 //# sourceMappingURL=source-results.d.ts.map

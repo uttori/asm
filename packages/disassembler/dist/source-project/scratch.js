@@ -31,7 +31,8 @@ function removeScratch(directory, lease) {
         catch (error) {
             // Restore ownership before retrying so a failed cleanup remains reclaimable.
             durableReplace(path.join(directory, "owner.json"), owner);
-            if (error.code !== "ENOTEMPTY" ||
+            if (!isRecord(error) ||
+                error.code !== "ENOTEMPTY" ||
                 attempt >= 5 ||
                 fs.readdirSync(directory).some((entry) => entry !== "owner.json" && entry !== ".DS_Store")) {
                 throw error;

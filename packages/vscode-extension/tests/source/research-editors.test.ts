@@ -1,6 +1,6 @@
-import type { IntervalAnnotation } from "@uttori/asm-disassembler";
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { SourceResearchResult, SourceResearchRequest } from "@uttori/asm-workflows/source";
+import type { IntervalAnnotation } from "#disassembler";
+import { sourceContentHash } from "#disassembler/source-project";
+import type { SourceResearchResult, SourceResearchRequest } from "#workflows/source";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

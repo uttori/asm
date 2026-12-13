@@ -4,15 +4,15 @@ import fs from "node:fs";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
 
-import { compressSomLz, decompressSomLz } from "@uttori/asm-assets/secret-of-mana/lz";
-import { decodePlanarTiles, encodePlanarTiles } from "@uttori/asm-assets/snes";
-import { captureCrc32c, compressCaptureChunk, decodeCaptureChunk } from "@uttori/asm-capture";
+import { compressSomLz, decompressSomLz } from "#assets/secret-of-mana/lz";
+import { decodePlanarTiles, encodePlanarTiles } from "#assets/snes";
+import { captureCrc32c, compressCaptureChunk, decodeCaptureChunk } from "#capture";
 import {
   DapMessageParser,
   DebugSidecarMessageParser,
   encodeDapMessage,
   encodeDebugSidecarMessage,
-} from "@uttori/asm-debug-adapter";
+} from "#debug-adapter";
 
 import { benchmarkStatistics, type BenchmarkStatistics } from "./benchmark-report.js";
 

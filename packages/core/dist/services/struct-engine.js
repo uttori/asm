@@ -300,6 +300,10 @@ export class StructEngine {
     }
     /** Resolve a parsed path directly; index values are refreshed in the caller's active stage. */
     resolveStructPath(path, evaluate) {
+        // A bare name has no parent, member or index to resolve. Misses fall back to ordinary labels.
+        if (path.segments.length === 0) {
+            return this.host.structs.get(path.root)?.base;
+        }
         const names = [path.root];
         let indexNode;
         let multipleIndexes = false;

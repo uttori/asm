@@ -1,4 +1,4 @@
-import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type RomImage, type StaticAnalysisLimits, type StaticAnalysisResult } from "@uttori/asm-disassembler";
+import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type RomImage, type StaticAnalysisLimits, type StaticAnalysisResult } from "#disassembler";
 import { type Cpu65816AbstractState, type Cpu65816StateOverride } from "./65816-state.js";
 import { type SnesMapper } from "./rom-header.js";
 /** Extra analysis seed beyond hardware vectors, labels, and annotation points. */

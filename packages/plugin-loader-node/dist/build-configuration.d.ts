@@ -1,4 +1,4 @@
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
+import type { AssemblyLinkRecipe } from "#core";
 /** Resolve existing target/source layout after module production instead of duplicating it in the host manifest. */
 export interface ModuleRecipeSelection {
     /** Discriminator selecting a recipe derived from the manifest's source modules. */
@@ -42,7 +42,7 @@ export declare function readAssemblyBuildConfiguration(manifestFile: string): {
     readonly directory: string;
     readonly configFile?: string;
     readonly target: string;
-    readonly moduleRoots: Readonly<Record<string, import("@uttori/asm-core").AssemblyModuleOptions>>;
+    readonly moduleRoots: Readonly<Record<string, import("#core").AssemblyModuleOptions>>;
     readonly inputs: readonly string[];
 };
 //# sourceMappingURL=build-configuration.d.ts.map

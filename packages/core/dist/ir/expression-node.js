@@ -382,7 +382,8 @@ function findTopLevelRange(input) {
             bracketDepth--;
             continue;
         }
-        if (depth === 0 && bracketDepth === 0 && input.slice(i, i + 2) === "..") {
+        // Check the delimiter characters directly to avoid a substring for each ordinary character.
+        if (char === "." && input[i + 1] === "." && depth === 0 && bracketDepth === 0) {
             // Leading `..ch8` is a nested sublabel, not a `start..end` range.
             if (i === 0) {
                 continue;
@@ -1087,12 +1088,15 @@ class ExpressionParser {
                 return token.node;
             case "literal": {
                 const numericValue = parseLiteralValue(token.value);
-                return {
-                    type: "literal",
-                    value: token.value,
-                    ...(Number.isFinite(numericValue) && { numericValue }),
-                    ...(token.span && { span: token.span }),
-                };
+                // Keep optional fields absent when unavailable and avoid allocating spread operands.
+                const literal = { type: "literal", value: token.value };
+                if (Number.isFinite(numericValue)) {
+                    literal.numericValue = numericValue;
+                }
+                if (token.span) {
+                    literal.span = token.span;
+                }
+                return literal;
             }
             case "string":
                 return {

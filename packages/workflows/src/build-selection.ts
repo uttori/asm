@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { artifactHash } from "@uttori/asm-core/linker";
+import { artifactHash } from "#core/linker";
 import {
   discoverProjectConfigurationPath,
   validateProjectConfiguration,
-} from "@uttori/asm-plugin-loader-node";
+} from "#plugin-loader-node";
 
 /** Read host metadata without activating plugins. Editor overrides resolve from the workspace; config paths resolve beside that config. */
 export async function resolveAssemblyBuildSelection(

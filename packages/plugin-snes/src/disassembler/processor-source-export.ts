@@ -1,5 +1,5 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import type { RomImage } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import type { RomImage } from "#disassembler";
 
 import { formatSpc700Instruction, Spc700Decoder } from "../architectures/spc700-decoder.js";
 import { formatSuperFxInstruction, SuperFxDecoder } from "../architectures/superfx-decoder.js";

@@ -1,4 +1,4 @@
-import type { AssemblerEnvironment, AssemblerPlugin, PluginDiagnosticContext, PluginLogger } from "@uttori/asm-core/plugin";
+import type { AssemblerEnvironment, AssemblerPlugin, PluginDiagnosticContext, PluginLogger } from "#core/plugin";
 /** One trusted plugin default export to import and activate. */
 export interface PluginModuleRequest {
     /** Package specifier, absolute/relative file path, or file URL. Relative base depends on request source. */
@@ -102,6 +102,8 @@ export interface LoadedProjectEnvironment {
     /** Idempotent release of this environment's plugins. Dispose its sessions first. Failures aggregate. */
     dispose(): Promise<void>;
 }
+/** Factories defer loading an embedded target until its module is requested by the host or project. */
+export type BundledPlugin = AssemblerPlugin | (() => Promise<AssemblerPlugin>);
 /** Node host input. Supply JSON-compatible option data and establish trust before loading modules. */
 export interface LoadProjectEnvironmentOptions {
     /** Explicit path relative to cwd. A missing file is an error. */
@@ -113,7 +115,7 @@ export interface LoadProjectEnvironmentOptions {
     /** Explicit host/CLI modules, appended after configuration plugins. */
     readonly pluginModules?: readonly PluginModuleRequest[];
     /** Exact specifier-to-plugin map, checked before Node resolution. Entries activate only when requested. */
-    readonly bundledPlugins?: ReadonlyMap<string, AssemblerPlugin>;
+    readonly bundledPlugins?: ReadonlyMap<string, BundledPlugin>;
     /**
      * When true, activate every entry in {@link bundledPlugins} that is not already
      * requested by configuration, host defaults, or {@link pluginModules}.

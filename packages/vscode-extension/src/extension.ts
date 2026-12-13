@@ -5,7 +5,6 @@
  */
 import * as path from "node:path";
 
-import { discoverSourceProject } from "@uttori/asm-disassembler/source-project";
 import {
   commands,
   ConfigurationTarget,
@@ -32,6 +31,8 @@ import {
   type LanguageClientOptions,
   type ServerOptions,
 } from "vscode-languageclient/node";
+
+import { discoverSourceProject } from "#disassembler/source-project";
 
 import {
   AnalysisAnnotationController,
@@ -60,6 +61,7 @@ import type { HomeSnapshot } from "./project/home-model.js";
 import { ProjectOutlineProvider } from "./project/outline-tree.js";
 import { HomeProvider } from "./project/panel.js";
 import { SourceController } from "./source/controller.js";
+import { hasNestedProjectBoundary } from "./source/project-path.js";
 
 /**
  * The result of a build request returned by the language server.
@@ -133,6 +135,11 @@ function languageClientForSelectedProject(): LanguageClient | undefined {
         return languageClients.get(folder.uri.toString());
       }
     }
+  }
+  // Output and other virtual editors have no folder owner. A single workspace still owns Home.
+  const folders = workspace.workspaceFolders;
+  if (folders?.length === 1) {
+    return languageClients.get(folders[0].uri.toString());
   }
   return languageClientFor();
 }
@@ -430,7 +437,7 @@ export function activate(context: ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    ...registerDebugging(context.extensionPath, context),
+    ...registerDebugging(context.extensionPath, context, buildForLaunch),
     outputChannel,
     statusItem,
     projectStatusItem,
@@ -925,7 +932,7 @@ async function launchLiveBuild(
   if (!binding) {
     return false;
   }
-  const sourceRoot = sourceController?.root;
+  const sourceRoot = sourceControllerForBuild(resource)?.root;
   if (watched && watchedDebugSession) {
     await vscodeDebug.stopDebugging(watchedDebugSession);
   }
@@ -956,7 +963,7 @@ async function launchLiveBuild(
 async function buildAndLaunch(context: ExtensionContext, noDebug: boolean): Promise<void> {
   const epoch = watchEpoch;
   const result = await runBuild(resolveBuildEntryUri());
-  if (epoch !== watchEpoch || !result?.ok) {
+  if (epoch !== watchEpoch || !result.ok) {
     return;
   }
   await launchLiveBuild(context, result, noDebug, false);
@@ -988,7 +995,7 @@ async function runAndWatch(context: ExtensionContext): Promise<void> {
   updateStatusItem();
   const epoch = watchEpoch;
   watchBuildRunning = true;
-  let result: BuildResult | undefined;
+  let result: BuildResult;
   try {
     result = await runBuild(entry);
   } finally {
@@ -1001,7 +1008,7 @@ async function runAndWatch(context: ExtensionContext): Promise<void> {
     scheduleWatchBuild();
     return;
   }
-  if (!result?.ok) {
+  if (!result.ok) {
     void window.showWarningMessage(
       "Assembly: Run and Watch is active. Fix the build error and save to launch the emulator.",
     );
@@ -1024,14 +1031,19 @@ async function runAndWatch(context: ExtensionContext): Promise<void> {
  * @see https://code.visualstudio.com/api/references/vscode-api#Uri.joinPath
  */
 function resolveBuildEntryUri(): string | undefined {
-  if (sourceController?.buildUri) {
-    return sourceController.buildUri;
+  // The Output panel is an active text editor in VS Code but has no filesystem project owner.
+  const candidate = window.activeTextEditor?.document.uri;
+  const activeUri = candidate?.scheme === "file" ? candidate : undefined;
+  const sourceUri = sourceControllerForBuild(activeUri)?.buildUri;
+  if (sourceUri) {
+    return sourceUri;
   }
-  const activeUri = window.activeTextEditor?.document.uri;
-  const entryPoints = workspace.getConfiguration("asm", activeUri).get<string[]>("entryPoints", []);
   const folder = activeUri
     ? workspace.getWorkspaceFolder(activeUri)
     : workspace.workspaceFolders?.[0];
+  const entryPoints = workspace
+    .getConfiguration("asm", activeUri ?? folder?.uri)
+    .get<string[]>("entryPoints", []);
   if (entryPoints.length > 0 && folder) {
     const first = entryPoints[0];
     const resolved = path.isAbsolute(first)
@@ -1042,11 +1054,21 @@ function resolveBuildEntryUri(): string | undefined {
     );
     return resolved;
   }
-  const active = window.activeTextEditor?.document.uri.toString();
-  if (active) {
-    outputChannel?.info(`Build entry from active editor: ${Uri.parse(active).fsPath}`);
+  if (activeUri) {
+    outputChannel?.info(`Build entry from active editor: ${activeUri.fsPath}`);
   }
-  return active;
+  return activeUri?.toString();
+}
+
+/** Honor an explicit source selection only across paths that have no intervening project boundary. */
+function sourceControllerForBuild(uri?: Uri): SourceController | undefined {
+  const root = sourceController?.root;
+  if (!root) {
+    return undefined;
+  }
+  const directory =
+    uri?.scheme === "file" ? path.dirname(uri.fsPath) : workspace.workspaceFolders?.[0]?.uri.fsPath;
+  return directory && hasNestedProjectBoundary(root, directory) ? undefined : sourceController;
 }
 
 /**
@@ -1058,7 +1080,7 @@ function resolveBuildEntryUri(): string | undefined {
 function onDocumentSaved(document: TextDocument): void {
   // The source controller observes all saved inputs, including custom-editor
   // assets and external tools. A second text-only path would race those builds.
-  if (sourceController?.root) {
+  if (sourceControllerForBuild(document.uri)) {
     return;
   }
   const relevant =
@@ -1097,7 +1119,7 @@ function scheduleWatchBuild(): void {
             continue;
           }
           if (
-            result?.ok &&
+            result.ok &&
             watchMode === "emulator" &&
             !(result.outputChanged === false && result.debugMapChanged === false) &&
             extensionContext
@@ -1173,9 +1195,7 @@ async function initConfig(): Promise<void> {
   // The plugins array must be present so the config is self-contained — without
   // it the loader skips host defaults and no plugin (including the bundled SNES
   // one) gets activated.
-  const plugins = metadata.plugins?.map((p) => ({ module: p.module })) ?? [
-    { module: "@uttori/asm-plugin-snes" },
-  ];
+  const plugins = metadata.plugins?.map((p) => ({ module: p.module })) ?? [{ module: "snes" }];
 
   const body: Record<string, unknown> = {
     plugins,
@@ -1212,28 +1232,54 @@ async function initConfig(): Promise<void> {
   await window.showTextDocument(document);
 }
 
+/** F5 must use both files from this build, even if a previous build left usable files on disk. */
+async function buildForLaunch(folder: WorkspaceFolder): Promise<BuiltDebugArtifacts | undefined> {
+  const result = await runBuild(folder);
+  const artifacts = completeArtifacts(result);
+  if (result.ok && !artifacts) {
+    throw new Error("Assembly: the build did not return both a binary and its debug map.");
+  }
+  return artifacts;
+}
+
 /**
- * Asks the language server to assemble a document and reports the result.
- * @param documentUri The entry document URI string.
- * @param [transient] When true, report success transiently (watch mode).
- * @returns The result used to gate emulator launch/reload.
- * @see https://code.visualstudio.com/api/language-extensions/language-server-extension-guide#language-client
- * @see https://code.visualstudio.com/api/references/vscode-api#workspace.getConfiguration
- * @see https://code.visualstudio.com/api/references/vscode-api#window.showInformationMessage
- * @see https://code.visualstudio.com/api/references/vscode-api#window.showErrorMessage
- * @see https://code.visualstudio.com/api/references/vscode-api#window.setStatusBarMessage
- * @see https://code.visualstudio.com/api/references/vscode-api#Uri.parse
+ * Report the chosen route and keep the output active until the build finishes.
+ * A launch folder selects its own configured entry regardless of the active editor or Git selection.
  */
 async function runBuild(
-  documentUri: string | undefined,
+  entry: string | WorkspaceFolder | undefined,
   transient = false,
-): Promise<BuildResult | undefined> {
+): Promise<BuildResult> {
+  const documentUri = typeof entry === "string" ? entry : undefined;
+  const launchFolder = typeof entry === "object" ? entry : undefined;
+  const document = documentUri ? Uri.parse(documentUri) : undefined;
+  const folder = document
+    ? workspace.getWorkspaceFolder(document)
+    : (launchFolder ?? workspace.workspaceFolders?.[0]);
+  const source = launchFolder ? undefined : sourceControllerForBuild(document);
+  const started = Date.now();
+  let stage = "Checking build configuration";
   outputChannel?.show(true);
-  outputChannel?.info(transient ? "Watch rebuild requested" : "Build Binary requested");
-  if (sourceController?.root) {
-    try {
-      const built = await sourceController.build();
-      return {
+  const request = transient ? "Watch rebuild requested" : "Build Binary requested";
+  outputChannel?.info(
+    `${request} for ${folder?.uri.fsPath ?? document?.fsPath ?? "(no workspace)"}.`,
+  );
+  const report = (message: string): void => {
+    stage = message;
+    outputChannel?.info(message);
+  };
+  const elapsed = (): string => `${((Date.now() - started) / 1000).toFixed(1)}s`;
+  const heartbeat = setInterval(
+    () => outputChannel?.info(`Build still running after ${elapsed()}. ${stage}`),
+    10_000,
+  );
+
+  try {
+    let result: BuildResult;
+    if (source?.root) {
+      report(`Building Git source project ${source.root}. See Uttori Analysis for worker stages.`);
+      const built = await source.build();
+      result = {
         ok: true,
         outputPath: built.outputFile,
         debugMapPath: built.debugMapFile,
@@ -1246,106 +1292,82 @@ async function runBuild(
         target: "snes.sfc",
         architecture: "snes.65816",
       };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      outputChannel?.error(message);
-      void window.showErrorMessage(`Source build: ${message}`);
-      return { ok: false, message };
-    }
-  }
-  try {
-    const linked = await linkedBuildController?.buildConfigured(
-      documentUri ? Uri.parse(documentUri) : undefined,
-    );
-    if (linked) {
-      const root =
-        workspace.getWorkspaceFolder(Uri.file(linked.outputFile))?.uri.fsPath ??
-        path.dirname(linked.outputFile);
-      editorInformationController?.buildCompleted(linked.debugMapFile, root);
-      const message = `Assembly: linked ${linked.outputSize} bytes + debug map → ${linked.outputFile}.`;
-      outputChannel?.info(message);
-      if (transient) {
-        window.setStatusBarMessage(message, 4000);
-      } else {
-        void window.showInformationMessage(message);
-      }
-      return {
-        ok: true,
-        outputPath: linked.outputFile,
-        debugMapPath: linked.debugMapFile,
-        outputSha256: linked.outputSha256,
-        debugMapFingerprint: linked.debugMapFingerprint,
-        outputChanged: linked.outputChanged,
-        debugMapChanged: linked.debugMapChanged,
-        bytes: linked.outputSize,
-        outputSize: linked.outputSize,
-        target: linked.target,
-        architecture: linked.architecture,
-      };
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    outputChannel?.error(message);
-    void window.showErrorMessage(`Assembly: ${message}`);
-    return { ok: false, message };
-  }
-  const client = languageClientFor(documentUri ? Uri.parse(documentUri) : undefined);
-  if (!client) {
-    const message = "Language server is not running.";
-    outputChannel?.error(message);
-    void window.showErrorMessage(`Assembly: ${message}`);
-    return undefined;
-  }
-  if (!documentUri) {
-    const message = "Open a source file or set asm.entryPoints before building.";
-    outputChannel?.error(message);
-    void window.showErrorMessage(`Assembly: ${message}`);
-    return undefined;
-  }
-
-  const document = Uri.parse(documentUri);
-  const config = workspace.getConfiguration("asm", document);
-  const output = resolveConfiguredPath(config.get<string>("buildOutput", ""), document);
-  const baseImage = resolveConfiguredPath(config.get<string>("baseImage", ""), document);
-  outputChannel?.info(`  file: ${document.fsPath}`);
-  outputChannel?.info(`  output: ${output ?? "(target default extension)"}`);
-  outputChannel?.info(`  baseImage: ${baseImage ?? "(none)"}`);
-  outputChannel?.info("  sending asm.build to language server");
-
-  try {
-    const response: unknown = await client.sendRequest(ExecuteCommandRequest.type, {
-      command: "asm.build",
-      arguments: [documentUri, output, baseImage],
-    });
-    const result = isBuildResult(response) ? response : undefined;
-
-    if (result?.ok) {
-      if (result.debugMapPath) {
-        editorInformationController?.buildCompleted(
-          result.debugMapPath,
-          workspace.getWorkspaceFolder(document)?.uri.fsPath ?? path.dirname(document.fsPath),
-        );
-      }
-      const changed =
-        result.outputChanged === false && result.debugMapChanged === false ? " (unchanged)" : "";
-      const message = `Assembly: built ${result.bytes ?? 0} bytes + debug map → ${result.outputPath ?? "output"}${changed}.`;
-      outputChannel?.info(message);
-      if (transient) {
-        window.setStatusBarMessage(message, 4000);
-      } else {
-        void window.showInformationMessage(message);
-      }
     } else {
-      const detail = result?.message ?? "unknown error";
-      outputChannel?.error(`Build failed: ${detail}`);
-      void window.showErrorMessage(`Assembly: build failed - ${detail}.`);
+      report("Checking for a linked build manifest.");
+      const linked = await linkedBuildController?.buildConfigured(
+        document ?? launchFolder?.uri,
+        report,
+      );
+      if (linked) {
+        result = {
+          ok: true,
+          outputPath: linked.outputFile,
+          debugMapPath: linked.debugMapFile,
+          outputSha256: linked.outputSha256,
+          debugMapFingerprint: linked.debugMapFingerprint,
+          outputChanged: linked.outputChanged,
+          debugMapChanged: linked.debugMapChanged,
+          bytes: linked.outputSize,
+          outputSize: linked.outputSize,
+          target: linked.target,
+          architecture: linked.architecture,
+        };
+      } else {
+        const client = languageClientFor(document ?? folder?.uri);
+        if (!client) {
+          throw new Error("Language server is not running.");
+        }
+        const resource = document ?? folder?.uri;
+        const config = workspace.getConfiguration("asm", resource);
+        const output =
+          resource && resolveConfiguredPath(config.get<string>("buildOutput", ""), resource);
+        const baseImage =
+          resource && resolveConfiguredPath(config.get<string>("baseImage", ""), resource);
+        report(
+          document
+            ? `Waiting for the language server build requested from ${document.fsPath}.`
+            : "Waiting for the language server to assemble the configured entry point.",
+        );
+        const response: unknown = await client.sendRequest(ExecuteCommandRequest.type, {
+          command: "asm.build",
+          arguments: [documentUri, output, baseImage],
+        });
+        if (!isBuildResult(response)) {
+          throw new Error("The language server returned an invalid build result.");
+        }
+        result = response;
+      }
+      if (result.ok && result.debugMapPath) {
+        const root = linked
+          ? (workspace.getWorkspaceFolder(Uri.file(linked.outputFile))?.uri.fsPath ??
+            path.dirname(linked.outputFile))
+          : (folder?.uri.fsPath ?? path.dirname(document?.fsPath ?? result.debugMapPath));
+        editorInformationController?.buildCompleted(result.debugMapPath, root);
+      }
+    }
+    if (!result.ok) {
+      throw new Error(result.message ?? "The build reported a failure without details.");
+    }
+    const changed =
+      result.outputChanged === false && result.debugMapChanged === false ? " (unchanged)" : "";
+    const message = `Assembly: built ${result.bytes ?? 0} bytes in ${elapsed()} → ${result.outputPath ?? "output"}${changed}.`;
+    outputChannel?.info(message);
+    if (result.debugMapPath) {
+      outputChannel?.info(`Debug map → ${result.debugMapPath}`);
+    }
+    if (transient) {
+      window.setStatusBarMessage(message, 4000);
+    } else {
+      void window.showInformationMessage(message);
     }
     return result;
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    outputChannel?.error(`Build request failed: ${detail}`);
-    void window.showErrorMessage(`Assembly: build failed - ${detail}.`);
-    return undefined;
+    const message = error instanceof Error ? error.message : String(error);
+    outputChannel?.error(`Build failed after ${elapsed()}. ${stage} ${message}`);
+    void window.showErrorMessage(`Assembly: build failed. ${message}`);
+    return { ok: false, message };
+  } finally {
+    clearInterval(heartbeat);
   }
 }
 

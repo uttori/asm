@@ -8,7 +8,7 @@ import {
   decodeAsepriteDocument,
   encodeAsepriteDocument,
   renderAsepriteFrame,
-} from "@uttori/asm-assets/aseprite";
+} from "#assets/aseprite";
 import {
   acceptedSourceGeneration,
   applySourceGeneration,
@@ -17,12 +17,12 @@ import {
   retainSourceGeneration,
   sourceGit,
   verifySourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
-import { somSpriteSourceAdapter } from "@uttori/asm-game-secret-of-mana/workflows";
-import { AssetInterchangeService } from "@uttori/asm-workflows/asset-interchange";
-import { inspectSourceProject } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { inspectSourceProject, somAssetSourceHost } from "#game-secret-of-mana/source-host";
+import { somSpriteSourceAdapter } from "#game-secret-of-mana/workflows";
+import { AssetInterchangeService } from "#workflows/asset-interchange";
 
-import { test } from "./ava-helper.js";
+import { gitTest as test } from "./ava-helper.js";
 import { spriteSourceFixture, buildSpriteSource } from "./fixtures/sprite-source.js";
 
 test("source-owned observation proofs create read-only previews and participate in export freshness", async (t) => {
@@ -78,7 +78,12 @@ test("source-owned observation proofs create read-only previews and participate 
     JSON.stringify(declaration),
   );
   fs.writeFileSync(path.join(fixture.directory, observations.proof), proof);
-  const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter),
+  const service = new AssetInterchangeService(
+      fixture.directory,
+      somSpriteSourceAdapter,
+      undefined,
+      somAssetSourceHost,
+    ),
     output = path.join(fixture.directory, ".uttori-local/observed.aseprite"),
     selection = { ...fixture.selection, observations },
     manifest = await service.export(selection, { document: output, manifest: output + ".json" }),
@@ -168,7 +173,12 @@ function bossOracle(
 
 test("production tilemap host edits native owners and preserves the complete ROM through two Git generations", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup));
-  const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter);
+  const service = new AssetInterchangeService(
+    fixture.directory,
+    somSpriteSourceAdapter,
+    undefined,
+    somAssetSourceHost,
+  );
   const output = path.join(fixture.directory, ".uttori-local/structure.aseprite");
   const manifest = await service.export(fixture.selection, {
     document: output,
@@ -240,7 +250,12 @@ test("production tilemap host edits native owners and preserves the complete ROM
 for (const storage of ["rle", "lz-rle"] as const) {
   test(`${storage} source resources preserve original no-op tokens and independently decode bounded edits`, async (t) => {
     const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup), storage);
-    const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter),
+    const service = new AssetInterchangeService(
+        fixture.directory,
+        somSpriteSourceAdapter,
+        undefined,
+        somAssetSourceHost,
+      ),
       output = path.join(fixture.directory, ".uttori-local/boss.aseprite");
     const original = fs.readFileSync(path.join(fixture.directory, "source/native.bin")),
       times = fixture.files.map(
@@ -293,7 +308,12 @@ for (const storage of ["rle", "lz-rle"] as const) {
 
 test("an oversized boss edit rejects without replacing source or compression references", async (t) => {
   const fixture = await spriteSourceFixture((cleanup) => t.teardown(cleanup), "rle", true);
-  const service = new AssetInterchangeService(fixture.directory, somSpriteSourceAdapter),
+  const service = new AssetInterchangeService(
+      fixture.directory,
+      somSpriteSourceAdapter,
+      undefined,
+      somAssetSourceHost,
+    ),
     output = path.join(fixture.directory, ".uttori-local/small-boss.aseprite");
   const manifest = await service.export(fixture.selection, {
     document: output,

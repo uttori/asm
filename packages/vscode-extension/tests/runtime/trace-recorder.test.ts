@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { importRuntimeInstructionTrace } from "@uttori/asm-disassembler";
+import { importRuntimeInstructionTrace } from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

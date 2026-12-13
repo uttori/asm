@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Assembler } from "@uttori/asm-core";
-import { encodeLibrary, encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import { Assembler } from "#core";
+import { encodeLibrary, encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
 import { create65xxAssemblerEnvironment, createNesLinkTarget } from "../src/index.js";

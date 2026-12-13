@@ -1,4 +1,4 @@
-import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type StaticAnalysisLimits, type StaticAnalysisResult } from "@uttori/asm-disassembler";
+import { type AnalysisRecord, type AnalysisTargetOverrideRecord, type AnalysisTargetSetRecord, type EvidenceRecord, type IntervalAnnotation, type ProjectLabel, type StaticAnalysisLimits, type StaticAnalysisResult } from "#disassembler";
 import { type Spc700AramImage } from "./spc700-address-space.js";
 import { type Spc700AbstractState, type Spc700StateOverride } from "./spc700-state.js";
 /** Explicit seed for standalone SPC700 analysis. No reset-vector assumption is made. */

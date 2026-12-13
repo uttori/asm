@@ -2,7 +2,7 @@ import type {
   DirectiveSyntaxContribution,
   PluginSessionCapabilities,
   SyntaxValue,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 import { applyMapperSelection, assertMapperAvailable } from "../asar/compatibility.js";
 import { snesSessionStateKey, type SnesSessionState } from "../session-state.js";

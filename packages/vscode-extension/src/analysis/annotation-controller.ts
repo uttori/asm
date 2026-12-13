@@ -447,8 +447,7 @@ export class AnalysisAnnotationController implements Disposable {
   #affectsInformation(document: TextDocument): boolean {
     return (
       document.uri.scheme === "file" &&
-      (ASSEMBLY_LANGUAGES.has(document.languageId) ||
-        this.provider.tracks(document.uri.fsPath))
+      (ASSEMBLY_LANGUAGES.has(document.languageId) || this.provider.tracks(document.uri.fsPath))
     );
   }
 
@@ -512,7 +511,7 @@ export class AnalysisAnnotationController implements Disposable {
         return;
       }
       let reason =
-        "No mapped source lines in this viewport. Scroll to an instruction or emitted data.";
+        "No mapped source lines in this viewport. Scroll to a label, instruction or emitted data.";
       let label = "No mapped lines";
       if (reasons.length) {
         label = "Unavailable";

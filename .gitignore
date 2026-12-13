@@ -50,6 +50,10 @@ typings/
 # Optional REPL history
 .node_repl_history
 
+# Local compiler state and temporary module builds.
+*.tsbuildinfo
+.module-build*/
+
 # Output of 'npm pack'
 *.tgz
 packages/vscode-extension/*.vsix

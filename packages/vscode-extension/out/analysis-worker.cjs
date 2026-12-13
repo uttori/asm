@@ -44,7 +44,23 @@ var ANALYSIS_PROJECT_MANIFEST = "analysis.json";
 
 // packages/disassembler/src/runtime/runtime-analysis-profile.ts
 var SNES_ANALYSIS_TRACE_PROFILE = "65816-analysis-v3";
-var SNES_ANALYSIS_STATE_FIELDS = ["p", "P", "e", "E", "db", "DB", "d", "D"];
+var SNES_ANALYSIS_STATE_FIELDS = [
+  "p",
+  "P",
+  "e",
+  "E",
+  "db",
+  "DB",
+  "d",
+  "D",
+  // Import and SQLite grouping must preserve the same port values and completed transactions.
+  "dsp1Ports",
+  "dsp1Firmware",
+  "dsp1Multiply",
+  "st018Ports",
+  "st018Firmware",
+  "st018Checksum"
+];
 var SA1_ANALYSIS_STATE_FIELDS = [
   ...SNES_ANALYSIS_STATE_FIELDS,
   "origin0",
@@ -1316,7 +1332,14 @@ var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
-var import_node_sqlite = require("node:sqlite");
+
+// packages/disassembler/src/internal/sqlite.ts
+function openDatabase(file) {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  return new DatabaseSync(file);
+}
+
+// packages/disassembler/src/internal/record-id-set.ts
 var RecordIdSet = class {
   #ids = /* @__PURE__ */ new Set();
   #characters = 0;
@@ -1345,7 +1368,7 @@ var RecordIdSet = class {
   #spill() {
     this.#directory = import_node_fs.default.mkdtempSync(import_node_path.default.join(import_node_os.default.tmpdir(), "uttori-record-ids-"));
     try {
-      this.#database = new import_node_sqlite.DatabaseSync(import_node_path.default.join(this.#directory, "ids.sqlite"));
+      this.#database = openDatabase(import_node_path.default.join(this.#directory, "ids.sqlite"));
       this.#database.exec(
         "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-4096; CREATE TABLE ids (id TEXT PRIMARY KEY) WITHOUT ROWID; BEGIN;"
       );
@@ -2857,7 +2880,6 @@ var analysisAddress = (record3) => {
 var import_node_crypto4 = require("node:crypto");
 var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
-var import_node_sqlite2 = require("node:sqlite");
 
 // packages/disassembler/src/research-inputs/inputs.ts
 var import_node_fs2 = __toESM(require("node:fs"), 1);
@@ -5874,7 +5896,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       throw new Error(`Analysis database does not exist: ${file}`);
     }
     this.file = file;
-    this.#database = new import_node_sqlite2.DatabaseSync(file, { open: true });
+    this.#database = openDatabase(file);
     this.#clearHistory = registerRuntimeHistory(this.#database);
     this.#database.function(
       "analysis_json",
@@ -6359,14 +6381,16 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       const protectedIds = new Set(
         snapshot.decisions.filter((decision) => decision.collection === collection).map((decision) => decision.id)
       );
-      const records = (updates[collection] ?? []).filter((record3) => !protectedIds.has(record3.id));
-      const current = [...records];
-      for (const decision of snapshot.decisions) {
-        if (decision.collection === collection && decision.value !== null) {
-          current.push(decision.value);
+      const incoming = updates[collection] ?? [];
+      const records = [];
+      records.length = incoming.length + protectedIds.size;
+      let derivedCount = 0;
+      for (const record3 of incoming) {
+        if (!protectedIds.has(record3.id)) {
+          records[derivedCount++] = record3;
         }
       }
-      Object.assign(projected, { [collection]: current });
+      records.length = derivedCount;
       const find = this.#database.prepare(`SELECT payload FROM ${collection} WHERE id=?`);
       for (const id of protectedIds) {
         const row = find.get(id);
@@ -6389,6 +6413,13 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
         }
       }
       changed = this.replaceTables({ [collection]: records }) || changed;
+      records.length = derivedCount;
+      for (const decision of snapshot.decisions) {
+        if (decision.collection === collection && decision.value !== null) {
+          records.push(decision.value);
+        }
+      }
+      Object.assign(projected, { [collection]: records });
       onProgress?.(collection);
     }
     let view;
@@ -7291,8 +7322,7 @@ var SqliteAnalysisStore = class _SqliteAnalysisStore {
       return;
     }
     this.sourceExportSnapshot((groups) => {
-      for (const group of groups) {
-        void group;
+      for (const _group of groups) {
       }
     }, signal);
   }
@@ -7982,7 +8012,7 @@ var effectiveAddressText = (address) => {
 var transitionText = (transition) => `\u0394${transition.field} ${stateValue(transition.before, "before" in transition, true)}\u2192${stateValue(transition.after, "after" in transition, true)}`;
 var stateText = (observation) => {
   const fields = Object.entries(observation.state).toSorted(([left], [right]) => left.localeCompare(right)).map(([name2, value]) => `${name2}=${stateValue(value, true, true)}`).join(",");
-  return `${observation.source} state ${fields || "\u2205"}${observation.count === void 0 ? "" : ` \xD7${observation.count}`}`;
+  return `${observation.source} state ${fields || "\u2205"}${observation.count === void 0 ? "" : ` x${observation.count}`}`;
 };
 var accessText = (access) => {
   let mode = "?";
@@ -8002,13 +8032,13 @@ var accessText = (access) => {
     actor += " ";
   }
   const value = access.value === void 0 ? "" : `=${informationHex(access.value)}`;
-  return `${actor}${mode} ${access.accessedAddressSpace}:${informationHex(access.accessedAddress)}${value} ${access.width}B \xD7${access.count}`;
+  return `${actor}${mode} ${access.accessedAddressSpace}:${informationHex(access.accessedAddress)}${value} ${access.width}B x${access.count}`;
 };
 var formatInstructionAnnotationSummary = (annotation, maximumLength = 220) => {
   const parts = [];
   parts.push(...(annotation.comments ?? []).slice(0, 2).map(({ text }) => text));
   if (annotation.executionCount > 0) {
-    parts.push(`\u25B6 ${annotation.executionCount}\xD7`);
+    parts.push(`\u25B6 ${annotation.executionCount}x`);
   }
   if (annotation.detailsLimited) {
     parts.push("details limited");

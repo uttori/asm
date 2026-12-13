@@ -1,4 +1,4 @@
-import { RelocatableInstruction, linkConstant } from "@uttori/asm-core";
+import { RelocatableInstruction, linkConstant } from "#core";
 import { buildInstructionCatalog } from "./instructions/catalog.js";
 import { getCpuAssemblyForms, nmos6502DecodeTable } from "./instructions/opcodes.js";
 import { matchesFeatures, } from "./instructions/schema.js";

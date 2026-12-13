@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,17 +23,52 @@ const WORKFLOWS = [
   ".github/workflows/release-candidate.yml",
 ] as const;
 
+/** Read new guides before staging, but require link destinations to survive a clean checkout. */
+function checkoutPaths(root: string) {
+  // A source archive has no index. Its extracted contents are the only available files.
+  if (!fs.existsSync(path.join(root, ".git"))) {
+    return undefined;
+  }
+  const files = execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "-t", "-z"],
+    { cwd: root, encoding: "utf8" },
+  );
+  const tracked = new Set(["."]);
+  const pending = new Set<string>();
+  for (const record of files.split("\0")) {
+    // With -t, Git prefixes untracked files with "? " and omits ignored local notes entirely.
+    let entry = record.slice(2);
+    if (record.startsWith("? ")) {
+      pending.add(entry);
+      continue;
+    }
+    // Git emits forward slashes on every platform. Stop at the first known ancestor.
+    while (entry && !tracked.has(entry)) {
+      tracked.add(entry);
+      entry = path.posix.dirname(entry);
+    }
+  }
+  return { tracked, pending };
+}
+
+/** Planning notes are private even when a copy has been added to the repository. */
+const workNote = /(?:^|[./_-])(?:todo|plan|worklog|tasks)\.md$/i;
+
 /**
  * Discovers the public Markdown surface without pulling in generated or dependency content.
  * @param root Repository root.
+ * @param checkout Git paths, or undefined when inspecting an extracted source archive.
  * @returns Sorted repository-relative document paths.
  */
-const markdownDocuments = (root: string): string[] => {
+const markdownDocuments = (root: string, checkout: ReturnType<typeof checkoutPaths>): string[] => {
   const documents: string[] = [...ROOT_DOCUMENTS];
+  const isGuide = (file: string) =>
+    file.endsWith(".md") && (!checkout || checkout.tracked.has(file) || checkout.pending.has(file));
   // Include new top-level guides automatically so moving content out of internal research
   // cannot leave its links outside the publication gate.
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith(".md")) {
+    if (entry.isFile() && isGuide(entry.name)) {
       documents.push(entry.name);
     }
   }
@@ -42,12 +78,12 @@ const markdownDocuments = (root: string): string[] => {
       return;
     }
     for (const entry of fs.readdirSync(absoluteDirectory, { withFileTypes: true })) {
-      const relative = path.join(relativeDirectory, entry.name);
+      const relative = path.posix.join(relativeDirectory, entry.name);
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name)) {
           visit(relative);
         }
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      } else if (entry.isFile() && isGuide(relative)) {
         documents.push(relative);
       }
     }
@@ -157,23 +193,24 @@ const schemeCharacter = (character: string): boolean => {
  * Converts a Markdown link target into a local file and optional heading fragment.
  * Published READMEs use absolute GitHub links so npm and Marketplace can render them. Links back
  * into this repository still need validation against the candidate checkout before publication.
+ * @param root Checkout containing the public guides.
  * @param document Absolute document path containing the link.
  * @param rawTarget Raw first token inside the Markdown link destination.
  * @returns Local reference, or undefined for an external target.
  */
 const localTarget = (
+  root: string,
   document: string,
   rawTarget: string,
 ): { file: string; anchor?: string } | undefined => {
   let target = rawTarget.replace(/^<|>$/g, "");
-  const repositoryLink = /^https:\/\/github\.com\/uttori\/asm\/(?:blob|tree)\/master\//;
+  const repositoryLink = /^https:\/\/github\.com\/uttori\/asm\/(?:blob|tree)\/(?:master|main)\//;
   if (repositoryLink.test(target)) {
     const relative = target.replace(repositoryLink, "");
     const hash = relative.indexOf("#");
     const pathname = hash < 0 ? relative : relative.slice(0, hash);
     const fragment = hash < 0 ? "" : relative.slice(hash);
-    target =
-      path.relative(path.dirname(document), path.resolve(process.cwd(), pathname)) + fragment;
+    target = path.relative(path.dirname(document), path.resolve(root, pathname)) + fragment;
   }
   const colon = target.indexOf(":");
   let hasScheme = colon > 0 && target[0].toLowerCase() >= "a" && target[0].toLowerCase() <= "z";
@@ -220,26 +257,56 @@ const headingAnchors = (markdown: string): Set<string> => {
   return anchors;
 };
 
+/** Project configs use bundled plugin names. Private import specifiers only work in the checkout. */
+export function npmDocumentationFailures(markdown: string, standaloneReadme = false): string[] {
+  const failures: string[] = [];
+  for (const line of markdown.split("\n")) {
+    if (line.includes("@uttori/asm-")) {
+      failures.push("retired assembler package name in documentation");
+    }
+    if (/\bnpm\s+[^\n&;`|]*\s(?:--workspaces?|-w)(?:\s|=|$|`)/.test(line)) {
+      failures.push("npm command requires a removed workspace");
+    }
+    if (/--plugin(?:-option)?[\s=]+["']?#(?:plugin-|game-)/.test(line)) {
+      failures.push("use the bundled plugin name in CLI arguments");
+    }
+  }
+  if (standaloneReadme) {
+    // npm renders this document without the checkout's sibling Markdown files.
+    const links = withoutFencedCode(markdown);
+    for (const target of [...markdownTargets(links), ...markdownReferenceTargets(links)]) {
+      if (!/^(?:https:\/\/|#|mailto:)/.test(target)) {
+        failures.push(`non-portable CLI README link '${target}'`);
+      }
+    }
+  }
+  return failures;
+}
+
 /**
  * Verifies public entry points and links, rejecting dependencies on internal research documents.
+ * @param root Directory containing the checkout or extracted source archive.
  */
-export const checkDocumentation = (): void => {
-  const root = process.cwd();
+export const checkDocumentation = (root = process.cwd()): void => {
   const failures: string[] = [];
-  const documents = markdownDocuments(root);
-  // A workspace can be private (editor, language server, example) and still need user setup docs.
-  // Nested package.json files used only to set a test module type are not workspaces.
-  for (const workspace of fs.readdirSync(path.join(root, "packages"), { withFileTypes: true })) {
-    if (!workspace.isDirectory()) {
+  const checkout = checkoutPaths(root);
+  const documents = markdownDocuments(root, checkout);
+  // All source modules need guides even though only the editor has a nested manifest.
+  // Use the source directory as the marker and ignore generated directories.
+  for (const entry of fs.readdirSync(path.join(root, "packages"), { withFileTypes: true })) {
+    if (!entry.isDirectory()) {
       continue;
     }
-    const directory = path.join(root, "packages", workspace.name);
-    if (!fs.existsSync(path.join(directory, "package.json"))) {
+    const directory = path.join(root, "packages", entry.name);
+    if (!fs.existsSync(path.join(directory, "src"))) {
       continue;
     }
-    const readme = path.join(directory, "README.md");
+    const guide = `packages/${entry.name}/README.md`;
+    const readme = path.join(root, guide);
     if (!fs.existsSync(readme) || fs.readFileSync(readme, "utf8").trim().length === 0) {
-      failures.push(`packages/${workspace.name}/README.md: missing required workspace README`);
+      failures.push(`${guide}: missing required module README`);
+    } else if (checkout && !checkout.tracked.has(guide)) {
+      failures.push(`${guide}: untracked module README`);
     }
   }
   const anchorsByFile = new Map<string, Set<string>>();
@@ -249,26 +316,60 @@ export const checkDocumentation = (): void => {
       failures.push(`${document}: missing required contributor document`);
       continue;
     }
+    if (
+      checkout &&
+      ROOT_DOCUMENTS.some((file) => file === document) &&
+      !checkout.tracked.has(document)
+    ) {
+      failures.push(`${document}: untracked contributor document`);
+    }
     const markdown = fs.readFileSync(absoluteDocument, "utf8");
+    for (const failure of npmDocumentationFailures(
+      markdown,
+      document === "packages/cli/README.md",
+    )) {
+      failures.push(`${document}: ${failure}`);
+    }
     const linkSource = withoutFencedCode(markdown);
+    if (workNote.test(document) || /^ {0,3}[*+-] +\[[ Xx]] +/m.test(linkSource)) {
+      failures.push(
+        `${document}: keep work plans and task checklists outside public documentation`,
+      );
+    }
     for (const rawTarget of [
       ...markdownTargets(linkSource),
       ...markdownReferenceTargets(linkSource),
     ]) {
-      const target = localTarget(absoluteDocument, rawTarget);
+      if (/^<?(?:file:|[a-z]:[/\\])/i.test(rawTarget)) {
+        failures.push(`${document}: machine-specific file link '${rawTarget}'`);
+        continue;
+      }
+      const target = localTarget(root, absoluteDocument, rawTarget);
+      if (!target) {
+        continue;
+      }
       // Check resolved destinations so relative paths and published GitHub URLs follow the
       // same public-documentation boundary, even when the internal file exists.
-      if (target && path.relative(root, target.file).split(path.sep)[0] === "docs") {
+      const relative = path.relative(root, target.file).split(path.sep).join("/") || ".";
+      if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) {
+        failures.push(`${document}: link outside the checkout '${rawTarget}'`);
+        continue;
+      }
+      if (/^(?:docs|local only)(?:\/|$)/i.test(relative) || workNote.test(relative)) {
         failures.push(`${document}: public link to internal documentation '${rawTarget}'`);
         continue;
       }
-      if (target && !fs.existsSync(target.file)) {
+      if (!fs.existsSync(target.file)) {
         failures.push(`${document}: broken local link '${rawTarget}'`);
         continue;
       }
+      // A developer's local files must not make a broken release candidate look valid.
+      if (checkout && relative !== document && !checkout.tracked.has(relative)) {
+        failures.push(`${document}: link to untracked path '${rawTarget}'`);
+        continue;
+      }
       if (
-        target?.anchor &&
-        fs.existsSync(target.file) &&
+        target.anchor &&
         fs.statSync(target.file).isFile() &&
         path.extname(target.file).toLowerCase() === ".md"
       ) {
@@ -284,7 +385,10 @@ export const checkDocumentation = (): void => {
     }
   }
   for (const workflow of WORKFLOWS) {
-    if (!fs.existsSync(path.resolve(root, workflow))) {
+    if (
+      !fs.existsSync(path.resolve(root, workflow)) ||
+      (checkout && !checkout.tracked.has(workflow))
+    ) {
       failures.push(`${workflow}: missing required contributor workflow`);
     }
   }

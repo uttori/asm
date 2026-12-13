@@ -9,6 +9,7 @@ export {
 export { NodePluginLoader, loadProjectEnvironment, isPluginPathSpecifier } from "./loader.js";
 export { fingerprintNodeToolchain, type ToolchainFingerprint } from "./toolchain.js";
 export type {
+  BundledPlugin,
   PluginModuleRequest,
   ProjectConfiguration,
   ProjectConfigurationDefaults,

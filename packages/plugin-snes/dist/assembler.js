@@ -1,13 +1,13 @@
-import { ASAR_SYNTAX_PROFILE, definePlugin, PluginManager, PLUGIN_API_VERSION, } from "@uttori/asm-core";
-import { syntaxExpression, syntaxRecord, syntaxString } from "@uttori/asm-core/plugin";
+import { ASAR_SYNTAX_PROFILE, definePlugin, PluginManager, PLUGIN_API_VERSION, } from "#core";
+import { syntaxExpression, syntaxRecord, syntaxString } from "#core/plugin";
 import { Cpu65816Decoder } from "./architectures/65816-decoder.js";
 import { cpu65816Specifications } from "./architectures/65816-spec.js";
 import { parse65816Operands } from "./architectures/65816-syntax.js";
+import { Cx4Decoder, cx4Catalog, parseCx4Operands, TypedCx4 } from "./architectures/cx4.js";
 import { cachedOperandGrammar } from "./architectures/operand-plans.js";
 import { Spc700Decoder } from "./architectures/spc700-decoder.js";
 import { spc700Specifications } from "./architectures/spc700-spec.js";
 import { parseSpcOperands } from "./architectures/spc700-syntax.js";
-import { Cx4Decoder, cx4Catalog, parseCx4Operands, TypedCx4 } from "./architectures/cx4.js";
 import { SuperFxDecoder } from "./architectures/superfx-decoder.js";
 import { superFxSpecifications } from "./architectures/superfx-spec.js";
 import { parseSuperFxOperands } from "./architectures/superfx-syntax.js";
@@ -16,6 +16,7 @@ import { TypedSpc700 } from "./architectures/typed-spc700.js";
 import { TypedSuperFx } from "./architectures/typed-superfx.js";
 import { ASAR_COMPAT_NO_OP_DIRECTIVES, applyMapperSelection, calculateHeaderChecksum, getChecksumHeaderOffset, shouldEnableSpcInlineCompat, shouldEndifCloseInnermostWhile, shouldRedirectOrgToSpcblock, shouldUseNoromAddressing, } from "./asar/compatibility.js";
 import { snesAssetFormats } from "./assets/assembly-formats.js";
+import { SNES_TARGET_ID } from "./config.js";
 import { checkDirectiveSyntax, MAPPER_KEYWORDS } from "./directives/layout.js";
 import { createSpcRuntime } from "./directives/spc.js";
 import { snesDirectiveSyntax } from "./directives/syntax.js";
@@ -24,8 +25,8 @@ import { DEFAULT_SA1_BANKS, snesRomAddressSpace } from "./target/address-space.j
 import { createSnesLinkTarget, createSnesSourceLinkRecipe } from "./target/link-target.js";
 import { directiveCatalog } from "./tooling/directive-catalog.js";
 import { cpu65816Catalog, spc700Catalog, superFxCatalog } from "./tooling/instruction-catalog.js";
-/** Canonical SNES cartridge target id (`snes`, `sfc`, `snes-65816` are aliases). */
-export const SNES_TARGET_ID = "snes.sfc";
+import { describe65816Operand, describeCx4Operand, describeSpc700Operand, describeSuperFxOperand, } from "./tooling/operand-docs.js";
+export { SNES_TARGET_ID } from "./config.js";
 /**
  * Selects catalog entries whose keyword is in `keywords`.
  * @param keywords Directive keywords to document.
@@ -199,7 +200,7 @@ const createInitialState = (context) => {
  */
 const plugin = definePlugin({
     manifest: {
-        id: "uttori.asm-plugin-snes",
+        id: "uttori.snes",
         name: "Uttori ASM SNES Plugin",
         version: "1.0.0",
         apiVersion: PLUGIN_API_VERSION,
@@ -235,6 +236,7 @@ const plugin = definePlugin({
             createDecoder: () => new Cpu65816Decoder(),
             instructionSpecifications: cpu65816Specifications,
             instructions: cpu65816Catalog,
+            describeOperand: describe65816Operand,
         });
         context.registerArchitecture({
             id: "snes.spc700",
@@ -246,16 +248,18 @@ const plugin = definePlugin({
             createDecoder: () => new Spc700Decoder(),
             instructionSpecifications: spc700Specifications,
             instructions: spc700Catalog,
+            describeOperand: describeSpc700Operand,
         });
         context.registerArchitecture({
             id: "snes.cx4",
             aliases: ["cx4"],
             displayName: "Hitachi Cx4",
-            operandGrammar: { version: "1", parse: cachedOperandGrammar(parseCx4Operands) },
+            operandGrammar: { version: "2", parse: cachedOperandGrammar(parseCx4Operands) },
             unknownInstructionBehavior: "throw",
             createTypedEncoder: () => new TypedCx4(),
             createDecoder: () => new Cx4Decoder(),
             instructions: cx4Catalog,
+            describeOperand: describeCx4Operand,
         });
         context.registerArchitecture({
             id: "snes.superfx",
@@ -267,6 +271,7 @@ const plugin = definePlugin({
             createDecoder: () => new SuperFxDecoder(),
             instructionSpecifications: superFxSpecifications,
             instructions: superFxCatalog,
+            describeOperand: describeSuperFxOperand,
         });
         context.registerAddressSpace({
             id: "snes.cpu",

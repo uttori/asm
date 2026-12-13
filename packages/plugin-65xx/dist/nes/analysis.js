@@ -1,5 +1,5 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { analyzeStaticControlFlow, } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { analyzeStaticControlFlow, } from "#disassembler";
 import { Cpu6502Decoder } from "../decoder.js";
 import { ricoh2a03Cpu } from "../instructions/opcodes.js";
 import { initialNesMapperState, nesExecutionContext, nesPrgOffset, validateNesMapper, writeNesMapper, } from "./mapper.js";

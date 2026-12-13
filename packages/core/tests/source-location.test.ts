@@ -7,6 +7,16 @@ import {
   sourceSpanToRange,
 } from "../src/source-location.js";
 
+test("source spans preserve own keys and serialized order with and without a line", (t) => {
+  const local = createSourceSpan(2, 5);
+  t.deepEqual(Object.keys(local), ["start", "end", "columnStart", "columnEnd"]);
+  t.is(JSON.stringify(local), '{"start":2,"end":5,"columnStart":2,"columnEnd":5}');
+  t.is(
+    JSON.stringify(createSourceSpan(2, 5, 0)),
+    '{"start":2,"end":5,"line":0,"columnStart":2,"columnEnd":5}',
+  );
+});
+
 test("source spans shift offsets and optional columns without changing the original", (t) => {
   const span = createSourceSpan(2, 5, 3);
   t.deepEqual(shiftSourceSpan(span, -1), {

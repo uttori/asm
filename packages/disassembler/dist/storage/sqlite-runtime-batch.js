@@ -1,4 +1,4 @@
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 import { sqliteRuntimeIdentity } from "./sqlite-payload.js";
 import { runtimeColumns } from "./sqlite-records.js";
 import { RUNTIME_DESCRIPTOR_COLUMNS, runtimeIdentityKey } from "./sqlite-runtime-facts.js";

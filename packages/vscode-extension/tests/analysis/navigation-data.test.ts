@@ -4,7 +4,7 @@ import {
   RomImage,
   type AnalysisControlFlowNodeRecord,
   type AnalysisProjectSnapshot,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { projectAnalysisNavigation } from "../../src/analysis/navigation-data.js";

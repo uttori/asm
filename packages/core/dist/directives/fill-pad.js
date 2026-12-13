@@ -108,11 +108,11 @@ export const handlePad = (ctx, words) => {
  * @param context The fill/pad directive context.
  */
 export const registerFillPadDirectives = (registry, context) => {
-    const pattern = (kind, keywords) => {
+    const registerPattern = (kind, keywords) => {
         registry.registerImmutableTyped(keywords, ({ words }) => parsePattern(words, kind), syntaxRecord({ width: syntaxNumber, expression: syntaxExpression }), (payload) => executePattern(context, kind, payload));
     };
-    pattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
-    pattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
+    registerPattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
+    registerPattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
     registry.registerImmutableTyped("fillwith", parseFillWith, syntaxRecord({
         pattern: syntaxUnion(syntaxExpression, syntaxRecord({ bytes: syntaxArray(syntaxExpression) })),
         length: syntaxExpression,
@@ -152,9 +152,7 @@ function parseFillWith({ words }) {
     const [source, length] = args;
     return { pattern: parseFillWithPattern(source), length: parseDirectiveExpression(length) };
 }
-/**
- *
- */
+/** Preserve a list of independently evaluated byte expressions or the original scalar literal. */
 function parseFillWithPattern(source) {
     return source.startsWith("[") && source.endsWith("]")
         ? {

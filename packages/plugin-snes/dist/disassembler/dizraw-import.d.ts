@@ -1,4 +1,4 @@
-import type { AnalysisProjectShards, ImportReport, ProjectMapping } from "@uttori/asm-disassembler";
+import type { AnalysisProjectShards, ImportReport, ProjectMapping } from "#disassembler";
 /** Native shards and loss report produced from one `.dizraw` import. */
 export interface DizRawImportResult {
     /** Mapper/speed taken from `Data.RomMapMode` / `RomSpeed`. */

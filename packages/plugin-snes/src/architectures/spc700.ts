@@ -2,7 +2,7 @@ import {
   runTypedEncoderEntry,
   type ArchitectureEncoderContext,
   type InstructionDescriptor,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { spc700Catalog } from "../tooling/instruction-catalog.js";
 import { parseSpcOperands } from "./spc700-syntax.js";

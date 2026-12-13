@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
 import * as vscode from "vscode";
 
+import { sourceGit } from "#disassembler/source-project";
+
+import { runGitTests } from "../../../tests/helpers/git.js";
 import { readGenerationCommit, readBuildOutput } from "../src/source/result-readers.js";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -145,7 +147,7 @@ async function languageFeatures(folder: vscode.WorkspaceFolder): Promise<void> {
   const consumer = vscode.Uri.joinPath(folder.uri, "consumer.mts");
   fs.writeFileSync(
     consumer.fsPath,
-    'import { Assembler } from "@uttori/asm-core";\nconst assembler = new Assembler();\nassembler.setIncludePaths([]);\n',
+    'import { Assembler } from "./internal-types/index.js";\nconst assembler = new Assembler();\nassembler.setIncludePaths([]);\n',
   );
   const typescript = await vscode.workspace.openTextDocument(consumer);
   await vscode.window.showTextDocument(typescript);
@@ -156,13 +158,10 @@ async function languageFeatures(folder: vscode.WorkspaceFolder): Promise<void> {
       new vscode.Position(2, 17),
     );
     return /Retains the array without copying/.test(hoverText(result));
-  }, "installed declaration JSDoc hover");
-  assert.equal(
-    fs.lstatSync(path.join(folder.uri.fsPath, "node_modules/@uttori/asm-core")).isSymbolicLink(),
-    false,
-  );
+  }, "workspace declaration JSDoc hover");
+  assert.equal(fs.existsSync(path.join(folder.uri.fsPath, "node_modules/@uttori")), false);
   console.log(
-    "Installed language providers: symbols, completion, hover, navigation, references, rename, diagnostics, and package JSDoc passed. Formatting is unsupported.",
+    "Installed language providers: symbols, completion, hover, navigation, references, rename, diagnostics, and local declaration JSDoc passed. Formatting is unsupported.",
   );
 }
 
@@ -295,25 +294,30 @@ export async function runReleaseAcceptance(
   }
   assert.equal(vscode.workspace.isTrusted, true);
   if (phase === "reopen") {
-    const saved: unknown = JSON.parse(
-      fs.readFileSync(path.join(folder.uri.fsPath, "release-reopen.json"), "utf8"),
-    );
-    if (!isRecord(saved) || typeof saved.edited !== "string" || typeof saved.content !== "string") {
-      assert.fail("Reopen report must name the edited file and its content.");
+    // The Git workflow writes the edit receipt during the first launch.
+    if (runGitTests) {
+      const saved: unknown = JSON.parse(
+        fs.readFileSync(path.join(folder.uri.fsPath, "release-reopen.json"), "utf8"),
+      );
+      if (!isRecord(saved) || typeof saved.edited !== "string" || typeof saved.content !== "string") {
+        assert.fail("Reopen report must name the edited file and its content.");
+      }
+      assert.equal(fs.readFileSync(saved.edited, "utf8"), saved.content);
     }
-    assert.equal(fs.readFileSync(saved.edited, "utf8"), saved.content);
     const doc = await vscode.workspace.openTextDocument(
       vscode.Uri.joinPath(folder.uri, "main.asm"),
     );
     await vscode.window.showTextDocument(doc);
     await vscode.commands.executeCommand("asm.build");
-    console.log(
-      "Installed extension reopened after shutdown, rebuilt source, and retained user edits.",
-    );
+    console.log("Installed extension reopened after shutdown and rebuilt source.");
     return;
   }
   await languageFeatures(folder);
-  await sourceWorkflow(extension, folder);
+  if (runGitTests) {
+    await sourceWorkflow(extension, folder);
+  } else {
+    console.log("Skipping the local Git source workflow.");
+  }
   const second = path.join(folder.uri.fsPath, "second-folder");
   fs.mkdirSync(second);
   fs.writeFileSync(path.join(second, "second.asm"), '.segment "CODE"\nSecondEntry:\n nop\n');

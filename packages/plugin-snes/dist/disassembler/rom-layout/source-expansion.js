@@ -1,5 +1,5 @@
 import path from "node:path";
-import { assertSourcePath, sourceContentHash } from "@uttori/asm-disassembler/source-project";
+import { assertSourcePath, sourceContentHash } from "#disassembler/source-project";
 import { inspectSnesSource } from "../source-build.js";
 import { assertSnesRomExpansion, expansionHeaderOffset, } from "./expansion.js";
 /** Format offsets in expansion diagnostics. */

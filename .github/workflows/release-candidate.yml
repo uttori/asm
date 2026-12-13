@@ -34,7 +34,7 @@ jobs:
 
       - name: Core repository verification
         run: npm run verify
-      - name: Publish-surface audit
+      - name: Verify the standalone npm CLI archive
         run: npm run pack:check
       - name: Redistributable Asar fixtures
         run: npm run fixture:asar

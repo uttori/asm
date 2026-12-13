@@ -1,4 +1,4 @@
-import { readAssetPng } from "@uttori/asm-assets/image";
+import { readAssetPng } from "#assets/image";
 /**
  *
  */
@@ -30,10 +30,10 @@ export function averageOverviewColor(a, b, c, d) {
     const blue = (((a & 0xc0) + (b & 0xc0) + (c & 0xc0) + (d & 0xc0)) >> 2) & 0xc0;
     return r | g | blue;
 }
-/** Resolve one packed output pixel per 2×2 block of native tile IDs. */
+/** Resolve one packed output pixel per 2x2 block of native tile IDs. */
 export function composeWorldOverview(tiles, colors) {
     if (tiles.length !== WORLD_TILE_SIDE ** 2 || colors.length !== WORLD_OVERVIEW_COLOR_COUNT) {
-        throw new Error("Flammie overview requires 512 × 512 tile IDs and 192 color entries.");
+        throw new Error("Flammie overview requires 512 x 512 tile IDs and 192 color entries.");
     }
     if (tiles.some((id) => id > WORLD_OVERVIEW_COLOR_COUNT)) {
         throw new Error("Flammie overview tile ID is outside the initialized color table.");
@@ -60,7 +60,7 @@ export function convertWorldOverviewColors(source) {
     const image = readAssetPng(source.bytes).toRGBA({ copy: false });
     if (image.width !== PALETTE_COLUMNS ||
         image.height !== WORLD_OVERVIEW_COLOR_COUNT / PALETTE_COLUMNS) {
-        throw new Error("Flammie overview colors require 16 × 12 opaque swatches.");
+        throw new Error("Flammie overview colors require 16 x 12 opaque swatches.");
     }
     const colors = new Uint8Array(WORLD_OVERVIEW_COLOR_COUNT);
     for (let id = 0; id < colors.length; id++) {
@@ -81,7 +81,7 @@ export function readWorldOverviewTileIds(source) {
     }
     const image = readAssetPng(source.bytes).toIndexed({ copy: false });
     if (image.width !== WORLD_TILE_SIDE || image.height !== WORLD_TILE_SIDE) {
-        throw new Error("Flammie overview tile IDs require a 512 × 512 grid.");
+        throw new Error("Flammie overview tile IDs require a 512 x 512 grid.");
     }
     return image.indexes;
 }

@@ -11,7 +11,7 @@ import {
   readCaptureImportNotes,
   RUNTIME_INSTRUCTION_TRACE_FORMAT,
   RUNTIME_INSTRUCTION_TRACE_SCHEMA_VERSION,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
   sourceGit,
   sourceRepository,
@@ -30,17 +30,20 @@ import {
   readSourceGenerationInputs,
   SOURCE_INPUT_ARCHIVE_FILE,
   SOURCE_INPUT_SNAPSHOT_FILE,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 import {
   exportSnes65816Source,
   type PreparedSnesGeneration,
   type SnesSourceBuild,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#plugin-snes/disassembler";
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../tests/ava-helper.js";
+import { configureFixtureGitIdentity } from "../../../tests/helpers/git.js";
 import type { SourceCaptureImportBatchResult } from "../../workflows/src/source-capture-imports.js";
 import { prepareSourceResearch } from "../../workflows/src/source-research.js";
 import { executeSourceOperation } from "../../workflows/src/source.js";
+
+test.before(configureFixtureGitIdentity);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -253,10 +256,7 @@ test("source operations and unsaved research share project resource ceilings", a
 async function fixture(teardown: (cleanup: () => void) => void) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-source-cli-"));
   teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
-  fs.symlinkSync(path.resolve("node_modules"), path.join(directory, "node_modules"), "dir");
   await sourceGit(directory, ["init", "-b", "main"]);
-  await sourceGit(directory, ["config", "user.name", "Fixture"]);
-  await sourceGit(directory, ["config", "user.email", "fixture@localhost"]);
   const rom = new RomImage(new Uint8Array(0x8000).fill(0xea), { headerSize: 0 });
   const project: AnalysisProject = {
     manifest: {
@@ -342,7 +342,7 @@ async function fixture(teardown: (cleanup: () => void) => void) {
     variables: [],
   });
   write("source/uttori-asm.config.json", {
-    plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+    plugins: [{ module: "snes", options: { checksumEnabled: false } }],
     target: "snes.sfc",
     architecture: "snes.65816",
     entryPoints: ["main.asm"],
@@ -978,14 +978,6 @@ for (const importDiz of [false, true]) {
       }
       const file = path.join(parent, "original.sfc");
       fs.writeFileSync(file, rom);
-      // The fixture supplies its own Git identity without changing the developer's global settings.
-      const prior = { ...process.env };
-      Object.assign(process.env, {
-        GIT_AUTHOR_NAME: "Fixture",
-        GIT_AUTHOR_EMAIL: "fixture@localhost",
-        GIT_COMMITTER_NAME: "Fixture",
-        GIT_COMMITTER_EMAIL: "fixture@localhost",
-      });
       const directory = path.join(parent, "project");
       const dizRawFile = importDiz ? path.join(parent, "research.dizraw") : undefined;
       if (dizRawFile) {
@@ -1000,77 +992,62 @@ r 32768 U
 </RomBytes></Data></Project></ProjectXmlSerializer-Root>`,
         );
       }
-      try {
-        const result = await expectOperation(
-          {
-            action: "init",
-            directory,
-            rom: file,
-            mapper: "lorom",
-            dizRawFile,
-          },
-          isInitResult,
+      const result = await expectOperation(
+        {
+          action: "init",
+          directory,
+          rom: file,
+          mapper: "lorom",
+          dizRawFile,
+        },
+        isInitResult,
+      );
+      const project = await openSourceProject(directory);
+      t.is(
+        (await sourceGit(directory, ["branch", "--show-current"])).stdout.toString().trim(),
+        "main",
+      );
+      if (dizRawFile) {
+        t.true(
+          project.research.decisions.some(
+            (decision) =>
+              decision.collection === "labels" &&
+              decision.value &&
+              "name" in decision.value &&
+              decision.value.name === "Entry",
+          ),
         );
-        const project = await openSourceProject(directory);
-        t.is(
-          (await sourceGit(directory, ["branch", "--show-current"])).stdout.toString().trim(),
-          "main",
-        );
-        if (dizRawFile) {
-          t.true(
-            project.research.decisions.some(
-              (decision) =>
-                decision.collection === "labels" &&
-                decision.value &&
-                "name" in decision.value &&
-                decision.value.name === "Entry",
-            ),
-          );
-          t.true(project.research.decisions.some((decision) => decision.collection === "comments"));
-          fs.unlinkSync(dizRawFile);
-          // Regeneration reads portable Git decisions after the private XML has disappeared.
-          const prepared = await expectOperation(
-            {
-              directory,
-              action: "prepare",
-            },
-            isPreparedGeneration,
-          );
-          t.is(prepared.verification.outputSha256, project.configuration.romSha256);
-        }
-        const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
-        t.is(await acceptedSourceGeneration(project.repository, head), result.generation);
-        const indexed = (await sourceGit(directory, ["ls-files", "-z"])).stdout
-          .toString()
-          .split("\0");
-        t.false(indexed.some((name) => name.startsWith(".uttori-local/")));
-        t.false(indexed.some((name) => /generated-files|source-ownership/.test(name)));
-        const built = await expectOperation(
+        t.true(project.research.decisions.some((decision) => decision.collection === "comments"));
+        fs.unlinkSync(dizRawFile);
+        // Regeneration reads portable Git decisions after the private XML has disappeared.
+        const prepared = await expectOperation(
           {
             directory,
-            action: "build",
+            action: "prepare",
           },
-          isSnesSourceBuild,
+          isPreparedGeneration,
         );
-        t.deepEqual(fs.readFileSync(built.outputFile), rom);
-        await t.throwsAsync(
-          executeSourceOperation({ action: "init", directory, rom: file, mapper: "lorom" }),
-          { message: /never replaces/ },
-        );
-      } finally {
-        for (const name of [
-          "GIT_AUTHOR_NAME",
-          "GIT_AUTHOR_EMAIL",
-          "GIT_COMMITTER_NAME",
-          "GIT_COMMITTER_EMAIL",
-        ]) {
-          if (prior[name] === undefined) {
-            delete process.env[name];
-          } else {
-            process.env[name] = prior[name];
-          }
-        }
+        t.is(prepared.verification.outputSha256, project.configuration.romSha256);
       }
+      const head = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();
+      t.is(await acceptedSourceGeneration(project.repository, head), result.generation);
+      const indexed = (await sourceGit(directory, ["ls-files", "-z"])).stdout
+        .toString()
+        .split("\0");
+      t.false(indexed.some((name) => name.startsWith(".uttori-local/")));
+      t.false(indexed.some((name) => /generated-files|source-ownership/.test(name)));
+      const built = await expectOperation(
+        {
+          directory,
+          action: "build",
+        },
+        isSnesSourceBuild,
+      );
+      t.deepEqual(fs.readFileSync(built.outputFile), rom);
+      await t.throwsAsync(
+        executeSourceOperation({ action: "init", directory, rom: file, mapper: "lorom" }),
+        { message: /never replaces/ },
+      );
     },
   );
 }
@@ -1094,15 +1071,7 @@ test("source initialization preserves existing inputs, JSONC and unrelated Git s
   );
   await sourceGit(directory, ["init", "-b", "main"]);
   await sourceGit(directory, ["add", ".gitignore", "README.md", ".vscode/tasks.json"]);
-  await sourceGit(directory, [
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.test",
-    "commit",
-    "-m",
-    "Existing project",
-  ]);
+  await sourceGit(directory, ["commit", "-m", "Existing project"]);
   fs.writeFileSync(path.join(directory, "staged.txt"), "staged\n");
   await sourceGit(directory, ["add", "staged.txt"]);
   const before = (await sourceGit(directory, ["rev-parse", "HEAD"])).stdout.toString().trim();

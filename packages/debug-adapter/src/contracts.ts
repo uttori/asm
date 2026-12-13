@@ -1,8 +1,4 @@
-import type {
-  CaptureInstructionDetail,
-  CaptureRequestV2,
-  CaptureResultV2,
-} from "@uttori/asm-capture";
+import type { CaptureInstructionDetail, CaptureRequestV2, CaptureResultV2 } from "#capture";
 /** Current emulator-neutral debugger backend protocol. */
 export const DEBUG_BACKEND_PROTOCOL_VERSION = 1 as const;
 

@@ -52,10 +52,19 @@ export function instructionReferenceExpressions(
     });
     result.push(expression);
   };
-  const operands = syntax.operands.flatMap((operand) =>
-    operand.kind === "template" ? operand.structure.operands : [operand],
-  );
-  for (const operand of operands) {
+  visitInstructionScalars(syntax, add);
+  return result;
+}
+
+/** Visit each operand occurrence once, without allocating physical spans for build-only counts. */
+export function visitInstructionScalars(
+  syntax: ParsedInstructionOperands,
+  add: (scalar: OperandScalar) => void,
+): void {
+  for (const operand of syntax.operands) {
+    if (operand.kind === "template") {
+      visitInstructionScalars(operand.structure, add);
+    }
     if (operand.kind === "immediate") {
       add(operand.value);
     }
@@ -68,5 +77,4 @@ export function instructionReferenceExpressions(
       }
     }
   }
-  return result;
 }

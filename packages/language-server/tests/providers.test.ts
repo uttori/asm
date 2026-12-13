@@ -7,6 +7,7 @@ import { CompletionItemKind, SymbolKind } from "vscode-languageserver";
 import { test } from "../../../tests/ava-helper.js";
 import { snesWorkspaceIndexOptions } from "../../../tests/test-assembler.js";
 import { WorkspaceIndex } from "../../core/src/lsp/workspace-index.js";
+import { create65xxAssemblerEnvironment, RAW_65XX_TARGET_ID } from "../../plugin-65xx/src/index.js";
 import {
   renderSnesHardwareDefines,
   snesHardwareDefineRecords,
@@ -293,6 +294,164 @@ test("typed operand occurrences retain repeated ranges through worker snapshots 
       .getReferences(occurrenceFile)
       .some((reference) => reference.kind === "label" && reference.name === "x"),
   );
+});
+
+test("instruction hovers follow processor switches and SPC blocks through worker snapshots", (t) => {
+  const lines = [
+    "norom",
+    "org $8000",
+    "arch spc700",
+    "  ADC A,#$01",
+    "  bbs5 $10,$8000",
+    "arch superfx",
+    "  iwt r1,#$1234",
+    "  with r2",
+    "arch cx4",
+    "  ld a,r1",
+    "arch 65816",
+    "  adc.b #$01",
+    "spcblock $0200",
+    "  mov a,#$01",
+    "endspcblock",
+    "  sta $2100,x",
+    "arch spc700-inline",
+    "org $0300",
+    "  clrc",
+    "  ret",
+  ];
+  const text = lines.join("\r\n");
+  const options = snesWorkspaceIndexOptions();
+  const index = new WorkspaceIndex(options);
+  index.openDocument(file, text);
+  const restored = WorkspaceIndex.fromSnapshot(
+    options,
+    JSON.parse(JSON.stringify(index.snapshot())),
+    index.overlay,
+  );
+  const hover = (line: number, token: string) =>
+    JSON.stringify(hoverFor(restored, file, { line, character: lines[line].indexOf(token) }, text));
+  t.regex(hover(3, "ADC"), /SPC700.*ADC A,#const/);
+  t.notRegex(hover(3, "ADC"), /Add with carry to the accumulator/);
+  t.regex(hover(4, "bbs5"), /Branch if direct-page bit 5 is set/);
+  t.regex(hover(4, "$8000"), /Branch target.*signed 8-bit offset/);
+  t.regex(hover(6, "iwt"), /Load a register with a word/);
+  t.regex(hover(6, "r1"), /16-bit GSU register R1/);
+  t.regex(hover(6, "#"), /Immediate 16-bit word/);
+  t.regex(hover(7, "with"), /source and destination/);
+  t.regex(hover(9, "ld"), /Load a register from another register/);
+  t.regex(hover(9, "r1"), /24-bit general-purpose register R1/);
+  t.regex(hover(11, ".b"), /Add with carry to the accumulator/);
+  t.regex(hover(13, "mov"), /Move data between registers and memory/);
+  t.regex(hover(13, "a"), /8-bit accumulator/);
+  t.regex(hover(15, "x"), /65C816.*Indexed address/);
+  t.regex(hover(18, "clrc"), /SPC700.*Clear carry/);
+  t.regex(hover(19, "ret"), /SPC700.*Return from subroutine/);
+});
+
+test("Cx4 SKIP flags and register selectors have help without hiding similarly named targets", (t) => {
+  const text = "arch cx4\nA = $10\nLD A,R1\nSKIP V,1\nJMP A\nHALT";
+  const index = new WorkspaceIndex(snesWorkspaceIndexOptions());
+  index.openDocument(file, text);
+  const docs = (line: number, character: number) =>
+    JSON.stringify(hoverFor(index, file, { line, character }, text));
+  t.regex(docs(2, 3), /24-bit accumulator/);
+  t.regex(docs(3, 0), /Skip the next instruction/);
+  t.regex(docs(3, 5), /Overflow flag/);
+  t.regex(docs(4, 4), /Value.*\$10/);
+  t.regex(docs(5, 0), /Halt the Cx4/);
+  t.deepEqual(
+    index
+      .getReferences(file)
+      .filter((ref) => ref.kind === "label")
+      .map((ref) => ref.name),
+    ["A"],
+  );
+});
+
+test("SPC700 operand help distinguishes registers, pointers, bits, I/O, and literal bytes", (t) => {
+  const lines = [
+    "arch spc700-raw",
+    "Target = $12",
+    "Start: MOV.b $F3, A",
+    "  mov a,  #$F3 ; $f3",
+    "  movw ya,$12",
+    "  mov a,(Target+x)",
+    "  mov a,($12)+y",
+    "  mov (x)+,a",
+    "  or1 c,/$1234.5",
+    "  mov a,$F3+x",
+    "  mov.w a,$00f2",
+    "  bne Start",
+    "  mov a,(",
+  ];
+  const text = lines.join("\n");
+  const index = new WorkspaceIndex(snesWorkspaceIndexOptions());
+  index.openDocument(file, text);
+  const hover = (line: number, token: string) =>
+    hoverFor(index, file, { line, character: lines[line].indexOf(token) }, text);
+  const docs = (line: number, token: string) => JSON.stringify(hover(line, token));
+  t.regex(docs(2, ".b"), /MOV dp,A/);
+  t.regex(docs(2, "$"), /Destination.*PSW.P clear.*DSPDATA.*DSP register data/);
+  t.regex(docs(2, "A"), /Source.*8-bit accumulator/);
+  t.regex(docs(3, "a"), /Destination.*8-bit accumulator/);
+  t.regex(docs(3, "#"), /Source.*Immediate byte/);
+  t.regex(docs(3, "F3"), /\$F3.*243.*%11110011/);
+  t.notRegex(docs(3, "F3"), /DSPDATA/);
+  t.deepEqual(hover(3, "F3")?.range, {
+    start: { line: 3, character: 10 },
+    end: { line: 3, character: 14 },
+  });
+  t.is(hover(3, "$f3"), null);
+  t.is(hover(3, ","), null);
+  t.regex(docs(4, "ya"), /16-bit register pair.*high byte.*low byte/);
+  t.regex(docs(5, "Target"), /Target.*Value.*\$12/);
+  t.regex(docs(5, "x"), /Add X.*then read/);
+  t.regex(docs(6, "y"), /Read.*pointer.*then add Y/);
+  t.regex(docs(7, "x"), /Increment X after/);
+  t.regex(docs(8, "c"), /carry flag/);
+  t.regex(docs(8, ".5"), /Bit 5.*Invert/);
+  t.notRegex(docs(9, "F3"), /DSPDATA/);
+  t.regex(docs(10, "00f2"), /DSPADDR/);
+  t.notRegex(docs(10, "00f2"), /PSW.P clear/);
+  t.regex(docs(11, "bne"), /Branch if not equal/);
+  t.regex(docs(11, "Start"), /Start.*label/);
+  t.is(hover(12, "("), null);
+});
+
+test("instruction hovers inherit the architecture of the including file", (t) => {
+  const child = path.resolve("/virtual/audio.asm");
+  const text = "  mov a,#$11";
+  const index = new WorkspaceIndex(snesWorkspaceIndexOptions({ entryPoints: [file] }));
+  index.openDocument(file, 'norom\norg $8000\narch spc700\nincsrc "audio.asm"\narch 65816');
+  index.openDocument(child, text);
+  index.reindex();
+  t.regex(
+    JSON.stringify(hoverFor(index, child, { line: 0, character: 6 }, text)),
+    /SPC700.*accumulator/,
+  );
+});
+
+test("all SNES processor catalogs have useful mnemonic summaries", (t) => {
+  const index = createIndex();
+  for (const architecture of index.environment.getTarget(index.target)!.architectures) {
+    for (const descriptor of index.toolingCatalog.getInstructions(architecture)) {
+      t.truthy(descriptor.summary, `${architecture} ${descriptor.mnemonic}`);
+      t.not(descriptor.summary, `${descriptor.mnemonic} instruction.`, architecture);
+    }
+  }
+});
+
+test("65xx hovers use the selected variant and its operand grammar", async (t) => {
+  const environment = await create65xxAssemblerEnvironment();
+  const index = new WorkspaceIndex({ environment, target: RAW_65XX_TARGET_ID });
+  const text = "arch 65c02\nstz $12,x\narch 6502\nlda #$12\nstz $12";
+  index.openDocument(file, text);
+  const docs = (line: number, character: number) =>
+    JSON.stringify(hoverFor(index, file, { line, character }, text));
+  t.regex(docs(1, 1), /Store zero in memory/);
+  t.regex(docs(1, 8), /65C02.*Indexed address/);
+  t.regex(docs(3, 5), /6502.*Immediate value/);
+  t.is(docs(4, 1), "null");
 });
 
 for (const [architecture, declaration, instruction, register] of [

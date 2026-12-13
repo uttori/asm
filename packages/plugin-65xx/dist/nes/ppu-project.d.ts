@@ -1,4 +1,4 @@
-import { type ResearchSnapshot } from "@uttori/asm-disassembler";
+import { type ResearchSnapshot } from "#disassembler";
 /**
  * Import a complete PPU archive into a separate, immutable graphics report.
  * Returns null for other formats/scopes. Graphics observations never seed CPU disassembly.

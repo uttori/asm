@@ -3,6 +3,25 @@ import * as path from "node:path";
 
 import type { EmulatorRuntimeBinding } from "../debug/session.js";
 
+/** Keep a selected macOS app under its portable runtime path for sidecar validation. */
+export function runtimeExecutable({ emulator, runtimeDirectory }: EmulatorRuntimeBinding): string {
+  const binary = path.join("Contents", "MacOS", "ares");
+  const selected = emulator.endsWith(".app") ? path.join(emulator, binary) : emulator;
+  if (!selected.endsWith(path.join(".app", binary))) {
+    return selected;
+  }
+  // macOS file dialogs resolve app symlinks. Only restore a link to the exact selected binary.
+  const linked = path.join(runtimeDirectory, "desktop-ui", "ares.app", binary);
+  try {
+    if (fs.realpathSync(linked) === fs.realpathSync(selected)) {
+      return linked;
+    }
+  } catch {
+    // Leave missing or inaccessible files to the usual runtime validation.
+  }
+  return selected;
+}
+
 /** Report missing local runtime paths before launching a sidecar that cannot start. */
 export function missingRuntimePath(binding: EmulatorRuntimeBinding): string | undefined {
   return [binding.runtimeManifest, binding.emulator, binding.runtimeDirectory].find(

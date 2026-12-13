@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { loadAnalysisProjectSnapshot, openAnalysisProjectStore, RomImage } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { loadAnalysisProjectSnapshot, openAnalysisProjectStore, RomImage } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {

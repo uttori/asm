@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { WorkspaceAnalysisSnapshot } from "@uttori/asm-core/tooling";
+import type { WorkspaceAnalysisSnapshot } from "#core/tooling";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createLinkedBuildFixture } from "../../../tests/fixtures/linked-build.js";
@@ -68,7 +68,7 @@ test("bundled indexing isolates simultaneous targets and cancels obsolete revisi
     cwd: nesRoot,
     workspaceTrusted: true,
     target: "65xx.nes",
-    plugins: ["@uttori/asm-plugin-65xx"],
+    plugins: ["65xx"],
     entryPoints: [nesFile],
   };
   const [published, nes] = await Promise.all([

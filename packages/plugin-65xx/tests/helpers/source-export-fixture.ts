@@ -1,4 +1,4 @@
-import type { AnalysisControlFlowNodeRecord, ProjectLabel } from "@uttori/asm-disassembler";
+import type { AnalysisControlFlowNodeRecord, ProjectLabel } from "#disassembler";
 
 import { NesCartridge } from "../../src/nes/cartridge.js";
 import { nesResearchMapper } from "../../src/nes/research.js";

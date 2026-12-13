@@ -1,5 +1,5 @@
-import { type SyntaxProfile, type SyntaxRewriteContext } from "@uttori/asm-core";
-import type { SessionStateKey } from "@uttori/asm-core/plugin";
+import { type SyntaxProfile, type SyntaxRewriteContext } from "#core";
+import type { SessionStateKey } from "#core/plugin";
 /** Plugin-owned state for ca65 CPU, scope, and flat-segment stacks. */
 export interface Ca65SessionState {
     /** Architecture id restored at the start of every assembly stage. */

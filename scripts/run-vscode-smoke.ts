@@ -4,16 +4,19 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import {
-  ANALYSIS_PROJECT_FORMAT,
-  ANALYSIS_PROJECT_SCHEMA_VERSION,
-  RomImage,
-  publishAnalysisProject,
-} from "@uttori/asm-disassembler";
-import {
   downloadAndUnzipVSCode,
   resolveCliArgsFromVSCodeExecutablePath,
   runTests,
 } from "@vscode/test-electron";
+
+import {
+  ANALYSIS_PROJECT_FORMAT,
+  ANALYSIS_PROJECT_SCHEMA_VERSION,
+  RomImage,
+  publishAnalysisProject,
+} from "#disassembler";
+
+import { fixtureGitIdentity, runGitTests } from "../tests/helpers/git.js";
 
 /** Resolve the latest stable release for acceptance; explicit versions remain available for reproducible receipts. */
 const VSCODE_TEST_VERSION = "stable";
@@ -84,57 +87,12 @@ const testInstalledArchive = async (
         shell: process.platform === "win32",
       },
     );
-    // Install the core archive as an ordinary consumer so the built-in TypeScript service resolves
-    // its emitted declarations and JSDoc without source conditions or a workspace symlink.
-    const npmCli = process.env.npm_execpath;
-    if (!npmCli) {
-      throw new Error("Run the installed smoke through npm run vscode:smoke:installed.");
-    }
-    const archives: string[] = [];
-    const npmEnvironment = { ...process.env, npm_config_cache: path.join(isolation, "npm-cache") };
-    // Include core's installed runtime dependencies so the empty-cache consumer stays fully offline.
-    for (const directory of [
-      "packages/core",
-      "node_modules/semver",
-      "node_modules/@uttori/data-tools",
-      "node_modules/@uttori/data-tools/node_modules/pako",
-    ]) {
-      const packed = execFileSync(
-        process.execPath,
-        [npmCli, "pack", "--ignore-scripts", "--json", "--pack-destination", isolation],
-        { cwd: path.resolve(directory), encoding: "utf8", env: npmEnvironment },
-      );
-      const inventory: unknown = JSON.parse(packed);
-      // npm 12 keys the pack inventory by package name. Earlier versions return an array.
-      if (!Array.isArray(inventory)) {
-        assertRecord(inventory, "npm pack inventory");
-      }
-      const packedArchives = Object.values(inventory);
-      if (packedArchives.length !== 1) {
-        throw new Error(`npm pack in ${directory} did not report one archive.`);
-      }
-      const packedArchive: unknown = packedArchives[0];
-      assertRecord(packedArchive, `npm pack in ${directory}`);
-      if (typeof packedArchive.filename !== "string") {
-        throw new Error(`npm pack in ${directory} did not report an archive filename.`);
-      }
-      archives.push(path.join(isolation, packedArchive.filename));
-    }
-    fs.writeFileSync(path.join(workspace, "package.json"), '{"private":true,"type":"module"}\n');
-    execFileSync(
-      process.execPath,
-      [
-        npmCli,
-        "install",
-        "--offline",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--package-lock=false",
-        ...archives,
-      ],
-      { cwd: workspace, stdio: "inherit", env: npmEnvironment },
-    );
+    // Exercise JSDoc hover on a local declaration fixture. The installed extension must run
+    // in an ordinary project without any npm packages, including the development workspaces.
+    fs.cpSync(path.resolve("packages/core/dist"), path.join(workspace, "internal-types"), {
+      recursive: true,
+      filter: (file) => fs.statSync(file).isDirectory() || file.endsWith(".d.ts"),
+    });
     for (const phase of ["installed", "reopen", "restricted"] as const) {
       if (phase === "restricted") {
         fs.writeFileSync(
@@ -171,7 +129,11 @@ const testInstalledArchive = async (
         "--skip-release-notes",
         ...(process.env.UTTORI_ASM_LSP_TRACE === "verbose" ? ["--log", "trace"] : []),
       ];
-      const env = { UTTORI_VSCODE_RELEASE_PHASE: phase, UTTORI_VSCODE_INSTALLED_ROOT: extensions };
+      const env = {
+        ...fixtureGitIdentity,
+        UTTORI_VSCODE_RELEASE_PHASE: phase,
+        UTTORI_VSCODE_INSTALLED_ROOT: extensions,
+      };
       if (phase !== "restricted") {
         await runTests({
           vscodeExecutablePath: executable,
@@ -259,8 +221,9 @@ const checkEditorApi = (executable: string): void => {
           rootDir: root,
           types: ["node"],
           typeRoots: [path.join(root, "node_modules/@types")],
-          paths: { vscode: [declarations] },
         },
+        // Include the editor’s ambient module without replacing inherited private import mappings.
+        files: [declarations],
       }),
     );
     execFileSync(
@@ -285,6 +248,14 @@ const checkEditorApi = (executable: string): void => {
  * @returns Promise settled after VS Code exits and the temporary workspace is gone.
  */
 const main = async (): Promise<void> => {
+  // These modes require an existing Git source project, even before the editor launches.
+  if (
+    !runGitTests &&
+    (process.env.UTTORI_VSCODE_GIT_SOURCE === "1" || process.env.UTTORI_VSCODE_NES_SOURCE === "1")
+  ) {
+    console.log("Skipping local Git source smoke tests.");
+    return;
+  }
   const root = process.cwd();
   const extensionDevelopmentPath = path.join(root, "packages/vscode-extension");
   const extensionTestsPath = path.join(extensionDevelopmentPath, "tests-host/out/index.cjs");
@@ -633,6 +604,8 @@ const main = async (): Promise<void> => {
       vscodeExecutablePath,
       extensionDevelopmentPath,
       extensionTestsPath,
+      // Only the synthetic workspace may commit with the fixture identity.
+      extensionTestsEnv: fixtureGitIdentity,
       launchArgs: [
         workspacePath,
         "--disable-extensions",

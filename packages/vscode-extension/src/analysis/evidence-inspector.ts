@@ -1,8 +1,9 @@
 /** Read-only evidence inspection; research edits belong to Git source declarations. */
 import * as path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
 import { window, workspace } from "vscode";
+
+import { canonicalJson } from "#core/canonical-json";
 
 import { findAnalysisProjectDirectories } from "./project-discovery.js";
 import { analysisWorker } from "./worker-client.js";

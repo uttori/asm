@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "#*": ["./packages/*/src/index.ts"],
+      "#assets/*": ["./packages/assets/src/*.ts"],
+      "#assets/secret-of-mana/lz": ["./packages/assets/src/secret-of-mana/som-lz.ts"],
+      "#core/*": ["./packages/core/src/*.ts"],
+      "#core/plugin": ["./packages/core/src/plugin/index.ts"],
+      "#debug-sidecar-ares/*": ["./packages/debug-sidecar-ares/src/*.ts"],
+      "#debug-sidecar-ares/runtime-manifest": [
+        "./packages/debug-sidecar-ares/src/ares-process-host.ts"
+      ],
+      "#disassembler/*": ["./packages/disassembler/src/*.ts"],
+      "#disassembler/defaults": ["./packages/disassembler/src/analysis/defaults.ts"],
+      "#game-secret-of-mana": ["./packages/game-secret-of-mana/src/assembly.ts"],
+      "#game-secret-of-mana/*": ["./packages/game-secret-of-mana/src/*.ts"],
+      "#plugin-65xx/*": ["./packages/plugin-65xx/src/*.ts"],
+      "#plugin-loader-node/*": ["./packages/plugin-loader-node/src/*.ts"],
+      "#plugin-snes/*": ["./packages/plugin-snes/src/*.ts"],
+      "#workflows/*": ["./packages/workflows/src/*.ts"],
+      "#workflows": ["./packages/workflows/src/source.ts"],
+      "#workflows/asset-source": ["./packages/workflows/src/asset-source/operations.ts"],
+      "#workflows/asset-interchange": ["./packages/workflows/src/asset-interchange/index.ts"]
+    }
+  }
+}

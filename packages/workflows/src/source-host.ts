@@ -1,24 +1,22 @@
 import path from "node:path";
 
-import type { AssemblerPlugin } from "@uttori/asm-core/plugin";
-import type { SourceWorkflowHost } from "@uttori/asm-disassembler/source-project";
-import plugin65xx from "@uttori/asm-plugin-65xx";
-import { loadProjectEnvironment, fingerprintNodeToolchain } from "@uttori/asm-plugin-loader-node";
-import snesPlugin from "@uttori/asm-plugin-snes";
+import type { SourceWorkflowHost } from "#disassembler/source-project";
+import {
+  type BundledPlugin,
+  loadProjectEnvironment,
+  fingerprintNodeToolchain,
+} from "#plugin-loader-node";
 
+import { createBundledPlugins } from "./bundled-plugins.js";
 import type { SourceTargetDescriptor } from "./source-target.js";
-export type { SourceWorkflowHost } from "@uttori/asm-disassembler/source-project";
+export type { SourceWorkflowHost } from "#disassembler/source-project";
 
 /** Compose bundled plugins at the executable boundary. Registrations override built-ins by module ID. */
 export function createSourceWorkflowHost(
-  plugins: Iterable<readonly [string, AssemblerPlugin]> = [],
+  plugins: Iterable<readonly [string, BundledPlugin]> = [],
   targets?: readonly SourceTargetDescriptor[],
 ): SourceWorkflowHost {
-  const bundledPlugins = new Map<string, AssemblerPlugin>([
-    ["@uttori/asm-plugin-snes", snesPlugin],
-    ["@uttori/asm-plugin-65xx", plugin65xx],
-    ...plugins,
-  ]);
+  const bundledPlugins = createBundledPlugins(plugins);
   return {
     targets,
     fingerprint: sourceToolchain,

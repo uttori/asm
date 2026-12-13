@@ -1,4 +1,4 @@
-import type { DebugTraceBatch } from "@uttori/asm-debug-adapter";
+import type { DebugTraceBatch } from "#debug-adapter";
 /**
  * Parse bounded native execution observations.
  * @param response Native RSP reply.

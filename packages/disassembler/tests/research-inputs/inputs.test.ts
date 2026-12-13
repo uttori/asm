@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { test } from "../../../../tests/ava-helper.js";
+import { gitTest, test } from "../../../../tests/ava-helper.js";
 import {
   RomImage,
   publishAnalysisProject,
@@ -87,7 +87,7 @@ function fixture() {
   return { root, store, document, read };
 }
 
-test("research names follow Git branches and the SQLite index is rebuildable", async (t) => {
+gitTest("research names follow Git branches and the SQLite index is rebuildable", async (t) => {
   const { root, store, document, read } = fixture();
   t.teardown(() => {
     store.close();
@@ -251,8 +251,10 @@ test("analysis publication never promotes projected research records into observ
     evidence: ["import-1"],
   };
   const authored = { ...original, text: "Git research prose" };
+  const hidden = { ...original, id: "hidden-note" };
+  const derived = { ...original, id: "derived-note", text: "Derived prose" };
   store.transaction(() => {
-    store.replaceTables({ comments: [original] });
+    store.replaceTables({ comments: [original, hidden] });
     store.publishManifest(store.manifest());
   });
   writeResearchDocument(
@@ -263,18 +265,23 @@ test("analysis publication never promotes projected research records into observ
       decisions: [
         ...document.decisions,
         { collection: "comments", id: original.id, value: authored },
+        { collection: "comments", id: hidden.id, value: null },
       ],
     },
     read().files[0]!.sha256,
   );
   const research = read();
   store.transaction(() => store.synchronizeResearchInputs(research));
-  store.transaction(() =>
+  const comments = Object.freeze([authored, derived]);
+  const projected = store.transaction(() =>
     store.replaceResearchAnalysis(research, {
-      comments: [authored, { ...original, id: "derived-note", text: "Derived prose" }],
+      comments,
       evidence: store.loadTable("evidence"),
     }),
   );
+  // Neither the replaced nor the deleted observation may leak into the validation view.
+  t.deepEqual(projected.comments, [derived, authored]);
+  t.false(store.loadTable("comments").some((record) => record.id === hidden.id));
   t.is(
     store.loadTable("comments").find((record) => record.id === original.id)!.text,
     authored.text,
@@ -291,6 +298,10 @@ test("analysis publication never promotes projected research records into observ
     original,
   );
   t.true(store.loadTable("comments").some((record) => record.id === "derived-note"));
+  t.deepEqual(
+    store.loadTable("comments").find((record) => record.id === hidden.id),
+    hidden,
+  );
 });
 
 test("revision-pinned publication validates the complete projected graph and rolls back a bad reference", (t) => {

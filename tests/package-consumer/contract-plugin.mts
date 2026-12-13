@@ -1,18 +1,18 @@
-import { parseExpressionNode } from "@uttori/asm-core";
-import { definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core/plugin";
+import { parseExpressionNode } from "#core";
+import { definePlugin, PLUGIN_API_VERSION } from "#core/plugin";
 import type {
   AssemblerPlugin,
   AssemblyStageName,
   SessionStateKey,
   PluginSessionCapabilities,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 /** Initial byte emitted by each independent session. */
 interface CounterOptions {
   start: number;
 }
 
-/** Observable lifecycle order for the installed-consumer assertions. */
+/** Observable lifecycle order for the internal contract assertions. */
 export const events: string[] = [];
 export let sawMacroOrigin = false;
 let borrowed: PluginSessionCapabilities | undefined;
@@ -180,7 +180,9 @@ const plugin: AssemblerPlugin<CounterOptions> = definePlugin({
               }
               return {
                 execute: (_payload, { command }) => {
-                  void session.currentLine;
+                  if (typeof session.currentLine !== "number") {
+                    throw new Error("Missing directive line number");
+                  }
                   sawMacroOrigin ||= command.source.origin?.kind === "macro";
                   if (command.keyword !== "mark") {
                     throw new Error("Missing directive syntax snapshot");

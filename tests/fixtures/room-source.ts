@@ -2,15 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { loadSomRoomNative } from "@uttori/asm-assets/secret-of-mana/som-room-native";
-import { RomImage } from "@uttori/asm-disassembler";
+import { loadSomRoomNative } from "#assets/secret-of-mana/som-room-native";
+import { RomImage } from "#disassembler";
 import {
   sourceGit,
   sourceRepository,
   retainSourceGeneration,
   adoptSourceGeneration,
   finishSourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { somRoomNativeFixture } from "./som-room-native.js";
 import { buildSpriteSource } from "./sprite-source.js";
@@ -19,7 +19,6 @@ import { buildSpriteSource } from "./sprite-source.js";
 export async function roomSourceFixture(teardown: (cleanup: () => void) => void) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-room-source-"));
   teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
-  fs.symlinkSync(path.resolve("node_modules"), path.join(directory, "node_modules"), "dir");
   for (const folder of [".uttori/research", ".uttori-local", "source"]) {
     fs.mkdirSync(path.join(directory, folder), { recursive: true });
   }
@@ -112,8 +111,8 @@ export async function roomSourceFixture(teardown: (cleanup: () => void) => void)
     entryPoints: ["main.asm"],
     includePaths: ["./"],
     plugins: [
-      { module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } },
-      { module: "@uttori/asm-game-secret-of-mana" },
+      { module: "snes", options: { checksumEnabled: false } },
+      { module: "secret-of-mana" },
     ],
   });
   fs.writeFileSync(

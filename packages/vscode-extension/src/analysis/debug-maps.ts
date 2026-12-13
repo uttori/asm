@@ -3,16 +3,18 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { Uri, debug, workspace } from "vscode";
+
 import {
   DEBUG_MAP_FORMAT,
   DEBUG_MAP_SCHEMA_VERSION,
   debugMapRangesForAddress,
+  parseDebugMapBytes,
   validateDebugMap,
   type DebugMap,
   type DebugMapRange,
   type DebugMapSource,
-} from "@uttori/asm-core/debug-map";
-import { Uri, debug, workspace } from "vscode";
+} from "#core/debug-map";
 
 import { findSourceRoot } from "../source/project-path.js";
 
@@ -169,7 +171,7 @@ const sourceHashCache = new FileDerivationCache(async (file) =>
 
 /** Parsed maps that passed structural and identity-format validation; undefined when rejected. */
 const acceptedMapCache = new FileDerivationCache<DebugMap | undefined>(async (file) => {
-  const parsed: unknown = JSON.parse(await fs.promises.readFile(file, "utf8"));
+  const parsed: unknown = await parseDebugMapBytes(await fs.promises.readFile(file));
   return isStoredDebugMap(parsed) &&
     validateDebugMap(parsed).length === 0 &&
     isAcceptedDebugMap(parsed)
@@ -294,7 +296,11 @@ export const discoverAnalysisDebugMapFiles = async (): Promise<
           active.workspaceFolder?.uri.fsPath,
         )
       : active?.workspaceFolder?.uri.fsPath;
-  const discovered = await workspace.findFiles("**/*.debug.json", DEBUG_MAP_EXCLUDE, 64);
+  const discovered = await workspace.findFiles(
+    "**/*.{debug.json,debug.json.gz}",
+    DEBUG_MAP_EXCLUDE,
+    64,
+  );
   const sourceRoots = [
     ...new Set(
       (
@@ -339,29 +345,33 @@ export const discoverAnalysisDebugMapFiles = async (): Promise<
       )
       .map(({ fsPath }) => fsPath),
   ]);
-  return files.map((file) => {
-    const containingWorkspace = workspace.getWorkspaceFolder(Uri.file(file));
-    const ancestors: string[] = [];
-    if (containingWorkspace) {
-      const root = containingWorkspace.uri.fsPath;
-      for (
-        let directory = path.dirname(file);
-        directory !== root && directory.startsWith(`${root}${path.sep}`);
-        directory = path.dirname(directory)
-      ) {
-        ancestors.push(directory);
+  // A migrated build may have both encodings. Automatic discovery uses the current gzip sidecar.
+  const candidates = new Set(files);
+  return files
+    .filter((file) => file === configuredMap || !candidates.has(file + ".gz"))
+    .map((file) => {
+      const containingWorkspace = workspace.getWorkspaceFolder(Uri.file(file));
+      const ancestors: string[] = [];
+      if (containingWorkspace) {
+        const root = containingWorkspace.uri.fsPath;
+        for (
+          let directory = path.dirname(file);
+          directory !== root && directory.startsWith(`${root}${path.sep}`);
+          directory = path.dirname(directory)
+        ) {
+          ancestors.push(directory);
+        }
       }
-    }
-    return {
-      file,
-      sourceRoots: sortedUnique([
-        ...(file === configuredMap && configuredRoot ? [configuredRoot] : []),
-        ...sourceRoots.filter((root) => file.startsWith(root + path.sep)),
-        ...(workspace.workspaceFolders ?? []).map(({ uri }) => uri.fsPath),
-        ...ancestors,
-      ]),
-    };
-  });
+      return {
+        file,
+        sourceRoots: sortedUnique([
+          ...(file === configuredMap && configuredRoot ? [configuredRoot] : []),
+          ...sourceRoots.filter((root) => file.startsWith(root + path.sep)),
+          ...(workspace.workspaceFolders ?? []).map(({ uri }) => uri.fsPath),
+          ...ancestors,
+        ]),
+      };
+    });
 };
 
 /**

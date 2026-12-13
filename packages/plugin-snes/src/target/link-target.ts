@@ -3,8 +3,8 @@ import {
   addressedSourceLinkRecipe,
   type LinkTargetPolicy,
   type AddressedAssemblySection,
-} from "@uttori/asm-core";
-import type { TargetFactoryContext } from "@uttori/asm-core/plugin";
+} from "#core";
+import type { TargetFactoryContext } from "#core/plugin";
 
 import { calculateHeaderChecksum, getChecksumHeaderOffset } from "../asar/compatibility.js";
 import { snesSessionStateKey } from "../session-state.js";
@@ -102,7 +102,9 @@ export function createSnesLinkTarget(): LinkTargetPolicy {
       for (const module of modules) {
         for (const instruction of module.instructions) {
           if (
-            !["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)
+            !["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(
+              instruction.source.architecture,
+            )
           ) {
             throw new LinkError(
               "snes-architecture",

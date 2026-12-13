@@ -4,6 +4,7 @@ import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { readCaptureFileHeader, recoverCaptureFile, } from "./capture-file.js";
 import { captureU64 } from "./capture-v2.js";
+import { verifyDeviceAssetDescriptor, verifyDsp1PortDescriptor, verifySt018PortDescriptor, } from "./cartridge-ports.js";
 /** Authenticate a companion instruction stream against the parent session, clock window and terminal count. */
 export async function verifyCartridgeCompanion(chip, directory, identity, boundaries, present, signal) {
     const session = boundaries[chip + "Session"];
@@ -122,7 +123,9 @@ const verifyContext = async (directory, identity, scope, signal) => {
     // The native board replays external bytes at exact CPU clocks, independently of the serial pad.
     const hasCheckerInputs = manifest.checkerInputs !== undefined;
     if (hasCheckerInputs) {
-        if (nes || !isRecord(manifest.checkerInputs) || manifest.checkerInputs.file !== "checker-inputs.bin" ||
+        if (nes ||
+            !isRecord(manifest.checkerInputs) ||
+            manifest.checkerInputs.file !== "checker-inputs.bin" ||
             manifest.checkerInputs.rowBytes !== 12) {
             throw new Error("Invalid Checker input descriptor.");
         }
@@ -144,7 +147,7 @@ const verifyContext = async (directory, identity, scope, signal) => {
     }
     for (const [name, artifact] of Object.entries(files)) {
         signal?.throwIfAborted();
-        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(name)) {
+        if (!/^(?:identity\.txt|machine\.json|start-extra\.bin|end-state\.bin|ram-(?:start|end)\.bin|start\.bst|wram-(?:start|end)\.bin|(?:checker-)?inputs\.bin|device-assets\.bin|(?:dsp1|st018)-ports\.bin|milestones\.jsonl|(?:start|end)-clock\.txt|boundaries\.json|graphics\.act2|(?:superfx|sa1|spc700|cx4)\.act2|screen-\d+\.png)$/.test(name)) {
             throw new Error("Invalid capture context artifact descriptor.");
         }
         // Replay opens only its state, inputs, endpoint and identity; imported extras can be removed.
@@ -178,6 +181,13 @@ const verifyContext = async (directory, identity, scope, signal) => {
     }
     // Check the board declaration after verifying the regular machine.json file and its hash.
     const machine = JSON.parse(await readFile(path.join(directory, "machine.json"), "utf8"));
+    const ports = files["dsp1-ports.bin"];
+    const boundaries = manifest.boundaries;
+    verifyDsp1PortDescriptor(isRecord(machine) ? machine.dsp1Firmware : undefined, manifest.scope, isRecord(ports) ? ports.bytes : undefined, isRecord(boundaries) ? boundaries.dsp1PortRows : undefined);
+    const st018 = files["st018-ports.bin"];
+    verifySt018PortDescriptor(isRecord(machine) ? machine.st018Firmware : undefined, manifest.scope, isRecord(st018) ? st018.bytes : undefined, isRecord(boundaries) ? boundaries.st018PortRows : undefined);
+    const assetFile = files["device-assets.bin"];
+    verifyDeviceAssetDescriptor(manifest.scope, isRecord(assetFile) ? assetFile.bytes : undefined, isRecord(boundaries) ? boundaries.deviceAssetRows : undefined);
     const checker = isRecord(machine) && (machine.checkerInputs === "fixture" || machine.checkerInputs === "panel");
     if (checker !== hasCheckerInputs || checker !== Boolean(files["checker-inputs.bin"])) {
         throw new Error("Checker input evidence does not match the captured board.");
@@ -185,7 +195,6 @@ const verifyContext = async (directory, identity, scope, signal) => {
     if (scope === "complete") {
         for (const chip of ["superfx", "sa1", "spc700", "cx4"]) {
             const present = Boolean(files[chip + ".act2"]);
-            const boundaries = manifest.boundaries;
             if (!present &&
                 (!isRecord(boundaries) ||
                     (boundaries[chip + "Session"] === undefined &&

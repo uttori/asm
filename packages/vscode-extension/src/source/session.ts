@@ -1,11 +1,12 @@
+import { EventEmitter, languages } from "vscode";
+
 import {
   type SourceMergePreview,
   type SourceMergeStatus,
   type SourceProjectConfiguration,
-} from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
-import type { AssetImportReview } from "@uttori/asm-workflows/asset-interchange";
-import { EventEmitter, languages } from "vscode";
+} from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
+import type { AssetImportReview } from "#workflows/asset-interchange";
 
 import { type AssetEditorVersion } from "./asset-drafts.js";
 import { type SavedBuildInput } from "./build-inputs.js";

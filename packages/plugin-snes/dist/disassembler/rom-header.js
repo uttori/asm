@@ -1,24 +1,7 @@
+import { isSnesMapper } from "../config.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
 import { createSnesAddressContext } from "./address-identities.js";
-/** Supported SNES cartridge mappers, including `norom` for unmapped linear dumps. */
-export const SNES_MAPPERS = [
-    "lorom",
-    "hirom",
-    "exlorom",
-    "exhirom",
-    "sfxrom",
-    "sa1rom",
-    "bigsa1rom",
-    "norom",
-];
-/**
- * Accepts a supported cartridge mapper id.
- * @param value Candidate mapper name.
- * @returns True when `value` is one of `SNES_MAPPERS`.
- */
-export function isSnesMapper(value) {
-    return SNES_MAPPERS.some((mapper) => mapper === value);
-}
+export { SNES_MAPPERS, isSnesMapper } from "../config.js";
 /**
  * Complete 32-byte 65C816 vector layout at `$FFE0-$FFFF`.
  * Reserved words are retained so source export accounts for every byte while

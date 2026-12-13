@@ -1,18 +1,14 @@
-import {
-  savedAssetSourceHost,
-  type AssetSourceHost,
-} from "@uttori/asm-workflows/asset-interchange";
+import { savedAssetSourceHost, type AssetSourceHost } from "#workflows/asset-interchange";
 import {
   createSourceWorkflowHost,
   executeSourceOperation as execute,
   inspectSourceProject as inspect,
   type SourceOperation,
-} from "@uttori/asm-workflows/source";
+} from "#workflows/source";
 
-import somPlugin from "./assembly.js";
 /** Bundled hosts provide the private plugin without relying on a project-local installation. */
 export const somSourceHost = createSourceWorkflowHost([
-  ["@uttori/asm-game-secret-of-mana", somPlugin],
+  ["secret-of-mana", async () => (await import("./assembly.js")).default],
 ]);
 /** Run a source operation against the bundled SoM plugin host. */
 export const executeSourceOperation = (operation: SourceOperation) =>
@@ -22,3 +18,7 @@ export const somAssetSourceHost: AssetSourceHost = {
   ...savedAssetSourceHost,
   inspect: (directory, overlays, signal) => inspect(directory, overlays, signal, somSourceHost),
 };
+
+/** Inspect a project with the same plugin registrations used by its source and asset operations. */
+export const inspectSourceProject: AssetSourceHost["inspect"] = (directory, overlays, signal) =>
+  somAssetSourceHost.inspect(directory, overlays, signal);

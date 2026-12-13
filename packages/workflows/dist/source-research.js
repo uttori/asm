@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { changeResearchSymbol, changeResearchAnalysis, withAnalysisReadSession, readResearchInputs, } from "@uttori/asm-disassembler";
-import { sourceProjectLocalInputs, sourceContentHash, } from "@uttori/asm-disassembler/source-project";
-import { loadNesRom, nesResearchInputs } from "@uttori/asm-plugin-65xx/disassembler";
+import { changeResearchSymbol, changeResearchAnalysis, withAnalysisReadSession, readResearchInputs, } from "#disassembler";
+import { sourceProjectLocalInputs, sourceContentHash, } from "#disassembler/source-project";
+import { loadNesRom, nesResearchInputs } from "#plugin-65xx/disassembler";
 /** True for a plain object that can hold JSON object fields. */
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);

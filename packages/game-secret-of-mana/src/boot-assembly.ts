@@ -5,9 +5,9 @@ import {
   MemoryAssemblyFileProvider,
   PluginManager,
   PLUGIN_API_VERSION,
-} from "@uttori/asm-core";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
-import snes from "@uttori/asm-plugin-snes";
+} from "#core";
+import type { AssetFormatContribution } from "#core/plugin";
+import snes from "#plugin-snes";
 
 import { bootPaletteFormat } from "./boot-palette.js";
 import { bootTilemapFormat } from "./boot-tilemap.js";
@@ -78,13 +78,17 @@ function bootIncludes(options: Readonly<Record<string, unknown>>): Record<string
   if (
     Object.keys(options).some((key) => key !== "includes") ||
     typeof includes !== "object" ||
-    includes === null ||
-    Array.isArray(includes) ||
-    !Object.entries(includes).every(
-      ([name, file]) => name.length > 0 && typeof file === "string" && file.length > 0,
-    )
+    Array.isArray(includes)
   ) {
     throw new Error("Boot assembly includes must map filenames to resource paths.");
   }
-  return includes as Record<string, string>;
+  const paths: [name: string, file: string][] = [];
+  const entries: [string, unknown][] = Object.entries(includes);
+  for (const [name, file] of entries) {
+    if (!name || typeof file !== "string" || !file) {
+      throw new Error("Boot assembly includes must map filenames to resource paths.");
+    }
+    paths.push([name, file]);
+  }
+  return Object.fromEntries(paths);
 }

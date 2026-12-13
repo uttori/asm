@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource } from "#core";
 import { formatSpc700Instruction, Spc700Decoder } from "../architectures/spc700-decoder.js";
 import { formatSuperFxInstruction, SuperFxDecoder } from "../architectures/superfx-decoder.js";
 import { initialSuperFxState, superFxDecodeState, transferSuperFxState } from "./superfx-state.js";

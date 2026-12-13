@@ -3,7 +3,7 @@ import type {
   RuntimeBusProjectImportResult,
   RuntimeGraphicsSummary,
   RuntimeTransferSummary,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { informationHex } from "../editor-info/format.js";
 

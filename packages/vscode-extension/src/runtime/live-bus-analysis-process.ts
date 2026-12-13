@@ -1,10 +1,10 @@
 import { setImmediate as yieldToMessages, setTimeout as delay } from "node:timers/promises";
 
-import { NativeCaptureFileCursor, type NativeCaptureFilePosition } from "@uttori/asm-capture";
+import { NativeCaptureFileCursor, type NativeCaptureFilePosition } from "#capture";
 import {
   importRuntimeBusTraceSourceIntoProject,
   validateRuntimeBusTraceMetadata,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 /** readThrough can mark the cursor complete before the next backlog decision. */
 function captureCursorComplete(cursor: NativeCaptureFileCursor): boolean {

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { decodeCaptureChunkBytes, recoverCaptureFile, captureCrc32c } from "@uttori/asm-capture";
+import { decodeCaptureChunkBytes, recoverCaptureFile, captureCrc32c } from "#capture";
 
 /**
  * Read exactly one bounded field at the descriptor's current position.

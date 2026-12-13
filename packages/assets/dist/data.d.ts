@@ -6,7 +6,7 @@ export { type TaggedValueRange, type TaggedField, type TaggedRecordLayout, type 
 export { type SingleByteTextOptions, type SingleByteText, decodeSingleByteText, encodeSingleByteText, } from "./data-text.js";
 /** Raw byte importer copies input so the result is independent of host buffers. */
 export declare const rawImporter: AssetImporter;
-/** Identity encoder for files or independently assembled code images. */
+/** Identity encoder for files or JSON byte arrays. */
 export declare const rawEncoder: AssetEncoder;
 /** JSON authoring input for native models; validation belongs to the selected encoder. */
 export declare const jsonImporter: AssetImporter;

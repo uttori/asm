@@ -1,10 +1,7 @@
-import { Assembler, PluginManager } from "@uttori/asm-core";
-import plugin65xx, { RAW_65XX_TARGET_ID } from "@uttori/asm-plugin-65xx";
-import snesPlugin, {
-  createSnesAssemblerEnvironment,
-  SNES_TARGET_ID,
-} from "@uttori/asm-plugin-snes";
-import { snesSessionStateKey } from "@uttori/asm-plugin-snes/target";
+import { Assembler, PluginManager } from "#core";
+import plugin65xx, { RAW_65XX_TARGET_ID } from "#plugin-65xx";
+import snesPlugin, { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
+import { snesSessionStateKey } from "#plugin-snes/target";
 
 import { test } from "../ava-helper.js";
 import { createFixturePlugin } from "../plugin/fixture-plugin.js";
@@ -46,7 +43,7 @@ test("SNES behavior appears only after explicit plugin activation", async (t) =>
 test("SNES package has a valid default plugin export", async (t) => {
   const manager = new PluginManager();
   await manager.activatePlugins([{ plugin: snesPlugin }]);
-  t.true(manager.activatedPlugins.some((manifest) => manifest.id === "uttori.asm-plugin-snes"));
+  t.true(manager.activatedPlugins.some((manifest) => manifest.id === "uttori.snes"));
   t.is(manager.freeze().resolveTargetId("sfc"), SNES_TARGET_ID);
   await manager.dispose();
 });

@@ -2,15 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { createIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng } from "#assets/image";
 import {
   spritePaletteColors,
   type SpritePaletteCatalog,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import type { FrameLayout } from "@uttori/asm-assets/secret-of-mana/som-types";
-import { RomImage } from "@uttori/asm-disassembler";
+} from "#assets/secret-of-mana/som-sprite-palettes";
+import type { FrameLayout } from "#assets/secret-of-mana/som-types";
+import { RomImage } from "#disassembler";
 import {
   sourceGit,
   sourceRepository,
@@ -18,8 +17,8 @@ import {
   adoptSourceGeneration,
   finishSourceGeneration,
   type SourceBuildVerification,
-} from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 import { deriveFramePlacements } from "../../packages/assets/src/secret-of-mana/som-frame-composition.js";
 import {
@@ -121,8 +120,6 @@ export async function createSpriteSourceFixture(
   compression?: "rle" | "lz-rle",
   blankBoss = false,
 ) {
-  const dependencies = fileURLToPath(new URL("../../node_modules", import.meta.url));
-  fs.symlinkSync(dependencies, path.join(directory, "node_modules"), "dir");
   for (const name of [".uttori/research", ".uttori-local", "source"]) {
     fs.mkdirSync(path.join(directory, name), { recursive: true });
   }
@@ -226,8 +223,8 @@ export async function createSpriteSourceFixture(
     entryPoints: ["main.asm"],
     includePaths: ["./"],
     plugins: [
-      { module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } },
-      { module: "@uttori/asm-game-secret-of-mana" },
+      { module: "snes", options: { checksumEnabled: false } },
+      { module: "secret-of-mana" },
     ],
   });
   let graphicsInclude =
@@ -304,9 +301,7 @@ export async function buildSpriteSource(directory: string): Promise<SourceBuildV
 }
 
 /** Mutable editor output for edit/rejection fixtures; the production bundle stays read-only. */
-export function mutableSpriteResult(
-  bundle: import("@uttori/asm-assets/sprite-editing").SpriteEditorBundle,
-) {
+export function mutableSpriteResult(bundle: import("#assets/sprite-editing").SpriteEditorBundle) {
   return {
     format: "uttori-sprite-result" as const,
     version: 1 as const,

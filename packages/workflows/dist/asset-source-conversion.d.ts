@@ -1,7 +1,7 @@
-import type { IndexedDocument } from "@uttori/asm-assets/indexed-document";
-import { type AssetSourceCodecRegistry } from "@uttori/asm-assets/source-codecs";
-import type { AssetEmissionInfo } from "@uttori/asm-core";
-import { type SourceFileChange } from "@uttori/asm-disassembler/source-project";
+import type { IndexedDocument } from "#assets/indexed-document";
+import { type AssetSourceCodecRegistry } from "#assets/source-codecs";
+import type { AssetEmissionInfo } from "#core";
+import { type SourceFileChange } from "#disassembler/source-project";
 import type { AssetSourceHost } from "./asset-interchange/contracts.js";
 import { assetSourceAssemblyInventory } from "./asset-source-inventory.js";
 import type { SourceProjectInspection } from "./source.js";
@@ -99,7 +99,7 @@ export declare class AssetSourceConversionService {
         build: SourceProjectInspection;
         selected: AssetEmissionInfo;
         source: string;
-        current: import("@uttori/asm-assets/source-codecs").AssetSourceCodec<IndexedDocument>;
+        current: import("#assets/source-codecs").AssetSourceCodec<IndexedDocument>;
     }>;
     /** Plan and validate a representation switch for the includeAsset under the cursor. */
     prepare(request: AssetSourceConversionRequest, signal?: AbortSignal): Promise<AssetSourceConversionPlan>;

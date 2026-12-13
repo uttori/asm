@@ -1,15 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import {
-  parseResearchDocument,
-  readResearchInputs,
-  renameResearchSymbol,
-  validateSourceLabelName,
-  type ProjectLabel,
-} from "@uttori/asm-disassembler";
-import { openSourceProject } from "@uttori/asm-disassembler/source-project";
 import {
   CreateFile,
   Range,
@@ -17,6 +8,16 @@ import {
   type Position,
   type WorkspaceEdit,
 } from "vscode-languageserver";
+
+import type { WorkspaceIndex } from "#core/tooling";
+import {
+  parseResearchDocument,
+  readResearchInputs,
+  renameResearchSymbol,
+  validateSourceLabelName,
+  type ProjectLabel,
+} from "#disassembler";
+import { openSourceProject } from "#disassembler/source-project";
 
 import {
   pathToUri,

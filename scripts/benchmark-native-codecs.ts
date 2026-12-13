@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 
-import { encodeBrrPcm } from "@uttori/asm-assets/audio";
-import { compressSomLz } from "@uttori/asm-assets/secret-of-mana/lz";
-import { decodePlanarTiles } from "@uttori/asm-assets/snes";
+import { encodeBrrPcm } from "#assets/audio";
+import { compressSomLz } from "#assets/secret-of-mana/lz";
+import { decodePlanarTiles } from "#assets/snes";
 
 import { loadNativeCodecs, selectNativeBackend } from "../packages/assets/src/native/index.js";
 import { benchmarkStatistics } from "./benchmark-report.js";

@@ -1,4 +1,4 @@
-import { type CaptureRecovery } from "@uttori/asm-capture";
+import { type CaptureRecovery } from "#capture";
 /**
  * A present companion is part of the import's integrity boundary. Bind its verified artifacts to
  * the primary archive's exact session and terminal count; a different capture of the same ROM

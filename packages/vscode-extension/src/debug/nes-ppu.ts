@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { type CaptureFileMetadata } from "@uttori/asm-capture";
-import { formatDebugAddress } from "@uttori/asm-debug-adapter";
+import { window, ViewColumn, type DebugSession } from "vscode";
+
+import { type CaptureFileMetadata } from "#capture";
+import { formatDebugAddress } from "#debug-adapter";
 import {
   decodeNesPPUSnapshot,
   nesPPUHtml,
   NES_PPU_SNAPSHOT_BYTES,
-} from "@uttori/asm-plugin-65xx/disassembler";
-import { window, ViewColumn, type DebugSession } from "vscode";
+} from "#plugin-65xx/disassembler";
 
 /**
  * Read only while halted, save a hash-bound private bundle, and show its offline graphics view.

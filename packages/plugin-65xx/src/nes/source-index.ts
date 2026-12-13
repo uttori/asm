@@ -3,7 +3,7 @@ import {
   type AnalysisControlFlowNodeRecord,
   type ProjectLabel,
   type ProjectComment,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import type { NesCartridge } from "./cartridge.js";
 import { nesPrgOffset, type NesMapperState } from "./mapper.js";

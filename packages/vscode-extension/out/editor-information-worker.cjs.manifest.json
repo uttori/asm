@@ -4,12 +4,16 @@
   "source": "packages/vscode-extension/src/editor-info/worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/editor-information-worker.cjs.licenses.txt",
-  "sha256": "0257b2c86cc22dcb569ddf96939d4d14138e2142eef14276634f89657b21c4f9",
+  "sha256": "73dca66eaaeae95a9b742b3c591ad41edc044a28ab13da583c6fb2ab816280ac",
   "noticesSha256": "fcfc842aeb2910110fcdc8fb8c1f8378d0d70310445d6ef4cb3104fc0d0a370f",
   "inputs": [
     {
       "file": "package-lock.json",
-      "sha256": "f707128468a7652805f9500e199e907d60bafda90590ff38c6a47fbbfc767d23"
+      "sha256": "70d845658bf782d047664ebb70d46515c2d44928e6eafab6442a1ebfefba72c5"
+    },
+    {
+      "file": "package.json",
+      "sha256": "7e65d4f450a3afa967e078532cfa7cb324db765f612b870347424c6129da8e74"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -17,15 +21,19 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
+      "sha256": "8e40d9f5214f8282256226f77139e8a1c41337425380975f6d2e50d6a0c40fca"
     },
     {
       "file": "packages/vscode-extension/esbuild.mjs",
-      "sha256": "b640ee4a290b4f884ff588b67ea2b3d7d6ba205686970f97ec9dbca3b54763fe"
+      "sha256": "f5a68318adeeece6926eee01715d6672c3a1e8abe96e7e7ce87099367c010e80"
+    },
+    {
+      "file": "packages/vscode-extension/src/editor-info/format.ts",
+      "sha256": "f70176d68369f2dcf2db5dd6afab411ace569d103e97f45f1c44a975a071e9ec"
     },
     {
       "file": "packages/vscode-extension/src/editor-info/provider.ts",
-      "sha256": "13f256988159a2f802b9b128e3efc9b6ededbba64e24b459496fe4a7016c9640"
+      "sha256": "aed7174522a22ece70c44c65ccaabf5fa20e7ae83f02f5b3a6c2db18ed946bdf"
     },
     {
       "file": "packages/vscode-extension/src/editor-info/worker.ts",
@@ -37,7 +45,11 @@
     },
     {
       "file": "scripts/runtime-bundles.mjs",
-      "sha256": "1b47a5860356045fdbed9b4a92591094f0d4e6c88e5ad9a7c0e5f1b70f703132"
+      "sha256": "be6c34126b06963dde7fc70f8628fb4e54bf78babdc70bbdb9ce3bfab15eb1bf"
+    },
+    {
+      "file": "tsconfig.editor-paths.json",
+      "sha256": "de11941a3c914107bd2be71b203634ac1c0b7f1a8f6d98b99014cd8817fb1ad5"
     }
   ]
 }

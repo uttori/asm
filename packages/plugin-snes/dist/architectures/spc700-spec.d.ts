@@ -1,4 +1,4 @@
-import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "@uttori/asm-core";
+import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "#core";
 /** One fixed-width SPC700 addressing form. */
 export interface Spc700ModeDefinition {
     /** Stable mode id referenced by opcode rows and encoders. */

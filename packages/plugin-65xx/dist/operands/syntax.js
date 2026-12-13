@@ -1,5 +1,5 @@
-import { isReferenceExpressionNode, parseExpressionNode, } from "@uttori/asm-core";
-import { parseInstructionOperands } from "@uttori/asm-core/plugin";
+import { isReferenceExpressionNode, parseExpressionNode, } from "#core";
+import { parseInstructionOperands } from "#core/plugin";
 const grammar = {
     registers: ["a", "q"],
     indexRegisters: ["x", "y", "z", "s"],

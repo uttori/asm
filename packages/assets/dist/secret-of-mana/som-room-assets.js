@@ -49,8 +49,9 @@ function integer(value, maximum, name) {
 export function somRoomSectionExtent(id, section, readWord) {
     integer(id, 0x1ff, "room id");
     // This independent copy ends where the second trigger allocation starts and has no directory slot.
-    if (section === "storedTriggers" && id === 0x15a)
+    if (section === "storedTriggers" && id === 0x15a) {
         return { address: 0xc889ee, bytes: 18 };
+    }
     const directory = { triggers: 0xc84000, assembly: 0xc85000, objects: 0xc87000 }[section];
     assert(directory !== undefined, "Unknown native room allocation.");
     const slot = directory + id * 2;
@@ -67,10 +68,12 @@ export function somRoomSectionExtent(id, section, readWord) {
     }
     let end = 0xc80000 + readWord(slot + 2);
     // Two adjacent directory words straddle a separate table. Only the storage before that table belongs to the room.
-    if (section === "assembly" && address < 0xc87000)
+    if (section === "assembly" && address < 0xc87000) {
         end = Math.min(end, 0xc87000);
-    if (section === "triggers" && address < 0xc85000)
+    }
+    if (section === "triggers" && address < 0xc85000) {
         end = Math.min(end, 0xc85000);
+    }
     assert(end >= address, "Room section pointers decrease within a bank.");
     return { address, bytes: end - address };
 }
@@ -109,18 +112,85 @@ export function parseRoomAsset(source) {
     }
     return parsed;
 }
-/**
- * Parse a captured preview sidecar. Render still checks tileset and layout contents.
- * @param bytes JSON bytes for a `som.room.preview` document.
- * @returns Preview envelope with tileset and layout records.
- */
-export function parseRoomPreview(bytes) {
+/** Decode the common preview envelope before discovering or resolving a dependency. */
+function readRoomPreviewEnvelope(bytes) {
     const parsed = JSON.parse(new TextDecoder().decode(bytes));
     if (!isRecord(parsed)) {
         fail("Room preview resource must be a JSON object.");
     }
     equal(parsed.format, "som.room.preview");
-    equal(parsed.version, 1);
+    return parsed;
+}
+/** Only native initial-state previews may share tilesets. Captured evidence stays self-contained. */
+function referencedTilesetsDigest(preview) {
+    if (preview.version === 1) {
+        return undefined;
+    }
+    equal(preview.version, 2, "Unsupported room preview version.");
+    if (!isRecord(preview.provenance) ||
+        preview.provenance.kind !== "native-room-loader-initial-state" ||
+        Object.hasOwn(preview, "tilesets")) {
+        fail("Shared tilesets require a native initial-state room preview without inline tilesets.");
+    }
+    const digest = preview.tilesetsRef;
+    if (typeof digest !== "string" || !/^[\da-f]{64}$/.test(digest)) {
+        fail("Room preview tilesetsRef must be a lowercase SHA-256 digest.");
+    }
+    return digest;
+}
+/** Locate a content-addressed tileset adjacent to the room preview sidecar. */
+const tilesetsPath = (digest) => `tilesets/${digest}.json`;
+/** Split a resolved native preview into its v2 sidecar and immutable sibling resource. */
+export function shareRoomPreview(preview, hashTilesets) {
+    if (!isRoomPreview(preview)) {
+        fail("Expected a resolved room preview before sharing its tilesets.");
+    }
+    const { tilesets, ...envelope } = preview;
+    const tilesetsRef = hashTilesets(JSON.stringify(tilesets));
+    const sidecar = { ...envelope, version: 2, tilesetsRef };
+    referencedTilesetsDigest(sidecar);
+    return {
+        preview: sidecar,
+        resource: {
+            path: tilesetsPath(tilesetsRef),
+            value: { format: "som.room.preview.tilesets", version: 1, tilesets },
+        },
+    };
+}
+/** Return the shared file path relative to a v2 preview, or undefined for an inline v1 preview. */
+export function roomPreviewTilesetsPath(bytes) {
+    const digest = referencedTilesetsDigest(readRoomPreviewEnvelope(bytes));
+    return digest === undefined ? undefined : tilesetsPath(digest);
+}
+/** Parse an inline or shared preview into an owned v1 envelope for the renderer. */
+export function parseRoomPreview(bytes, resolver) {
+    const parsed = readRoomPreviewEnvelope(bytes);
+    const digest = referencedTilesetsDigest(parsed);
+    if (digest !== undefined) {
+        const path = tilesetsPath(digest);
+        if (typeof resolver?.readTilesets !== "function" ||
+            typeof resolver.hashTilesets !== "function") {
+            fail(`Room preview is missing a resolver for '${path}'.`);
+        }
+        const sharedBytes = resolver.readTilesets(path);
+        if (!sharedBytes) {
+            fail(`Room preview is missing shared tilesets '${path}'.`);
+        }
+        const shared = JSON.parse(new TextDecoder().decode(sharedBytes));
+        if (!isRecord(shared) ||
+            shared.format !== "som.room.preview.tilesets" ||
+            shared.version !== 1 ||
+            !isRecord(shared.tilesets)) {
+            fail(`Invalid shared room tilesets '${path}'.`);
+        }
+        if (resolver.hashTilesets(JSON.stringify(shared.tilesets)) !== digest) {
+            fail(`Shared room tilesets digest mismatch for '${path}'.`);
+        }
+        // Decoding the resource for this request gives each room its own mutable tileset records.
+        parsed.version = 1;
+        parsed.tilesets = shared.tilesets;
+        delete parsed.tilesetsRef;
+    }
     if (!isRoomPreview(parsed)) {
         fail("Room preview resource must include tileset and layout records.");
     }
@@ -150,8 +220,9 @@ export function encodeRoomSection(room, section) {
     const bytes = [];
     if (section === "objects") {
         // Equal adjacent pointers still select a shared display header, but this ID owns no object bytes.
-        if (room.sections?.objects?.bytes === 0) {
-            const owner = integer(room.sections.objects.ownerRoom, 0x1ff, "shared object owner");
+        const objects = room.sections?.objects;
+        if (objects?.bytes === 0) {
+            const owner = integer(objects.ownerRoom, 0x1ff, "shared object owner");
             assert(owner !== room.id && !room.entities.length, "A shared header cannot own entities.");
         }
         else {
@@ -172,8 +243,9 @@ export function encodeRoomSection(room, section) {
                     piece.bytes.length > 0 &&
                     typeof piece.description === "string" &&
                     piece.description.trim().length > 0, "A stored placement fragment requires bytes and a description.");
-                for (const byte of piece.bytes)
+                for (const byte of piece.bytes) {
                     bytes.push(integer(byte, 255, "placement fragment byte"));
+                }
                 continue;
             }
             if (piece.marker !== undefined) {

@@ -2,9 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { sourceGit, sourceRepository } from "@uttori/asm-disassembler/source-project";
+import { sourceGit, sourceRepository } from "#disassembler/source-project";
 
-import { test } from "../../../tests/ava-helper.js";
+import { gitTest as test } from "../../../tests/ava-helper.js";
 import { readGenerationBlobs } from "../src/disassembler/source-generation-blobs.js";
 
 test("pristine blob batches preserve binary framing, duplicates, staging and cancellation", async (t) => {

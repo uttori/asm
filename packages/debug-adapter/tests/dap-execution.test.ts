@@ -2,12 +2,23 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
 import type { ExecutionContext } from "ava";
 import sinon from "sinon";
 
+import { AddressToLineMapping, createDebugMap } from "#core";
+
 import { test } from "../../../tests/ava-helper.js";
-import { DebugAdapterSession, DebugSidecarClient, DebugSidecarServer, DebugSidecarMessageParser, SidecarDebugBackend, createDebugSidecarSessionToken, type DapProtocolMessage, type DebugBackend, type DebugSidecarTransport } from "../src/index.js";
+import {
+  DebugAdapterSession,
+  DebugSidecarClient,
+  DebugSidecarServer,
+  DebugSidecarMessageParser,
+  SidecarDebugBackend,
+  createDebugSidecarSessionToken,
+  type DapProtocolMessage,
+  type DebugBackend,
+  type DebugSidecarTransport,
+} from "../src/index.js";
 import { ControlledExecutionBackend } from "./fixtures/controlled-execution-backend.js";
 
 const ignoreSidecarFrame = (): void => undefined;

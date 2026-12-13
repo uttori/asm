@@ -3,11 +3,8 @@ import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import {
-  ANALYSIS_PROJECT_SQLITE_FILE,
-  SqliteAnalysisStore,
-} from "@uttori/asm-disassembler/storage";
+import { canonicalJson } from "#core/canonical-json";
+import { ANALYSIS_PROJECT_SQLITE_FILE, SqliteAnalysisStore } from "#disassembler/storage";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

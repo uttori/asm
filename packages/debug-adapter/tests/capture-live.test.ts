@@ -2,6 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import {
+  NativeCaptureFileCursor,
+  recoverCaptureFile,
+  type NativeCaptureFilePosition,
+  captureCrc32c,
+} from "#capture";
+
 import { test } from "../../../tests/ava-helper.js";
 import { captureFixtureHeader } from "../../../tests/helpers/capture-archive.js";
 import {
@@ -11,8 +18,6 @@ import {
   busScope,
   busSession,
 } from "../../../tests/helpers/capture-bus.js";
-import { NativeCaptureFileCursor, recoverCaptureFile, type NativeCaptureFilePosition,captureCrc32c } from "@uttori/asm-capture";
-
 
 const header = busJsonFrame("ACS2", { ...captureFixtureHeader, scope: busScope });
 const pair = (n: number) =>

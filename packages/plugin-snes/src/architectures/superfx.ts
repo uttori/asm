@@ -2,7 +2,7 @@ import {
   runTypedEncoderEntry,
   type ArchitectureEncoderContext,
   type InstructionDescriptor,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { superFxCatalog } from "../tooling/instruction-catalog.js";
 import { parseSuperFxOperands } from "./superfx-syntax.js";

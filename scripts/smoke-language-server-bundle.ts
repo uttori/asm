@@ -273,7 +273,7 @@ try {
   const snesDirectory = path.join(directory, "snes");
   fs.mkdirSync(snesDirectory);
   const snesSource = path.join(snesDirectory, "main.asm");
-  fs.writeFileSync(snesSource, "org $008000\nStart:\nLDA #$01\n");
+  fs.writeFileSync(snesSource, "org $008000\nStart:\nLDA #$01\narch spc700\nMOV $F3,A\n");
   const snesUri = pathToFileURL(snesSource).href;
   const snesClient = new LspClient(server, {
     scopeUri: pathToFileURL(snesDirectory).href,
@@ -301,9 +301,17 @@ try {
     );
   }
   assert.ok(snesClient.configurationRequests > 0);
+  // The bundled index worker must pass the local CPU and operand bounds to the server.
+  const hover = (character: number) =>
+    snesClient.request("textDocument/hover", {
+      textDocument: { uri: snesUri },
+      position: { line: 4, character },
+    });
+  assert.match(JSON.stringify(await hover(1)), /MOV dp,A/);
+  assert.match(JSON.stringify(await hover(5)), /SPC700.*DSPDATA/);
   snesClient.notify("textDocument/didChange", {
     textDocument: { uri: snesUri, version: 2 },
-    contentChanges: [{ text: "org $008000\nChanged:\nLDA #$01\n" }],
+    contentChanges: [{ text: "org $008000\nChanged:\nLDA #$5A\n" }],
   });
   const changedSymbols = await snesClient.request("textDocument/documentSymbol", {
     textDocument: { uri: snesUri },
@@ -312,7 +320,19 @@ try {
     Array.isArray(changedSymbols) &&
       changedSymbols.some((symbol: unknown) => isRecord(symbol) && symbol.name === "Changed"),
   );
-  const snesOutput = await build(snesClient, snesSource);
+  const building = build(snesClient, snesSource);
+  const metadata = snesClient.request("asm/projectMetadata", {});
+  // These requests arrive in order on the same connection. Navigation must not await the build.
+  assert.equal(
+    await Promise.race([building.then(() => "build"), metadata.then(() => "metadata")]),
+    "metadata",
+  );
+  const snesOutput = await building;
+  assert.deepEqual(
+    [...fs.readFileSync(snesOutput)],
+    [0xa9, 0x5a],
+    "Worker must use the unsaved buffer.",
+  );
   assert.equal(path.extname(snesOutput), ".sfc");
   assert.ok(fs.statSync(snesOutput).size > 0);
   const outline = () =>

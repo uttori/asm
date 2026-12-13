@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-import { Assembler, MemoryAssemblyFileProvider } from "@uttori/asm-core";
-import type { AssemblerOptions } from "@uttori/asm-core";
-import { PluginError, PluginManager } from "@uttori/asm-core/plugin";
-import { NodePluginLoader } from "@uttori/asm-plugin-loader-node";
-import type { LoadProjectEnvironmentOptions } from "@uttori/asm-plugin-loader-node";
+import { Assembler, MemoryAssemblyFileProvider } from "#core";
+import type { AssemblerOptions } from "#core";
+import { PluginError, PluginManager } from "#core/plugin";
+import { NodePluginLoader } from "#plugin-loader-node";
+import type { LoadProjectEnvironmentOptions } from "#plugin-loader-node";
 
 import plugin, {
   events,
@@ -89,10 +89,10 @@ try {
   await loader.dispose();
 }
 console.log(
-  "Installed TypeScript plugin: options, isolated state, stages, includes, loading, and disposal passed",
+  "Internal TypeScript plugin: options, isolated state, stages, includes, loading, and disposal passed",
 );
 
-// Exercise actual installed-plugin snapshots outside instrumentation and test-runner workers.
+// Exercise compiled plugin snapshots outside instrumentation and test-runner workers.
 const benchmarkManager = new PluginManager();
 try {
   await benchmarkManager.activatePlugins([{ plugin, options: { start: 5 } }]);

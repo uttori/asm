@@ -1,7 +1,7 @@
-import { asepriteAtlasCodec } from "@uttori/asm-assets/aseprite";
-import { indexedPngAtlasCodec } from "@uttori/asm-assets/atlas-png";
-import { ASSET_LIMITS } from "@uttori/asm-assets/limits";
-import { createRasterInterchange, rasterInterchangeAtlas, rasterInterchangeDocument, } from "@uttori/asm-assets/raster-interchange";
+import { asepriteAtlasCodec } from "#assets/aseprite";
+import { indexedPngAtlasCodec } from "#assets/atlas-png";
+import { ASSET_LIMITS } from "#assets/limits";
+import { createRasterInterchange, rasterInterchangeAtlas, rasterInterchangeDocument, } from "#assets/raster-interchange";
 const capabilities = Object.freeze({
     pixelEdits: true,
     paletteEdits: true,

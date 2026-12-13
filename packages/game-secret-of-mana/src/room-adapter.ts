@@ -2,36 +2,29 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ASSET_LIMITS, boundedSum } from "@uttori/asm-assets/limits";
+import { ASSET_LIMITS, boundedSum } from "#assets/limits";
 import {
   parseRoomAsset,
   encodeRoomSection,
   parseRoomPreview,
+  shareRoomPreview,
   somRoomSectionExtent,
-} from "@uttori/asm-assets/secret-of-mana/som-room-assets";
-import {
-  composeSomRoom,
-  somRoomPaletteWord,
-} from "@uttori/asm-assets/secret-of-mana/som-room-composition";
+  type RoomPreview,
+} from "#assets/secret-of-mana/som-room-assets";
+import { composeSomRoom, somRoomPaletteWord } from "#assets/secret-of-mana/som-room-composition";
 import {
   createSomRoomInterchange,
   type SomRoomBoundTile,
-} from "@uttori/asm-assets/secret-of-mana/som-room-interchange";
-import {
-  loadSomRoomNative,
-  type SomRoomNativeTile,
-} from "@uttori/asm-assets/secret-of-mana/som-room-native";
-import { encodePlanarTiles } from "@uttori/asm-assets/snes";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import {
-  assertSourcePath,
-  type SourceFileReplacement,
-} from "@uttori/asm-disassembler/source-project";
+} from "#assets/secret-of-mana/som-room-interchange";
+import { loadSomRoomNative, type SomRoomNativeTile } from "#assets/secret-of-mana/som-room-native";
+import { encodePlanarTiles } from "#assets/snes";
+import { canonicalEquals, canonicalJson } from "#core/canonical-json";
+import { assertSourcePath, type SourceFileReplacement } from "#disassembler/source-project";
 import type {
   AssetAdapterContext,
   AssetNativeEffect,
   AssetSourceAdapter,
-} from "@uttori/asm-workflows/asset-interchange";
+} from "#workflows/asset-interchange";
 
 /** Complete declared room consumer closure. Native initial-state data is read from the normal 2 MiB USA build. */
 export interface SomRoomSelection {
@@ -95,6 +88,9 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
 function json(value: unknown): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(value, null, 2) + "\n");
 }
+/** Shared tileset identity hashes compact JSON independently of file formatting. */
+const hashTilesets = (value: string): string => createHash("sha256").update(value).digest("hex");
+
 /**
  * Convert an absolute build path into a validated project-relative path with forward slashes.
  * @param context Adapter context supplying the build root.
@@ -254,7 +250,9 @@ function inspect(context: AssetAdapterContext, selection: SomRoomSelection) {
       }
     }
     const requiredSections = ["objects", "assembly", "triggers"];
-    if (room.storedTriggers !== undefined) requiredSections.push("storedTriggers");
+    if (room.storedTriggers !== undefined) {
+      requiredSections.push("storedTriggers");
+    }
     for (const section of requiredSections) {
       if (parts.has(section)) {
         continue;
@@ -276,8 +274,9 @@ function inspect(context: AssetAdapterContext, selection: SomRoomSelection) {
       throw new Error(`Room ${file} does not match its shared native header.`);
     }
     // The terminal FF header addresses no valid metatile set. Its retained storage has no graphics to export.
-    if (room.id === 0x1ff && room.assemblyStorage && room.header.every((byte) => byte === 0xff))
+    if (room.id === 0x1ff && room.assemblyStorage && room.header.every((byte) => byte === 0xff)) {
       return [];
+    }
     const key = canonicalJson([
       room.header.slice(0, 3),
       [...new Set(room.pieces.map((piece) => piece.layout))].toSorted((a, b) => a - b),
@@ -306,8 +305,9 @@ function inspect(context: AssetAdapterContext, selection: SomRoomSelection) {
     return [{ file, room, emissions, state }];
   });
   const selected = rooms.find((entry) => entry.file === selection.room);
-  if (!selected || selected.room.assemblyStorage)
+  if (!selected || selected.room.assemblyStorage) {
     throw new Error("Stored room fragments have no complete native map to export.");
+  }
   const bindings = new Map<string, RawBinding>(),
     nativeTiles = new Map<string, SomRoomNativeTile>(),
     consumers = new Map<string, Set<string>>(),
@@ -587,6 +587,7 @@ export const somRoomSourceAdapter: AssetSourceAdapter<SomRoomSelection, SomRoomB
         flush(emission.inputEnd);
       }
     }
+    const createdTilesets = new Map<string, Uint8Array>();
     if (effects.length) {
       const expected = context.build.output.slice();
       for (const effect of effects) {
@@ -594,9 +595,15 @@ export const somRoomSourceAdapter: AssetSourceAdapter<SomRoomSelection, SomRoomB
       }
       const read = (address: number, size: number): Uint8Array =>
         Uint8Array.from({ length: size }, (_, index) => expected[romOffset(address + index)]);
-      const previews = new Map<string, ReturnType<typeof parseRoomPreview>>();
+      const previews = new Map<
+        string,
+        { original: RoomPreview; edited: RoomPreview; shared: boolean }
+      >();
       for (const entry of current.rooms) {
-        const next = loadSomRoomNative(entry.room, read).preview;
+        const next = loadSomRoomNative(entry.room, read).preview,
+          previous = entry.state.preview,
+          key = `${entry.room.header[0] & 63}:${entry.room.header[2]}:${entry.room.header[1] & 127}`,
+          visited = new Set<string>();
         for (const emission of entry.emissions) {
           const declaration = emission.conversion?.options.preview;
           const absolute =
@@ -606,12 +613,24 @@ export const somRoomSourceAdapter: AssetSourceAdapter<SomRoomSelection, SomRoomB
           if (!absolute) {
             continue;
           }
-          const file = relative(context, absolute),
-            before = current.source(file);
+          const file = relative(context, absolute);
+          if (visited.has(file)) {
+            continue;
+          }
+          visited.add(file);
           let preview = previews.get(file);
           if (!preview) {
-            preview = parseRoomPreview(before);
-            const provenance = preview.provenance;
+            let shared = false;
+            const original = parseRoomPreview(current.source(file), {
+              readTilesets(resource) {
+                // The normal build pins this exact declared resource for review and publication.
+                shared = true;
+                const resolved = emission.conversion?.resources[resource];
+                return resolved ? current.source(relative(context, resolved)) : undefined;
+              },
+              hashTilesets,
+            });
+            const provenance = original.provenance;
             // Captures are retained evidence, while a declared initial-loader preview is derived from editable source.
             if (
               !provenance ||
@@ -621,28 +640,67 @@ export const somRoomSourceAdapter: AssetSourceAdapter<SomRoomSelection, SomRoomB
             ) {
               continue;
             }
+            preview = { original, edited: { ...original }, shared };
             previews.set(file, preview);
           }
-          const key = `${entry.room.header[0] & 63}:${entry.room.header[2]}:${entry.room.header[1] & 127}`;
-          preview.tilesets[key] = next.tilesets[key];
+          const { original, edited, shared } = preview;
+          // Sharing the preview resource does not make a room a consumer of an edited native tile.
+          if (!shared || !canonicalEquals(previous.tilesets[key], next.tilesets[key])) {
+            if (edited.tilesets === original.tilesets) {
+              edited.tilesets = { ...original.tilesets };
+            }
+            edited.tilesets[key] = next.tilesets[key];
+          }
           for (const [id, layout] of Object.entries(next.layouts)) {
-            preview.layouts[id] = { ...preview.layouts[id], ...layout };
+            if (shared && canonicalEquals(previous.layouts[id], layout)) {
+              continue;
+            }
+            if (edited.layouts === original.layouts) {
+              edited.layouts = { ...original.layouts };
+            }
+            edited.layouts[id] = { ...edited.layouts[id], ...layout };
           }
         }
       }
-      for (const [file, preview] of previews) {
-        const before = current.source(file),
-          original = parseRoomPreview(before);
-        preview.provenance = {
-          ...object(preview.provenance),
-          romSha256: createHash("sha256").update(expected).digest("hex"),
-        };
-        // Preserve formatting and source times when a shared preview has no logical change.
-        if (canonicalJson(original) !== canonicalJson(preview)) {
-          files.push({ path: file, before, after: json(preview) });
+      const romSha256 = createHash("sha256").update(expected).digest("hex");
+      for (const [file, { original, edited, shared }] of previews) {
+        const tilesetsChanged = shared && !canonicalEquals(original.tilesets, edited.tilesets);
+        if (shared && !tilesetsChanged && canonicalEquals(original.layouts, edited.layouts)) {
+          continue;
         }
+        edited.provenance = {
+          ...object(edited.provenance),
+          romSha256,
+        };
+        if (!shared && canonicalEquals(original, edited)) {
+          continue;
+        }
+        const before = current.source(file);
+        if (!shared) {
+          files.push({ path: file, before, after: json(edited) });
+          continue;
+        }
+        const { preview, resource } = shareRoomPreview(edited, hashTilesets),
+          after = json(preview),
+          resourcePath = path.posix.join(path.posix.dirname(file), resource.path);
+        // A layout-only edit keeps the existing resource. Native tileset edits publish a new digest.
+        if (tilesetsChanged && !createdTilesets.has(resourcePath)) {
+          const existing = context.readOptional(resourcePath);
+          if (existing) {
+            parseRoomPreview(after, { readTilesets: () => existing, hashTilesets });
+          } else {
+            createdTilesets.set(resourcePath, json(resource.value));
+          }
+        }
+        files.push({ path: file, before, after });
       }
     }
-    return { files, effects };
+    return {
+      files: [
+        ...files,
+        ...Array.from(createdTilesets, ([file, after]) => ({ path: file, before: null, after })),
+      ],
+      effects,
+    };
   },
 };

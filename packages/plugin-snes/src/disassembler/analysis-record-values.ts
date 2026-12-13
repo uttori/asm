@@ -2,7 +2,7 @@ import type {
   StaticAnalysisIncompleteReason,
   StaticCoverageSummary,
   StaticEffectiveAddress,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import type { Cpu65816AbstractState } from "./65816-state.js";
 import type { Spc700AbstractState } from "./spc700-state.js";

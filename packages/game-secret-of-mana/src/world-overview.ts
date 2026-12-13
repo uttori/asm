@@ -1,6 +1,6 @@
 /** Native color source and editor rendering for the Mode 3 Flammie overview. */
-import type { AssetInput } from "@uttori/asm-assets";
-import { readAssetPng } from "@uttori/asm-assets/image";
+import type { AssetInput } from "#assets";
+import { readAssetPng } from "#assets/image";
 
 /**
  *
@@ -40,10 +40,10 @@ export function averageOverviewColor(a: number, b: number, c: number, d: number)
   return r | g | blue;
 }
 
-/** Resolve one packed output pixel per 2×2 block of native tile IDs. */
+/** Resolve one packed output pixel per 2x2 block of native tile IDs. */
 export function composeWorldOverview(tiles: Uint8Array, colors: Uint8Array): Uint8Array {
   if (tiles.length !== WORLD_TILE_SIDE ** 2 || colors.length !== WORLD_OVERVIEW_COLOR_COUNT) {
-    throw new Error("Flammie overview requires 512 × 512 tile IDs and 192 color entries.");
+    throw new Error("Flammie overview requires 512 x 512 tile IDs and 192 color entries.");
   }
   if (tiles.some((id) => id > WORLD_OVERVIEW_COLOR_COUNT)) {
     throw new Error("Flammie overview tile ID is outside the initialized color table.");
@@ -78,7 +78,7 @@ export function convertWorldOverviewColors(source: AssetInput) {
     image.width !== PALETTE_COLUMNS ||
     image.height !== WORLD_OVERVIEW_COLOR_COUNT / PALETTE_COLUMNS
   ) {
-    throw new Error("Flammie overview colors require 16 × 12 opaque swatches.");
+    throw new Error("Flammie overview colors require 16 x 12 opaque swatches.");
   }
   const colors = new Uint8Array(WORLD_OVERVIEW_COLOR_COUNT);
   for (let id = 0; id < colors.length; id++) {
@@ -100,7 +100,7 @@ export function readWorldOverviewTileIds(source: AssetInput): Uint8Array {
   }
   const image = readAssetPng(source.bytes).toIndexed({ copy: false });
   if (image.width !== WORLD_TILE_SIDE || image.height !== WORLD_TILE_SIDE) {
-    throw new Error("Flammie overview tile IDs require a 512 × 512 grid.");
+    throw new Error("Flammie overview tile IDs require a 512 x 512 grid.");
   }
   return image.indexes;
 }

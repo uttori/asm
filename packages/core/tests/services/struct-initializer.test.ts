@@ -17,15 +17,23 @@ test("initializer lists preserve nested expressions, quoted commas, and one trai
     "'c,d'",
   ]);
   t.deepEqual(splitInitializerList(String.raw`"a\",b", 2`), [String.raw`"a\",b"`, "2"]);
+  const expression = String.raw`fn([1, 2], { 色 = pair(3, "a],💡,\"b") })`;
+  const quoted = String.raw`'c,(d,\']'`;
+  t.deepEqual(splitInitializerList(`\u00a0π, ${expression}, ${quoted},\u3000`), [
+    "π",
+    expression,
+    quoted,
+  ]);
   t.deepEqual(splitInitializerList("  "), []);
-  for (const text of ["(]", "]", "[1}"]) {
-    t.throws(() => splitInitializerList(text), { message: /Mismatched/ });
+  for (const text of ["(]", "]", "[1}", "fn({x: [1})]"]) {
+    t.throws(() => splitInitializerList(text), { message: "Mismatched initializer delimiters." });
   }
-  for (const text of [",1", "1,,2"]) {
-    t.throws(() => splitInitializerList(text), { message: /Empty/ });
+  for (const text of [",1", "1,,2", "1,\u00a0,2"]) {
+    t.throws(() => splitInitializerList(text), { message: "Empty initializer item." });
   }
-  for (const text of ["[1", "'open", '"open']) {
-    t.throws(() => splitInitializerList(text), { message: /Unclosed/ });
+  // A quote immediately after a backslash is treated as escaped by this splitter.
+  for (const text of ["[1", "'open", '"open', String.raw`"tail\\", 2`]) {
+    t.throws(() => splitInitializerList(text), { message: "Unclosed initializer delimiter." });
   }
 });
 
@@ -74,6 +82,9 @@ test("named initializers distinguish scalar expressions and arrays without evalu
   });
   t.throws(() => parseStructInitializer("{ x = [1] + 2 }"), {
     message: /Unclosed array initializer/,
+  });
+  t.throws(() => parseStructInitializer("{ x = [1, , 2] }"), {
+    message: "Empty initializer item.",
   });
 });
 

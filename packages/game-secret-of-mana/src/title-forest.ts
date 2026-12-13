@@ -1,5 +1,5 @@
-import { readAssetPng } from "@uttori/asm-assets/image";
-import type { AssetFormatContribution } from "@uttori/asm-core/plugin";
+import { readAssetPng } from "#assets/image";
+import type { AssetFormatContribution } from "#core/plugin";
 
 /** The native decoder reads a fixed 16 x 12 grid, with four luma and two chroma blocks per cell. */
 const blockCount = 16 * 12 * 6;

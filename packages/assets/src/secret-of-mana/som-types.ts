@@ -1,10 +1,10 @@
 import type { AssetInput } from "../registry.js";
 
-/** One authored 8×8 source rectangle inside a frame atlas. */
+/** One authored 8x8 source rectangle inside a frame atlas. */
 export interface FrameTilePlacement {
-  /** Left edge in atlas pixels; the 8×8 rectangle must lie inside the atlas. */
+  /** Left edge in atlas pixels; the 8x8 rectangle must lie inside the atlas. */
   x: number;
-  /** Top edge in atlas pixels; the 8×8 rectangle must lie inside the atlas. */
+  /** Top edge in atlas pixels; the 8x8 rectangle must lie inside the atlas. */
   y: number;
   /** Mirror the authored rectangle horizontally when reading native pixels; forbidden in native-strip storage. */
   flipX?: boolean;
@@ -71,7 +71,7 @@ export interface FrameBlock {
   id: string;
   /** Square edge in pixels: 8, 16, 32 or 64; native body blocks are always 16. */
   size: number;
-  /** Row-major references, one per 8×8 cell; the length is `(size / 8) ** 2`. */
+  /** Row-major references, one per 8x8 cell; the length is `(size / 8) ** 2`. */
   tiles: TileReference[];
   /** Mirror the whole block horizontally. */
   flipX: boolean;
@@ -87,7 +87,7 @@ export interface FrameBlock {
   paletteGroup?: number;
 }
 
-/** One derived 8×8 occurrence. External blanks stay outside owned storage. */
+/** One derived 8x8 occurrence. External blanks stay outside owned storage. */
 export interface FramePlacement {
   /** `<block>:tile-<n>` identity derived from the owning block and cell index. */
   id: string;

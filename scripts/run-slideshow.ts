@@ -54,7 +54,7 @@ function runTest(baseName: string): TestResult {
     fs.rmSync(outputFile);
   }
 
-  const command = `npm run cli -- ${asmFile} ${outputFile} --base-image ${targetRom} --plugin-option uttori.asm-plugin-snes:checksumMode=${checksumMode}`;
+  const command = `npm run cli -- ${asmFile} ${outputFile} --base-image ${targetRom} --plugin-option uttori.snes:checksumMode=${checksumMode}`;
   console.log(`\nRunning: ${command}`);
 
   let runError: string | undefined = undefined;

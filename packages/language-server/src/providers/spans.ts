@@ -7,15 +7,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
+import { type DocumentUri, Position, Range } from "vscode-languageserver";
+
 import type {
   AssemblySymbolDefinition,
   AssemblySymbolReference,
   SourceRange,
   ParsedAssetCall,
   AssetValueNode,
-} from "@uttori/asm-core";
-import type { WorkspaceIndex } from "@uttori/asm-core/tooling";
-import { type DocumentUri, Position, Range } from "vscode-languageserver";
+} from "#core";
+import type { WorkspaceIndex } from "#core/tooling";
 
 import { assetCallOnLine, assetLineAt } from "../asset-language.js";
 import { locationRange, referenceAt, symbolAt, positionInRange } from "../core.js";

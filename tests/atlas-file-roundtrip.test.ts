@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { asepriteAtlasCodec } from "@uttori/asm-assets/aseprite";
-import { indexedPngAtlasCodec } from "@uttori/asm-assets/atlas-png";
+import { asepriteAtlasCodec } from "#assets/aseprite";
+import { indexedPngAtlasCodec } from "#assets/atlas-png";
 import {
   acceptedSourceGeneration,
   sourceGit,
@@ -11,17 +11,17 @@ import {
   previewSourceGeneration,
   applySourceGeneration,
   finishSourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
-import { somSpriteSourceAdapter } from "@uttori/asm-game-secret-of-mana/workflows";
+} from "#disassembler/source-project";
+import { inspectSourceProject, somAssetSourceHost } from "#game-secret-of-mana/source-host";
+import { somSpriteSourceAdapter } from "#game-secret-of-mana/workflows";
 import {
   AssetInterchangeService,
   asepriteRasterCodec,
   indexedPngStructureCodec,
   assetHash,
-} from "@uttori/asm-workflows/asset-interchange";
-import { inspectSourceProject } from "@uttori/asm-workflows/source";
+} from "#workflows/asset-interchange";
 
-import { test } from "./ava-helper.js";
+import { gitTest as test } from "./ava-helper.js";
 import { spriteSourceFixture, buildSpriteSource } from "./fixtures/sprite-source.js";
 
 for (const [codec, presentation] of [
@@ -35,6 +35,7 @@ for (const [codec, presentation] of [
       fixture.directory,
       somSpriteSourceAdapter,
       presentation,
+      somAssetSourceHost,
     );
     const manifest = await service.export(fixture.selection, {
       document: output,
@@ -150,6 +151,7 @@ test("file export survives unrelated commits but rejects changed owners and mani
     fixture.directory,
     somSpriteSourceAdapter,
     asepriteRasterCodec,
+    somAssetSourceHost,
   );
   const manifest = await service.export(fixture.selection, {
     document: output,

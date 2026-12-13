@@ -2,8 +2,8 @@ import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
-import { loadAnalysisProjectSnapshot, RomImage } from "@uttori/asm-disassembler";
+import { Uint8ArrayDecoderSource } from "#core";
+import { loadAnalysisProjectSnapshot, RomImage } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -403,9 +403,7 @@ test("named data stays outside code and guide labels with configurable comment w
   t.deepEqual(exportSource(), first, "Formatting remains deterministic across regeneration.");
   const configurationPath = path.join(outputDirectory, "uttori-asm.config.json");
   const configuration = JSON.parse(fs.readFileSync(configurationPath, "utf8"));
-  const snes = configuration.plugins.find(
-    (plugin: { module: string }) => plugin.module === "@uttori/asm-plugin-snes",
-  );
+  const snes = configuration.plugins.find((plugin: { module: string }) => plugin.module === "snes");
   snes.options.structInlineWidth = 0;
   fs.writeFileSync(configurationPath, JSON.stringify(configuration));
   exportSource();

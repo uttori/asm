@@ -1,4 +1,4 @@
-import { RelocatableInstruction, linkBinary, linkConstant, parseInstructionOperands, } from "@uttori/asm-core";
+import { RelocatableInstruction, linkBinary, linkConstant, parseInstructionOperands, } from "#core";
 import { operandParts, operandScalarSyntax } from "./operand-plans.js";
 const forms = [];
 /** Uppercase assembly literal with a minimum digit count. */
@@ -87,9 +87,44 @@ form(0xf000, "SWAP", "A,%", "gpr", 15);
 const byMnemonic = Map.groupBy(forms, (entry) => entry.mnemonic);
 // Store a compact high-byte lookup. No operand bits participate in opcode selection.
 const highBytes = Array.from({ length: 256 }, (_, high) => forms.find((entry) => ((high << 8) & ~(entry.mask | entry.ignored)) === entry.base));
+/** Cx4 operations shared by register, immediate and shifted forms. */
+const summaries = {
+    ADD: "Add the operand to the accumulator.",
+    AND: "Bitwise AND the accumulator with the operand.",
+    ASR: "Shift the accumulator right, preserving its sign.",
+    CLEAR: "Clear the accumulator, page register, RAM buffer and data pointer.",
+    CMP: "Set flags for the accumulator minus the operand.",
+    CMPR: "Set flags for the operand minus the accumulator.",
+    HALT: "Halt the Cx4 processor.",
+    INC: "Increment the memory address register.",
+    JMP: "Jump to a word address if the optional condition holds.",
+    JSR: "Call a subroutine if the optional condition holds.",
+    LD: "Load a register from another register or an immediate value.",
+    MUL: "Multiply the accumulator by the operand.",
+    NOP: "No operation.",
+    OR: "Bitwise OR the accumulator with the operand.",
+    RDRAM: "Read a data RAM byte into the selected byte of the RAM buffer.",
+    RDROM: "Read a word from the data ROM.",
+    ROR: "Rotate the accumulator right.",
+    RTS: "Return from a subroutine.",
+    SHL: "Shift the accumulator left.",
+    SHR: "Shift the accumulator right, filling high bits with zero.",
+    SKIP: "Skip the next instruction when the flag matches the supplied bit.",
+    ST: "Store the accumulator or memory data register in the selected register.",
+    SUB: "Subtract the operand from the accumulator.",
+    SUBR: "Subtract the accumulator from the operand.",
+    SWAP: "Exchange the accumulator with a general-purpose register.",
+    SXB: "Sign-extend the low byte of the accumulator.",
+    SXW: "Sign-extend the low word of the accumulator.",
+    WAIT: "Wait for the pending bus transfer to finish.",
+    WRRAM: "Write the selected byte of the RAM buffer to data RAM.",
+    XNOR: "Invert the exclusive OR of the accumulator and the operand.",
+    XOR: "Exclusive-OR the accumulator with the operand.",
+};
 /** Supported Cx4 mnemonic and operand forms for editor completion and signature help. */
 export const cx4Catalog = [...byMnemonic].map(([mnemonic, entries]) => ({
     mnemonic,
+    summary: summaries[mnemonic],
     modes: entries.map((entry) => ({
         mode: hex(entry.base, 4),
         syntax: entry.operands.replace("%", entry.field),
@@ -162,6 +197,18 @@ export function parseCx4Operands(mnemonic, text) {
         }
         return {
             ...common,
+            // Only the variable scalar slot can refer to a symbol. Classify register and flag names
+            // after matching the form so a jump to a label named A still resolves to that label.
+            operands: common.operands.map((operand, index) => {
+                if (operand.kind !== "memory" || (index === entry.slot && scalar)) {
+                    return operand;
+                }
+                const token = fixed[index];
+                if (!/^(?:A|M[AD]R|P[HL]?|R\d{1,2}|[CNVZ])$/.test(token)) {
+                    return operand;
+                }
+                return { kind: "register", name: token.toLowerCase(), span: operand.span };
+            }),
             cx4: {
                 kind: "cx4-word",
                 base: entry.base,

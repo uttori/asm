@@ -1,9 +1,9 @@
-import { RelocatableInstruction, linkBinary, linkConstant } from "@uttori/asm-core";
+import { RelocatableInstruction, linkBinary, linkConstant } from "#core";
 import type {
   InstructionResolutionFrame,
   TypedArchitectureEncoder,
   TypedEncoderContext,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { encodeSuperFxMoveShortAddress } from "../asar/compatibility.js";
 import {

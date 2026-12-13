@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { rewriteIndexedPng, extendIndexedPngPalette, readAssetPng } from "@uttori/asm-assets/image";
-import { readFrameLayout } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { normalizeSomSource, somPngPaletteViews, } from "@uttori/asm-assets/secret-of-mana/som-source";
-import { createSomSpriteInterchange } from "@uttori/asm-assets/secret-of-mana/som-sprite-interchange";
-import { parseSpritePaletteCatalog } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { readAssetSourceBinding } from "@uttori/asm-assets/source-binding";
-import { indexedPngSourceCodec } from "@uttori/asm-assets/source-codecs";
-import { assetSourceMediaType } from "@uttori/asm-core";
-import { assertSourcePath } from "@uttori/asm-disassembler/source-project";
-import { editAssetCall, locateAssetCall } from "@uttori/asm-workflows/asset-source-edits";
+import { rewriteIndexedPng, extendIndexedPngPalette, readAssetPng } from "#assets/image";
+import { readFrameLayout } from "#assets/secret-of-mana/som-frame-atlas";
+import { normalizeSomSource, somPngPaletteViews } from "#assets/secret-of-mana/som-source";
+import { createSomSpriteInterchange } from "#assets/secret-of-mana/som-sprite-interchange";
+import { parseSpritePaletteCatalog } from "#assets/secret-of-mana/som-sprite-palettes";
+import { readAssetSourceBinding } from "#assets/source-binding";
+import { indexedPngSourceCodec } from "#assets/source-codecs";
+import { assetSourceMediaType } from "#core";
+import { assertSourcePath } from "#disassembler/source-project";
+import { editAssetCall, locateAssetCall } from "#workflows/asset-source-edits";
 import { readBossNativeReference } from "./assembly.js";
 /** Encode a JSON record as UTF-8 bytes with a trailing newline. */
 const json = (value) => new TextEncoder().encode(JSON.stringify(value, null, 2) + "\n");

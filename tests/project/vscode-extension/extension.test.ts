@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { spc700Catalog } from "@uttori/asm-plugin-snes";
+import { spc700Catalog } from "#plugin-snes";
 
 import { test } from "../../ava-helper.js";
 
@@ -484,8 +484,12 @@ test("explicit SPC700 blocks use the SPC700 grammar inside either assembly langu
   t.false(end.test("base off"));
   t.false(end.test("  MOV A,#$12"));
   t.true(end.test("arch 65816"));
-  t.true(spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#mnemonics-spc700"));
-  t.true(spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#registers-spc700"));
+  t.true(
+    spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#mnemonics-spc700"),
+  );
+  t.true(
+    spc700.patterns.some((pattern) => pattern.include === "source.uttori-snes#registers-spc700"),
+  );
 });
 
 test("SPC700 syntax colors the hardware opcode catalog and the assembler's bit spellings", (t) => {
@@ -504,14 +508,28 @@ test("SPC700 syntax colors the hardware opcode catalog and the assembler's bit s
   const match = new RegExp(rule.match.replace("(?i:", "(?:"), "i");
   const spellings = new Set(spc700Catalog.map((entry) => entry.mnemonic));
   for (const family of ["SET", "CLR", "BBS", "BBC", "OR", "AND", "EOR", "MOV", "NOT"]) {
-    for (let bit = 0; bit < 8; bit++) spellings.add(family + bit);
+    for (let bit = 0; bit < 8; bit++) {
+      spellings.add(family + bit);
+    }
   }
   // A bit can also be supplied as $address.n for the four direct-page families.
-  for (const word of ["SET", "CLR", "BBS", "BBC"]) spellings.add(word);
+  for (const word of ["SET", "CLR", "BBS", "BBC"]) {
+    spellings.add(word);
+  }
   for (const word of spellings) {
     t.is(match.exec("  " + word.toLowerCase() + " $12")?.[0], word.toLowerCase(), word);
   }
-  for (const word of ["SET8", "CLR9", "BBS10", "BBC8", "MOV8", "NOT9", "TSET2", "MyTCLR", "SET4_loop"]) {
+  for (const word of [
+    "SET8",
+    "CLR9",
+    "BBS10",
+    "BBC8",
+    "MOV8",
+    "NOT9",
+    "TSET2",
+    "MyTCLR",
+    "SET4_loop",
+  ]) {
     t.false(match.test(word), word);
   }
 });

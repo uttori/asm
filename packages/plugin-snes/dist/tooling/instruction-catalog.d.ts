@@ -1,4 +1,4 @@
-import type { InstructionDescriptor } from "@uttori/asm-core";
+import type { InstructionDescriptor } from "#core";
 /** The 65816 editor catalog is generated from the authoritative opcode table. */
 export declare const cpu65816Catalog: InstructionDescriptor[];
 /** The SPC700 editor catalog is generated from the authoritative opcode table. */

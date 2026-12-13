@@ -1,11 +1,8 @@
 import fs from "node:fs";
 
-import {
-  Assembler as CoreAssembler,
-  parseExpressionNode,
-  type ExpressionNode,
-} from "@uttori/asm-core";
 import sinon from "sinon";
+
+import { Assembler as CoreAssembler, parseExpressionNode, type ExpressionNode } from "#core";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { createTraceCollector } from "../../../../tests/helpers/assembler-trace.js";
@@ -43,11 +40,22 @@ function assembleSnes(source: string, compatibility: boolean) {
   const measured = runWithInternalInstrumentation(() =>
     assembler.assembleSource(source, "migration.asm"),
   );
+  // Compare the original fields of the frozen receipt. Debug-map and hover tests cover the
+  // newer label points, load/run pairs and per-instruction tooling context separately.
+  const { labels: _labels, ranges, ...mapping } = assembler.addressToLineMapping;
+  const references = assembler.symbolReferences.map(
+    ({ architecture: _architecture, operandEnd: _operandEnd, ...reference }) => reference,
+  );
   const result = {
     bytes: [...assembler.getBinaryOutput()],
     definitions: JSON.parse(JSON.stringify(assembler.symbolDefinitions)),
-    references: JSON.parse(JSON.stringify(assembler.symbolReferences)),
-    mapping: JSON.parse(JSON.stringify(assembler.addressToLineMapping)),
+    references: JSON.parse(JSON.stringify(references)),
+    mapping: JSON.parse(
+      JSON.stringify({
+        ...mapping,
+        ranges: ranges.map(({ relocation: _relocation, ...range }) => range),
+      }),
+    ),
     diagnostics: assembler.diagnostics,
     trace: JSON.parse(JSON.stringify(trace.events)),
     metrics: measured.metrics,

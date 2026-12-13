@@ -6,8 +6,13 @@
  * @param maximum Inclusive upper bound.
  * @returns The validated integer.
  */
-export function integer(value: number, label: string, minimum: number, maximum: number): number {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+export function integer(value: unknown, label: string, minimum: number, maximum: number): number {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < minimum ||
+    value > maximum
+  ) {
     throw new RangeError(`${label} must be an integer in ${minimum}..${maximum}.`);
   }
   return value;

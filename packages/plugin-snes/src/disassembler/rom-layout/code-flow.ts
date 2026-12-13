@@ -1,4 +1,4 @@
-import type { AddressToLineMapping, InstructionSourceInfo } from "@uttori/asm-core";
+import type { AddressToLineMapping, InstructionSourceInfo } from "#core";
 
 import { cpu65816Specifications } from "../../architectures/65816-spec.js";
 import type {

@@ -1,4 +1,4 @@
-import { type InstructionResolutionFrame, type OperandScalar } from "@uttori/asm-core";
+import { type InstructionResolutionFrame, type OperandScalar } from "#core";
 import { type Syntax65xx } from "./syntax.js";
 /** Per-occurrence values are never retained in a parsed operand or reused across passes. */
 export interface Classification65xx {

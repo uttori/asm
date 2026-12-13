@@ -1,10 +1,10 @@
-import { RelocatableInstruction, linkConstant } from "@uttori/asm-core";
+import { RelocatableInstruction, linkConstant } from "#core";
 import type {
   InstructionResolutionFrame,
   OperandScalar,
   TypedArchitectureEncoder,
   TypedEncoderContext,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { buildInstructionCatalog } from "./instructions/catalog.js";
 import { getCpuAssemblyForms, nmos6502DecodeTable } from "./instructions/opcodes.js";
@@ -571,7 +571,7 @@ export class TypedArch65xx implements TypedArchitectureEncoder {
         form.codec === "relative16" ||
         (form.codec === "zero-page-relative8" && index === 1) ||
         form.codec === "accumulator-relative8";
-      const encoding: import("@uttori/asm-core").RelocationEncoding = {
+      const encoding: import("#core").RelocationEncoding = {
         width: field.width,
         kind: relative ? "relative" : "absolute",
         addressWidth: 16,

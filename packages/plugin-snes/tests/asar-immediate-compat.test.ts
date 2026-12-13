@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { Assembler } from "@uttori/asm-core";
+import { Assembler } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createSnesAssemblerEnvironment } from "../src/assembler.js";

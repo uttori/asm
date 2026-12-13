@@ -32,8 +32,7 @@ export async function openRuntimeCaptureSource(
     await handle.close();
   }
   if (magic.toString("ascii") === "ACS2") {
-    const { isInstructionCaptureScope, readCaptureFileHeader } =
-      await import("@uttori/asm-capture");
+    const { isInstructionCaptureScope, readCaptureFileHeader } = await import("#capture");
     const header = await readCaptureFileHeader(file, options);
     if (!isInstructionCaptureScope(header.scope)) {
       return { kind: "bus", source: await createRuntimeBusCaptureSource(file, options) };

@@ -1,4 +1,4 @@
-import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, ArchitectureInstructionSpecification, DecodedInstruction } from "@uttori/asm-core";
+import type { ArchitectureDecodeContext, ArchitectureDecodeResult, ArchitectureDecoder, ArchitectureInstructionSpecification, DecodedInstruction } from "#core";
 import type { CpuDefinition } from "./instructions/schema.js";
 /** Fixed-width NMOS specifications share the encoder's exact opcode table, including aliases. */
 export declare function cpu6502Specifications(cpu: CpuDefinition): readonly ArchitectureInstructionSpecification[];

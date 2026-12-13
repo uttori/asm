@@ -36,8 +36,8 @@ mid-frame scroll/bank changes, sprite priority, sprite evaluation or overflow.
 
 Programmatic consumers use `decodeNesPPUSnapshot`, `renderNesPPUViews`,
 `nesPPUHtml`, `summarizeNesPPUCapture` and `importNesPPUCapture` from
-`@uttori/asm-plugin-65xx/disassembler`. The pure reader for bus records is exported
-by `@uttori/asm-debug-adapter` through `decodeCaptureChunk`.
+`#plugin-65xx/disassembler`. The pure reader for bus records is exported
+by `#debug-adapter` through `decodeCaptureChunk`.
 
 ## Native contract
 
@@ -176,7 +176,7 @@ Existing ares save files and serialization versions are unchanged. This is a
 build-pinned debugger companion, not a new generic emulator save format.
 
 Controller rows are 18 bytes: little-endian u64 master clock, u64 instruction
-ordinal, u8 sample slot, u8 boolean value. Slots 0-15 mean port × 8 plus
+ordinal, u8 sample slot, u8 boolean value. Slots 0-15 mean port x 8 plus
 A/B/Select/Start/Up/Down/Left/Right; slot 16 is the microphone button. Replay feeds
 these samples before opposing-direction and serial-shift logic. It checks every
 sample's clock/slot, complete consumption and the canonical endpoint at the exact

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 
-import { Assembler } from "@uttori/asm-core";
-import { copySyntaxValue } from "@uttori/asm-core/plugin";
+import { Assembler } from "#core";
+import { copySyntaxValue } from "#core/plugin";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createSnesAssemblerEnvironment } from "../src/assembler.js";
@@ -70,8 +70,20 @@ for (const [index, entry] of fixture.cases.entries()) {
       }
     });
     const bytes = assembler.getBinaryOutput();
+    // The frozen range hashes predate load/run pairs. Verify those separately against
+    // the bank-crossing fixtures' $8000 origin and $018000 base, then hash all original fields.
+    let ranges = assembler.addressToLineMapping.serializableRanges();
+    if (entry.source.includes("base $018000")) {
+      ranges = ranges.map(({ relocation, ...range }) => {
+        t.deepEqual(relocation, {
+          loadAddress: range.start,
+          runAddress: range.start + 0x10000,
+        });
+        return range;
+      });
+    }
     const metadata = {
-      ranges: assembler.addressToLineMapping.serializableRanges(),
+      ranges,
       instructions: assembler.addressToLineMapping.instructions,
       definitions: assembler.symbolDefinitions,
       labels: [...assembler.labelTable.entries()],

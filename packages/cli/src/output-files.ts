@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
 
-/** Complete bytes prepared in memory before publishing a build artifact. */
-interface OutputFile {
+/** An artifact whose chunks are consumed once, while staging its temporary file. */
+export interface OutputFile {
+  /** Destination checked against other outputs and protected inputs before staging. */
   readonly file: string;
-  readonly contents: string | Uint8Array;
+  /** Binary bytes, a text string, or a stream of text or encoded bytes. */
+  readonly contents: Uint8Array | Iterable<string> | AsyncIterable<Uint8Array>;
 }
 
 /**
@@ -31,13 +33,13 @@ const sameFile = (left: string, right: string): boolean => {
  * directories are created. Preparation failures leave existing artifacts intact. Publication is
  * atomic per file, not across multiple files or sudden termination between renames. Temporary
  * siblings are removed on ordinary failures. Forced process termination can leave them behind.
- * @param outputs Fully computed artifacts in publication order.
+ * @param outputs Artifacts in publication order.
  * @param protectedFiles Existing inputs that must not become output destinations.
  */
-export const publishOutputFiles = (
+export const publishOutputFiles = async (
   outputs: readonly OutputFile[],
   protectedFiles: readonly string[],
-): void => {
+): Promise<void> => {
   const protectedPaths = protectedFiles
     .filter((file) => fs.existsSync(file))
     .map((file) => fs.realpathSync(file));
@@ -73,7 +75,13 @@ export const publishOutputFiles = (
       // Track ownership only after exclusive creation succeeds. Never clean up another writer's file.
       staged.push({ file, temporary });
       try {
-        fs.writeFileSync(descriptor, output.contents);
+        if (typeof output.contents === "string" || output.contents instanceof Uint8Array) {
+          fs.writeFileSync(descriptor, output.contents);
+        } else {
+          for await (const chunk of output.contents) {
+            fs.writeFileSync(descriptor, chunk);
+          }
+        }
       } finally {
         fs.closeSync(descriptor);
       }

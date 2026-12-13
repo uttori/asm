@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource } from "#core";
 import { SuperFxDecoder } from "../architectures/superfx-decoder.js";
 import { isSuperFxAltState } from "../architectures/superfx-spec.js";
 const decoder = new SuperFxDecoder();

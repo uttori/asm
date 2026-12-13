@@ -1,7 +1,7 @@
 import type { AssetEncoder } from "./registry.js";
 import { type BgMapEntry } from "./snes.js";
 /**
- * Encode logical BG cells in hardware's 32×32 screen-block storage order.
+ * Encode logical BG cells in hardware's 32x32 screen-block storage order.
  * @param logical Logical row-major entries; indexes may repeat.
  * @param width Width in map cells, 32 or 64.
  * @param height Height in map cells, 32 or 64.
@@ -17,7 +17,7 @@ export declare function encodeBgScreenMap(logical: readonly BgMapEntry[], width:
  */
 export declare function decodeBgScreenMap(bytes: Uint8Array, width: number, height: number): BgMapEntry[];
 /**
- * Validate a complete 128×128 Mode 7 map or an explicit partial upload rectangle.
+ * Validate a complete 128x128 Mode 7 map or an explicit partial upload rectangle.
  * @param indexes Row-major tile indexes.
  * @param width Width in cells.
  * @param height Height in cells.

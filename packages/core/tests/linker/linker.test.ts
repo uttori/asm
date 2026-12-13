@@ -143,6 +143,21 @@ test("linker repairs scalar endian, low/high/bank and cross-module PC-relative o
   t.deepEqual([...moved.output.subarray(16, 25)], [0x22, 0x18, 0x80, 0, 0x80, 2, 0x80, 0x18, 0x60]);
 });
 
+test("layout applies unmatched placement cursors and preserves object order for shared section names", (t) => {
+  const linked = linkObjects({
+    objects: [encodeObject(unit("second", [2])), encodeObject(unit("first", [1]))],
+    recipe: {
+      ...recipe,
+      placements: [
+        { section: "Unused", load: "ROM", run: "ROM", start: 0x8004 },
+        ...recipe.placements,
+      ],
+    },
+  });
+
+  t.deepEqual([...linked.output.subarray(0, 6)], [0xff, 0xff, 0xff, 0xff, 2, 1]);
+});
+
 test("layout aligns contributions, separates ROM load and RAM run addresses, and reserves BSS without payload", (t) => {
   const initialized = unit("ram", [3, 4], {
     sections: [
@@ -163,7 +178,11 @@ test("layout aligns contributions, separates ROM load and RAM run addresses, and
         bytes: new Uint8Array(),
       },
     ],
-    ranges: [],
+    ranges: [{ section: "Data", offset: 1, size: 1, kind: "data", source }],
+    labels: [
+      { section: "Data", offset: 0, name: "Variable", source, referenceCount: 0 },
+      { section: "Bss", offset: 0, name: "Scratch", source, referenceCount: 0 },
+    ],
     symbols: [
       { name: "Variable", visibility: "export", value: location("ram", 0, "Data"), source },
     ],
@@ -194,6 +213,12 @@ test("layout aligns contributions, separates ROM load and RAM run addresses, and
     ],
   );
   t.is(linked.symbols.find((item) => item.name === "Variable")?.value, 0x210);
+  t.deepEqual(
+    linked.debugMap.labels?.map((label) => label.relocation),
+    [{ loadAddress: 0x8000, runAddress: 0x210 }, undefined],
+  );
+  t.is(linked.debugMap.ranges[0].start, 0x211);
+  t.deepEqual(linked.debugMap.ranges[0].relocation, { loadAddress: 0x8001, runAddress: 0x211 });
   t.is(linked.symbols.find((item) => item.name === "Load")?.value, 0x8000);
   t.is(linked.output.length, 16);
   t.deepEqual([...linked.output.subarray(0, 2)], [3, 4]);

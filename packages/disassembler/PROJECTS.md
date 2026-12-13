@@ -1,7 +1,7 @@
 # Create, edit, back up, and verify a Git source project
 
 Requires Node.js 26+, Git with a configured author, and a SNES LoROM image you can use.
-Install `@uttori/asm-workflows` and `@uttori/asm-disassembler`.
+Install `#workflows` and `#disassembler`.
 Save the example as `analysis-workflow.mjs`, then run `node analysis-workflow.mjs game.sfc ./review`
 with a new working directory. Change `mapper` for another supported mapping; copier headers are detected.
 
@@ -14,9 +14,9 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { loadAnalysisProjectViewSnapshot, RomImage } from "@uttori/asm-disassembler";
-import { sourceGit } from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+import { loadAnalysisProjectViewSnapshot, RomImage } from "#disassembler";
+import { sourceGit } from "#disassembler/source-project";
+import { executeSourceOperation } from "#workflows/source";
 
 const [romArgument, directoryArgument] = process.argv.slice(2);
 if (!romArgument || !directoryArgument) {

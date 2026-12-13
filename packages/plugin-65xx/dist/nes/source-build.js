@@ -1,7 +1,7 @@
 import path from "node:path";
-import { Assembler, NodeAssemblySnapshotProvider, createDebugMap, } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import { checkRawBlockConsumption, publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceContentHash, linkSourceAssembly, sourceMappingFromLink, } from "@uttori/asm-disassembler/source-project";
+import { Assembler, NodeAssemblySnapshotProvider, createDebugMap, } from "#core";
+import { canonicalJson } from "#core/canonical-json";
+import { checkRawBlockConsumption, publishSourceBuild, sourceBuildCoverage, assertSourcePath, sourceContentHash, linkSourceAssembly, sourceMappingFromLink, } from "#disassembler/source-project";
 import { NesCartridge } from "./cartridge.js";
 import { validateNesMapper } from "./mapper.js";
 /** Assemble a complete iNES image without publication; stale dependencies invalidate the result. */

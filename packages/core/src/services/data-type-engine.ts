@@ -59,26 +59,29 @@ const scalarValue = (text: string): StructInitializerValue => ({
   expression: parseDirectiveExpression(text),
 });
 
-/** Visit scalar expressions with offsets into the literal for editor reference attribution. */
+/** Visit scalar expressions at UTF-16 offsets into the literal for editor reference attribution. */
 export function visitDataTypeExpressions(
   initializer: string,
   visitor: (text: string, offset: number) => void,
 ): void {
-  parseValue(
-    initializer.trimStart(),
-    0,
-    initializer.length - initializer.trimStart().length,
-    visitor,
-  );
+  const literal = initializer.trimStart();
+  parseValue(literal, 0, initializer.length - literal.length, visitor);
 }
 
-/** Retain nested objects and arrays while using the regular assembler expression parser for leaves. */
+/** Share initializer validation between emission values and physical reference attribution. */
+function parseValue(text: string, depth?: number): Value;
+function parseValue(
+  text: string,
+  depth: number,
+  start: number,
+  visitor: (text: string, offset: number) => void,
+): void;
 function parseValue(
   text: string,
   depth = 0,
   start = 0,
   visitor?: (text: string, offset: number) => void,
-): Value {
+): Value | void {
   if (depth > 64) {
     throw new Error("Initializer nesting exceeds 64 levels.");
   }
@@ -97,33 +100,52 @@ function parseValue(
     if (!text.endsWith("]")) {
       throw new Error("Unclosed array initializer.");
     }
-    return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
+    const entries = items();
+    if (visitor) {
+      for (const item of entries) {
+        parseValue(item.text, depth + 1, item.offset, visitor);
+      }
+      return;
+    }
+    return entries.map((item) => parseValue(item.text, depth + 1));
   }
   if (!text.startsWith("{")) {
     const encodedText = parseEncodedTextExpression(text);
+    // Encoded text has its own argument grammar. Reference visitors only parse scalar expressions.
     if (encodedText) {
-      return { encodedText };
+      return visitor ? undefined : { encodedText };
     }
-    visitor?.(text, start);
+    if (visitor) {
+      visitor(text, start);
+      return;
+    }
     return scalarValue(text);
   }
   if (!text.endsWith("}")) {
     throw new Error("Unclosed record initializer.");
   }
-  const record = new Map<string, Value>();
+  // The reference walk only needs names to enforce duplicate-field diagnostics.
+  const fields = visitor
+    ? { names: new Set<string>(), visitor }
+    : { names: new Map<string, Value>(), visitor: undefined };
   for (const item of items()) {
     const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
     if (!match) {
       throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
     }
     const [, name, value] = match;
-    if (record.has(name)) {
+    if (fields.names.has(name)) {
       throw new Error(`Duplicate initializer field '${name}'.`);
     }
-    const valueOffset = item.offset + item.text.length - value.length;
-    record.set(name, parseValue(value, depth + 1, valueOffset, visitor));
+    if (fields.visitor) {
+      const valueOffset = item.offset + item.text.length - value.length;
+      parseValue(value, depth + 1, valueOffset, fields.visitor);
+      fields.names.add(name);
+    } else {
+      fields.names.set(name, parseValue(value, depth + 1));
+    }
   }
-  return record;
+  return fields.visitor ? undefined : fields.names;
 }
 
 /** Inclusive range for a signed or unsigned scalar of the declared width. */

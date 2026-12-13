@@ -1,21 +1,19 @@
-# @uttori/asm-plugin-snes
+# SNES plugin
 
 SNES/SFC assembly and analysis for the 65816, SPC700, and Super FX. Includes cartridge mapping,
 SNES directives, thin asset-format registration, evidence importers, and conservative source export.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes ESM JavaScript and TypeScript declarations.
-
-```sh
-npm install @uttori/asm-core @uttori/asm-plugin-snes
-```
+This is an internal module. Run `npm ci` and `npm run make-types` at the repository
+root with Node.js 26 or newer to use the examples below. For command-line use, install
+[`uttori-asm`](../cli/README.md#install).
 
 ## Usage
 
 ```js
-import { Assembler } from "@uttori/asm-core";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 const assembler = new Assembler({
   environment: await createSnesAssemblerEnvironment(),
@@ -29,12 +27,12 @@ try {
 }
 ```
 
-The `@uttori/asm-cli` package uses this plugin by default. To configure it explicitly, put this in
+The `uttori-asm` CLI uses this plugin by default. To configure it explicitly, put this in
 `uttori-asm.config.json`:
 
 ```json
 {
-  "plugins": [{ "module": "@uttori/asm-plugin-snes" }],
+  "plugins": [{ "module": "snes" }],
   "target": "snes.sfc",
   "architecture": "snes.65816"
 }
@@ -190,7 +188,7 @@ asset symbol carries each label inside the asset, including aliases at the same
 offset. Prepare checks that every carried label resolves to its original byte
 offset and that the owner has the expected extent.
 
-`decodeTaggedRecords` in `@uttori/asm-assets/data` takes an explicit start and exclusive
+`decodeTaggedRecords` in `#assets/data` takes an explicit start and exclusive
 end. It returns record and field byte extents. An unknown tag or incomplete record
 leaves that record and the rest of the owner opaque. An instance can carry those
 bytes in `opaqueTail` so that reassembly preserves the original range. An opaque tail
@@ -214,7 +212,7 @@ resolve overlaps from reader evidence before treating their bytes as understood 
 [Report an issue](https://github.com/uttori/asm/issues). Licensed under
 [MIT](https://github.com/uttori/asm/blob/master/LICENSE).
 
-Generated `dataStruct` declarations and `dataStructs` rows occupy one line when the complete record fits within `structInlineWidth` columns, including indentation. Set this field in the `@uttori/asm-plugin-snes` plugin's `options` in `uttori-asm.config.json`. It defaults to 100 and accepts nonnegative integers. Zero keeps every record expanded. Entry captions stay above the record and field descriptions stay with their fields.
+Generated `dataStruct` declarations and `dataStructs` rows occupy one line when the complete record fits within `structInlineWidth` columns, including indentation. Set this field in the `#plugin-snes` plugin's `options` in `uttori-asm.config.json`. It defaults to 100 and accepts nonnegative integers. Zero keeps every record expanded. Entry captions stay above the record and field descriptions stay with their fields.
 
 Pure-renderer callers can override `structInlineWidth` on `exportSnes65816Source`. The separate `structLineWidth` option controls how expanded arrays wrap (default 100, minimum 40).
 

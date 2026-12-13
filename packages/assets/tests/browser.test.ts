@@ -10,13 +10,13 @@ import { test } from "../../../tests/ava-helper.js";
 test("public conversion and native subpaths bundle for browser workers without Node dependencies", async (t) => {
   const result = await build({
     stdin: {
-      contents: `import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
-import { rawImporter, rawEncoder } from "@uttori/asm-assets/data";
-import { transformBytes } from "@uttori/asm-assets/compression";
-import { tileRgba } from "@uttori/asm-assets/preview";
-import { pngImporter, withImageEncoders, expandIndexedGrid, extractIndexedRegion, renderIndexedPlacements, rewriteIndexedPng } from "@uttori/asm-assets/image";
-import { waveImporter, withAudioEncoder, decodeBrrPcm } from "@uttori/asm-assets/audio";
+      contents: `import { AssetRegistry, convertAsset } from "#assets";
+import { snesNativeEncoders } from "#assets/snes";
+import { rawImporter, rawEncoder } from "#assets/data";
+import { transformBytes } from "#assets/compression";
+import { tileRgba } from "#assets/preview";
+import { pngImporter, withImageEncoders, expandIndexedGrid, extractIndexedRegion, renderIndexedPlacements, rewriteIndexedPng } from "#assets/image";
+import { waveImporter, withAudioEncoder, decodeBrrPcm } from "#assets/audio";
 const registry = new AssetRegistry().registerImporter(rawImporter).registerEncoder(rawEncoder);
 export const result = convertAsset(registry, { source: { bytes: new Uint8Array([1]), mediaType: "application/octet-stream" }, format: "uttori.data.raw" });
 export { snesNativeEncoders, pngImporter, waveImporter, withImageEncoders, withAudioEncoder, decodeBrrPcm, transformBytes, tileRgba, expandIndexedGrid, extractIndexedRegion, renderIndexedPlacements, rewriteIndexedPng };`,
@@ -38,10 +38,10 @@ export { snesNativeEncoders, pngImporter, waveImporter, withImageEncoders, withA
 test("PNG and WAVE conversion execute in a browser-like worker without Node globals", async (t) => {
   const result = await build({
     stdin: {
-      contents: `import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { pngImporter, withImageEncoders, expandIndexedGrid, extractIndexedRegion, renderIndexedPlacements, rewriteIndexedPng } from "@uttori/asm-assets/image";
-import { waveImporter, withAudioEncoder } from "@uttori/asm-assets/audio";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
+      contents: `import { AssetRegistry, convertAsset } from "#assets";
+import { pngImporter, withImageEncoders, expandIndexedGrid, extractIndexedRegion, renderIndexedPlacements, rewriteIndexedPng } from "#assets/image";
+import { waveImporter, withAudioEncoder } from "#assets/audio";
+import { snesNativeEncoders } from "#assets/snes";
 export function run(png, wave) {
   const registry = new AssetRegistry().registerImporter(pngImporter).registerImporter(waveImporter);
   for (const encoder of withAudioEncoder(withImageEncoders(snesNativeEncoders))) registry.registerEncoder(encoder);

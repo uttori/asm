@@ -1,17 +1,14 @@
-import type { AssetInput } from "@uttori/asm-assets";
-import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "@uttori/asm-assets/audio";
-import { readAssetPng } from "@uttori/asm-assets/image";
-import {
-  rgbaNativePng,
-  rgbaPreviewPng,
-  samplePlotPng,
-  waveformPreviewPng,
-} from "@uttori/asm-assets/preview";
+import { createHash } from "node:crypto";
+
+import type { AssetInput } from "#assets";
+import { decodeBrrPcm, readPcmAudio, waveImporter, writePcmWave } from "#assets/audio";
+import { readAssetPng } from "#assets/image";
+import { rgbaNativePng, rgbaPreviewPng, samplePlotPng, waveformPreviewPng } from "#assets/preview";
 import type {
   AssetPreviewAdapter,
   AssetPreviewInput,
   AssetPreviewResult,
-} from "@uttori/asm-assets/preview-contracts";
+} from "#assets/preview-contracts";
 import {
   encodeInspectedFrameSegment,
   encodeInspectedFrameSegments,
@@ -19,24 +16,22 @@ import {
   inspectFrameAtlas,
   readFrameAtlasSelection,
   readFrameLayout,
-} from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
+} from "#assets/secret-of-mana/som-frame-atlas";
 import {
   convertRoomAsset,
   parseRoomAsset,
   parseRoomPreview,
   renderRoomAsset,
-} from "@uttori/asm-assets/secret-of-mana/som-room-assets";
-import {
-  effectiveSomSourcePalette,
-  normalizeSomSource,
-} from "@uttori/asm-assets/secret-of-mana/som-source";
+} from "#assets/secret-of-mana/som-room-assets";
+import { effectiveSomSourcePalette, normalizeSomSource } from "#assets/secret-of-mana/som-source";
 import {
   parseSpritePaletteCatalog,
   readSpritePaletteCatalog,
   spritePaletteBytes,
   spritePalettePreview,
   type SpritePaletteRecord,
-} from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
+} from "#assets/secret-of-mana/som-sprite-palettes";
+import type { AssetFormatResult } from "#core/plugin";
 
 import {
   convertBossImage,
@@ -170,7 +165,7 @@ function convertSomFramePreview(input: AssetPreviewInput): AssetPreviewResult {
 }
 
 /**
- * Preview one shared ROM palette with native 8×8 swatches and its exact encoded size.
+ * Preview one shared ROM palette with native 8x8 swatches and its exact encoded size.
  * @param input Catalogue source and selected address.
  * @returns BGR555 metadata and a magnifiable swatch PNG.
  */
@@ -246,9 +241,17 @@ function convertSomRoomPreview(input: AssetPreviewInput): AssetPreviewResult {
   if (resource.mediaType !== "application/json") {
     throw new Error("Room preview resource must be JSON.");
   }
-  const preview = renderRoomAsset(room, parseRoomPreview(resource.bytes), {
-    layer: input.options.layer,
+  const parsed = parseRoomPreview(resource.bytes, {
+    readTilesets(path) {
+      const shared = Object.hasOwn(input.resources, path) ? input.resources[path] : undefined;
+      if (shared && shared.mediaType !== "application/json") {
+        throw new Error(`Shared room tilesets '${path}' must be JSON.`);
+      }
+      return shared?.bytes;
+    },
+    hashTilesets: (json) => createHash("sha256").update(json).digest("hex"),
   });
+  const preview = renderRoomAsset(room, parsed, { layer: input.options.layer });
   return {
     kind: "image",
     sourceBytes: input.source.bytes.length,
@@ -336,7 +339,7 @@ function convertWorldOverviewPreview(input: AssetPreviewInput): AssetPreviewResu
 
 /** Display the authored indexed image after validating the selected native output. */
 function convertSourceImagePreview(input: AssetPreviewInput): AssetPreviewResult {
-  let converted;
+  let converted: AssetFormatResult;
   if (input.format === titleForestFormat.id) {
     converted = titleForestFormat.convert(input.source, input.options, input.resources);
   } else if (input.format === "som.world.rows") {
@@ -345,14 +348,15 @@ function convertSourceImagePreview(input: AssetPreviewInput): AssetPreviewResult
     converted = convertPackedWorldTiles(input.source, input.options);
   }
   const selected = input.output ?? converted.primaryOutput;
-  const output = Object.entries(converted.outputs).find(([id]) => id === selected)?.[1];
-  if (!output) throw new Error(`Asset format '${input.format}' has no output '${selected}'.`);
+  if (!Object.hasOwn(converted.outputs, selected)) {
+    throw new Error(`Asset format '${input.format}' has no output '${selected}'.`);
+  }
   const { rgba, width, height } = readAssetPng(input.source.bytes).toRGBA({ copy: false });
   return {
     kind: "image",
     format: input.format,
     sourceBytes: input.source.bytes.length,
-    encodedBytes: output.bytes.length,
+    encodedBytes: converted.outputs[selected].bytes.length,
     output: selected,
     metadata: { width, height },
     thumbnailPngBase64: Buffer.from(rgbaPreviewPng(rgba, width, height, 192)).toString("base64"),

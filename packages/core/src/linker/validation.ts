@@ -183,6 +183,16 @@ export function assertAssemblyModule(input: unknown): asserts input is AssemblyM
       expression(symbol.value);
     }
   }
+  if (module.labels !== undefined) {
+    for (const item of list(module.labels, "Labels")) {
+      const label = record(item, "Label");
+      // A trailing label may point exactly one byte past the last emitted byte.
+      position(label, 0);
+      source(label.source);
+      textValue(label.name, "Label name");
+      integer(label.referenceCount, "Label reference count");
+    }
+  }
   const writes = new Map<string, { start: number; end: number }[]>();
   for (const item of list(module.fixups, "Fixups")) {
     const fixup = record(item, "Fixup");

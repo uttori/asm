@@ -1,26 +1,26 @@
 /** Game-specific asset formats; ROM pointer tables remain in the research tools. */
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { decodeBrrPcm, waveImporter, withAudioEncoder, resolveBrrAudioOptions, readPcmAudio, } from "@uttori/asm-assets/audio";
-import { pngImporter, readAssetPng, withImageEncoders } from "@uttori/asm-assets/image";
-import { decodeBodyFrame } from "@uttori/asm-assets/secret-of-mana/som-body-frame";
-import { convertBossImage as encodeNativeBossImage } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
-import { decodePlanarTiles, encodePlanarTiles, snesNativeEncoders } from "@uttori/asm-assets/snes";
-import { definePlugin, PLUGIN_API_VERSION } from "@uttori/asm-core";
+import { AssetRegistry, convertAsset } from "#assets";
+import { decodeBrrPcm, waveImporter, withAudioEncoder, resolveBrrAudioOptions, readPcmAudio, } from "#assets/audio";
+import { pngImporter, readAssetPng, withImageEncoders } from "#assets/image";
+import { decodeBodyFrame } from "#assets/secret-of-mana/som-body-frame";
+import { convertBossImage as encodeNativeBossImage } from "#assets/secret-of-mana/som-boss-image";
+import { decodePlanarTiles, encodePlanarTiles, snesNativeEncoders } from "#assets/snes";
+import { definePlugin, PLUGIN_API_VERSION } from "#core";
 import { bootAssemblyFormat, createBootEnvironment } from "./boot-assembly.js";
 import { bootNightTilesFormat } from "./boot-night-tiles.js";
 import { bootPaletteFormat } from "./boot-palette.js";
 import { bootTilemapFormat } from "./boot-tilemap.js";
 import { titleForestFormat } from "./title-forest.js";
-export { readBossNativeReference } from "@uttori/asm-assets/secret-of-mana/som-boss-image";
-import { decodeBossTilemap, encodeBossTilemap, } from "@uttori/asm-assets/secret-of-mana/som-boss-background";
-import { convertSomDialogueScript } from "@uttori/asm-assets/secret-of-mana/som-dialogue";
-import { encodeFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { compressSomLz, compressSomLzWithTokens, decompressSomLz, } from "@uttori/asm-assets/secret-of-mana/som-lz";
-import { convertRoomAsset } from "@uttori/asm-assets/secret-of-mana/som-room-assets";
-import { effectiveSomSourcePalette, normalizeSomSource, somSourceDependencies, } from "@uttori/asm-assets/secret-of-mana/som-source";
-import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { decodeWorldRow, encodeWorldRow } from "@uttori/asm-assets/secret-of-mana/som-world-rle";
-import { indexedSourceCodecs } from "@uttori/asm-assets/source-codecs";
+export { readBossNativeReference } from "#assets/secret-of-mana/som-boss-image";
+import { decodeBossTilemap, encodeBossTilemap } from "#assets/secret-of-mana/som-boss-background";
+import { convertSomDialogueScript } from "#assets/secret-of-mana/som-dialogue";
+import { encodeFrameAtlas, readFrameAtlasSelection, readFrameLayout, } from "#assets/secret-of-mana/som-frame-atlas";
+import { compressSomLz, compressSomLzWithTokens, decompressSomLz, } from "#assets/secret-of-mana/som-lz";
+import { convertRoomAsset, roomPreviewTilesetsPath } from "#assets/secret-of-mana/som-room-assets";
+import { effectiveSomSourcePalette, normalizeSomSource, somSourceDependencies, } from "#assets/secret-of-mana/som-source";
+import { parseSpritePaletteCatalog, readSpritePaletteCatalog, spritePaletteBytes, } from "#assets/secret-of-mana/som-sprite-palettes";
+import { decodeWorldRow, encodeWorldRow } from "#assets/secret-of-mana/som-world-rle";
+import { indexedSourceCodecs } from "#assets/source-codecs";
 import { convertSomFont } from "./font.js";
 import { convertSomWave } from "./wave.js";
 import { convertPackedWorldTiles, convertWorldRows } from "./world-assets.js";
@@ -233,7 +233,7 @@ export function encodeActor3bppNative(tiles) {
 }
 /** Indexed PNGs in native tile order preserve all eight source indexes. */
 export const SOM_PACKED_3BPP_FORMAT = "som.tile.packed3bpp";
-/** Read an 8×8 tile grid in row-major order within its allocated tile count. */
+/** Read an 8x8 tile grid in row-major order within its allocated tile count. */
 export function convertSomPacked3bpp(source, expectedTiles) {
     const png = readAssetPng(source.bytes);
     if (png.colorType !== 3) {
@@ -242,7 +242,7 @@ export function convertSomPacked3bpp(source, expectedTiles) {
     const image = png.toIndexed({ copy: false });
     const { width, height, indexes } = image;
     if (width % 8 || height % 8) {
-        throw new Error("Packed 3bpp images require complete 8×8 tiles.");
+        throw new Error("Packed 3bpp images require complete 8x8 tiles.");
     }
     const tileCount = (width * height) / 64;
     if (tileCount !== expectedTiles) {
@@ -343,7 +343,7 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
             name: "Secret of Mana assets",
             version: "1.0.0",
             apiVersion: PLUGIN_API_VERSION,
-            requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }],
+            requires: [{ pluginId: "uttori.snes", version: "1.0.0" }],
         },
         async activate(context) {
             context.registerAssetFormat(bootNightTilesFormat);
@@ -377,6 +377,19 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 version: "1.0.0",
                 targets: ["snes.sfc"],
                 resourcePaths: (options) => (typeof options.preview === "string" ? [options.preview] : []),
+                resourceDependencies: (_source, options, resources) => {
+                    const preview = options.preview;
+                    if (typeof preview !== "string" || !Object.hasOwn(resources, preview)) {
+                        return [];
+                    }
+                    // Reuse the one tileset key already resolved in this snapshot on subsequent passes.
+                    const path = Object.keys(resources).find((key) => key !== preview) ??
+                        roomPreviewTilesetsPath(resources[preview].bytes);
+                    // The preview sidecar owns the relative path, including when its assembly include moves.
+                    return path
+                        ? [{ key: path, path, relativeTo: preview, mediaType: "application/json" }]
+                        : [];
+                },
                 convert: convertRoomAsset,
             });
             context.registerAssetFormat({
@@ -384,7 +397,7 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 version: "1.0.0",
                 targets: ["snes.sfc"],
                 optionSchema: {
-                    tiles: { summary: "Number of allocated 8×8 tiles, up to 256." },
+                    tiles: { summary: "Number of allocated 8x8 tiles, up to 256." },
                     paletteGroups: {
                         summary: "Use per-tile for the flight atlas to emit its palette selectors.",
                     },
@@ -404,7 +417,7 @@ export function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
                 version: "1.0.0",
                 targets: ["snes.sfc"],
                 optionSchema: {
-                    tiles: { summary: "Extracted indexed 512 × 512 world tile grid for preview." },
+                    tiles: { summary: "Extracted indexed 512 x 512 world tile grid for preview." },
                 },
                 resourcePaths: (options) => (typeof options.tiles === "string" ? [options.tiles] : []),
                 convert: convertWorldOverviewColors,

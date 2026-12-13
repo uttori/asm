@@ -1,4 +1,4 @@
-import { isReferenceExpressionNode, type InstructionResolutionFrame } from "@uttori/asm-core";
+import { isReferenceExpressionNode, type InstructionResolutionFrame } from "#core";
 
 import type { ExpansionPlan } from "./operand-plans.js";
 

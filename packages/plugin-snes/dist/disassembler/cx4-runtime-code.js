@@ -52,11 +52,9 @@ export function analyzeCx4RuntimeCode(rom, runtime) {
             context: [],
             incomingState,
             outgoingState: {},
-            effectiveAddresses: instruction.references.map(({ kind, address }) => ({
-                kind,
-                addressSpace: CX4_PROGRAM_SPACE,
-                ...(address === undefined ? { indirect: true } : { address }),
-            })),
+            effectiveAddresses: instruction.references.map(({ kind, address }) => address === undefined
+                ? { kind, addressSpace: CX4_PROGRAM_SPACE, indirect: true }
+                : { kind, addressSpace: CX4_PROGRAM_SPACE, address }),
             entryPoint: "captured:" + sample.evidence[0],
             evidencePath: [id],
             evidence: sample.evidence,

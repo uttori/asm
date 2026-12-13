@@ -4,12 +4,36 @@
   "source": "packages/vscode-extension/src/analysis/worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/analysis-worker.cjs.licenses.txt",
-  "sha256": "48ef63a8ecfa5e20d42176ca074d91b9319e155ffd2376cfe2b679dd24ae7560",
+  "sha256": "c43ed4ff8d03d68330767f88fea8df76c9e993f4449599af04af86d607c3d17f",
   "noticesSha256": "fcfc842aeb2910110fcdc8fb8c1f8378d0d70310445d6ef4cb3104fc0d0a370f",
   "inputs": [
     {
       "file": "node_modules/@uttori/data-tools/dist/data-hash-crc32.js",
       "sha256": "70a73128250150eeb27166a9697c9c23ccc212c2fba5dfad71a6638e6a9de1a8"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/impl/edit.js",
+      "sha256": "1e1a267fab1a58895e073e3698e8461dbfde3d667589cec48278c59b8a310a93"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/impl/format.js",
+      "sha256": "d45f3774aee20aa65d100cb91203cd0b91bcf1f377c59431bb0df542d634cef2"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/impl/parser.js",
+      "sha256": "0e2889746a553214047b7add685a6d17a87d4e5994e89d1321753cd62afdfd3e"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/impl/scanner.js",
+      "sha256": "afdcfd728bf1416c4f7d25a2a27befbd3f9998d0d301e6772f504a455e4a6e16"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/impl/string-intern.js",
+      "sha256": "3a0aad3f56c3e0728812c7584568c0ff200bce1ca58cf40e946f01fdb54c5752"
+    },
+    {
+      "file": "node_modules/jsonc-parser/lib/esm/main.js",
+      "sha256": "d09565a36368b66aedf0a800b8556239f86c8571ded62218ff93483cfe965844"
     },
     {
       "file": "node_modules/semver/classes/comparator.js",
@@ -201,7 +225,11 @@
     },
     {
       "file": "package-lock.json",
-      "sha256": "f707128468a7652805f9500e199e907d60bafda90590ff38c6a47fbbfc767d23"
+      "sha256": "70d845658bf782d047664ebb70d46515c2d44928e6eafab6442a1ebfefba72c5"
+    },
+    {
+      "file": "package.json",
+      "sha256": "7e65d4f450a3afa967e078532cfa7cb324db765f612b870347424c6129da8e74"
     },
     {
       "file": "packages/capture/src/capture-compression.ts",
@@ -209,7 +237,7 @@
     },
     {
       "file": "packages/capture/src/capture-context.ts",
-      "sha256": "8e42c5f88ded480e9221dd33047e2993c799c20a447e84960e207be87378c067"
+      "sha256": "cf16be60b2b5662c1d89d41f53c152f9ac590d5b2679f5051184c9a579236c40"
     },
     {
       "file": "packages/capture/src/capture-file-reader.ts",
@@ -233,11 +261,15 @@
     },
     {
       "file": "packages/capture/src/capture-v2.ts",
-      "sha256": "75375a7524ff9492c1d211aa13681101197f39c88c7234cba682624fc62aa33a"
+      "sha256": "561736a9a4aedbbcb0b0f1ad9f93c2472da147568fdd00b6d753003c82f35c5d"
+    },
+    {
+      "file": "packages/capture/src/cartridge-ports.ts",
+      "sha256": "ab44a17acfe32fcd0341534553852dc8be159fe03eaa2ebd57604af4ba929b1e"
     },
     {
       "file": "packages/capture/src/index.ts",
-      "sha256": "95547c796bbb0438e78b87d8fc481b432b11cd0dacd4d7938758a5e68e39fad2"
+      "sha256": "27f71b0b4e5197bce9028d3cd2e6924d8a37b5578d27a96aa902dfff648d2a61"
     },
     {
       "file": "packages/capture/src/instruction-detail.ts",
@@ -245,7 +277,7 @@
     },
     {
       "file": "packages/capture/src/target-payload.ts",
-      "sha256": "e07e54c6d653771edcfdf290c863d8c8c4d7329b7a3f4f2ba7780e633cadc1e9"
+      "sha256": "e686c8ce720f2224c49c8fb3201b4a8727f2ae9c24840b65552c554885ac4855"
     },
     {
       "file": "packages/core/src/address-width.ts",
@@ -253,7 +285,7 @@
     },
     {
       "file": "packages/core/src/addressToLine.ts",
-      "sha256": "7b3b46c912b176021b02e170dfb1fe838d0b970693f7c096e1baec71788472b1"
+      "sha256": "6ccaa3e16e0b56b43b239dea4b6b5b18033e16bcc369e9d74cbbb16c6c44d2dd"
     },
     {
       "file": "packages/core/src/architecture-registry.ts",
@@ -265,7 +297,7 @@
     },
     {
       "file": "packages/core/src/assembler.ts",
-      "sha256": "39c056a478e340f5413f8260e767ef20e25234051f33d464d9741d4e000f902b"
+      "sha256": "8da4504f4a95aca96af5851803a6230d259135bb0a4c9b1dcc1c9d76c1a9c193"
     },
     {
       "file": "packages/core/src/canonical-json.ts",
@@ -277,7 +309,7 @@
     },
     {
       "file": "packages/core/src/debug-map.ts",
-      "sha256": "dfed4c6df9128190ff5735f72692138e1ec3aa1963c69841f543441b0eacc6de"
+      "sha256": "8e40d9f5214f8282256226f77139e8a1c41337425380975f6d2e50d6a0c40fca"
     },
     {
       "file": "packages/core/src/decoder-types.ts",
@@ -285,7 +317,7 @@
     },
     {
       "file": "packages/core/src/diagnostics.ts",
-      "sha256": "4a90af535c66ec6683d32a9aea88d85e4a9f599719aedaa309b157811b98cc18"
+      "sha256": "a99a15d2170404c8a9a5aa3e642b7341475c99e9c8d990f1d1bb601a26b632dd"
     },
     {
       "file": "packages/core/src/directive-groups.ts",
@@ -297,7 +329,7 @@
     },
     {
       "file": "packages/core/src/directives/fill-pad.ts",
-      "sha256": "c4c0d3d44a41b7a81aaaeffd8ff1df55c245a04c095336358ab3a345d730ecf7"
+      "sha256": "e3901c28694144b764cd2fc715726ea0a9a3fecbcc14bbaeba9db369e4fe8f6a"
     },
     {
       "file": "packages/core/src/directives/flow-control.ts",
@@ -321,7 +353,7 @@
     },
     {
       "file": "packages/core/src/directives/registry.ts",
-      "sha256": "f944b86c207f3cecc51d6247e0d41ef7a1272cdcf959b3c3fa2907daefade214"
+      "sha256": "b2777898c35d231fd05e27d555bbe834c790d6b785b9c4caef32ff468f20a3b8"
     },
     {
       "file": "packages/core/src/directives/struct-binary.ts",
@@ -337,7 +369,7 @@
     },
     {
       "file": "packages/core/src/index.ts",
-      "sha256": "0e7cd6eab0c461db3eea9603d9a64c2c2b40977a2e35352a33b81303ba309057"
+      "sha256": "8585175f7cd1d84d28a2d7091922d5ef194e9763edf9d96270350e60c783ad7e"
     },
     {
       "file": "packages/core/src/internal-instrumentation.ts",
@@ -377,7 +409,7 @@
     },
     {
       "file": "packages/core/src/ir/expression-node.ts",
-      "sha256": "973e08a7e6c0e90bc3220fa8b1486c75ae6eea63e905d547ed34676de3218f49"
+      "sha256": "cf112fd76a93642ce6d55690343039faa61ae2be910daf603a4a455049ec5ae9"
     },
     {
       "file": "packages/core/src/ir/expression-occurrence.ts",
@@ -397,7 +429,7 @@
     },
     {
       "file": "packages/core/src/ir/instruction-references.ts",
-      "sha256": "0d1c106366fe977130fc3307c54eb811acda7e205bd8de2090a00ce070500012"
+      "sha256": "eaaf91a977bad002917698fb3a03071e8d113eff2d144fd02a6d54868d184146"
     },
     {
       "file": "packages/core/src/ir/link-expression.ts",
@@ -413,7 +445,7 @@
     },
     {
       "file": "packages/core/src/ir/normalized-command.ts",
-      "sha256": "200cac4c48cdd18ac625e792f257c8cd6bb7fae92e92ccf801247cf0fbd3ed16"
+      "sha256": "f7f811f71183f4078086ed6ae2139833ef466918f851923bbf93d8a9b45d0b25"
     },
     {
       "file": "packages/core/src/ir/parsed-operand.ts",
@@ -421,7 +453,7 @@
     },
     {
       "file": "packages/core/src/ir/reference-path.ts",
-      "sha256": "13c9a524b107637926378d25309c0932eb92be58cb5c53df461b888b8777800b"
+      "sha256": "6b3fa22676ce463e47a16fe0963e91b8f4667a522209d808f2370bbd7db3b96a"
     },
     {
       "file": "packages/core/src/ir/reference-plan.ts",
@@ -441,7 +473,7 @@
     },
     {
       "file": "packages/core/src/ir/source-syntax.ts",
-      "sha256": "c27a0d9fa33957ff9204bcba3100ef9924ff4e529e2083d72db519a470e17d6b"
+      "sha256": "f604320e346f624596fb372cc1365becf9f9cfda3611ade31def6af692cf00e4"
     },
     {
       "file": "packages/core/src/ir/statement-node.ts",
@@ -449,7 +481,7 @@
     },
     {
       "file": "packages/core/src/ir/syntax-codec.ts",
-      "sha256": "a057f04648b7db66c0cc6f43ab4c33e3f1a971aeaf2901f63e87759ad5dd6d3c"
+      "sha256": "816f658f885ef7766aa8258b1dbd7279b0fcc6782f0a762283c1d999cbc697a7"
     },
     {
       "file": "packages/core/src/linker.ts",
@@ -457,7 +489,7 @@
     },
     {
       "file": "packages/core/src/linker/driver.ts",
-      "sha256": "67d6f992f8481c19e774c301173b68c83b7fe68fcf7a7198a9fb0e23ff304b22"
+      "sha256": "3125ba0421a7409e74b7f46d204587dad33c523db748a8ab135bf4622df5510a"
     },
     {
       "file": "packages/core/src/linker/envelope.ts",
@@ -465,7 +497,7 @@
     },
     {
       "file": "packages/core/src/linker/layout.ts",
-      "sha256": "4a1cd12c209e3b0f4e28638e2e131184c3fb72c5ebd242ee7d41b8ca305bac41"
+      "sha256": "e03c3ed6768c47cc38560ae2fd02bfd98df8d41fe514db303aedff15fa0e0f73"
     },
     {
       "file": "packages/core/src/linker/library.ts",
@@ -493,7 +525,7 @@
     },
     {
       "file": "packages/core/src/linker/validation.ts",
-      "sha256": "6888e8ac6eacdaddf7514dd9eb6f5f1c590f4fb8c2df618e139bc5436d07ed1c"
+      "sha256": "53e3094aad5f6b6bc23475cfdff328aeef0158c1398f92743e3cde6e3e816a77"
     },
     {
       "file": "packages/core/src/linker/value.ts",
@@ -513,7 +545,7 @@
     },
     {
       "file": "packages/core/src/plugin/contracts.ts",
-      "sha256": "9c3d78c38012aeb1418de3b69f42c6657ab79377ea1bcd70620dabf766ae437f"
+      "sha256": "201a41359a22a55b62b7fcfa75ec9b84b9a9e3111f5c0c3f6fe1df4397277d23"
     },
     {
       "file": "packages/core/src/plugin/diagnostics.ts",
@@ -533,15 +565,15 @@
     },
     {
       "file": "packages/core/src/plugin/session-state.ts",
-      "sha256": "6404c695047e1ac007deb71ff97be5b9d844a503e5d14e2d3e7a740db1ffdbcb"
+      "sha256": "e9139cf9cea1ab15736f96d67612c235d88132be576079eae1f4e2d105a4eeee"
     },
     {
       "file": "packages/core/src/plugin/syntax-snapshot.ts",
-      "sha256": "aeb9c309c16016b11eb07d7646eb419edec83714965dcb9fc2a8c27b64dc3dca"
+      "sha256": "996822667d55ce7e5e943f894dcd7e2f7ee7f47fc71c8b3539484e8cec4bbc74"
     },
     {
       "file": "packages/core/src/relocatable.ts",
-      "sha256": "1da612e69b995d65808351555b3948f75919789e4b91d2e5fe1250e2aeda41da"
+      "sha256": "782536a93d7cf5ae04e65cb22eb4c490dce63076f82f836f614a072de486bfb9"
     },
     {
       "file": "packages/core/src/services/asar-module-layout.ts",
@@ -557,19 +589,19 @@
     },
     {
       "file": "packages/core/src/services/asset-assembly-service.ts",
-      "sha256": "e2e0aaa43c4b5150538847b4c5a351bfdeda6612c3b584e861c16cf05173bf85"
+      "sha256": "37262be8551e3d9861d06bd01d3e05a61b0a485c9f33475aa8e723c2c3348e58"
     },
     {
       "file": "packages/core/src/services/asset-resource-snapshot.ts",
-      "sha256": "647a8646fcad8c9ba3aa67aa4738f02945f659c729822072bae0489ae1effc5e"
+      "sha256": "634827c71a9e17ab8da000442e47d8a685060f7a438c686671cca68db987f834"
     },
     {
       "file": "packages/core/src/services/command-lowering-service.ts",
-      "sha256": "a258cf77f804c8405f9d4af839ea5269083b12ca4e14eb3c4e69d483459739f9"
+      "sha256": "c239dcda6895403441d50d8859a8fd81b6378aaa9c91366df98c7167611b4a12"
     },
     {
       "file": "packages/core/src/services/command-text-service.ts",
-      "sha256": "89bea3e3725f8f99c2f8162ffe39705f8b96b1a893406993ea12cbb6baf3f169"
+      "sha256": "db0360de7fbb467bec569ff48a77d311612e2b66714b847fbcab82d10c474c39"
     },
     {
       "file": "packages/core/src/services/data-struct-engine.ts",
@@ -577,7 +609,7 @@
     },
     {
       "file": "packages/core/src/services/data-type-engine.ts",
-      "sha256": "2c48db2466ea2ef4ba099ff706e1641af0d0d2381837b1d5fa1824192f8e928a"
+      "sha256": "02cfc4f7460a4081897108e57bd5f52e446f647d71a59fe4c9c4604154dc703f"
     },
     {
       "file": "packages/core/src/services/define-engine.ts",
@@ -585,7 +617,7 @@
     },
     {
       "file": "packages/core/src/services/directive-runtime-service.ts",
-      "sha256": "aeace22a5df5ac708acbcd49da96ea4efe3af47d57211c7dabd64801e0b12aa2"
+      "sha256": "9fa46e757063fb47b1d406eb01bb1b3b476d8a0b9acd7af038a6bc574a5940e5"
     },
     {
       "file": "packages/core/src/services/front-end-command-service.ts",
@@ -601,7 +633,7 @@
     },
     {
       "file": "packages/core/src/services/module-assembly.ts",
-      "sha256": "37bfe32de16125c116b1a58fd08cefe6fe39b96d679ab9bb68d2f789511df563"
+      "sha256": "e7e7d03726bf0722a27f1f2f070a26be9f179144e5315f224c40779b9f1e7e78"
     },
     {
       "file": "packages/core/src/services/module-file-provider.ts",
@@ -629,11 +661,11 @@
     },
     {
       "file": "packages/core/src/services/struct-engine.ts",
-      "sha256": "23729dc44c04bde1092814ec8af57b545f5620ae450521649a4de6db94fb7fe3"
+      "sha256": "6eefdc2822a11aec3f00dd90b09b73ae2c6761d7f8a093ffb30df3951b496578"
     },
     {
       "file": "packages/core/src/services/struct-initializer.ts",
-      "sha256": "13d668a22d5c8fb7f0f10f69bb0db437ff7b386644fe8ea4d49189ce585ecffe"
+      "sha256": "fca4a29cbff45da4a78b97b5dba6f77d04f2d3f5315c81999813a2ef83cc43b3"
     },
     {
       "file": "packages/core/src/services/struct-metadata.ts",
@@ -641,7 +673,7 @@
     },
     {
       "file": "packages/core/src/services/symbol-scope-service.ts",
-      "sha256": "efa1557edb443ad448e39c9425ed9ab8a3f6a30e2a46ef694928a83ce04e36e8"
+      "sha256": "4b0ff0255172efed357bd6ddebb54ecd4246308e811c2ace213808e7f6dad7ae"
     },
     {
       "file": "packages/core/src/services/text-encoding-engine.ts",
@@ -653,7 +685,7 @@
     },
     {
       "file": "packages/core/src/source-location.ts",
-      "sha256": "bfe665fc92249df031a8f11f614a45ab570071cd45c9be8b7be4846248268e23"
+      "sha256": "cfa70247478446e5eb307c6c67f0fb4cecf62a46610d6a1a927afc2985fe9d10"
     },
     {
       "file": "packages/core/src/source-provenance.ts",
@@ -668,30 +700,6 @@
       "sha256": "8f392752b202ec59201458b5b47583e5e0fa82a629af79917c7e6c635f67becd"
     },
     {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/edit.js",
-      "sha256": "1e1a267fab1a58895e073e3698e8461dbfde3d667589cec48278c59b8a310a93"
-    },
-    {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/format.js",
-      "sha256": "d45f3774aee20aa65d100cb91203cd0b91bcf1f377c59431bb0df542d634cef2"
-    },
-    {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/parser.js",
-      "sha256": "0e2889746a553214047b7add685a6d17a87d4e5994e89d1321753cd62afdfd3e"
-    },
-    {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/scanner.js",
-      "sha256": "afdcfd728bf1416c4f7d25a2a27befbd3f9998d0d301e6772f504a455e4a6e16"
-    },
-    {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/impl/string-intern.js",
-      "sha256": "3a0aad3f56c3e0728812c7584568c0ff200bce1ca58cf40e946f01fdb54c5752"
-    },
-    {
-      "file": "packages/disassembler/node_modules/jsonc-parser/lib/esm/main.js",
-      "sha256": "d09565a36368b66aedf0a800b8556239f86c8571ded62218ff93483cfe965844"
-    },
-    {
       "file": "packages/disassembler/src/analysis/analysis-graph.ts",
       "sha256": "f3740d23191cd2b69764bc9ac5474fa99d7cac719347a9a19b12ccd072ea9480"
     },
@@ -700,8 +708,12 @@
       "sha256": "ce39b40ac6892a9928ab76d2367361ddd1a3727474192cc579c1ba023a6f4c0a"
     },
     {
+      "file": "packages/disassembler/src/analysis/defaults.ts",
+      "sha256": "4201eb867b5c10378edbeb0bd7e2ef8c07d7d4f883efbfae90aa190464c6635f"
+    },
+    {
       "file": "packages/disassembler/src/analysis/instruction-annotations.ts",
-      "sha256": "9c96bac305f49159cca8dddca009c39a0b644a7b4a0e61c2a21dfa398766fde0"
+      "sha256": "b87447284bf05b2de8bcb444b6c7756eb1f243c4a76cd96d64ebd1f09c18e7b6"
     },
     {
       "file": "packages/disassembler/src/analysis/project-evidence.ts",
@@ -709,11 +721,11 @@
     },
     {
       "file": "packages/disassembler/src/analysis/static-analysis.ts",
-      "sha256": "aa888402f7261e54430e528c906d8436dfa29d0d6e3b5310b38927f092e1cf42"
+      "sha256": "8329d750c5b28c640e5299daf906f1eab52edb55da566680a352f6a4e4bf8cdb"
     },
     {
       "file": "packages/disassembler/src/index.ts",
-      "sha256": "e2fe71d280d708670a65685b1aa94d6e2ee666ccc31d55c45481ef8e6655624f"
+      "sha256": "6904c989972e124d8d34ada72918cc2a742474d84be5031fc423f4fd9b8739fc"
     },
     {
       "file": "packages/disassembler/src/internal/capture-limits.ts",
@@ -729,11 +741,15 @@
     },
     {
       "file": "packages/disassembler/src/internal/record-id-set.ts",
-      "sha256": "fb7ce50959378b97915b7e2fed7a488c76703accb704ab9b3919a931b88ef330"
+      "sha256": "d44efbbf7eabadcac40c628a1c2d0ce0e84d22063427c050b4fe3407b27fcb5e"
     },
     {
       "file": "packages/disassembler/src/internal/source-inputs.ts",
       "sha256": "55b393c4c0fad9f69911d9dcc9aac59d917581c3efdbc89c48195cf7099b9c20"
+    },
+    {
+      "file": "packages/disassembler/src/internal/sqlite.ts",
+      "sha256": "f57377d1e9ef2a99a41f68dec1f8e22806ac53d65344787d8a3b170619a58dd3"
     },
     {
       "file": "packages/disassembler/src/internal/trace-cache.ts",
@@ -797,11 +813,11 @@
     },
     {
       "file": "packages/disassembler/src/model/trace-detail.ts",
-      "sha256": "b449f4c63dd84bd5e43fa57de9e9d10fcf670968fe70a0cf5db2eb21e7a6af47"
+      "sha256": "1c8b1974acf701ebcd706783139c8866a67f14c74321e73c99c47d6e4d06402b"
     },
     {
       "file": "packages/disassembler/src/project/capture-notes.ts",
-      "sha256": "f9654a3d07c46ff36cb55679067e21feb0bbd91211a0b32c72d089ba1a317eb6"
+      "sha256": "97abf4e129f4a97c696c0b104c2073da562e00f0865bc192946d80fe131f5a88"
     },
     {
       "file": "packages/disassembler/src/project/project-store.ts",
@@ -809,7 +825,7 @@
     },
     {
       "file": "packages/disassembler/src/project/project-transaction.ts",
-      "sha256": "71054520c735e1933b7abc6655991e2ceb04afcef7fdc4cd85a37dd80a370b23"
+      "sha256": "cca922b24dc73c31457fc480921b73adb05ba4f28b575a5d4ebf6c7b8185b50a"
     },
     {
       "file": "packages/disassembler/src/project/read-session.ts",
@@ -821,7 +837,7 @@
     },
     {
       "file": "packages/disassembler/src/project/runtime-trace-project.ts",
-      "sha256": "b73f3d98b1b1aff43964d56fdf3135df517fb249cc02ea18d957be688d826a32"
+      "sha256": "00be2fae91ab94c668ab8e775b6f60dff7a78a3cd6fccd16a3c51b6a87df7ccc"
     },
     {
       "file": "packages/disassembler/src/research-inputs/analysis.ts",
@@ -829,31 +845,43 @@
     },
     {
       "file": "packages/disassembler/src/research-inputs/inputs.ts",
-      "sha256": "08ce9c86087477bc8dd6c6a990fc52709a8b0723df1d050950d7e55b63d25f95"
+      "sha256": "85fc9270c1a46ef87eb875c0bd5830ebe11a2eed1e399c0d19c638500ed251be"
     },
     {
       "file": "packages/disassembler/src/research-inputs/symbols.ts",
-      "sha256": "06c7b2fcdd647892421a7db50b0b2fc3c454f80b66b0063542965b5b55cae018"
+      "sha256": "226a9f7aa86c3e9e5a4563472df32ae0b714c818a7f92bd1cd4ae325b2047c84"
     },
     {
       "file": "packages/disassembler/src/runtime/capture-bus-source.ts",
-      "sha256": "fc5496570c8036fa2ab30d20544974d6c1e229a0e49cf0058d3e1f1467a9a2c7"
+      "sha256": "16d2a9a7fa628fee1da627a7337f968c8cf18f8eab4537587fe4fdbbf45b3256"
     },
     {
       "file": "packages/disassembler/src/runtime/capture-companion.ts",
-      "sha256": "31d356b4955c9dbb80fb83ab9536c78e41a26ec9c30686c03331e8b0a109e51e"
+      "sha256": "5ce8f53175700e52cdda4c5999bfa0e479fce1c1a3401d8f24908cb3cc2b42f9"
     },
     {
       "file": "packages/disassembler/src/runtime/capture-instruction-source.ts",
-      "sha256": "3af0e0ca56241aad35612e27e00544e145a029ad79c5afbd7dce378d0256810e"
+      "sha256": "5d9cf69e7e958dc1c04cf76a95cbdf706858c011ee7764a132a31b599c8ab32a"
     },
     {
       "file": "packages/disassembler/src/runtime/capture-source.ts",
-      "sha256": "e1b4c08d5362035c91dfa3472f931d0456670a84f1af29c2644dc96fd029b9d2"
+      "sha256": "017a92c7df5a3cb5f7e192ad1a6285080b800fa3ecb9d18be8d495d28f147c48"
+    },
+    {
+      "file": "packages/disassembler/src/runtime/cartridge-ports.ts",
+      "sha256": "dc297b3889897823cd429a4e5d5fd5b661b8c0faa7a49b38640e5666701665e9"
+    },
+    {
+      "file": "packages/disassembler/src/runtime/device-assets.ts",
+      "sha256": "6f93dba706af27585573fa748df2013ebd2b60228887d2038b53f4e1f5eb2146"
+    },
+    {
+      "file": "packages/disassembler/src/runtime/dsp1-ports.ts",
+      "sha256": "0d08d98933b21ea74e4dd5c1dcd0c2cadbe45143b3d5713b16e0ce86852a1cb7"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-analysis-profile.ts",
-      "sha256": "0de8b45d76e50cb56f9ccee42407ecae96c4ea66f9b28b069f5e92104f4ec621"
+      "sha256": "d82aabbb95070b196178aaa7ee0055387ae52e1d08f36379e2a1734454c416d4"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-bus-trace.ts",
@@ -861,7 +889,7 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-evidence.ts",
-      "sha256": "4923f18bb26c8ef76f9e46239ddd4cf6d34f95d4e0aaf2688da6767c4e67e1c1"
+      "sha256": "baae09203120992d9e2c8ab221dcdcbb410bd69ac9cb8fee171a2fb3d1660228"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-graphics.ts",
@@ -873,15 +901,19 @@
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-trace-file.ts",
-      "sha256": "464922e4bc43225d82b2e75611de861dfd98a2b5d15c3059a3e0ab25ece95af6"
+      "sha256": "4d06ce31ca04763d641dd0962857a11d0eac3af7f844aceaaa4b9b178789c44a"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-trace.ts",
-      "sha256": "6ce70a950421e42cec4632602c8044bc5955e36d04ffac5fc618befb2dc20a8d"
+      "sha256": "d8d76c4cea82a88f01e812af73d8b1cf268e926ac51809983e3927060552c851"
     },
     {
       "file": "packages/disassembler/src/runtime/runtime-transfer.ts",
       "sha256": "144861c4dc360da3af4c17eb43c7c9db165570ba92b9a0c92212d4d3f1ba23b6"
+    },
+    {
+      "file": "packages/disassembler/src/runtime/st018-ports.ts",
+      "sha256": "f20ea2803ad257d02faa39f46c6e6ca25186235c364a03146787e7555eeb7a96"
     },
     {
       "file": "packages/disassembler/src/runtime/trace-chunk-formatter.ts",
@@ -901,15 +933,15 @@
     },
     {
       "file": "packages/disassembler/src/source-project/build-coverage.ts",
-      "sha256": "4d7503c4e181fc4f475c912e88d4712ca7399496c14fbb8de85015afb6c6751a"
+      "sha256": "367882f871dde4aae64669373bf8549c8ee3bc64a141e2766efa634a8079bf78"
     },
     {
       "file": "packages/disassembler/src/source-project/build-publication.ts",
-      "sha256": "64ee4274644c3ade130b4dc177a2d1b076bee045303889d1db04ae11006008a2"
+      "sha256": "e84517b90727e364367a68a40c50c8a9b1ffe9defeca7b07a3be99ff02ded09d"
     },
     {
       "file": "packages/disassembler/src/source-project/captures.ts",
-      "sha256": "9f55e5ef15c7648ead302730145fc3c985f7ba3e8b2557e16896648ce73563d5"
+      "sha256": "122555a51b09214222f3149259efe9049dcd40c8e3580f7659508a06aae6c4ad"
     },
     {
       "file": "packages/disassembler/src/source-project/code-preservation.ts",
@@ -925,7 +957,7 @@
     },
     {
       "file": "packages/disassembler/src/source-project/generation.ts",
-      "sha256": "87f2c74e21f723d2e1d526d55347780d828cadf7e07cbb5a433da11f95c91336"
+      "sha256": "bd5e9541645cf8281d4d76caac2a6edc6495d271c978ddf362e7f96bd633ec3c"
     },
     {
       "file": "packages/disassembler/src/source-project/git.ts",
@@ -937,15 +969,15 @@
     },
     {
       "file": "packages/disassembler/src/source-project/input-snapshot.ts",
-      "sha256": "52ac9369bcbd0979ed89d0086bc6f7494f554bc4fb3c757b4b882dca505cd2bb"
+      "sha256": "14febaf7a6e8114e860b41c7891f4c2b46abf340b3b3bab378824e1853bf52d8"
     },
     {
       "file": "packages/disassembler/src/source-project/link-build.ts",
-      "sha256": "468202da51a25be7db4073f1a84590f69e8b20f9523932ed16a2235e826bdacc"
+      "sha256": "ba14d226633c9569abff19412fdb3f15bf6b35405cd8dd4011e0425203d7e246"
     },
     {
       "file": "packages/disassembler/src/source-project/merge.ts",
-      "sha256": "23641cf00e3a0d31603fab04bd738f5452797577fea8172860f879fe9280b60a"
+      "sha256": "79e16594d0116a37d5aa5b775622bed892c3b08cab1d4512391b4beabc45ab77"
     },
     {
       "file": "packages/disassembler/src/source-project/pins.ts",
@@ -953,15 +985,15 @@
     },
     {
       "file": "packages/disassembler/src/source-project/project.ts",
-      "sha256": "f26c09028d736ef41ded7f4259b0040a8cc8753b4071a6aa6823a5b294ebb29d"
+      "sha256": "08c7060b240551d5594305ecc3864ac71666be19dd1a767091865fa913321568"
     },
     {
       "file": "packages/disassembler/src/source-project/raw-consumption.ts",
-      "sha256": "7cc01016226ef3c7464b5ad79cf08d6a228a1781b9570f13072d3d8f9e666db6"
+      "sha256": "7f7b881b0983d5d5dc9649c658d3ed6b4ad46f04471857bad2e4d8d4075d1b17"
     },
     {
       "file": "packages/disassembler/src/source-project/scratch.ts",
-      "sha256": "bb8e2cebd0bf58919ab612223c026fc6d62698bc9bc89439ab616282fe3186c6"
+      "sha256": "60347511cbedcf6cd0b984022837af85b5c1be7ba63d803a03cf6582cadcae75"
     },
     {
       "file": "packages/disassembler/src/source-project/snapshot-index.ts",
@@ -969,11 +1001,11 @@
     },
     {
       "file": "packages/disassembler/src/source-project/source-link.ts",
-      "sha256": "0ccff3d9ff4ec156619a27c4518a53fa1aa3c17a72df0acad11d37e22763ea15"
+      "sha256": "e598ed6fcd725e5b4ca31d49b29c10ffb354a1b1c7db69df69f10602e1220d6d"
     },
     {
       "file": "packages/disassembler/src/source/source-export.ts",
-      "sha256": "614beda8c7f5ec609920eef0a105695603b50f17b1a60daa0facf699e9b43757"
+      "sha256": "1f391fda50d8a71ed2caef4764d8ac067e0518aac1f77f2decc36b50092ed63c"
     },
     {
       "file": "packages/disassembler/src/storage.ts",
@@ -1001,15 +1033,15 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-records.ts",
-      "sha256": "f92a79d8cf192ce5e9b49aa42d1aa4e4b080c7042854e0410e579aa250fbbfc2"
+      "sha256": "be03b9be071fbe611b621e840bd2ba7d2df070d7b3b89cb80be09ba6b57e40c0"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-research-inputs.ts",
-      "sha256": "c19ef5117f3554af8b1e9aaba8f95a22569487cd17cb9fbce68364d4e9bd06dc"
+      "sha256": "0fc6eae64a9ebcb6d8a5bae692355f31aec175732e4bf80801a33630a3795e91"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-runtime-batch.ts",
-      "sha256": "da580154343947f1e1dbaa50fc7d78135bc941b4354ae00f7e4a83e4a23d0e80"
+      "sha256": "c7ca3e60c5046290c3464294a78d659338ca0055bdb5ef106070c2f4c0195aef"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-runtime-facts.ts",
@@ -1025,7 +1057,7 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-runtime-storage.ts",
-      "sha256": "9a99d09422e5e04d54fbd6ad000cafdc6a11df216cc2b6af45ab34214335c719"
+      "sha256": "77626ec55c473cb20739fa6b72e8d3218d7b4e9804527cebcc833dba70054b58"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-runtime-summary.ts",
@@ -1045,39 +1077,39 @@
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-store.ts",
-      "sha256": "ae4abf6ce8409bb5acaf4cd9eaabacd3c4945767b91d571649a79a0e2a402166"
+      "sha256": "aa12ddf1026dd5c6ea89684ce8b49eb4e5064d7bdc85271545116f2a3c719b84"
     },
     {
       "file": "packages/disassembler/src/storage/sqlite-trace-stage.ts",
-      "sha256": "704636b50287685be2f13dfde5a2d55d67eb1d33eedd1d61bb4814ab263b2a4c"
+      "sha256": "26e5cf665196789c39c182e5785c7c8bab915b6cb10aae26984090a6add1dabe"
     },
     {
       "file": "packages/vscode-extension/esbuild.mjs",
-      "sha256": "b640ee4a290b4f884ff588b67ea2b3d7d6ba205686970f97ec9dbca3b54763fe"
+      "sha256": "f5a68318adeeece6926eee01715d6672c3a1e8abe96e7e7ce87099367c010e80"
     },
     {
       "file": "packages/vscode-extension/src/analysis/annotation-index.ts",
-      "sha256": "97afd1dc7b9f7fa13e2df68956bb2051abca6451f84a1843493d49a16eb83f81"
+      "sha256": "e41b5afc47bd16dae3c3a8bc467cde4be9f8e16c65da66b8558a873c509b9d09"
     },
     {
       "file": "packages/vscode-extension/src/analysis/navigation-data.ts",
-      "sha256": "8cec1a5cc9e5d911c1e98365996579e0e3028bf08f0a9259f1cc30f226a1b8d7"
+      "sha256": "843ae8227b1c87d426015b03434828afe476792f07c37719af69b2241865ba27"
     },
     {
       "file": "packages/vscode-extension/src/analysis/research-context.ts",
-      "sha256": "0df8c2977bbf713dc1dfb8b11d0f83a171ec8e491c78f629f95ead277e6d2b31"
+      "sha256": "70956dd703af36c876f519b8ee5ed9205914f5b9ec6f5c170c86283151f632d4"
     },
     {
       "file": "packages/vscode-extension/src/analysis/sources-data.ts",
-      "sha256": "d3d9a3bc4991114bce5f5c7507d80f87cbfca244cbf00a0a5d596d42b49c6a58"
+      "sha256": "b901ad513d51bb362c9d6e7cb230baf7229b4aa93d4121d80429e55db9dbeedc"
     },
     {
       "file": "packages/vscode-extension/src/analysis/worker.ts",
-      "sha256": "4b22f1da9d3079f8eeb02acbd0c3e33e10357dace4aeb6a5428a6662b1638000"
+      "sha256": "baf79bb6cc23633e32199fed985bff69d12fbf9ca898b74afa7dcc6dc95c15c3"
     },
     {
       "file": "packages/vscode-extension/src/editor-info/format.ts",
-      "sha256": "82a32f08809dd75b22bb4e08d028ae156e57a57ef96b06da6b8d7a643f4fff91"
+      "sha256": "f70176d68369f2dcf2db5dd6afab411ace569d103e97f45f1c44a975a071e9ec"
     },
     {
       "file": "scripts/bundle-notices.mjs",
@@ -1085,7 +1117,11 @@
     },
     {
       "file": "scripts/runtime-bundles.mjs",
-      "sha256": "1b47a5860356045fdbed9b4a92591094f0d4e6c88e5ad9a7c0e5f1b70f703132"
+      "sha256": "be6c34126b06963dde7fc70f8628fb4e54bf78babdc70bbdb9ce3bfab15eb1bf"
+    },
+    {
+      "file": "tsconfig.editor-paths.json",
+      "sha256": "de11941a3c914107bd2be71b203634ac1c0b7f1a8f6d98b99014cd8817fb1ad5"
     }
   ]
 }

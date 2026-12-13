@@ -1,5 +1,5 @@
-import type { CaptureNesBusAccessV2 } from "@uttori/asm-capture";
-import { type ResearchSnapshot, type RuntimeGraphicsAccessRecord } from "@uttori/asm-disassembler";
+import type { CaptureNesBusAccessV2 } from "#capture";
+import { type ResearchSnapshot, type RuntimeGraphicsAccessRecord } from "#disassembler";
 import type { NesPPUCaptureSummary } from "./ppu.js";
 /**
  * Aggregate verified PPU port accesses without timing/register snapshots multiplying every fact.
@@ -30,6 +30,6 @@ export declare function publishNesGraphicsEvidence(options: {
         labels: number;
         regions: number;
     };
-    updated: Readonly<Record<keyof import("@uttori/asm-disassembler").AnalysisProjectShards, number>>;
+    updated: Readonly<Record<keyof import("#disassembler").AnalysisProjectShards, number>>;
 };
 //# sourceMappingURL=ppu-evidence.d.ts.map

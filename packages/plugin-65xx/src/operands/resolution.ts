@@ -2,7 +2,7 @@ import {
   isReferenceExpressionNode,
   type InstructionResolutionFrame,
   type OperandScalar,
-} from "@uttori/asm-core";
+} from "#core";
 
 import { operandScalar, type ExpansionPlan, type Syntax65xx } from "./syntax.js";
 

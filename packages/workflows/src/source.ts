@@ -19,19 +19,20 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import {
   openAnalysisProjectStore,
   readResearchInputs,
   openRuntimeCaptureSource,
+  readDeviceAssets,
   importRuntimeTraceSourceIntoProject,
   importRuntimeBusTraceSourceIntoProject,
   pendingCaptureImportNotes,
   completeCaptureImportNotes,
   writeCaptureImportNotes,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 import {
-  type SourceGenerationOptions,
+  durableReplace,
   type SourceGenerationFile,
   openSourceProject,
   sourceProjectLocalInputs,
@@ -65,8 +66,9 @@ import {
   writeSourceCaptureCatalog,
   fingerprintSourceCapture,
   DEFAULT_SOURCE_CAPTURE_MAX_BYTES,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
+import { assertGenerationRecipe, SOURCE_GENERATION_RECIPE_FILE } from "./generation-recipe.js";
 import { importSourceCaptures } from "./source-capture-imports.js";
 import { createSourceMergeProgress } from "./source-progress.js";
 import { prepareSourceResearch } from "./source-research.js";
@@ -88,7 +90,7 @@ export type {
 /** Shared CLI/editor host API for unlinked module previews. Unsupported targets fail before any mutation. */
 export async function inspectSourceModules(
   project: SourceProject,
-  module: import("@uttori/asm-core").AssemblyModuleOptions,
+  module: import("#core").AssemblyModuleOptions,
   host: SourceWorkflowHost = defaultSourceHost,
   overlays?: ReadonlyMap<string, Uint8Array | null>,
   signal?: AbortSignal,
@@ -99,16 +101,6 @@ export async function inspectSourceModules(
     throw new Error(`Target '${target.id}' does not support relocatable module inspection.`);
   }
   return target.inspectModules(project, host, module, overlays, signal);
-}
-
-/** Immutable semantic assets are identified by original content, independent of working asset edits. */
-interface GenerationRecipe {
-  readonly format: string;
-  readonly version: 1;
-  readonly sourceRoot: string;
-  readonly recipes: readonly string[];
-  readonly pristineAssets: SourceGenerationOptions["pristineAssets"];
-  readonly codeWithdrawals?: SourceGenerationOptions["codeWithdrawals"];
 }
 
 /** Read compact contracts with explicit size limits before parsing untrusted workspace JSON. */
@@ -151,11 +143,6 @@ function sourceActionName(action: SourceAction): string {
   return action;
 }
 
-/** True when the value is an array whose elements still need their own checks. */
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
 /** True for a plain object that can hold JSON object fields. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -183,99 +170,6 @@ function assertSourceMergePreview(value: unknown): asserts value is SourceMergeP
   }
 }
 
-/** True when the payload names a pristine generated asset path and hash. */
-function isPristineAsset(value: unknown): value is GenerationRecipe["pristineAssets"][number] {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "path" in value &&
-    typeof value.path === "string" &&
-    "sha256" in value &&
-    typeof value.sha256 === "string"
-  );
-}
-
-/** Reject a generation recipe whose files or assets fail identity checks. */
-function assertGenerationRecipe(value: unknown): asserts value is GenerationRecipe {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("format" in value) ||
-    typeof value.format !== "string" ||
-    !("version" in value) ||
-    value.version !== 1 ||
-    !("sourceRoot" in value) ||
-    typeof value.sourceRoot !== "string" ||
-    !("recipes" in value) ||
-    !isUnknownArray(value.recipes) ||
-    !("pristineAssets" in value) ||
-    !isUnknownArray(value.pristineAssets)
-  ) {
-    throw new Error("Invalid SNES generation input contract.");
-  }
-  for (const file of value.recipes) {
-    if (typeof file !== "string") {
-      throw new Error("Generation recipe paths must be strings.");
-    }
-  }
-  for (const asset of value.pristineAssets) {
-    if (!isPristineAsset(asset)) {
-      throw new Error("Invalid SNES generation input contract.");
-    }
-  }
-}
-
-/** Validate target recipe selection without scanning the editable source for original asset values. */
-function generationRecipe(project: SourceProject): GenerationRecipe {
-  const recipe = readJson(path.join(project.repository.root, ".uttori/generation-inputs.json"));
-  assertGenerationRecipe(recipe);
-  if (!project.configuration.sourceRoots.includes(recipe.sourceRoot)) {
-    throw new Error("Invalid SNES generation input contract.");
-  }
-  for (const file of recipe.recipes) {
-    assertSourcePath(file);
-  }
-  for (const asset of recipe.pristineAssets) {
-    assertSourcePath(asset.path);
-    if (!/^[\da-f]{64}$/.test(asset.sha256)) {
-      throw new Error("Pristine assets require original content hashes.");
-    }
-    if (
-      asset.romRange &&
-      (!Number.isSafeInteger(asset.romRange.start) ||
-        !Number.isSafeInteger(asset.romRange.end) ||
-        asset.romRange.start < 0 ||
-        asset.romRange.end <= asset.romRange.start)
-    ) {
-      throw new Error("Pristine ROM assets require a bounded, half-open original file range.");
-    }
-    if (
-      asset.originalBlob !== undefined &&
-      (asset.romRange ||
-        typeof asset.originalBlob !== "string" ||
-        !/^(?:[\da-f]{40}|[\da-f]{64})$/.test(asset.originalBlob))
-    ) {
-      throw new Error("Pristine assets require one immutable original blob or ROM extraction.");
-    }
-    if (
-      asset.inline !== undefined &&
-      (asset.inline !== true ||
-        recipe.format !== "uttori-snes-generation-inputs" ||
-        !asset.originalBlob ||
-        !asset.path.startsWith(`${recipe.sourceRoot}/assets/native/`) ||
-        !asset.path.endsWith(".asm"))
-    ) {
-      throw new Error("Inline assembly requires an immutable SNES native source blob.");
-    }
-  }
-  if (
-    new Set(recipe.pristineAssets.map((asset) => asset.path)).size !== recipe.pristineAssets.length
-  ) {
-    throw new Error("Repeated pristine asset declaration.");
-  }
-  return recipe;
-}
-
 /** Resolve one complete generation snapshot. The target rechecks the evidence identity inside its read transaction. */
 async function generationInputs(
   project: SourceProject,
@@ -293,11 +187,9 @@ async function generationInputs(
       "Run source catalog to record retained evidence identities before preparing a generation.",
     );
   }
-  const recipe = generationRecipe(project);
+  const recipe = readJson(path.join(project.repository.root, SOURCE_GENERATION_RECIPE_FILE));
   const target = sourceTarget(host, project.configuration.target);
-  if (recipe.format !== target.recipeFormat) {
-    throw new Error("Generation recipe does not match the selected target.");
-  }
+  assertGenerationRecipe(recipe, project.configuration.sourceRoots, target.recipeFormat);
   const parent = await acceptedSourceGeneration(
     project.repository,
     (await sourceMergeStatus(project.repository)).head,
@@ -331,7 +223,7 @@ async function generationInputs(
       return { path: file.path, bytes };
     }),
     { path: ".uttori/project.json", bytes: Buffer.from(canonicalJson(project.configuration)) },
-    { path: ".uttori/generation-inputs.json", bytes: Buffer.from(canonicalJson(recipe)) },
+    { path: SOURCE_GENERATION_RECIPE_FILE, bytes: Buffer.from(canonicalJson(recipe)) },
     {
       path: project.configuration.captures,
       bytes: Buffer.from(canonicalJson(captureSnapshot.catalog)),
@@ -685,7 +577,7 @@ export async function executeSourceOperation(
     const local = sourceProjectLocalInputs(project);
     const pendingNotes = pendingCaptureImportNotes(local.evidence);
     const analyze = target.analyze;
-    const recipeFile = path.join(repository.root, ".uttori/generation-inputs.json");
+    const recipeFile = path.join(repository.root, SOURCE_GENERATION_RECIPE_FILE);
     const readWithdrawals = () => {
       const recipe = fs.existsSync(recipeFile) ? readJson(recipeFile) : undefined;
       // Analysis only depends on withdrawal approvals. Asset recipes and pristine files belong to Prepare.
@@ -777,7 +669,12 @@ export async function executeSourceOperation(
             },
           });
       onProgress(`Selected ${selected?.kind ?? "NES graphics"} importer.`);
-      const companions: { chip: "superfx" | "sa1" | "spc700" | "cx4"; file: string; sha256: string }[] = [];
+      let deviceAssets: Awaited<ReturnType<typeof readDeviceAssets>> | undefined;
+      const companions: {
+        chip: "superfx" | "sa1" | "spc700" | "cx4";
+        file: string;
+        sha256: string;
+      }[] = [];
       if (
         archive.companionSha256 &&
         selected?.kind === "instructions" &&
@@ -786,10 +683,21 @@ export async function executeSourceOperation(
       ) {
         // Only the manifest bound to this primary can nominate a companion for publication.
         const contents = fs.readFileSync(path.join(capture + ".context", "manifest.json"));
-        if (sourceContentHash(contents) !== archive.companionSha256)
-          {throw new Error("Capture context changed during import.");}
+        if (sourceContentHash(contents) !== archive.companionSha256) {
+          throw new Error("Capture context changed during import.");
+        }
         const manifest: unknown = JSON.parse(contents.toString("utf8"));
         if (isRecord(manifest) && isRecord(manifest.files)) {
+          if (manifest.files["device-assets.bin"]) {
+            // Stage from the same manifest fingerprint as the instruction import. Publish after verification.
+            deviceAssets = await readDeviceAssets(
+              capture + ".context",
+              manifest,
+              local.rom,
+              maxCaptureBytes,
+              operation.signal,
+            );
+          }
           for (const chip of ["superfx", "sa1", "spc700", "cx4"] as const) {
             const entry = manifest.files[chip + ".act2"];
             if (isRecord(entry) && typeof entry.sha256 === "string") {
@@ -805,6 +713,7 @@ export async function executeSourceOperation(
       if (
         selected?.kind === "instructions" &&
         companions.length === 0 &&
+        !deviceAssets &&
         !target.companionArchive &&
         !operation.recoverPartial
       ) {
@@ -871,8 +780,9 @@ export async function executeSourceOperation(
         identity: canonicalJson({ archive: expected, toolchain: host.fingerprint([]).sha256 }),
         verify: async () => {
           const current = await fingerprintSourceCapture(file, operation.signal, maxCaptureBytes);
-          if (canonicalJson(current) !== canonicalJson(expected))
-            {throw new Error("Capture archive or companion changed while indexing.");}
+          if (canonicalJson(current) !== canonicalJson(expected)) {
+            throw new Error("Capture archive or companion changed while indexing.");
+          }
         },
       });
       let result;
@@ -908,8 +818,9 @@ export async function executeSourceOperation(
             operation.signal,
             maxCaptureBytes,
           );
-          if (childArchive.sha256 !== sha256)
-            {throw new Error(`${name} companion checksum mismatch.`);}
+          if (childArchive.sha256 !== sha256) {
+            throw new Error(`${name} companion checksum mismatch.`);
+          }
           const child = await openRuntimeCaptureSource(file, {
             signal: operation.signal,
             maxBytes: maxCaptureBytes,
@@ -917,8 +828,9 @@ export async function executeSourceOperation(
           if (
             child.kind !== "instructions" ||
             child.source.metadata.architecture !== `snes.${chip}`
-          )
-            {throw new Error(`Invalid ${name} companion scope.`);}
+          ) {
+            throw new Error(`Invalid ${name} companion scope.`);
+          }
           const imported = await importRuntimeTraceSourceIntoProject(
             child.source,
             local.evidence,
@@ -1015,8 +927,29 @@ export async function executeSourceOperation(
         try {
           const reports = store.loadTable("imports");
           const report = reports.find((entry) => entry.sourceSha256 === result.sourceSha256);
+          let assetNote: string | undefined;
+          if (deviceAssets) {
+            // The companion digest distinguishes different observations paired with identical CPU traces.
+            const relative = "device-assets/" + archive.companionSha256 + ".json";
+            const file = path.join(local.evidence, relative);
+            // Publish recovered assets before the report that links them. Retrying the same digest is safe.
+            for (const [name, bytes] of deviceAssets.assetFiles) {
+              durableReplace(path.join(path.dirname(file), name), bytes);
+            }
+            durableReplace(
+              file,
+              canonicalJson({
+                ...deviceAssets.report,
+                sourceSha256: result.sourceSha256,
+                archiveSha256: archive.sha256,
+                companionSha256: archive.companionSha256,
+              }),
+            );
+            assetNote = `Device assets: ${deviceAssets.report.transferCount} decompressor starts, ${deviceAssets.report.keyOns} S-DSP key-ons; ${relative}`;
+            onProgress(`Verified device asset evidence saved to ${file}`);
+          }
           if (report) {
-            writeCaptureImportNotes(local.evidence, report);
+            writeCaptureImportNotes(local.evidence, report, assetNote);
           }
           let catalog = reconcileSourceCaptureCatalog(catalogSnapshot.catalog, reports, {
             sourceSha256: result.sourceSha256,

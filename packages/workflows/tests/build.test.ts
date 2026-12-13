@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { decodeLibrary, decodeObject } from "@uttori/asm-core/linker";
-import snesPlugin from "@uttori/asm-plugin-snes";
+import { decodeLibrary, decodeObject } from "#core/linker";
+import snesPlugin from "#plugin-snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createLinkedBuildFixture } from "../../../tests/fixtures/linked-build.js";
@@ -65,7 +65,7 @@ test("plugins without the additive link capability retain object assembly and fa
     },
   };
   const legacyHost = {
-    ...createAssemblyBuildHost([["@uttori/asm-plugin-snes", legacyPlugin]]),
+    ...createAssemblyBuildHost([["snes", legacyPlugin]]),
     fingerprint: host.fingerprint,
   };
   const object = await executeAssemblyBuildOperation(

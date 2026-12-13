@@ -1,4 +1,4 @@
-import { canonicalJsonCompact } from "@uttori/asm-core/canonical-json";
+import { canonicalJsonCompact } from "#core/canonical-json";
 /** Deduplicates and lexicographically sorts string evidence and id lists. */
 const sortedStrings = (values) => values ? [...new Set(values)].toSorted((left, right) => left.localeCompare(right)) : [];
 /** Deduplicates and numerically sorts offset and address lists. */

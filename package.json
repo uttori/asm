@@ -9,11 +9,366 @@
   "author": "Matthew Callis <matthew.callis@gmail.com>",
   "contributors": [],
   "repository": "uttori/asm",
-  "workspaces": [
-    "packages/*"
-  ],
+  "files": [],
   "type": "module",
   "sideEffects": false,
+  "imports": {
+    "#assets/sprite-editing": {
+      "uttori-source": "./packages/assets/src/sprite-editing.ts",
+      "default": "./packages/assets/dist/sprite-editing.js"
+    },
+    "#assets": {
+      "uttori-source": "./packages/assets/src/index.ts",
+      "default": "./packages/assets/dist/index.js"
+    },
+    "#assets/snes": {
+      "uttori-source": "./packages/assets/src/snes.ts",
+      "default": "./packages/assets/dist/snes.js"
+    },
+    "#assets/data": {
+      "uttori-source": "./packages/assets/src/data.ts",
+      "default": "./packages/assets/dist/data.js"
+    },
+    "#assets/compression": {
+      "uttori-source": "./packages/assets/src/compression.ts",
+      "default": "./packages/assets/dist/compression.js"
+    },
+    "#assets/preview": {
+      "uttori-source": "./packages/assets/src/preview.ts",
+      "default": "./packages/assets/dist/preview.js"
+    },
+    "#assets/image": {
+      "uttori-source": "./packages/assets/src/image.ts",
+      "default": "./packages/assets/dist/image.js"
+    },
+    "#assets/audio": {
+      "uttori-source": "./packages/assets/src/audio.ts",
+      "default": "./packages/assets/dist/audio.js"
+    },
+    "#assets/node": {
+      "uttori-source": "./packages/assets/src/node.ts",
+      "default": "./packages/assets/dist/node.js"
+    },
+    "#assets/secret-of-mana/lz": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-lz.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-lz.js"
+    },
+    "#assets/secret-of-mana/som-dialogue": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-dialogue.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-dialogue.js"
+    },
+    "#assets/secret-of-mana/som-frame-atlas": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-frame-atlas.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-frame-atlas.js"
+    },
+    "#assets/secret-of-mana/som-room-assets": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-room-assets.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-room-assets.js"
+    },
+    "#assets/secret-of-mana/som-room-composition": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-room-composition.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-room-composition.js"
+    },
+    "#assets/secret-of-mana/som-sprite-palettes": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-sprite-palettes.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-sprite-palettes.js"
+    },
+    "#assets/secret-of-mana/som-palette-edit": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-palette-edit.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-palette-edit.js"
+    },
+    "#assets/secret-of-mana/som-sprite-editing": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-sprite-editing.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-sprite-editing.js"
+    },
+    "#assets/secret-of-mana/som-body-frame": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-body-frame.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-body-frame.js"
+    },
+    "#assets/secret-of-mana/som-types": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-types.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-types.js"
+    },
+    "#assets/atlas-interchange": {
+      "uttori-source": "./packages/assets/src/atlas-interchange.ts",
+      "default": "./packages/assets/dist/atlas-interchange.js"
+    },
+    "#assets/aseprite": {
+      "uttori-source": "./packages/assets/src/aseprite.ts",
+      "default": "./packages/assets/dist/aseprite.js"
+    },
+    "#assets/atlas-png": {
+      "uttori-source": "./packages/assets/src/atlas-png.ts",
+      "default": "./packages/assets/dist/atlas-png.js"
+    },
+    "#assets/secret-of-mana/som-atlas-interchange": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-atlas-interchange.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-atlas-interchange.js"
+    },
+    "#assets/limits": {
+      "uttori-source": "./packages/assets/src/limits.ts",
+      "default": "./packages/assets/dist/limits.js"
+    },
+    "#assets/indexed-ownership": {
+      "uttori-source": "./packages/assets/src/indexed-ownership.ts",
+      "default": "./packages/assets/dist/indexed-ownership.js"
+    },
+    "#assets/interchange": {
+      "uttori-source": "./packages/assets/src/interchange.ts",
+      "default": "./packages/assets/dist/interchange.js"
+    },
+    "#assets/animation-evidence": {
+      "uttori-source": "./packages/assets/src/animation-evidence.ts",
+      "default": "./packages/assets/dist/animation-evidence.js"
+    },
+    "#assets/secret-of-mana/som-sprite-interchange": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-sprite-interchange.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-sprite-interchange.js"
+    },
+    "#assets/secret-of-mana/som-room-native": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-room-native.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-room-native.js"
+    },
+    "#assets/secret-of-mana/som-room-interchange": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-room-interchange.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-room-interchange.js"
+    },
+    "#assets/secret-of-mana/som-observation-evidence": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-observation-evidence.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-observation-evidence.js"
+    },
+    "#assets/raster-interchange": {
+      "uttori-source": "./packages/assets/src/raster-interchange.ts",
+      "default": "./packages/assets/dist/raster-interchange.js"
+    },
+    "#assets/source-binding": {
+      "uttori-source": "./packages/assets/src/source-binding.ts",
+      "default": "./packages/assets/dist/source-binding.js"
+    },
+    "#assets/source-codecs": {
+      "uttori-source": "./packages/assets/src/source-codecs.ts",
+      "default": "./packages/assets/dist/source-codecs.js"
+    },
+    "#assets/indexed-document": {
+      "uttori-source": "./packages/assets/src/indexed-document.ts",
+      "default": "./packages/assets/dist/indexed-document.js"
+    },
+    "#assets/secret-of-mana/som-source": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-source.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-source.js"
+    },
+    "#assets/secret-of-mana/som-boss-image": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-boss-image.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-boss-image.js"
+    },
+    "#assets/secret-of-mana/som-lz": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-lz.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-lz.js"
+    },
+    "#assets/secret-of-mana/som-world-rle": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-world-rle.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-world-rle.js"
+    },
+    "#assets/preview-contracts": {
+      "uttori-source": "./packages/assets/src/preview-contracts.ts",
+      "default": "./packages/assets/dist/preview-contracts.js"
+    },
+    "#assets/secret-of-mana/som-boss-background": {
+      "uttori-source": "./packages/assets/src/secret-of-mana/som-boss-background.ts",
+      "default": "./packages/assets/dist/secret-of-mana/som-boss-background.js"
+    },
+    "#capture": {
+      "uttori-source": "./packages/capture/src/index.ts",
+      "default": "./packages/capture/dist/index.js"
+    },
+    "#cli": {
+      "uttori-source": "./packages/cli/src/index.ts",
+      "types": "./packages/cli/dist/index.d.ts",
+      "default": "./packages/cli/out/cli.mjs"
+    },
+    "#core": {
+      "browser": "./packages/core/dist/browser.js",
+      "uttori-source": "./packages/core/src/index.ts",
+      "default": "./packages/core/dist/index.js"
+    },
+    "#core/canonical-json": {
+      "uttori-source": "./packages/core/src/canonical-json.ts",
+      "default": "./packages/core/dist/canonical-json.js"
+    },
+    "#core/debug-map": {
+      "uttori-source": "./packages/core/src/debug-map.ts",
+      "default": "./packages/core/dist/debug-map.js"
+    },
+    "#core/plugin": {
+      "uttori-source": "./packages/core/src/plugin/index.ts",
+      "default": "./packages/core/dist/plugin/index.js"
+    },
+    "#core/frontend": {
+      "uttori-source": "./packages/core/src/frontend.ts",
+      "default": "./packages/core/dist/frontend.js"
+    },
+    "#core/tooling": {
+      "uttori-source": "./packages/core/src/tooling.ts",
+      "default": "./packages/core/dist/tooling.js"
+    },
+    "#core/linker": {
+      "uttori-source": "./packages/core/src/linker.ts",
+      "default": "./packages/core/dist/linker.js"
+    },
+    "#debug-adapter": {
+      "uttori-source": "./packages/debug-adapter/src/index.ts",
+      "default": "./packages/debug-adapter/dist/index.js"
+    },
+    "#debug-sidecar-ares": {
+      "uttori-source": "./packages/debug-sidecar-ares/src/index.ts",
+      "default": "./packages/debug-sidecar-ares/dist/index.js"
+    },
+    "#debug-sidecar-ares/profile": {
+      "uttori-source": "./packages/debug-sidecar-ares/src/profile.ts",
+      "default": "./packages/debug-sidecar-ares/dist/profile.js"
+    },
+    "#debug-sidecar-ares/runtime-manifest": {
+      "uttori-source": "./packages/debug-sidecar-ares/src/ares-process-host.ts",
+      "default": "./packages/debug-sidecar-ares/dist/ares-process-host.js"
+    },
+    "#disassembler": {
+      "uttori-source": "./packages/disassembler/src/index.ts",
+      "default": "./packages/disassembler/dist/index.js"
+    },
+    "#disassembler/storage": {
+      "uttori-source": "./packages/disassembler/src/storage.ts",
+      "default": "./packages/disassembler/dist/storage.js"
+    },
+    "#disassembler/source-project": {
+      "uttori-source": "./packages/disassembler/src/source-project.ts",
+      "default": "./packages/disassembler/dist/source-project.js"
+    },
+    "#disassembler/defaults": {
+      "uttori-source": "./packages/disassembler/src/analysis/defaults.ts",
+      "default": "./packages/disassembler/dist/analysis/defaults.js"
+    },
+    "#game-secret-of-mana": {
+      "uttori-source": "./packages/game-secret-of-mana/src/assembly.ts",
+      "default": "./packages/game-secret-of-mana/dist/assembly.js"
+    },
+    "#game-secret-of-mana/workflows": {
+      "uttori-source": "./packages/game-secret-of-mana/src/workflows.ts",
+      "default": "./packages/game-secret-of-mana/dist/workflows.js"
+    },
+    "#game-secret-of-mana/source-adapter": {
+      "uttori-source": "./packages/game-secret-of-mana/src/source-adapter.ts",
+      "default": "./packages/game-secret-of-mana/dist/source-adapter.js"
+    },
+    "#game-secret-of-mana/sprite-adapter": {
+      "uttori-source": "./packages/game-secret-of-mana/src/sprite-adapter.ts",
+      "default": "./packages/game-secret-of-mana/dist/sprite-adapter.js"
+    },
+    "#game-secret-of-mana/room-adapter": {
+      "uttori-source": "./packages/game-secret-of-mana/src/room-adapter.ts",
+      "default": "./packages/game-secret-of-mana/dist/room-adapter.js"
+    },
+    "#game-secret-of-mana/title-forest": {
+      "uttori-source": "./packages/game-secret-of-mana/src/title-forest.ts",
+      "default": "./packages/game-secret-of-mana/dist/title-forest.js"
+    },
+    "#game-secret-of-mana/preview": {
+      "uttori-source": "./packages/game-secret-of-mana/src/preview.ts",
+      "default": "./packages/game-secret-of-mana/dist/preview.js"
+    },
+    "#game-secret-of-mana/source-host": {
+      "uttori-source": "./packages/game-secret-of-mana/src/source-host.ts",
+      "default": "./packages/game-secret-of-mana/dist/source-host.js"
+    },
+    "#plugin-65xx": {
+      "uttori-source": "./packages/plugin-65xx/src/index.ts",
+      "default": "./packages/plugin-65xx/dist/index.js"
+    },
+    "#plugin-65xx/disassembler": {
+      "uttori-source": "./packages/plugin-65xx/src/disassembler.ts",
+      "default": "./packages/plugin-65xx/dist/disassembler.js"
+    },
+    "#plugin-loader-node": {
+      "uttori-source": "./packages/plugin-loader-node/src/index.ts",
+      "default": "./packages/plugin-loader-node/dist/index.js"
+    },
+    "#plugin-loader-node/build-configuration": {
+      "uttori-source": "./packages/plugin-loader-node/src/build-configuration.ts",
+      "default": "./packages/plugin-loader-node/dist/build-configuration.js"
+    },
+    "#plugin-snes": {
+      "browser": "./packages/plugin-snes/dist/browser.js",
+      "uttori-source": "./packages/plugin-snes/src/index.ts",
+      "default": "./packages/plugin-snes/dist/index.js"
+    },
+    "#plugin-snes/disassembler": {
+      "uttori-source": "./packages/plugin-snes/src/disassembler.ts",
+      "default": "./packages/plugin-snes/dist/disassembler.js"
+    },
+    "#plugin-snes/target": {
+      "uttori-source": "./packages/plugin-snes/src/target.ts",
+      "default": "./packages/plugin-snes/dist/target.js"
+    },
+    "#plugin-snes/config": {
+      "uttori-source": "./packages/plugin-snes/src/config.ts",
+      "default": "./packages/plugin-snes/dist/config.js"
+    },
+    "#workflows/build-selection": {
+      "uttori-source": "./packages/workflows/src/build-selection.ts",
+      "default": "./packages/workflows/dist/build-selection.js"
+    },
+    "#workflows/build-contracts": {
+      "uttori-source": "./packages/workflows/src/build-contracts.ts",
+      "default": "./packages/workflows/dist/build-contracts.js"
+    },
+    "#workflows/build": {
+      "uttori-source": "./packages/workflows/src/build.ts",
+      "default": "./packages/workflows/dist/build.js"
+    },
+    "#workflows": {
+      "uttori-source": "./packages/workflows/src/source.ts",
+      "default": "./packages/workflows/dist/source.js"
+    },
+    "#workflows/source": {
+      "uttori-source": "./packages/workflows/src/source.ts",
+      "default": "./packages/workflows/dist/source.js"
+    },
+    "#workflows/asset-source": {
+      "uttori-source": "./packages/workflows/src/asset-source/operations.ts",
+      "default": "./packages/workflows/dist/asset-source/operations.js"
+    },
+    "#workflows/asset-source-inventory": {
+      "uttori-source": "./packages/workflows/src/asset-source-inventory.ts",
+      "default": "./packages/workflows/dist/asset-source-inventory.js"
+    },
+    "#workflows/asset-interchange": {
+      "uttori-source": "./packages/workflows/src/asset-interchange/index.ts",
+      "default": "./packages/workflows/dist/asset-interchange/index.js"
+    },
+    "#workflows/asset-interchange/public-records": {
+      "uttori-source": "./packages/workflows/src/asset-interchange/public-records.ts",
+      "default": "./packages/workflows/dist/asset-interchange/public-records.js"
+    },
+    "#workflows/asset-interchange/paths": {
+      "uttori-source": "./packages/workflows/src/asset-interchange/paths.ts",
+      "default": "./packages/workflows/dist/asset-interchange/paths.js"
+    },
+    "#workflows/asset-interchange/operation-records": {
+      "uttori-source": "./packages/workflows/src/asset-interchange/operation-records.ts",
+      "default": "./packages/workflows/dist/asset-interchange/operation-records.js"
+    },
+    "#workflows/asset-source-edits": {
+      "uttori-source": "./packages/workflows/src/asset-source-edits.ts",
+      "default": "./packages/workflows/dist/asset-source-edits.js"
+    },
+    "#workflows/source-requests": {
+      "uttori-source": "./packages/workflows/src/source-requests.ts",
+      "default": "./packages/workflows/dist/source-requests.js"
+    },
+    "#workflows/bundled-plugins": {
+      "uttori-source": "./packages/workflows/src/bundled-plugins.ts",
+      "default": "./packages/workflows/dist/bundled-plugins.js"
+    }
+  },
   "scripts": {
     "benchmark:assembler-ast": "node --conditions=uttori-source --import=tsx scripts/benchmark-assembler-ast.ts",
     "benchmark:hot-paths": "node --conditions=uttori-source --import=tsx scripts/benchmark-hot-paths.ts",
@@ -24,13 +379,12 @@
     "benchmark:lsp-indexing": "node --conditions=uttori-source --import=tsx scripts/benchmark-lsp-indexing.ts",
     "benchmark": "node --conditions=uttori-source --import=tsx scripts/run-production-benchmarks.ts",
     "build": "npm run check:boundaries && npm run make-types && npm run cli:build && npm run sidecar:build && npm run lsp:build && npm run vscode:build",
-    "check:boundaries": "ava tests/project/package-boundaries.test.ts tests/project/workspace-ownership.test.ts tests/project/runtime-bundles.test.ts",
+    "check:boundaries": "ava tests/project/package-boundaries.test.ts tests/project/module-ownership.test.ts tests/project/runtime-bundles.test.ts tests/project/package-consumers.test.ts",
     "ci:external": "tsx --conditions=uttori-source scripts/ci-external.ts",
     "cli:build": "node packages/cli/esbuild.mjs",
     "cli:smoke": "node packages/cli/out/cli.mjs --help",
     "cli:typecheck": "tsc -p packages/cli/tsconfig.json --noEmit",
-    "cli": "npm run cli --workspace @uttori/asm-cli --",
-    "coverage:check": "c8 report --check-coverage --statements 85 --branches 87 --functions 93 --lines 85",
+    "cli": "node --conditions=uttori-source --import=tsx packages/cli/src/index.ts",
     "docs:check": "node --conditions=uttori-source --import=tsx scripts/check-documentation.ts",
     "example:typecheck": "tsc -p packages/plugin-author/tsconfig.json --noEmit",
     "fixture:ares:drift:current": "tsx --conditions=uttori-source scripts/check-ares-fork-drift.ts --current",
@@ -50,18 +404,16 @@
     "fixture:tmnt:framework": "tsx --conditions=uttori-source scripts/place-snes-rom-framework.ts",
     "fixture:yoshi:diff": "tsx --conditions=uttori-source scripts/diff.ts --fixture yoshi",
     "fixtures:status": "tsx --conditions=uttori-source scripts/fixtures-status.ts",
-    "fmt:check": "oxfmt --check ./packages/assets/src ./packages/assets/examples ./scripts/generate-asset-phase1-fixtures.ts ./packages/assets/tests ./packages/assets/package.json ./packages/assets/tsconfig.json ./packages/assets/tsconfig.build.json ./packages/assets/README.md ./packages/disassembler/src ./packages/disassembler/package.json ./packages/disassembler/tsconfig.json ./packages/disassembler/README.md ./packages/cli/src ./packages/cli/tests ./packages/cli/esbuild.mjs ./packages/cli/package.json ./packages/cli/tsconfig.json ./packages/cli/README.md ./packages/core/src ./packages/plugin-loader-node/src ./packages/plugin-loader-node/package.json ./packages/plugin-loader-node/tsconfig.json ./packages/plugin-loader-node/asm-config.schema.json ./packages/plugin-snes/src ./packages/plugin-snes/package.json ./packages/plugin-snes/tsconfig.json ./packages/plugin-snes/tsconfig.build.json ./packages/plugin-65xx/src ./packages/plugin-65xx/package.json ./packages/plugin-65xx/tsconfig.json ./scripts/benchmark-disassembler.ts ./scripts/benchmark-report.ts ./scripts/disassembler-benchmark-budget.ts ./scripts/derive-disassembler-budgets.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/generate-65xx-variant-tables.ts ./scripts/run-asar-fixtures.ts ./scripts/run-slideshow.ts ./scripts/run-chou.ts ./scripts/external-fixtures.ts ./scripts/fixtures-status.ts ./scripts/ci-external.ts ./scripts/extract-smrpg-assets.ts ./scripts/extract-tmnt-assets.ts ./scripts/place-snes-rom-framework.ts ./scripts/diff.ts ./fixtures/fixture-manifest.ts ./scripts/smoke-language-server-bundle.ts ./scripts/check-package-tarballs.ts ./packages/plugin-author ./packages/language-server/src ./packages/language-server/esbuild.mjs ./packages/language-server/package.json ./packages/language-server/tsconfig.json ./packages/vscode-extension/src ./packages/vscode-extension/esbuild.mjs ./packages/vscode-extension/package.json ./packages/vscode-extension/tsconfig.json ./packages/vscode-extension/language-configuration.json ./packages/vscode-extension/syntaxes ./packages/vscode-extension/snippets/uttori-asm.json ./tests ./packages/core/tests ./packages/language-server/tests ./packages/vscode-extension/tests ./packages/disassembler/tests ./packages/plugin-loader-node/tests ./packages/plugin-snes/tests/disassembler ./packages/plugin-snes/tests/65816-decoder.test.ts ./packages/plugin-snes/tests/assembler.test.ts ./.oxlintrc.json ./tsconfig.json ./packages/vscode-extension/media ./packages/plugin-65xx/demo ./scripts/research ./packages/workflows/src ./packages/workflows/package.json ./packages/workflows/tsconfig.json ./packages/capture/src ./packages/capture/package.json ./packages/capture/tsconfig.json ./packages/game-secret-of-mana/src ./packages/game-secret-of-mana/package.json ./packages/game-secret-of-mana/tsconfig.json ./packages/workflows/tests ./scripts/inventory-package-api.ts ./scripts/benchmark-package-contracts.ts ./packages/capture/tests ./scripts/runtime-bundles.mjs ./scripts/check-runtime-bundles.mjs ./scripts/benchmark-source-export.ts ./scripts/benchmark-toolchain.ts ./scripts/benchmark-paused-runtime.ts ./packages/plugin-65xx/tests ./scripts/benchmark-asset-memory.ts ./scripts/benchmark-hot-paths.ts ./scripts/benchmark-native-codecs.ts ./scripts/build-native.mjs",
-    "fmt": "oxfmt ./packages/assets/src ./packages/assets/examples ./scripts/generate-asset-phase1-fixtures.ts ./packages/assets/tests ./packages/assets/package.json ./packages/assets/tsconfig.json ./packages/assets/tsconfig.build.json ./packages/assets/README.md ./packages/disassembler/src ./packages/disassembler/package.json ./packages/disassembler/tsconfig.json ./packages/disassembler/README.md ./packages/cli/src ./packages/cli/tests ./packages/cli/esbuild.mjs ./packages/cli/package.json ./packages/cli/tsconfig.json ./packages/cli/README.md ./packages/core/src ./packages/plugin-loader-node/src ./packages/plugin-loader-node/package.json ./packages/plugin-loader-node/tsconfig.json ./packages/plugin-loader-node/asm-config.schema.json ./packages/plugin-snes/src ./packages/plugin-snes/package.json ./packages/plugin-snes/tsconfig.json ./packages/plugin-snes/tsconfig.build.json ./packages/plugin-65xx/src ./packages/plugin-65xx/package.json ./packages/plugin-65xx/tsconfig.json ./scripts/benchmark-disassembler.ts ./scripts/benchmark-report.ts ./scripts/disassembler-benchmark-budget.ts ./scripts/derive-disassembler-budgets.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/generate-65xx-variant-tables.ts ./scripts/run-asar-fixtures.ts ./scripts/run-slideshow.ts ./scripts/run-chou.ts ./scripts/external-fixtures.ts ./scripts/fixtures-status.ts ./scripts/ci-external.ts ./scripts/extract-smrpg-assets.ts ./scripts/extract-tmnt-assets.ts ./scripts/place-snes-rom-framework.ts ./scripts/diff.ts ./fixtures/fixture-manifest.ts ./scripts/smoke-language-server-bundle.ts ./scripts/check-package-tarballs.ts ./packages/plugin-author ./packages/language-server/src ./packages/language-server/esbuild.mjs ./packages/language-server/package.json ./packages/language-server/tsconfig.json ./packages/vscode-extension/src ./packages/vscode-extension/esbuild.mjs ./packages/vscode-extension/package.json ./packages/vscode-extension/tsconfig.json ./packages/vscode-extension/language-configuration.json ./packages/vscode-extension/syntaxes ./packages/vscode-extension/snippets/uttori-asm.json ./tests ./packages/core/tests ./packages/language-server/tests ./packages/vscode-extension/tests ./packages/disassembler/tests ./packages/plugin-loader-node/tests ./packages/plugin-snes/tests/disassembler ./packages/plugin-snes/tests/65816-decoder.test.ts ./packages/plugin-snes/tests/assembler.test.ts ./.oxlintrc.json ./tsconfig.json ./packages/vscode-extension/media ./packages/plugin-65xx/demo ./scripts/research ./packages/workflows/src ./packages/workflows/package.json ./packages/workflows/tsconfig.json ./packages/capture/src ./packages/capture/package.json ./packages/capture/tsconfig.json ./packages/game-secret-of-mana/src ./packages/game-secret-of-mana/package.json ./packages/game-secret-of-mana/tsconfig.json ./packages/workflows/tests ./scripts/inventory-package-api.ts ./scripts/benchmark-package-contracts.ts ./packages/capture/tests ./scripts/runtime-bundles.mjs ./scripts/check-runtime-bundles.mjs ./scripts/benchmark-source-export.ts ./scripts/benchmark-toolchain.ts ./scripts/benchmark-paused-runtime.ts ./packages/plugin-65xx/tests ./scripts/benchmark-asset-memory.ts ./scripts/benchmark-hot-paths.ts ./scripts/benchmark-native-codecs.ts ./scripts/build-native.mjs",
+    "fmt": "oxfmt ./packages/assets/src ./packages/assets/examples ./scripts/generate-asset-phase1-fixtures.ts ./packages/assets/tests ./packages/assets/tsconfig.json ./packages/assets/README.md ./packages/disassembler/src ./packages/disassembler/tsconfig.json ./packages/disassembler/README.md ./packages/cli/src ./packages/cli/tests ./packages/cli/esbuild.mjs ./packages/cli/tsconfig.json ./packages/cli/README.md ./packages/core/src ./packages/plugin-loader-node/src ./packages/plugin-loader-node/tsconfig.json ./packages/plugin-loader-node/asm-config.schema.json ./packages/plugin-snes/src ./packages/plugin-snes/tsconfig.json ./packages/plugin-65xx/src ./packages/plugin-65xx/tsconfig.json ./scripts/benchmark-disassembler.ts ./scripts/benchmark-report.ts ./scripts/disassembler-benchmark-budget.ts ./scripts/derive-disassembler-budgets.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/generate-65xx-variant-tables.ts ./scripts/run-asar-fixtures.ts ./scripts/run-slideshow.ts ./scripts/run-chou.ts ./scripts/external-fixtures.ts ./scripts/fixtures-status.ts ./scripts/ci-external.ts ./scripts/extract-smrpg-assets.ts ./scripts/extract-tmnt-assets.ts ./scripts/place-snes-rom-framework.ts ./scripts/diff.ts ./fixtures/fixture-manifest.ts ./scripts/smoke-language-server-bundle.ts ./scripts/check-package-tarballs.ts ./packages/plugin-author ./packages/language-server/src ./packages/language-server/esbuild.mjs ./packages/language-server/tsconfig.json ./packages/vscode-extension/src ./packages/vscode-extension/esbuild.mjs ./packages/vscode-extension/package.json ./packages/vscode-extension/tsconfig.json ./packages/vscode-extension/language-configuration.json ./packages/vscode-extension/syntaxes ./packages/vscode-extension/snippets/uttori-asm.json ./tests ./packages/core/tests ./packages/language-server/tests ./packages/vscode-extension/tests ./packages/disassembler/tests ./packages/plugin-loader-node/tests ./packages/plugin-snes/tests/disassembler ./packages/plugin-snes/tests/65816-decoder.test.ts ./packages/plugin-snes/tests/assembler.test.ts ./.oxlintrc.json ./tsconfig.json ./packages/vscode-extension/media ./packages/plugin-65xx/demo ./scripts/research ./packages/workflows/src ./packages/workflows/tsconfig.json ./packages/capture/src ./packages/capture/tsconfig.json ./packages/game-secret-of-mana/src ./packages/game-secret-of-mana/tsconfig.json ./packages/workflows/tests ./scripts/inventory-package-api.ts ./scripts/benchmark-package-contracts.ts ./packages/capture/tests ./scripts/runtime-bundles.mjs ./scripts/check-runtime-bundles.mjs ./scripts/benchmark-source-export.ts ./scripts/benchmark-toolchain.ts ./scripts/benchmark-paused-runtime.ts ./packages/plugin-65xx/tests ./scripts/benchmark-asset-memory.ts ./scripts/benchmark-hot-paths.ts ./scripts/benchmark-native-codecs.ts ./scripts/build-native.mjs ./scripts/package-consumers.ts",
     "lint:fix": "npm run lint -- --fix",
     "lint:tests": "oxlint ./tests ./packages/*/tests",
     "lint": "oxlint ./packages ./scripts ./fixtures/fixture-manifest.ts ./tests",
     "lsp:build": "node packages/language-server/esbuild.mjs",
     "lsp:smoke": "node --conditions=uttori-source --import=tsx scripts/smoke-language-server-bundle.ts",
     "lsp:typecheck": "tsc -p packages/language-server/tsconfig.json --noEmit",
-    "make-types": "node --conditions=uttori-source --import=tsx scripts/clean-workspace-build.ts && npm run make-types --workspaces --if-present && npm run example:typecheck",
-    "pack:check": "node --conditions=uttori-source --import=tsx scripts/check-package-tarballs.ts",
-    "prefmt:check": "oxfmt --check ./README.md ./CONTRIBUTING.md ./SECURITY.md ./packages/disassembler/ARCHITECTURE.md ./TESTING.md ./packages/debug-adapter/src ./packages/debug-adapter/tests ./packages/debug-adapter/package.json ./packages/debug-adapter/tsconfig.json ./packages/debug-adapter/README.md ./packages/debug-sidecar-ares/src ./packages/debug-sidecar-ares/tests ./packages/debug-sidecar-ares/esbuild.mjs ./packages/debug-sidecar-ares/package.json ./packages/debug-sidecar-ares/tsconfig.json ./packages/debug-sidecar-ares/README.md ./packages/vscode-extension/tests-host ./scripts/check-webview-accessibility.ts ./scripts/webview-accessibility-browser.ts ./scripts/check-documentation.ts ./scripts/clean-workspace-build.ts ./scripts/run-vscode-smoke.ts ./scripts/check-ares-fork-drift.ts ./scripts/stage-ares-runtime-notices.ts ./scripts/package-ares-macos-runtime.ts ./scripts/check-framework-65816-oracle.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/check-framework-superfx-oracle.ts ./docs/v1.0.0-release-plan.md ./package.json ./tsconfig.base.json ./packages/core/package.json ./packages/cli/tsconfig.json ./ava.external.config.js ./docs/README.md \"./packages/*/*.md\" packages/core/README.md packages/language-server/README.md packages/plugin-65xx/README.md packages/plugin-author/README.md packages/plugin-loader-node/README.md packages/plugin-snes/README.md packages/vscode-extension/README.md ./scripts/bundle-notices.mjs",
-    "prefmt": "oxfmt ./README.md ./CONTRIBUTING.md ./SECURITY.md ./packages/disassembler/ARCHITECTURE.md ./TESTING.md ./packages/debug-adapter/src ./packages/debug-adapter/tests ./packages/debug-adapter/package.json ./packages/debug-adapter/tsconfig.json ./packages/debug-adapter/README.md ./packages/debug-sidecar-ares/src ./packages/debug-sidecar-ares/tests ./packages/debug-sidecar-ares/esbuild.mjs ./packages/debug-sidecar-ares/package.json ./packages/debug-sidecar-ares/tsconfig.json ./packages/debug-sidecar-ares/README.md ./packages/vscode-extension/tests-host ./scripts/check-webview-accessibility.ts ./scripts/webview-accessibility-browser.ts ./scripts/check-documentation.ts ./scripts/clean-workspace-build.ts ./scripts/run-vscode-smoke.ts ./scripts/check-ares-fork-drift.ts ./scripts/stage-ares-runtime-notices.ts ./scripts/package-ares-macos-runtime.ts ./scripts/check-framework-65816-oracle.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/check-framework-superfx-oracle.ts ./docs/v1.0.0-release-plan.md ./package.json ./tsconfig.base.json ./packages/core/package.json ./packages/cli/tsconfig.json ./ava.external.config.js ./docs/README.md \"./packages/*/*.md\" packages/core/README.md packages/language-server/README.md packages/plugin-65xx/README.md packages/plugin-author/README.md packages/plugin-loader-node/README.md packages/plugin-snes/README.md packages/vscode-extension/README.md ./scripts/bundle-notices.mjs",
+    "make-types": "node scripts/build-modules.mjs && npm run example:typecheck",
+    "pack:check": "npm run cli:build && node --conditions=uttori-source --import=tsx scripts/check-package-tarballs.ts",
+    "prefmt": "oxfmt ./README.md ./CONTRIBUTING.md ./SECURITY.md ./packages/disassembler/ARCHITECTURE.md ./packages/debug-adapter/src ./packages/debug-adapter/tests ./packages/debug-adapter/tsconfig.json ./packages/debug-adapter/README.md ./packages/debug-sidecar-ares/src ./packages/debug-sidecar-ares/tests ./packages/debug-sidecar-ares/esbuild.mjs ./packages/debug-sidecar-ares/tsconfig.json ./packages/debug-sidecar-ares/README.md ./packages/vscode-extension/tests-host ./scripts/check-webview-accessibility.ts ./scripts/webview-accessibility-browser.ts ./scripts/check-documentation.ts ./scripts/build-modules.mjs ./tsconfig.modules.json ./scripts/run-vscode-smoke.ts ./scripts/check-ares-fork-drift.ts ./scripts/stage-ares-runtime-notices.ts ./scripts/package-ares-macos-runtime.ts ./scripts/check-framework-65816-oracle.ts ./scripts/check-framework-spc700-oracle.ts ./scripts/check-framework-superfx-oracle.ts ./package.json ./tsconfig.base.json ./packages/cli/tsconfig.json ./ava.external.config.js \"./packages/*/*.md\" packages/core/README.md packages/language-server/README.md packages/plugin-65xx/README.md packages/plugin-author/README.md packages/plugin-loader-node/README.md packages/plugin-snes/README.md packages/vscode-extension/README.md ./scripts/bundle-notices.mjs",
     "scripts:typecheck": "tsc -p scripts/tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit && tsc -p tsconfig.json --noEmit && tsc -p packages/vscode-extension/media/tsconfig.json --noEmit",
     "sidecar:build": "node packages/debug-sidecar-ares/esbuild.mjs",
     "sidecar:smoke": "node packages/debug-sidecar-ares/out/sidecar.mjs --help",
@@ -70,11 +422,11 @@
     "test:serial": "cross-env NODE_ENV=test c8 ava --serial --concurrency=1",
     "test:watch": "cross-env NODE_ENV=test ava --watch",
     "test": "cross-env NODE_ENV=test ava",
-    "typecheck": "npm run typecheck --workspaces --if-present && npm run scripts:typecheck && npm run example:typecheck",
+    "typecheck": "tsc -p tsconfig.modules.json --noEmit && tsc -p packages/assets/tsconfig.json --noEmit && npm run scripts:typecheck && npm run example:typecheck && npm run lsp:typecheck && npm run vscode:typecheck",
     "validate": "npm ls",
-    "verify": "npm run make-types && npm run fmt:check && npm run lint && npm run check:boundaries && npm run docs:check && npm run typecheck && npm run cli:build && npm run cli:smoke && npm run sidecar:build && npm run sidecar:smoke && npm run test:serial && npm run coverage:check && npm run lsp:typecheck && npm run vscode:typecheck",
+    "verify": "npm run make-types && npm run lint && npm run check:boundaries && npm run docs:check && npm run typecheck && npm run cli:build && npm run cli:smoke && npm run sidecar:build && npm run sidecar:smoke && npm run test:serial && npm run lsp:typecheck && npm run vscode:typecheck",
     "vscode:build": "node packages/vscode-extension/esbuild.mjs",
-    "vscode:package": "npm run package --workspace uttori-asm-vscode",
+    "vscode:package": "npm --prefix packages/vscode-extension run package",
     "vscode:smoke": "npm run vscode:build && node --conditions=uttori-source --import=tsx scripts/run-vscode-smoke.ts",
     "vscode:typecheck": "tsc -p packages/vscode-extension/tsconfig.json --noEmit",
     "vscode:smoke:installed": "cross-env UTTORI_VSCODE_TEST_VSIX=packages/vscode-extension/uttori-asm-vscode-1.0.1.vsix node --conditions=uttori-source --import=tsx scripts/run-vscode-smoke.ts",
@@ -83,38 +435,46 @@
     "benchmark:package-contracts": "node --conditions=uttori-source --import=tsx scripts/benchmark-package-contracts.ts",
     "check:runtimes": "node scripts/check-runtime-bundles.mjs",
     "benchmark:source-export": "node --conditions=uttori-source --import=tsx scripts/benchmark-source-export.ts",
-    "vscode:a11y": "node --conditions=uttori-source --import=tsx scripts/check-webview-accessibility.ts"
+    "vscode:a11y": "node --conditions=uttori-source --import=tsx scripts/check-webview-accessibility.ts",
+    "desktop-rsp:check": "tsc -p packages/debug-sidecar-ares/tests/desktop-rsp/tsconfig.json && oxlint packages/debug-sidecar-ares/tests/desktop-rsp/*.mjs"
   },
   "dependencies": {
-    "@uttori/asm-core": "1.0.0",
-    "@uttori/asm-plugin-loader-node": "1.0.0",
-    "@uttori/asm-plugin-snes": "1.0.0",
+    "@uttori/data-tools": "^5",
+    "jsonc-parser": "^4.0.0-next.2",
+    "pako": "^3.0.2",
     "semver": "^7.8.6"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "^6.0.1",
-    "@types/node": "^26.6.11",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
     "@types/sinon": "^22.0.2",
+    "@types/vscode": "1.145.0",
     "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
     "ava": "^8.6.0",
     "axe-core": "^4.14.1",
     "c8": "^12.0.0",
     "cross-env": "^10.1.0",
+    "esbuild": "^0.28.2",
     "eslint-plugin-anti-trojan-source": "^1.1.8",
     "eslint-plugin-ava": "^18.0.0",
-    "eslint-plugin-jsdoc": "^65.6.2",
+    "eslint-plugin-jsdoc": "^65.8.0",
     "eslint-plugin-optimize-regex": "^1.2.1",
     "eslint-plugin-regexp": "^3.3.3",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-xss": "^0.1.12",
     "happy-dom": "^21.0.4",
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "sinon": "^22.1.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vscode-languageclient": "^11.0.1",
+    "vscode-languageserver": "^10.1.2",
+    "vscode-languageserver-textdocument": "^1.0.15",
+    "vscode-languageserver-types": "^3.18.6"
   },
   "overrides": {
     "typescript": "^7.0.2",

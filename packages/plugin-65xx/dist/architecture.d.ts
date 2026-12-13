@@ -1,4 +1,4 @@
-import { type ArchitectureEncoderContext, type InstructionDescriptor } from "@uttori/asm-core";
+import { type ArchitectureEncoderContext, type InstructionDescriptor } from "#core";
 import type { CpuDefinition, InstructionForm } from "./instructions/schema.js";
 /**
  * Compatibility entry point for callers supplying word arrays.

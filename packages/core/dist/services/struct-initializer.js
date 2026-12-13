@@ -8,6 +8,7 @@ import { parseDirectiveExpression } from "../ir/directive-arguments.js";
  */
 export function splitInitializerList(text) {
     const entries = [];
+    // Store the expected closer so matching a nested pair needs only a pop and comparison.
     const stack = [];
     let quote = "";
     let start = 0;
@@ -19,26 +20,39 @@ export function splitInitializerList(text) {
             }
             continue;
         }
-        if (char === '"' || char === "'") {
-            quote = char;
-            continue;
-        }
-        if ("([{".includes(char)) {
-            stack.push(char);
-        }
-        else if (")]}".includes(char)) {
-            const expected = { ")": "(", "]": "[", "}": "{" }[char];
-            if (stack.pop() !== expected) {
-                throw new Error("Mismatched initializer delimiters.");
+        switch (char) {
+            case '"':
+            case "'":
+                quote = char;
+                break;
+            case "(":
+                stack.push(")");
+                break;
+            case "[":
+                stack.push("]");
+                break;
+            case "{":
+                stack.push("}");
+                break;
+            case ")":
+            case "]":
+            case "}":
+                if (stack.pop() !== char) {
+                    throw new Error("Mismatched initializer delimiters.");
+                }
+                break;
+            case ",": {
+                if (stack.length !== 0) {
+                    break;
+                }
+                const entry = text.slice(start, index).trim();
+                if (!entry) {
+                    throw new Error("Empty initializer item.");
+                }
+                entries.push(entry);
+                start = index + 1;
+                break;
             }
-        }
-        else if (char === "," && stack.length === 0) {
-            const entry = text.slice(start, index).trim();
-            if (!entry) {
-                throw new Error("Empty initializer item.");
-            }
-            entries.push(entry);
-            start = index + 1;
         }
     }
     if (quote || stack.length) {
@@ -88,8 +102,25 @@ export function structInitializerStart(text) {
 export function parseStructInitializer(text) {
     return new Map(parseStructInitializerEntries(text).map((field) => [field.name, field.value]));
 }
-/** Parse the same record grammar as emission while retaining exact editor locations. */
+/** Read a complete fixed initializer before publishing any reference locations. */
+export function scanStructInitializerFields(text) {
+    return readStructInitializerFields(text, (name, start, expressions) => ({
+        name,
+        start,
+        expressions,
+    }));
+}
+/** Parse fixed-layout values with emitter semantics and retain their source offsets. */
 export function parseStructInitializerEntries(text) {
+    return readStructInitializerFields(text, (name, start, expressions, array) => {
+        const value = array
+            ? expressions.map((expression) => parseInitializerValue(expression.text))
+            : parseInitializerValue(expressions[0].text);
+        return { name, value, start, expressions };
+    });
+}
+/** Share delimiter checks and physical offsets while letting each caller choose its field representation. */
+function readStructInitializerFields(text, field) {
     const trimmed = text.trim();
     if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
         throw new Error("dataStruct requires a named initializer: { field = value }.");
@@ -121,15 +152,10 @@ export function parseStructInitializerEntries(text) {
                 elementCursor = expressionStart + expression.length;
                 return { text: expression, start: expressionStart };
             });
-            fields.push({ name, value: values.map(parseInitializerValue), start, expressions });
+            fields.push(field(name, start, expressions, true));
         }
         else {
-            fields.push({
-                name,
-                value: parseInitializerValue(value),
-                start,
-                expressions: [{ text: value, start: valueStart }],
-            });
+            fields.push(field(name, start, [{ text: value, start: valueStart }], false));
         }
     }
     return fields;

@@ -1,4 +1,6 @@
-# @uttori/asm-assets
+# Asset conversion
+
+Internal module. For command-line use, see [uttori-asm](../cli/README.md).
 
 Portable asset conversion primitives. The package accepts supplied bytes and
 does not read a ROM, create files, run an assembler, or load SQLite. `./node` is the only
@@ -12,7 +14,7 @@ WAVE-to-BRR sample encoding reports an explicit lossy fidelity record.
 The [Secret of Mana plugin](plugins/secret-of-mana/README.md) demonstrates
 game-specific compression and graphics formats on top of these primitives. It includes
 the deterministic `som.lz` transform, `som.tile.actor3bpp`, reversible gridded
-`som.sprite.frames` atlases, `som.palette.bgr555` shared ROM palettes with 8×8 swatch
+`som.sprite.frames` atlases, `som.palette.bgr555` shared ROM palettes with 8x8 swatch
 previews, and the native-stream-preserving `som.boss.graphics` PNG
 format. The [frame-atlas guide](plugins/secret-of-mana/README.md#frame-aware-sprite-atlases)
 explains the sidecar map and the steps for a new sprite; other game
@@ -23,9 +25,9 @@ The SNES assembler now accepts these formats through `includeAsset(...)`. See th
 [source syntax and runnable assembly example](https://github.com/uttori/asm/blob/master/packages/plugin-snes/ASSET-INCLUSION.md).
 
 ```ts
-import { AssetRegistry, convertAsset } from "@uttori/asm-assets";
-import { jsonImporter } from "@uttori/asm-assets/data";
-import { snesNativeEncoders } from "@uttori/asm-assets/snes";
+import { AssetRegistry, convertAsset } from "#assets";
+import { jsonImporter } from "#assets/data";
+import { snesNativeEncoders } from "#assets/snes";
 
 const registry = new AssetRegistry().registerImporter(jsonImporter);
 for (const encoder of snesNativeEncoders) registry.registerEncoder(encoder);
@@ -52,9 +54,9 @@ identity is a separate ROM-edit policy.
 
 ## PNG conversion
 
-Register `pngImporter` and `withImageEncoders(snesNativeEncoders)` from the public
+Register `pngImporter` and `withImageEncoders(snesNativeEncoders)` from the module’s
 `./image` and `./snes` subpaths. The [runnable PNG example](examples/png-to-snes.ts)
-converts a colored 16×16 indexed fixture to named `tiles`, `palette`, `tilemap`, and `preview`
+converts a colored 16x16 indexed fixture to named `tiles`, `palette`, `tilemap`, and `preview`
 outputs using `snes.tile.4bpp`. The same path covers planar 1/2/3/4/8bpp and Mode 7
 tiles. The preview is raw row-major RGBA8 with dimensions in output metadata.
 Single-plane tiles store one byte per row with bit 7 at the left. For a partial physical
@@ -75,9 +77,9 @@ palette bank are errors. There is no quantization, rescaling, or automatic tile 
 Blocks currently require `blockSize: [2,2]`, a block traversal, row direction, and
 the `"tl-bl-br-tr"` or `"tl-tr-bl-br"` quadrant permutation. `tilemap` options set
 `layout`, `startTileIndex`, `paletteBank`, `priority`, and flips; flips are inverted in
-tile bytes to keep displayed pixels exact. A full BG map uses 32×32 screen blocks.
+tile bytes to keep displayed pixels exact. A full BG map uses 32x32 screen blocks.
 `encodeBgScreenMap` and `decodeBgScreenMap` handle maps with repeated tile references;
-`encodeMode7MapLayout` distinguishes a full 128×128 map from partial uploads.
+`encodeMode7MapLayout` distinguishes a full 128x128 map from partial uploads.
 
 The PNG importer uses `@uttori/data-tools` 5.0.0 `ImagePNG` for validated container
 parsing and bounded lazy pixel decoding. Supported input is
@@ -109,7 +111,7 @@ identity from matching colors or pixels:
   emit unfiltered, noninterlaced packed rows. Explicit `dimensions` changes require a
   complete replacement index plane. No-op edits preserve every byte.
 
-These helpers do not assume 8×8 tiles, 16-color banks, BGR555, native frame records,
+These helpers do not assume 8x8 tiles, 16-color banks, BGR555, native frame records,
 ROM addresses or a particular game. Indexed extraction/rendering is bounded to four
 megapixels per image, 65,536 placements and 64 Mi (67,108,864) processed placement pixels. PNG edits
 use the existing importer's bounds. PNG safe-to-copy ancillary chunks survive edits;
@@ -173,11 +175,11 @@ native owner reconciliation and measured previews. Aseprite structure conversion
 asynchronous browser compression streams; native algorithms remain synchronous.
 Saved-source host workflows are described in the [asset editing guide](../cli/ASSET_INTERCHANGE.md).
 
-`@uttori/asm-assets` contains registry contracts. `./snes`, `./data`, `./compression`,
+`#assets` contains registry contracts. `./snes`, `./data`, `./compression`,
 `./preview`, `./image`, and `./audio` are browser-safe. `./node` provides optional file
 reads and coordinated file replacement. `./image` exports the PNG importer, layout helpers, and normalized image models;
 `./audio` exports the WAVE importer, BRR PCM codec, WAVE preview writer, and audio model.
 Secret of Mana codecs stay on their own `./secret-of-mana/*` subpaths, such as
 `./secret-of-mana/lz`, `./secret-of-mana/som-frame-atlas`, `./secret-of-mana/som-room-assets`,
 and `./secret-of-mana/som-sprite-palettes`. The assembler plugin that registers them is
-`@uttori/asm-game-secret-of-mana`.
+`#game-secret-of-mana`.

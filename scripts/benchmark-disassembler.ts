@@ -11,7 +11,7 @@ import {
   ReplayDebugBackend,
   type DebugBackend,
   type DebugBackendEvent,
-} from "@uttori/asm-debug-adapter";
+} from "#debug-adapter";
 import {
   ANALYSIS_PROJECT_FORMAT,
   ANALYSIS_PROJECT_MANIFEST,
@@ -34,8 +34,8 @@ import {
   type AnalysisTargetSetRecord,
   type LoadedAnalysisProject,
   type RuntimeInstructionTraceArtifact,
-} from "@uttori/asm-disassembler";
-import { SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+} from "#disassembler";
+import { SNES_TARGET_ID } from "#plugin-snes";
 import {
   SNES_CPU_ADDRESS_SPACE,
   SNES_FILE_ADDRESS_SPACE,
@@ -47,8 +47,8 @@ import {
   createSnesAddressContext,
   exportSnes65816Source,
   importDizRaw,
-} from "@uttori/asm-plugin-snes/disassembler";
-import { snesRomAddressSpace } from "@uttori/asm-plugin-snes/target";
+} from "#plugin-snes/disassembler";
+import { snesRomAddressSpace } from "#plugin-snes/target";
 
 import { SECRET_OF_MANA_ANALYSIS_FIXTURE } from "../fixtures/fixture-manifest.js";
 import { aggregateOperationSamples, type OperationBenchmarkSample } from "./benchmark-report.js";
@@ -881,7 +881,7 @@ const prepareOperation = (
   fs.writeFileSync(
     path.join(sourceDirectory, "uttori-asm.config.json"),
     JSON.stringify({
-      plugins: [{ module: "@uttori/asm-plugin-snes", options: { checksumEnabled: false } }],
+      plugins: [{ module: "snes", options: { checksumEnabled: false } }],
       target: "snes.sfc",
       architecture: "snes.65816",
       entryPoints: ["main.asm"],
@@ -933,7 +933,9 @@ const runWorker = (fixture: Fixture, operation: OperationId): WorkerResult => {
     const after = process.memoryUsage();
     // Performance invariant: keep the result live until after `after`. Otherwise memory regressions
     // can disappear from the boundary measurement through early collection.
-    void value.retained;
+    if (value.retained === undefined) {
+      throw new Error("Benchmark operation must retain its result through the memory sample.");
+    }
     return {
       sample: {
         wallMs,

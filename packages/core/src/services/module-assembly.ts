@@ -3,6 +3,7 @@ import type { AssemblyStageName } from "../plugin/contracts.js";
 import type {
   AssemblyFixup,
   AssemblyModule,
+  AssemblyModuleLabel,
   AssemblyModuleRange,
   AssemblyModuleSymbol,
   AssemblySectionOptions,
@@ -28,6 +29,8 @@ export class ModuleAssembly {
   readonly fixups: AssemblyFixup[] = [];
   /** Source ranges mapped to section offsets for debug metadata. */
   readonly ranges: AssemblyModuleRange[] = [];
+  /** Section-relative label locations for the final debug map. */
+  readonly labels: AssemblyModuleLabel[] = [];
   /** Typed field metadata attached to emitted data. */
   readonly fields: import("../relocatable.js").AssemblyModuleField[] = [];
   /** Asset emission records linked to module output. */
@@ -66,6 +69,7 @@ export class ModuleAssembly {
     this.references.clear();
     this.fixups.length = 0;
     this.ranges.length = 0;
+    this.labels.length = 0;
     this.fields.length = 0;
     this.assets.length = 0;
     this.instructions.length = 0;
@@ -435,6 +439,7 @@ export class ModuleAssembly {
       symbols: [...this.symbols.values()],
       fixups: this.fixups,
       ranges: this.ranges,
+      ...(this.labels.length ? { labels: this.labels } : {}),
       fields: this.fields,
       assets: this.assets,
       instructions: this.instructions,

@@ -1,4 +1,4 @@
-import type { DebugSubscription } from "@uttori/asm-debug-adapter";
+import type { DebugSubscription } from "#debug-adapter";
 
 import { test } from "../../../tests/ava-helper.js";
 import { GdbRspClient, type GdbRspStop, type GdbRspTransport } from "../src/index.js";

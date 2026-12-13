@@ -8,7 +8,7 @@ import {
   loadAnalysisProjectViewSnapshot,
   openAnalysisProjectStore,
   RUNTIME_INSTRUCTION_TRACE_FORMAT,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { analyzeNesProject, createNesAnalysisProject, loadNesRom } from "../src/nes/project.js";

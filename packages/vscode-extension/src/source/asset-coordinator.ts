@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { AssetFileOperation, AssetOperation } from "@uttori/asm-workflows/asset-interchange";
-import { readAssetOperation } from "@uttori/asm-workflows/asset-interchange/operation-records";
-import { readAssetImportReview } from "@uttori/asm-workflows/asset-interchange/public-records";
-import type { AssetSourceOperation } from "@uttori/asm-workflows/asset-source";
 import { commands, env, ProgressLocation, Range, Uri, window, workspace } from "vscode";
+
+import { sourceContentHash } from "#disassembler/source-project";
+import type { AssetFileOperation, AssetOperation } from "#workflows/asset-interchange";
+import { readAssetOperation } from "#workflows/asset-interchange/operation-records";
+import { readAssetImportReview } from "#workflows/asset-interchange/public-records";
+import type { AssetSourceOperation } from "#workflows/asset-source";
 
 import { assertAssetEditorVersions, type AssetEditorVersion } from "./asset-drafts.js";
 import { changedBuildInputs, type SavedBuildInput } from "./build-inputs.js";

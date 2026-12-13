@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { Assembler } from "@uttori/asm-core";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 /** Full emitted-output comparison. Missing golden files represent fixtures with no emitted bytes. */
 interface FixtureResult {

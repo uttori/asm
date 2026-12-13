@@ -1,4 +1,4 @@
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 
 import {
   type AnalysisProjectShards,

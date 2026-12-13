@@ -1,4 +1,4 @@
-import type { CaptureFileMetadata, CaptureFileSummary, CaptureTransportV2 } from "@uttori/asm-capture";
+import type { CaptureFileMetadata, CaptureFileSummary, CaptureTransportV2 } from "#capture";
 /**
  * Context is enabled by default. The explicit false option is for trace-only
  * benchmarks and producers without the local context protocol.

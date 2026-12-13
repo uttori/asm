@@ -1,7 +1,7 @@
 import { getOperandCodec, getOperandFields, matchesFeatures, } from "./schema.js";
 import { variantFormsByCpuId } from "./variants.js";
 /**
- * 16×16 NMOS 6502 decode grid (row = high nibble, column = low nibble).
+ * 16x16 NMOS 6502 decode grid (row = high nibble, column = low nibble).
  * Each cell is `MNEMONIC:mode`. Undocumented opcodes stay in the table so
  * `65xx.6502x` can assemble them. `65xx.6502` filters to `legalOpcodes`.
  */

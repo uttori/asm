@@ -116,6 +116,37 @@ test("resource closure rejects recursive relative declarations and changing iden
   );
 });
 
+test("resource closure counts distinct keys across discovery waves", (t) => {
+  // Aliases of one file still count separately, while repeating a previously installed key does not.
+  const requests = Array.from({ length: 1025 }, (_, index) => ({
+    key: index === 0 ? "__proto__" : String(index),
+    path: "shared.bin",
+  }));
+  const resolve = (limit: number) =>
+    resolveAssetResourceSnapshot(
+      {
+        ...format,
+        resourceDependencies(_source, _options, resources) {
+          if (Object.hasOwn(resources, "512")) {
+            return [];
+          }
+          if (Object.hasOwn(resources, "__proto__")) {
+            // Bound the accumulated keys even when a JS callback drops most earlier declarations.
+            return [requests[0], ...requests.slice(512, limit)];
+          }
+          return requests.slice(0, 512);
+        },
+      },
+      source,
+      {},
+      { resolve: (name) => name, read: () => source.bytes, mediaType: assetSourceMediaType },
+    );
+  const snapshot = resolve(1024);
+  t.is(Object.keys(snapshot.paths).length, 1024);
+  t.true(Object.hasOwn(snapshot.paths, "__proto__"));
+  t.throws(() => resolve(1025), { message: /resource closure limit/ });
+});
+
 test("resource closure bounds dynamically expanding depth", (t) => {
   const host = {
     resolve: (name: string) => name,

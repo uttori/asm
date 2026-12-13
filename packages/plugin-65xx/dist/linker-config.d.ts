@@ -4,7 +4,7 @@
  * MEMORY / SEGMENTS / SYMBOLS support is shared by the flat NES assembler
  * and the portable link-recipe adapter. Parsing itself never places sections.
  */
-import { type AssemblyLinkRecipe } from "@uttori/asm-core";
+import { type AssemblyLinkRecipe } from "#core";
 /** One ld65 MEMORY area. */
 export type Ld65MemoryRegion = {
     /** MEMORY area name referenced by segment `load`/`run`. */

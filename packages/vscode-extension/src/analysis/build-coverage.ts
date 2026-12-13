@@ -5,7 +5,7 @@ import {
   isSourceBuildCoverage,
   parseSourceProject,
   type SourceBuildSummary,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { changedBuildInputs, type SavedBuildInput } from "../source/build-inputs.js";
 

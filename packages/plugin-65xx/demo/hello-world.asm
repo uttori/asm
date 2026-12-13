@@ -57,7 +57,7 @@ CopyFont:
   sta $2006                   ; Nametable 0 at PPU $2000.
   ldx #$00
   lda #$00
-  ldy #$04                    ; 4 × 256 = 1024: tiles plus attributes.
+  ldy #$04                    ; 4 x 256 = 1024: tiles plus attributes.
 
 ClearName:
   sta $2007

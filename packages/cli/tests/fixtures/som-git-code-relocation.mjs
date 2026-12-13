@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { openAnalysisProjectStore } from "@uttori/asm-disassembler";
-import { sourceContentHash, sourceGit } from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+import { openAnalysisProjectStore } from "#disassembler";
+import { sourceContentHash, sourceGit } from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 const application = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const clone = path.join(application, "experiments/secret-of-mana-git-workflow-full");
@@ -77,12 +77,6 @@ try {
   await sourceGit(clone, ["worktree", "add", "-b", branch, root, report.base]);
   added = true;
   fs.mkdirSync(path.join(root, ".uttori-local"), { recursive: true });
-  fs.mkdirSync(path.join(root, "node_modules"));
-  fs.symlinkSync(
-    path.join(application, "node_modules/@uttori"),
-    path.join(root, "node_modules/@uttori"),
-    "dir",
-  );
   fs.writeFileSync(
     path.join(root, ".uttori-local/project.json"),
     JSON.stringify({

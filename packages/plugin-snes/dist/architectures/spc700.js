@@ -1,4 +1,4 @@
-import { runTypedEncoderEntry, } from "@uttori/asm-core";
+import { runTypedEncoderEntry, } from "#core";
 import { spc700Catalog } from "../tooling/instruction-catalog.js";
 import { parseSpcOperands } from "./spc700-syntax.js";
 import { TypedSpc700 } from "./typed-spc700.js";

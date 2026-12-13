@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { artifactHash } from "@uttori/asm-core/linker";
+import { artifactHash } from "#core/linker";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { publishSourceBuild } from "../../src/source-project/build-publication.js";

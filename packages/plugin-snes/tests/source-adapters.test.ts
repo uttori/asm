@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
-import { Assembler, type AssemblyLinkRecipe, type AssemblyModule } from "@uttori/asm-core";
-import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import { Assembler, type AssemblyLinkRecipe, type AssemblyModule } from "#core";
+import { encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createSnesAssemblerEnvironment } from "../src/assembler.js";

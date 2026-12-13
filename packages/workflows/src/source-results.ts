@@ -9,7 +9,7 @@ import type {
   abortSourceGeneration,
   pruneSourcePins,
   pruneSourceScratch,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import type { SourceCaptureImportBatchResult } from "./source-capture-imports.js";
 import type { SourceResearchResult } from "./source-research.js";
@@ -69,7 +69,4 @@ export interface SourceResultMap {
   import: SourceCaptureResult | SourceCaptureImportBatchResult;
 }
 
-export {
-  SourceOperationError,
-  type SourceFailureCode,
-} from "@uttori/asm-disassembler/source-project";
+export { SourceOperationError, type SourceFailureCode } from "#disassembler/source-project";

@@ -6,8 +6,8 @@ import * as path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
-import { Assembler } from "@uttori/asm-core";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import { Assembler } from "#core";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
 
 import { EXTERNAL_FIXTURES } from "../fixtures/fixture-manifest.ts";
 import {

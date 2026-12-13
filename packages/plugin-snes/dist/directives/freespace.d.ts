@@ -1,4 +1,4 @@
-import type { PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { PluginSessionCapabilities } from "#core/plugin";
 import type { SnesSessionState } from "../session-state.js";
 /**
  * Allocates an Asar-style freespace block (`freecode` / `freespace` / `freedata`).

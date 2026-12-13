@@ -18,6 +18,13 @@ export interface AddressToLineFileEntry {
     /** SHA-256 hex digest of the registered snapshot. */
     readonly sha256: string;
 }
+/** Both bus addresses of a file-backed point whose bytes are relocated before use. */
+export interface SourceRelocation {
+    /** Address in the original image before copying the bytes to their destination. */
+    readonly loadAddress: number;
+    /** Address used to resolve symbols in the relocated code or data. */
+    readonly runAddress: number;
+}
 /** Half-open logical and output range owned by one source line. */
 export interface AddressToLineRange {
     /** Index into the fingerprinted file table. */
@@ -32,10 +39,33 @@ export interface AddressToLineRange {
     readonly start: number;
     /** Exclusive end of the half-open logical range. */
     readonly end: number;
+    /** First byte's load/run pair. Absolute maps index writes by load address, linked maps by run address. */
+    readonly relocation?: SourceRelocation;
     /** Half-open output range. Absent when the logical address is not file-backed. */
     readonly outputStart?: number;
     /** Exclusive end of the half-open output range when mapped. */
     readonly outputEnd?: number;
+}
+/** A label binds a point, including at the end of a section, without owning any bytes. */
+export interface LabelSourceInfo {
+    /** Index of the defining file in the assembly snapshot. */
+    readonly fileIdx: number;
+    /** One-based definition line. */
+    readonly line: number;
+    /** Qualified name, or the spelling of an anonymous label. */
+    readonly name: string;
+    /** Architecture active at the declaration, independent of the next instruction. */
+    readonly architecture: string;
+    /** Qualifies the logical address when targets have multiple processors. */
+    readonly addressSpace: string;
+    /** Logical address bound to the label, including any active base override. */
+    readonly address: number;
+    /** Present only when the label has a distinct file-backed load address. */
+    readonly relocation?: SourceRelocation;
+    /** Physical cursor at definition time, absent for unmapped locations. */
+    readonly outputOffset?: number;
+    /** Source references in the assembled program, excluding the declaration. */
+    readonly referenceCount: number;
 }
 /** One numeric operand evaluation performed by the encoder, before width truncation. */
 export interface ResolvedInstructionOperand {
@@ -157,6 +187,8 @@ export declare class AddressToLineMapping {
     addrToLineInfo: AddrToLineInfo[];
     /** Coalesced half-open logical and output ranges. */
     ranges: AddressToLineRange[];
+    /** Final label locations are separate from debugger byte ownership. */
+    labels: LabelSourceInfo[];
     /** Final encoder evaluations, collected without evaluating expressions a second time. */
     instructions: InstructionSourceInfo[];
     /** Successful final-pass asset emissions; binary files have no source lines. */
@@ -184,10 +216,11 @@ export declare class AddressToLineMapping {
      * @param line One-based source line.
      * @param architecture Architecture contribution id.
      * @param addressSpace Address-space contribution id.
-     * @param address Logical byte address.
+     * @param address Bus address used to write this byte.
      * @param outputOffset Physical output offset, or a negative value when unmapped.
+     * @param runAddress Runtime cursor under an active base override, otherwise the write address.
      */
-    includeByte(filename: string, line: number, architecture: string, addressSpace: string, address: number, outputOffset: number): void;
+    includeByte(filename: string, line: number, architecture: string, addressSpace: string, address: number, outputOffset: number, runAddress?: number): void;
     /**
      * Returns all source ranges containing a logical address.
      * @param addressSpace Address-space contribution id.

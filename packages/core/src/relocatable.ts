@@ -102,6 +102,16 @@ export interface AssemblySection extends Required<AssemblySectionOptions> {
   readonly bytes: Uint8Array;
 }
 
+/** Label points retain their section even when adjacent labels share the same offset. */
+export interface AssemblyModuleLabel extends SectionPosition {
+  /** Qualified binding used to match references to exported labels. */
+  readonly name: string;
+  /** Definition site retained even if no bytes follow in this section. */
+  readonly source: RelocatableSource;
+  /** References inside this module. The linker adds references from importing modules. */
+  readonly referenceCount: number;
+}
+
 /** Instruction/data/asset provenance is relocatable until the linker assigns final addresses. */
 export interface AssemblyModuleRange extends SectionPosition {
   /** Byte length of the attributed range. */
@@ -174,6 +184,8 @@ export interface AssemblyModule {
   readonly fixups: readonly AssemblyFixup[];
   /** Byte-range provenance records for instructions, data, assets, and reservations. */
   readonly ranges: readonly AssemblyModuleRange[];
+  /** Earlier objects omit label provenance. */
+  readonly labels?: readonly AssemblyModuleLabel[];
   /** Struct field attribution records parallel to emitted bytes. */
   readonly fields: readonly AssemblyModuleField[];
   /** Asset include records with input slice metadata. */

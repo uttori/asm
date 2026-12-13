@@ -6,7 +6,7 @@
  * @param maximum Inclusive upper bound.
  * @returns The validated integer.
  */
-export declare function integer(value: number, label: string, minimum: number, maximum: number): number;
+export declare function integer(value: unknown, label: string, minimum: number, maximum: number): number;
 /**
  * Validate a complete native byte stream, including its final partial unit.
  * @param bytes Input stream.

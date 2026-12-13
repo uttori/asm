@@ -356,5 +356,5 @@ export class DebugSidecarServer {
         return write;
     }
 }
-import { validateCaptureRequest } from "@uttori/asm-capture";
+import { validateCaptureRequest } from "#capture";
 //# sourceMappingURL=sidecar-server.js.map

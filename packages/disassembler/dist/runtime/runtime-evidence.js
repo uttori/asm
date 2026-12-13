@@ -1,4 +1,4 @@
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { canonicalEquals } from "#core/canonical-json";
 /** Initialize per-shard merge counters to zero. */
 const emptyCounts = () => ({
     analysis: 0,

@@ -1,11 +1,4 @@
 import {
-  assertSourceObjectId,
-  assertSourcePath,
-  readSourceBlobs,
-  sourceGit,
-  sourceRepository,
-} from "@uttori/asm-disassembler/source-project";
-import {
   EventEmitter,
   FileSystemError,
   FileType,
@@ -14,6 +7,14 @@ import {
   type FileStat,
   type FileSystemProvider,
 } from "vscode";
+
+import {
+  assertSourceObjectId,
+  assertSourcePath,
+  readSourceBlobs,
+  sourceGit,
+  sourceRepository,
+} from "#disassembler/source-project";
 
 /** Immutable Git blobs use a filesystem provider so native text and image diffs share one URI scheme. */
 export class SourceGitFiles implements FileSystemProvider {

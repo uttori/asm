@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createIndexedPng } from "@uttori/asm-assets/image";
-import { inspectFrameAtlas } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { spritePaletteColors } from "@uttori/asm-assets/secret-of-mana/som-sprite-palettes";
-import { spriteEditorBaselineResult } from "@uttori/asm-assets/sprite-editing";
+import { createIndexedPng } from "#assets/image";
+import { inspectFrameAtlas } from "#assets/secret-of-mana/som-frame-atlas";
+import { spritePaletteColors } from "#assets/secret-of-mana/som-sprite-palettes";
+import { spriteEditorBaselineResult } from "#assets/sprite-editing";
 import {
   sourceGit,
   acceptedSourceGeneration,
@@ -14,15 +14,15 @@ import {
   applySourceGeneration,
   finishSourceGeneration,
   abortSourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
-import { inspectSourceProject } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { inspectSourceProject } from "#game-secret-of-mana/source-host";
 
 import { deriveFramePlacements } from "../packages/assets/src/secret-of-mana/som-frame-composition.js";
 import {
   layoutStableFrameAtlas,
   renderStableFrameAtlas,
 } from "../packages/assets/src/secret-of-mana/som-frame-edit.js";
-import { test } from "./ava-helper.js";
+import { gitTest as test } from "./ava-helper.js";
 import {
   exportSpriteSession,
   planSpriteImport,

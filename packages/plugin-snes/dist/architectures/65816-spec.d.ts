@@ -1,4 +1,4 @@
-import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "@uttori/asm-core";
+import type { ArchitectureInstructionSpecification, InstructionDescriptor, InstructionFlow, InstructionStateEffect } from "#core";
 /** Processor flag consulted when an addressing mode depends on accumulator or index width. */
 export type Cpu65816WidthFlag = "m" | "x";
 /** One 65816 addressing mode entry in the shared opcode matrix. */

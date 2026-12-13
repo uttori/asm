@@ -1,4 +1,4 @@
-import type { DebugSubscription } from "@uttori/asm-debug-adapter";
+import type { DebugSubscription } from "#debug-adapter";
 
 /** Byte transport used by the GDB Remote Serial Protocol client. */
 export interface GdbRspTransport {

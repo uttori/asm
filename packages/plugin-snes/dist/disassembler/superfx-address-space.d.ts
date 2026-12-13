@@ -1,4 +1,4 @@
-import type { AddressSpaceDescriptor } from "@uttori/asm-disassembler";
+import type { AddressSpaceDescriptor } from "#disassembler";
 /** Project identity for addresses fetched by the SuperFX GSU. */
 export declare const SUPERFX_ROM_ADDRESS_SPACE = "snes.superfx.rom";
 /** Native-project descriptor for the banked 24-bit GSU ROM view. */

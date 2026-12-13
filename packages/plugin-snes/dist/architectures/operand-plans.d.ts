@@ -1,4 +1,4 @@
-import { type OperandScalar } from "@uttori/asm-core";
+import { type OperandScalar } from "#core";
 /** Syntax-time policy for width inference. No instruction execution interprets source spelling. */
 export interface ExpansionPlan {
     /** Primary expression scalar whose span anchors diagnostics and evaluation. */
@@ -39,5 +39,5 @@ export declare function expansionPlan(input: string, start: number): ExpansionPl
  * Share immutable syntax for repeated instruction text within one plugin environment.
  * The bounded cache owns no symbols, values or source-file coordinates; all spans are operand-local.
  */
-export declare function cachedOperandGrammar<T extends import("@uttori/asm-core").ParsedInstructionOperands>(parse: (mnemonic: string, text: string) => T): (mnemonic: string, text: string) => T;
+export declare function cachedOperandGrammar<T extends import("#core").ParsedInstructionOperands>(parse: (mnemonic: string, text: string) => T): (mnemonic: string, text: string) => T;
 //# sourceMappingURL=operand-plans.d.ts.map

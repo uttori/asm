@@ -1,8 +1,8 @@
-import { Assembler as CoreAssembler } from "@uttori/asm-core";
-import type { AssemblyFileProvider } from "@uttori/asm-core";
-import type { WorkspaceIndexOptions } from "@uttori/asm-core/tooling";
-import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
-import { createSpcRuntime, snesSessionStateKey } from "@uttori/asm-plugin-snes/target";
+import { Assembler as CoreAssembler } from "#core";
+import type { AssemblyFileProvider, AssemblerOptions } from "#core";
+import type { WorkspaceIndexOptions } from "#core/tooling";
+import { createSnesAssemblerEnvironment, SNES_TARGET_ID } from "#plugin-snes";
+import { createSpcRuntime, snesSessionStateKey } from "#plugin-snes/target";
 
 import { Typed65816 as Arch65816 } from "../packages/plugin-snes/src/architectures/typed-65816.js";
 import { TypedSpc700 as ArchSPC700 } from "../packages/plugin-snes/src/architectures/typed-spc700.js";
@@ -16,7 +16,7 @@ export const snesTestAssemblerOptions = {
 
 export type TestAssemblerOptions = {
   fileProvider?: AssemblyFileProvider;
-  collectSourceMetadata?: boolean;
+  collectSourceMetadata?: AssemblerOptions["collectSourceMetadata"];
 };
 
 /** Test-only facade that keeps byte-parity tests concise while activating SNES explicitly. */

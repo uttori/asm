@@ -11,6 +11,8 @@ export class ModuleAssembly {
     fixups = [];
     /** Source ranges mapped to section offsets for debug metadata. */
     ranges = [];
+    /** Section-relative label locations for the final debug map. */
+    labels = [];
     /** Typed field metadata attached to emitted data. */
     fields = [];
     /** Asset emission records linked to module output. */
@@ -46,6 +48,7 @@ export class ModuleAssembly {
         this.references.clear();
         this.fixups.length = 0;
         this.ranges.length = 0;
+        this.labels.length = 0;
         this.fields.length = 0;
         this.assets.length = 0;
         this.instructions.length = 0;
@@ -362,6 +365,7 @@ export class ModuleAssembly {
             symbols: [...this.symbols.values()],
             fixups: this.fixups,
             ranges: this.ranges,
+            ...(this.labels.length ? { labels: this.labels } : {}),
             fields: this.fields,
             assets: this.assets,
             instructions: this.instructions,

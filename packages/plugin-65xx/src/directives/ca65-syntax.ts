@@ -14,7 +14,7 @@ import {
   type DirectiveFactoryContext,
   type DirectiveSyntaxContribution,
   type SyntaxParseInput,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 import {
   ca65CpuNames,

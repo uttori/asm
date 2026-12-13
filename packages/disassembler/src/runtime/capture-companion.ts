@@ -1,8 +1,8 @@
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { verifyCaptureContext, type CaptureRecovery } from "@uttori/asm-capture";
-import { canonicalEquals } from "@uttori/asm-core/canonical-json";
+import { verifyCaptureContext, type CaptureRecovery } from "#capture";
+import { canonicalEquals } from "#core/canonical-json";
 
 /** Narrow JSON.parse output to a plain object record. */
 function isRecord(value: unknown): value is Record<string, unknown> {

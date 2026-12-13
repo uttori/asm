@@ -1,7 +1,4 @@
-import {
-  DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS,
-  matchesResearchMapping,
-} from "@uttori/asm-disassembler";
+import { DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS, matchesResearchMapping } from "#disassembler";
 import type {
   AnalysisProjectShards,
   AnalysisRecord,
@@ -12,10 +9,14 @@ import type {
   StaticAnalysisLimits,
   AnalysisTargetOverrideRecord,
   AnalysisTargetSetRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { Spc700AramImage, SPC700_ARAM_ADDRESS_SPACE } from "./spc700-address-space.js";
 import { analyzeSpc700Aram } from "./spc700-analysis.js";
+
+/** The last byte of an upload is at end minus one. Adjacent uploads can start at end. */
+const covers = (region: ProjectRegion, address: number) =>
+  region.start <= address && address < region.end;
 
 /** Project regions opt into static upload analysis with an ARAM interval, a physical ROM start and a payload SHA-256. */
 export function analyzeSpc700Uploads(
@@ -46,10 +47,14 @@ export function analyzeSpc700Uploads(
       );
     }
     const id = fileOffset + ":" + upload.start;
-    if (owners.has(id)) throw new Error(`Duplicate SPC700 upload at ${id}.`);
+    if (owners.has(id)) {
+      throw new Error(`Duplicate SPC700 upload at ${id}.`);
+    }
     owners.add(id);
     const bytes = rom.read(fileOffset, upload.end - upload.start);
-    if (!bytes) throw new Error(`SPC700 upload '${upload.id}' exceeds its original ROM.`);
+    if (!bytes) {
+      throw new Error(`SPC700 upload '${upload.id}' exceeds its original ROM.`);
+    }
     const image = new Spc700AramImage(bytes, upload.start);
     if (image.contentSha256 !== upload.attributes?.sha256) {
       throw new Error(`SPC700 upload '${upload.id}' does not match its payload SHA-256.`);
@@ -57,16 +62,18 @@ export function analyzeSpc700Uploads(
 
     // ARAM can be reused by different uploads. A physical qualifier selects the right incarnation;
     // an unqualified seed is usable only where a single uploaded image owns that address.
-    const covers = (region: ProjectRegion, address: number) =>
-      region.start <= address && address < region.end;
     const accepts = (space: string, address: number, mapping?: ProjectRegion["mapping"]) => {
-      if (space !== SPC700_ARAM_ADDRESS_SPACE || !covers(upload, address)) return false;
+      if (space !== SPC700_ARAM_ADDRESS_SPACE || !covers(upload, address)) {
+        return false;
+      }
       const matches = (region: ProjectRegion) =>
         matchesResearchMapping(mapping, {
           fileOffset: region.mapping!.fileOffset! + address - region.start,
           state: region.mapping?.state,
         });
-      if (!matches(upload)) return false;
+      if (!matches(upload)) {
+        return false;
+      }
       if (uploads.some((other) => other !== upload && covers(other, address) && matches(other))) {
         throw new Error(
           `Ambiguous SPC700 upload at ARAM $${address.toString(16)}. Qualify the research location.`,
@@ -79,12 +86,17 @@ export function analyzeSpc700Uploads(
         row.addressSpace !== SPC700_ARAM_ADDRESS_SPACE ||
         row.end <= upload.start ||
         row.start >= upload.end
-      )
+      ) {
         return [];
+      }
       const start = Math.max(upload.start, row.start);
       const mapping = { ...row.mapping };
-      if (mapping.fileOffset !== undefined) mapping.fileOffset += start - row.start;
-      if (!accepts(row.addressSpace, start, mapping)) return [];
+      if (mapping.fileOffset !== undefined) {
+        mapping.fileOffset += start - row.start;
+      }
+      if (!accepts(row.addressSpace, start, mapping)) {
+        return [];
+      }
       // Clipping data across an image boundary must not introduce an entry point on the first surviving byte.
       return [
         {
@@ -105,10 +117,11 @@ export function analyzeSpc700Uploads(
           row.kind === "target-set" && row.addressSpace === SPC700_ARAM_ADDRESS_SPACE,
       )
       .flatMap((row) => {
-        if (row.mapping?.fileOffset !== undefined)
+        if (row.mapping?.fileOffset !== undefined) {
           throw new Error(
             "SPC700 target sets require an upload state selector for multiple targets.",
           );
+        }
         const targets = row.targets.filter((address) =>
           accepts(row.addressSpace, address, row.mapping),
         );
@@ -158,9 +171,13 @@ export function analyzeSpc700Uploads(
             bytes.subarray(row.fileOffset - fileOffset, row.fileOffset - fileOffset + row.size),
           ),
         });
-      } else records.push(row);
+      } else {
+        records.push(row);
+      }
     }
-    for (const item of result.evidenceRecords) evidence.set(item.id, item);
+    for (const item of result.evidenceRecords) {
+      evidence.set(item.id, item);
+    }
     processedWorkItems += result.processedWorkItems;
     for (const reason of result.incompleteReasons) {
       incompleteReasons.push(reason.kind === "work-limit" ? exhausted(reason.address) : reason);

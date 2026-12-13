@@ -5,7 +5,7 @@ import {
   type ResearchMapping,
   type StaticAnalysisSeed,
   type StaticTargetOverride,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import type { NesAnalysisState } from "./analysis.js";
 import type { NesCartridge } from "./cartridge.js";

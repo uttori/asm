@@ -1,4 +1,4 @@
-import type { AssetInput } from "@uttori/asm-assets";
+import type { AssetInput } from "#assets";
 /** Pack the selected table and retain its logical samples for plotting independently of storage padding. */
 export declare function convertSomWave(source: AssetInput, options: Readonly<Record<string, unknown>>): {
     primaryOutput: string;

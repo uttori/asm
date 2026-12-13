@@ -49,7 +49,7 @@ export function isRawQuotedCharacter(text: string, start: number): boolean {
   while (text[after] === " " || text[after] === "\t") {
     after++;
   }
-  const next = text[after];
+  const next = text.at(after);
   return (
     next === "=" || (payload === delimiter && (next === undefined || next === "," || next === ";"))
   );

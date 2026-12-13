@@ -1,8 +1,5 @@
-import { RomImage } from "@uttori/asm-disassembler";
-import type {
-  SourceRepository,
-  verifySourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
+import { RomImage } from "#disassembler";
+import type { SourceRepository, verifySourceGeneration } from "#disassembler/source-project";
 
 import { readGenerationBlobs } from "./source-generation-blobs.js";
 
@@ -43,7 +40,7 @@ export async function readSnesGenerationRom(
     throw new Error("The accepted generation has no immutable SNES source blocks.");
   }
   // The raw block inventory includes every original byte, even where native source emits it instead.
-  const files = [...blocks].sort((left, right) => left.path.localeCompare(right.path));
+  const files = blocks.toSorted((left, right) => left.path.localeCompare(right.path));
   const blockSize = 0x1000;
   for (const [index, file] of files.entries()) {
     const expectedName = `${raw}${(index * blockSize).toString(16).padStart(6, "0")}.bin`;
@@ -53,7 +50,9 @@ export async function readSnesGenerationRom(
       );
     }
   }
-  if (copier) {files.unshift(copier);}
+  if (copier) {
+    files.unshift(copier);
+  }
   const blobs = await readGenerationBlobs(
     repository,
     files.map((file) => file.blob),

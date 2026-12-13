@@ -6,14 +6,15 @@
 
 import { pathToFileURL } from "node:url";
 
-import type { AssemblyDiagnostic, AssemblyDiagnosticSeverity } from "@uttori/asm-core";
+import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver";
+
+import type { AssemblyDiagnostic, AssemblyDiagnosticSeverity } from "#core";
 import {
   sourceOriginLocations,
   sourceOccurrenceRange,
   type SourceOccurrence,
   type WorkspaceIndex,
-} from "@uttori/asm-core/tooling";
-import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver";
+} from "#core/tooling";
 
 import { locationRange } from "../core.js";
 import { toRange, lineFallbackRange } from "./spans.js";

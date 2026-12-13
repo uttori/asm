@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 
-import type { IndexedImage } from "@uttori/asm-assets/image";
-import { validateFrameLayout } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
+import type { IndexedImage } from "#assets/image";
+import { validateFrameLayout } from "#assets/secret-of-mana/som-frame-atlas";
 
 /** Canonical pixel rectangle consumed by a native tile recipe; other atlas pixels are presentation. */
 export interface PngEditRegion {

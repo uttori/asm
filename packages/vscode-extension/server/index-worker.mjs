@@ -3018,7 +3018,7 @@ import { parentPort } from "node:worker_threads";
 
 // packages/assets/src/validation.ts
 function integer(value, label, minimum, maximum) {
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < minimum || value > maximum) {
     throw new RangeError(`${label} must be an integer in ${minimum}..${maximum}.`);
   }
   return value;
@@ -3136,8 +3136,8 @@ function convertAsset(registry4, request) {
   };
 }
 
-// node_modules/@uttori/data-tools/node_modules/pako/dist/pako.mjs
-var Z_FIXED = 4;
+// node_modules/pako/dist/pako.mjs
+var Z_FIXED$1 = 4;
 var Z_BINARY = 0;
 var Z_TEXT = 1;
 var Z_UNKNOWN = 2;
@@ -3713,10 +3713,10 @@ var _tr_flush_block = (s, buf, stored_len, last) => {
     max_blindex = build_bl_tree(s);
     opt_lenb = s.opt_len + 3 + 7 >>> 3;
     static_lenb = s.static_len + 3 + 7 >>> 3;
-    if (static_lenb <= opt_lenb || s.strategy === Z_FIXED) opt_lenb = static_lenb;
+    if (static_lenb <= opt_lenb || s.strategy === Z_FIXED$1) opt_lenb = static_lenb;
   } else opt_lenb = static_lenb = stored_len + 5;
   if (stored_len + 4 <= opt_lenb && buf !== -1) _tr_stored_block(s, buf, stored_len, last);
-  else if (s.strategy === Z_FIXED || static_lenb === opt_lenb) {
+  else if (s.strategy === Z_FIXED$1 || static_lenb === opt_lenb) {
     send_bits(s, (STATIC_TREES << 1) + (last ? 1 : 0), 3);
     compress_block(s, static_ltree, static_dtree);
   } else {
@@ -3755,20 +3755,33 @@ var adler32 = (adler, buf, len, pos) => {
   return s1 | s2 << 16 | 0;
 };
 var makeTable = () => {
-  let c, table = [];
-  for (var n = 0; n < 256; n++) {
+  const table = new Uint32Array(256 * 8);
+  let c;
+  for (let n = 0; n < 256; n++) {
     c = n;
-    for (var k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
     table[n] = c;
+  }
+  for (let n = 0; n < 256; n++) {
+    c = table[n];
+    for (let k = 256; k < 256 * 8; k += 256) {
+      c = table[c & 255] ^ c >>> 8;
+      table[k + n] = c;
+    }
   }
   return table;
 };
-var crcTable = new Uint32Array(makeTable());
+var crcTable = makeTable();
 var crc32 = (crc, buf, len, pos) => {
   const t = crcTable;
   const end = pos + len;
+  let i = pos;
   crc ^= -1;
-  for (let i = pos; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
+  for (const end8 = end - 7; i < end8; i += 8) {
+    crc ^= buf[i] | buf[i + 1] << 8 | buf[i + 2] << 16 | buf[i + 3] << 24;
+    crc = t[1792 + (crc & 255)] ^ t[1536 + (crc >>> 8 & 255)] ^ t[1280 + (crc >>> 16 & 255)] ^ t[1024 + (crc >>> 24)] ^ t[768 + buf[i + 4]] ^ t[512 + buf[i + 5]] ^ t[256 + buf[i + 6]] ^ t[buf[i + 7]];
+  }
+  for (; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
   return crc ^ -1;
 };
 var messages_default = {
@@ -5556,7 +5569,10 @@ var inflate$1 = (strm, flush) => {
         copy = 0;
         do {
           len = input2[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.name += String.fromCharCode(len);
+          if (state.head && len && state.length < 65536) {
+            state.head.name += String.fromCharCode(len);
+            state.length++;
+          }
         } while (len && copy < have);
         if (state.flags & 512 && state.wrap & 4) state.check = crc32(state.check, input2, copy, next);
         have -= copy;
@@ -5571,7 +5587,10 @@ var inflate$1 = (strm, flush) => {
         copy = 0;
         do {
           len = input2[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.comment += String.fromCharCode(len);
+          if (state.head && len && state.length < 65536) {
+            state.head.comment += String.fromCharCode(len);
+            state.length++;
+          }
         } while (len && copy < have);
         if (state.flags & 512 && state.wrap & 4) state.check = crc32(state.check, input2, copy, next);
         have -= copy;
@@ -13455,7 +13474,7 @@ var readLayout = (raw) => {
     throw new Error("Invalid withinBlock permutation.");
   }
   if (withinBlock.length !== 4 || new Set(withinBlock).size !== 4 || withinBlock.some((index) => index < 0)) {
-    throw new Error("withinBlock must contain each 2\xD72 quadrant once.");
+    throw new Error("withinBlock must contain each 2x2 quadrant once.");
   }
   if (Object.keys(raw).some(
     (key) => !["tileOrder", "blockSize", "blockOrder", "blockRows", "withinBlock"].includes(key)
@@ -13689,7 +13708,7 @@ function tileCoordinates(width2, height2, layout2) {
     }
   } else {
     if (width2 % 2 || height2 % 2) {
-      throw new Error("2\xD72 block layout requires complete tile blocks.");
+      throw new Error("2x2 block layout requires complete tile blocks.");
     }
     const blockY = Array.from({ length: height2 / 2 }, (_, index) => index);
     if (layout2.blockRows === "bottom-to-top") {
@@ -13720,7 +13739,7 @@ function mapOrder(width2, height2, layout2) {
     return Array.from({ length: width2 * height2 }, (_, index) => index);
   }
   if (![32, 64].includes(width2) || ![32, 64].includes(height2)) {
-    throw new Error("BG screen-block tilemap requires 32\xD732, 64\xD732, 32\xD764, or 64\xD764 cells.");
+    throw new Error("BG screen-block tilemap requires 32x32, 64x32, 32x64, or 64x64 cells.");
   }
   const order = [];
   for (let by = 0; by < height2; by += 32) {
@@ -13782,7 +13801,7 @@ function imageModel(document2) {
 function encodeImage(document2, rawOptions, resources, format) {
   const image = imageModel(document2);
   if (image.width % 8 !== 0 || image.height % 8 !== 0) {
-    throw new Error(`Image ${image.width}\xD7${image.height} requires dimensions divisible by 8.`);
+    throw new Error(`Image ${image.width}x${image.height} requires dimensions divisible by 8.`);
   }
   const mode7 = format === "snes.tile.mode7";
   const depth = mode7 ? 8 : Number(format.slice("snes.tile.".length, -3));
@@ -13871,7 +13890,7 @@ function encodeImage(document2, rawOptions, resources, format) {
   }
   if (mode7 && options.tilemap.layout === "screen-blocks") {
     throw new Error(
-      "Mode 7 maps use row-major storage; full 128\xD7128 maps are a separate contract."
+      "Mode 7 maps use row-major storage; full 128x128 maps are a separate contract."
     );
   }
   const mapIndexes = mapOrder(widthTiles, heightTiles, options.tilemap.layout);
@@ -14777,7 +14796,10 @@ function compressSomLzWithTokens(source, plan2) {
   invariant(mode3 < DISTANCE_MASKS.length, "Invalid LZ token plan mode.");
   const mask = DISTANCE_MASKS[mode3];
   const size = plan2[2] << 8 | plan2[3];
-  invariant(source.length === size, "Edited LZ data must fit its original decoded allocation exactly.");
+  invariant(
+    source.length === size,
+    "Edited LZ data must fit its original decoded allocation exactly."
+  );
   let matches = true;
   const output = new Uint8Array(plan2.length + size);
   output.set(plan2.subarray(0, LZ_HEADER_BYTES));
@@ -14989,11 +15011,11 @@ function decodeBossStream(native, storage, size) {
     mode3 = decoded2.mode;
     unusedHeaderByte = decoded2.unusedHeaderByte;
   }
-  const expanded = expandBossGraphics(intermediate, size);
-  if (expanded.consumed !== intermediate.length) {
+  const expanded2 = expandBossGraphics(intermediate, size);
+  if (expanded2.consumed !== intermediate.length) {
     throw new Error("Boss mask stream has trailing bytes.");
   }
-  return { bytes: expanded.data, mode: mode3, unusedHeaderByte };
+  return { bytes: expanded2.data, mode: mode3, unusedHeaderByte };
 }
 function convertBossImage(source, options, resources = {}, normalized) {
   const { storage, byteLength, sizePolicy = "fixed", mode: mode3, unusedHeaderByte = 0 } = options;
@@ -15142,6 +15164,8 @@ var AddressToLineMapping = class {
   addrToLineInfo = [];
   /** Coalesced half-open logical and output ranges. */
   ranges = [];
+  /** Final label locations are separate from debugger byte ownership. */
+  labels = [];
   /** Final encoder evaluations, collected without evaluating expressions a second time. */
   instructions = [];
   /** Successful final-pass asset emissions; binary files have no source lines. */
@@ -15157,6 +15181,7 @@ var AddressToLineMapping = class {
     this.#fileIndexes.clear();
     this.addrToLineInfo = [];
     this.ranges = [];
+    this.labels = [];
     this.instructions = [];
     this.assets = [];
     this.structFields = [];
@@ -15167,9 +15192,8 @@ var AddressToLineMapping = class {
    * @param bytes Build snapshot.
    */
   registerDependencySnapshot(filename, bytes) {
-    const index = this.getFileIndex(filename);
-    const identity2 = sourceIdentity(filename, bytes);
-    this.fileList[index] = { name: filename, ...identity2 };
+    const entry = { name: filename, ...sourceIdentity(filename, bytes) };
+    this.fileList[this.#getFileIndex(filename, entry)] = entry;
   }
   /**
    * Adds a legacy point mapping. New debugger consumers should use ranges.
@@ -15187,14 +15211,17 @@ var AddressToLineMapping = class {
    * @param line One-based source line.
    * @param architecture Architecture contribution id.
    * @param addressSpace Address-space contribution id.
-   * @param address Logical byte address.
+   * @param address Bus address used to write this byte.
    * @param outputOffset Physical output offset, or a negative value when unmapped.
+   * @param runAddress Runtime cursor under an active base override, otherwise the write address.
    */
-  includeByte(filename, line, architecture, addressSpace, address3, outputOffset) {
+  includeByte(filename, line, architecture, addressSpace, address3, outputOffset, runAddress = address3) {
     const fileIdx = this.getFileIndex(filename);
     const mappedOutput = Number.isInteger(outputOffset) && outputOffset >= 0;
+    const runtime = mappedOutput ? runAddress : address3;
     const previous = this.ranges.at(-1);
-    if (previous && previous.fileIdx === fileIdx && previous.line === line && previous.architecture === architecture && previous.addressSpace === addressSpace && previous.end === address3 && (mappedOutput && previous.outputEnd === outputOffset || !mappedOutput && previous.outputStart === void 0)) {
+    if (previous && previous.fileIdx === fileIdx && previous.line === line && previous.architecture === architecture && previous.addressSpace === addressSpace && previous.end === address3 && // A base change can split an otherwise contiguous write on the same source line.
+    (previous.relocation?.runAddress ?? previous.start) + (previous.end - previous.start) === runtime && (mappedOutput && previous.outputEnd === outputOffset || !mappedOutput && previous.outputStart === void 0)) {
       previous.end = address3 + 1;
       if (mappedOutput) {
         previous.outputEnd = outputOffset + 1;
@@ -15208,6 +15235,7 @@ var AddressToLineMapping = class {
       addressSpace,
       start: address3,
       end: address3 + 1,
+      ...address3 !== runtime ? { relocation: { loadAddress: address3, runAddress: runtime } } : {},
       ...mappedOutput ? { outputStart: outputOffset, outputEnd: outputOffset + 1 } : {}
     });
   }
@@ -15250,11 +15278,15 @@ var AddressToLineMapping = class {
    * @returns Stable file-table index.
    */
   getFileIndex(filename) {
+    return this.#getFileIndex(filename);
+  }
+  /** Allocate a file index using an existing snapshot identity when one is available. */
+  #getFileIndex(filename, entry) {
     const cached = this.#fileIndexes.get(filename);
     if (cached !== void 0 && this.fileList[cached]?.name === filename) {
       return cached;
     }
-    const index = this.#findFileIndex(filename);
+    const index = this.#findFileIndex(filename, entry);
     this.#fileIndexes.set(filename, index);
     return index;
   }
@@ -15263,14 +15295,14 @@ var AddressToLineMapping = class {
    * @param filename Source path.
    * @returns Stable file-table index.
    */
-  #findFileIndex(filename) {
+  #findFileIndex(filename, entry) {
     const filenameCrc = CRC32.compute(new TextEncoder().encode(filename));
     for (let i = 0; i < this.filenameCrcs.length; i++) {
       if (this.filenameCrcs[i] === filenameCrc && this.fileList[i]?.name === filename) {
         return i;
       }
     }
-    this.fileList.push({ name: filename, ...sourceIdentity(filename) });
+    this.fileList.push(entry ?? { name: filename, ...sourceIdentity(filename) });
     this.filenameCrcs.push(filenameCrc);
     return this.fileList.length - 1;
   }
@@ -15328,14 +15360,10 @@ var ArchitectureRegistry = class {
 
 // packages/core/src/source-location.ts
 function createSourceSpan(start, end, line) {
-  return {
-    start,
-    end,
-    // Operand-local spans omit physical lines so cached syntax remains plain JSON data.
-    ...line === void 0 ? {} : { line },
-    columnStart: start,
-    columnEnd: end
-  };
+  if (line === void 0) {
+    return { start, end, columnStart: start, columnEnd: end };
+  }
+  return { start, end, line, columnStart: start, columnEnd: end };
 }
 function createLineSpan(text, line) {
   return createSourceSpan(0, text.length, line);
@@ -16138,7 +16166,7 @@ function findTopLevelRange(input2) {
       bracketDepth--;
       continue;
     }
-    if (depth === 0 && bracketDepth === 0 && input2.slice(i, i + 2) === "..") {
+    if (char === "." && input2[i + 1] === "." && depth === 0 && bracketDepth === 0) {
       if (i === 0) {
         continue;
       }
@@ -16680,12 +16708,14 @@ var ExpressionParser = class {
         return token.node;
       case "literal": {
         const numericValue = parseLiteralValue(token.value);
-        return {
-          type: "literal",
-          value: token.value,
-          ...Number.isFinite(numericValue) && { numericValue },
-          ...token.span && { span: token.span }
-        };
+        const literal = { type: "literal", value: token.value };
+        if (Number.isFinite(numericValue)) {
+          literal.numericValue = numericValue;
+        }
+        if (token.span) {
+          literal.span = token.span;
+        }
+        return literal;
       }
       case "string":
         return {
@@ -16871,24 +16901,39 @@ function splitInitializerList(text) {
       }
       continue;
     }
-    if (char === '"' || char === "'") {
-      quote = char;
-      continue;
-    }
-    if ("([{".includes(char)) {
-      stack.push(char);
-    } else if (")]}".includes(char)) {
-      const expected = { ")": "(", "]": "[", "}": "{" }[char];
-      if (stack.pop() !== expected) {
-        throw new Error("Mismatched initializer delimiters.");
+    switch (char) {
+      case '"':
+      case "'":
+        quote = char;
+        break;
+      case "(":
+        stack.push(")");
+        break;
+      case "[":
+        stack.push("]");
+        break;
+      case "{":
+        stack.push("}");
+        break;
+      case ")":
+      case "]":
+      case "}":
+        if (stack.pop() !== char) {
+          throw new Error("Mismatched initializer delimiters.");
+        }
+        break;
+      case ",": {
+        if (stack.length !== 0) {
+          break;
+        }
+        const entry = text.slice(start, index).trim();
+        if (!entry) {
+          throw new Error("Empty initializer item.");
+        }
+        entries3.push(entry);
+        start = index + 1;
+        break;
       }
-    } else if (char === "," && stack.length === 0) {
-      const entry = text.slice(start, index).trim();
-      if (!entry) {
-        throw new Error("Empty initializer item.");
-      }
-      entries3.push(entry);
-      start = index + 1;
     }
   }
   if (quote || stack.length) {
@@ -16925,7 +16970,20 @@ function structInitializerStart(text) {
   }
   throw new Error("dataStruct requires a brace-delimited initializer.");
 }
+function scanStructInitializerFields(text) {
+  return readStructInitializerFields(text, (name, start, expressions) => ({
+    name,
+    start,
+    expressions
+  }));
+}
 function parseStructInitializerEntries(text) {
+  return readStructInitializerFields(text, (name, start, expressions, array2) => {
+    const value = array2 ? expressions.map((expression2) => parseInitializerValue(expression2.text)) : parseInitializerValue(expressions[0].text);
+    return { name, value, start, expressions };
+  });
+}
+function readStructInitializerFields(text, field) {
   const trimmed = text.trim();
   if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
     throw new Error("dataStruct requires a named initializer: { field = value }.");
@@ -16957,14 +17015,9 @@ function parseStructInitializerEntries(text) {
         elementCursor = expressionStart + expression2.length;
         return { text: expression2, start: expressionStart };
       });
-      fields.push({ name, value: values.map(parseInitializerValue), start, expressions });
+      fields.push(field(name, start, expressions, true));
     } else {
-      fields.push({
-        name,
-        value: parseInitializerValue(value),
-        start,
-        expressions: [{ text: value, start: valueStart }]
-      });
+      fields.push(field(name, start, [{ text: value, start: valueStart }], false));
     }
   }
   return fields;
@@ -17045,7 +17098,7 @@ function isRawQuotedCharacter(text, start) {
   while (text[after] === " " || text[after] === "	") {
     after++;
   }
-  const next = text[after];
+  const next = text.at(after);
   return next === "=" || payload === delimiter && (next === void 0 || next === "," || next === ";");
 }
 function isStructuredCommandStart(text) {
@@ -17474,19 +17527,45 @@ function immutableSyntaxValue(value) {
   }
   return result;
 }
+function immutableSyntaxFromJson(json) {
+  const root = JSON.parse(json);
+  let nodes = 0;
+  const freeze2 = (value, depth) => {
+    checkSyntaxLimits(++nodes, depth);
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error("Plugin syntax payload must be plain JSON data.");
+    }
+    if (value === null || typeof value !== "object") {
+      return;
+    }
+    const children = Array.isArray(value) ? value : Object.values(value);
+    for (const child of children) {
+      freeze2(child, depth + 1);
+    }
+    Object.freeze(value);
+  };
+  freeze2(root, 0);
+  if (root !== null && typeof root === "object") {
+    immutableRoots.add(root);
+  }
+  return root;
+}
 function isImmutableSyntaxValue(value) {
   return value !== null && typeof value === "object" && immutableRoots.has(value);
+}
+function checkSyntaxLimits(nodes, depth) {
+  if (nodes > 1e6) {
+    throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
+  }
+  if (depth > 128) {
+    throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
+  }
 }
 function copySyntaxTree(value, immutable) {
   const ancestors = /* @__PURE__ */ new Set();
   let nodes = 0;
   const copy = (entry, depth) => {
-    if (++nodes > 1e6) {
-      throw new Error("Plugin syntax payload exceeds structural limits (1,000,000 values).");
-    }
-    if (depth > 128) {
-      throw new Error("Plugin syntax payload exceeds structural limits (128 nesting levels).");
-    }
+    checkSyntaxLimits(++nodes, depth);
     if (entry === null || typeof entry === "string" || typeof entry === "boolean") {
       return entry;
     }
@@ -17573,8 +17652,17 @@ function syntaxRecord(shape) {
     if (!syntaxObject(value)) {
       return false;
     }
-    const fields = value;
-    return Object.keys(fields).every((key) => Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, guard]) => guard(fields[key]));
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(shape, key)) {
+        return false;
+      }
+    }
+    for (const [key, guard] of Object.entries(shape)) {
+      if (!guard(value[key])) {
+        return false;
+      }
+    }
+    return true;
   };
 }
 function syntaxUnion(...guards) {
@@ -17707,7 +17795,7 @@ function immutableSyntaxCodec(version, parse2, guard) {
   return {
     version,
     parse(input2) {
-      return immutableSyntaxValue(JSON.parse(JSON.stringify(parse2(input2))));
+      return immutableSyntaxFromJson(JSON.stringify(parse2(input2)));
     },
     validate: guard,
     read(payload) {
@@ -18593,7 +18681,7 @@ function classifyCommand(command, words) {
   if (keyword === "undef") {
     return "defineCommand";
   }
-  if (keyword === "struct" || keyword === "endstruct" || keyword === "skip" || keyword === "datatype" || keyword === "enddatatype" || keyword === "datastruct" || keyword === "datastructs" || keyword === "enddatastructs" || /^\[[^\]]+]\s*=/.test(trimmed)) {
+  if (keyword === "struct" || keyword === "endstruct" || keyword === "datatype" || keyword === "enddatatype" || keyword === "datastruct" || keyword === "datastructs" || keyword === "enddatastructs" || /^\[[^\]]+]\s*=/.test(trimmed)) {
     return "structCommand";
   }
   if (keyword === "function") {
@@ -19160,9 +19248,10 @@ function clonePluginSyntax(value) {
     return copy;
   }
   if (value !== null && typeof value === "object") {
+    const fields = value;
     const copy = {};
-    for (const key of Object.keys(value)) {
-      const entry = Reflect.get(value, key);
+    for (const key of Object.keys(fields)) {
+      const entry = fields[key];
       if (key === "__proto__") {
         Object.defineProperty(copy, key, {
           value: clonePluginSyntax(entry),
@@ -19225,7 +19314,7 @@ var executePattern = (context, kind, { width: width2, expression: expression2 })
   }
 };
 var registerFillPadDirectives = (registry4, context) => {
-  const pattern = (kind, keywords) => {
+  const registerPattern = (kind, keywords) => {
     registry4.registerImmutableTyped(
       keywords,
       ({ words }) => parsePattern(words, kind),
@@ -19233,8 +19322,8 @@ var registerFillPadDirectives = (registry4, context) => {
       (payload) => executePattern(context, kind, payload)
     );
   };
-  pattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
-  pattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
+  registerPattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
+  registerPattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
   registry4.registerImmutableTyped(
     "fillwith",
     parseFillWith,
@@ -19245,7 +19334,7 @@ var registerFillPadDirectives = (registry4, context) => {
       ),
       length: syntaxExpression
     }),
-    ({ pattern: pattern2, length }) => {
+    ({ pattern, length }) => {
       const count = context.operandResolver.getnum(length);
       if (!Number.isSafeInteger(count) || count < 0 || count > 2 ** context.session.addressWidth) {
         if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) {
@@ -19255,7 +19344,7 @@ var registerFillPadDirectives = (registry4, context) => {
           "fillWith length must be a nonnegative byte count within the target address space."
         );
       }
-      const bytes = context.operandResolver.deps.shouldDeferExpressionEvaluation() ? [0] : resolveFillWithPattern(context, pattern2);
+      const bytes = context.operandResolver.deps.shouldDeferExpressionEvaluation() ? [0] : resolveFillWithPattern(context, pattern);
       if (!bytes.length) {
         throw new Error("fillWith requires a nonempty pattern.");
       }
@@ -20236,12 +20325,9 @@ var DirectiveRegistry = class {
   registerImmutableTyped(keywords, parse2, validate3, execute3) {
     const names = typeof keywords === "string" ? [keywords] : keywords;
     const codec = immutableSyntaxCodec("1", parse2, validate3);
-    this.registerSyntax(
-      names,
-      `core.directive.${names[0]}`,
-      codec,
-      (payload, command) => execute3(codec.read(payload), command)
-    );
+    this.registerSyntax(names, `core.directive.${names[0]}`, codec, (payload, command) => {
+      execute3(payload, command);
+    });
     for (const name of names) {
       this.syntaxHandlers.get(name).immutable = true;
     }
@@ -20860,6 +20946,61 @@ function stripWrappingQuotes(filename) {
   return filename;
 }
 
+// packages/core/src/ir/instruction-references.ts
+function instructionReferenceExpressions(syntax2, command) {
+  if (syntax2.operands.length === 0) {
+    return [];
+  }
+  const text = command.parsed.opcodeOperands?.operandText ?? "";
+  const physical = command.source.physical?.text ?? command.source.raw;
+  const mnemonic = command.source.tokenSpans.at(0);
+  const offset = mnemonic?.end ?? physical.indexOf(command.keyword) + command.keyword.length;
+  const at = physical.indexOf(text, offset);
+  const positions = at < 0 ? locateContinuedExpression(text, physical, offset) : void 0;
+  const result = [];
+  const add = (scalar3) => {
+    const semantic = scalar3.referenceExpression ?? scalar3.expression;
+    if (semantic.type === "literal" || semantic.type === "string" || semantic.type === "relativeReference") {
+      return;
+    }
+    const expression2 = clonePluginSyntax(semantic);
+    compactExpressionSpans(expression2, (span) => {
+      const start = scalar3.span.start + span.start;
+      const end = scalar3.span.start + span.end;
+      if (at >= 0) {
+        return createTextSpan(physical, at + start, at + end, command.source.line);
+      }
+      const first = positions?.[start];
+      const last = positions?.[end - 1];
+      if (first !== void 0 && last !== void 0) {
+        return createTextSpan(physical, first, last + 1, command.source.line);
+      }
+      return { start: span.start, end: span.end };
+    });
+    result.push(expression2);
+  };
+  visitInstructionScalars(syntax2, add);
+  return result;
+}
+function visitInstructionScalars(syntax2, add) {
+  for (const operand of syntax2.operands) {
+    if (operand.kind === "template") {
+      visitInstructionScalars(operand.structure, add);
+    }
+    if (operand.kind === "immediate") {
+      add(operand.value);
+    }
+    if (operand.kind === "memory") {
+      if (!("kind" in operand.address)) {
+        add(operand.address);
+      }
+      if (operand.bit) {
+        add(operand.bit.selector);
+      }
+    }
+  }
+}
+
 // packages/core/src/ir/link-expression.ts
 function linkInteger(value) {
   if (!Number.isSafeInteger(value)) {
@@ -21360,59 +21501,7 @@ function referencePath(node) {
   if (current.type !== "identifier") {
     return void 0;
   }
-  return { root: current.name, segments: segments.toReversed() };
-}
-
-// packages/core/src/ir/instruction-references.ts
-function instructionReferenceExpressions(syntax2, command) {
-  if (syntax2.operands.length === 0) {
-    return [];
-  }
-  const text = command.parsed.opcodeOperands?.operandText ?? "";
-  const physical = command.source.physical?.text ?? command.source.raw;
-  const mnemonic = command.source.tokenSpans.at(0);
-  const offset = mnemonic?.end ?? physical.indexOf(command.keyword) + command.keyword.length;
-  const at = physical.indexOf(text, offset);
-  const positions = at < 0 ? locateContinuedExpression(text, physical, offset) : void 0;
-  const result = [];
-  const add = (scalar3) => {
-    const semantic = scalar3.referenceExpression ?? scalar3.expression;
-    if (semantic.type === "literal" || semantic.type === "string" || semantic.type === "relativeReference") {
-      return;
-    }
-    const expression2 = clonePluginSyntax(semantic);
-    compactExpressionSpans(expression2, (span) => {
-      const start = scalar3.span.start + span.start;
-      const end = scalar3.span.start + span.end;
-      if (at >= 0) {
-        return createTextSpan(physical, at + start, at + end, command.source.line);
-      }
-      const first = positions?.[start];
-      const last = positions?.[end - 1];
-      if (first !== void 0 && last !== void 0) {
-        return createTextSpan(physical, first, last + 1, command.source.line);
-      }
-      return { start: span.start, end: span.end };
-    });
-    result.push(expression2);
-  };
-  const operands2 = syntax2.operands.flatMap(
-    (operand) => operand.kind === "template" ? operand.structure.operands : [operand]
-  );
-  for (const operand of operands2) {
-    if (operand.kind === "immediate") {
-      add(operand.value);
-    }
-    if (operand.kind === "memory") {
-      if (!("kind" in operand.address)) {
-        add(operand.address);
-      }
-      if (operand.bit) {
-        add(operand.bit.selector);
-      }
-    }
-  }
-  return result;
+  return { root: current.name, segments: segments.reverse() };
 }
 
 // packages/core/src/ir/reference-plan.ts
@@ -24173,13 +24262,13 @@ var PluginSessionStateStore = class {
    * @throws {PluginError} If the slot was not created for this session.
    */
   get(slot) {
-    if (!this.#values.has(slot.id)) {
+    const value = this.#values.get(slot.id);
+    if (value === void 0 && !this.#values.has(slot.id)) {
       throw new PluginError(`Session state slot '${slot.id}' is not active.`, {
         code: "PLUGIN_CONFIGURATION_INVALID",
         contributionId: slot.id
       });
     }
-    const value = this.#values.get(slot.id);
     return value;
   }
   /**
@@ -25445,35 +25534,39 @@ function resolveAssetResourceSnapshot(format, source, options, host) {
     ];
     let added = false;
     for (const request of requests) {
+      const key = request.key;
+      if (!isName(key)) {
+        throw new Error(`Asset format '${format.id}' returned invalid resource dependencies.`);
+      }
       let parent;
       if (request.relativeTo !== void 0) {
         parent = paths[request.relativeTo];
         if (!parent) {
-          throw new Error(`Resource '${request.key}' has an undiscovered relativeTo key.`);
+          throw new Error(`Resource '${key}' has an undiscovered relativeTo key.`);
         }
       }
       const resolved = host.resolve(request.path, parent);
       if (!resolved) {
-        throw new Error(`Resource '${request.key}' cannot find '${request.path}'.`);
+        throw new Error(`Resource '${key}' cannot find '${request.path}'.`);
       }
       for (let ancestor = request.relativeTo; ancestor; ancestor = parents.get(ancestor)) {
         if (paths[ancestor] === resolved) {
-          throw new Error(`Resource dependency cycle at '${request.key}'.`);
+          throw new Error(`Resource dependency cycle at '${key}'.`);
         }
       }
       const mediaType = request.mediaType ?? host.mediaType(resolved);
-      if (Object.hasOwn(paths, request.key)) {
-        if (paths[request.key] !== resolved || parents.get(request.key) !== request.relativeTo || resources[request.key].mediaType !== mediaType) {
-          throw new Error(`Conflicting resource identity '${request.key}'.`);
+      if (Object.hasOwn(paths, key)) {
+        if (paths[key] !== resolved || parents.get(key) !== request.relativeTo || resources[key].mediaType !== mediaType) {
+          throw new Error(`Conflicting resource identity '${key}'.`);
         }
         continue;
       }
-      if (Object.keys(paths).length >= 1024) {
+      if (parents.size >= 1024) {
         throw new Error(`Asset format '${format.id}' exceeds the resource closure limit.`);
       }
-      paths[request.key] = resolved;
-      parents.set(request.key, request.relativeTo);
-      resources[request.key] = { bytes: host.read(resolved), mediaType };
+      paths[key] = resolved;
+      parents.set(key, request.relativeTo);
+      resources[key] = { bytes: host.read(resolved), mediaType };
       added = true;
     }
     if (!added) {
@@ -25576,9 +25669,9 @@ var AssetAssemblyService = class _AssetAssemblyService {
         Object.entries(node.entries).map(([key, item]) => [key, this.#value(item)])
       );
     }
-    let expanded = node.expression;
-    if (expanded.type === "template" && expanded.form === "source") {
-      let fragment = sourceFragment(expanded.text, [
+    let expanded2 = node.expression;
+    if (expanded2.type === "template" && expanded2.form === "source") {
+      let fragment = sourceFragment(expanded2.text, [
         {
           file: this.session.currentFile,
           line: this.session.currentLine,
@@ -25596,12 +25689,12 @@ var AssetAssemblyService = class _AssetAssemblyService {
           throw new Error("includeAsset numeric define expansion is recursive.");
         }
       }
-      expanded = this.session.frontEndService.parseFragmentExpression(fragmentText(fragment));
+      expanded2 = this.session.frontEndService.parseFragmentExpression(fragmentText(fragment));
     }
-    if (!isConstantExpression(expanded)) {
+    if (!isConstantExpression(expanded2)) {
       throw new Error(`includeAsset numeric option '${node.text}' must be layout-independent.`);
     }
-    const value = this.session.mathCore.math(expanded);
+    const value = this.session.mathCore.math(expanded2);
     if (!Number.isFinite(value)) {
       throw new Error(`includeAsset numeric option '${node.text}' is not finite.`);
     }
@@ -26521,12 +26614,8 @@ var scalarValue = (text) => ({
   expression: parseDirectiveExpression(text)
 });
 function visitDataTypeExpressions(initializer, visitor) {
-  parseValue(
-    initializer.trimStart(),
-    0,
-    initializer.length - initializer.trimStart().length,
-    visitor
-  );
+  const literal = initializer.trimStart();
+  parseValue(literal, 0, initializer.length - literal.length, visitor);
 }
 function parseValue(text, depth = 0, start = 0, visitor) {
   if (depth > 64) {
@@ -26547,33 +26636,48 @@ function parseValue(text, depth = 0, start = 0, visitor) {
     if (!text.endsWith("]")) {
       throw new Error("Unclosed array initializer.");
     }
-    return items().map((item) => parseValue(item.text, depth + 1, item.offset, visitor));
+    const entries3 = items();
+    if (visitor) {
+      for (const item of entries3) {
+        parseValue(item.text, depth + 1, item.offset, visitor);
+      }
+      return;
+    }
+    return entries3.map((item) => parseValue(item.text, depth + 1));
   }
   if (!text.startsWith("{")) {
     const encodedText = parseEncodedTextExpression(text);
     if (encodedText) {
-      return { encodedText };
+      return visitor ? void 0 : { encodedText };
     }
-    visitor?.(text, start);
+    if (visitor) {
+      visitor(text, start);
+      return;
+    }
     return scalarValue(text);
   }
   if (!text.endsWith("}")) {
     throw new Error("Unclosed record initializer.");
   }
-  const record2 = /* @__PURE__ */ new Map();
+  const fields = visitor ? { names: /* @__PURE__ */ new Set(), visitor } : { names: /* @__PURE__ */ new Map(), visitor: void 0 };
   for (const item of items()) {
     const match = /^([A-Z_a-z]\w*)\s*=\s*(.+)$/s.exec(item.text);
     if (!match) {
       throw new Error(`Expected 'field = value' in initializer: ${item.text}`);
     }
     const [, name, value] = match;
-    if (record2.has(name)) {
+    if (fields.names.has(name)) {
       throw new Error(`Duplicate initializer field '${name}'.`);
     }
-    const valueOffset = item.offset + item.text.length - value.length;
-    record2.set(name, parseValue(value, depth + 1, valueOffset, visitor));
+    if (fields.visitor) {
+      const valueOffset = item.offset + item.text.length - value.length;
+      parseValue(value, depth + 1, valueOffset, fields.visitor);
+      fields.names.add(name);
+    } else {
+      fields.names.set(name, parseValue(value, depth + 1));
+    }
   }
-  return record2;
+  return fields.visitor ? void 0 : fields.names;
 }
 function byteRange({ width: width2, signed: signed2 }) {
   const upper = 2 ** (width2 * 8 - Number(signed2));
@@ -27403,6 +27507,7 @@ var DirectiveRuntimeService = class {
       } else if (estimateOnly) {
         estimatedItems++;
       } else {
+        this.host.countExpressionLabels?.(entry.expression);
         this.writeDataExpression(statement.width, entry.expression);
       }
     }
@@ -28191,16 +28296,16 @@ var MacroEngine = class {
     if (lineText.match(/^\s*[#?][\w+.-]+:/) || lineText.match(/^\s*[#?][\w+.-]+\s*=/)) {
       return line;
     }
-    let expanded = line;
-    expanded = replace(expanded, "deprecated", resolveDeprecatedBangAngle);
-    expanded = replace(expanded, "named", (match, paramName) => {
+    let expanded2 = line;
+    expanded2 = replace(expanded2, "deprecated", resolveDeprecatedBangAngle);
+    expanded2 = replace(expanded2, "named", (match, paramName) => {
       if (fixedArgs.has(paramName)) {
         return substituteParamValue(fixedArgs.get(paramName) ?? "");
       }
       return match;
     });
     if (this.host.syntaxProfile.macroParameterPrefix === "\\") {
-      expanded = replace(expanded, "backslash", (match, paramName) => {
+      expanded2 = replace(expanded2, "backslash", (match, paramName) => {
         if (fixedArgs.has(paramName)) {
           return substituteParamValue(fixedArgs.get(paramName) ?? "");
         }
@@ -28209,16 +28314,16 @@ var MacroEngine = class {
     }
     const currentCond = this.isMacroExpansionActive();
     if (!currentCond) {
-      return expanded;
+      return expanded2;
     }
-    expanded = replace(expanded, "variadic", (match, expr) => {
+    expanded2 = replace(expanded2, "variadic", (match, expr) => {
       if (this.isMacroExpansionLoopActive()) {
         return match;
       }
       return variadicValue(expr);
     });
-    expanded = replace(expanded, "count", () => variadicCount.toString());
-    return expanded;
+    expanded2 = replace(expanded2, "count", () => variadicCount.toString());
+    return expanded2;
   }
   /** One numeric/index contract for eager expansion and loop-time rebinding. */
   /** Return the selected index with its value so provenance never requires evaluating an index twice. */
@@ -28363,6 +28468,8 @@ var ModuleAssembly = class {
   fixups = [];
   /** Source ranges mapped to section offsets for debug metadata. */
   ranges = [];
+  /** Section-relative label locations for the final debug map. */
+  labels = [];
   /** Typed field metadata attached to emitted data. */
   fields = [];
   /** Asset emission records linked to module output. */
@@ -28391,6 +28498,7 @@ var ModuleAssembly = class {
     this.references.clear();
     this.fixups.length = 0;
     this.ranges.length = 0;
+    this.labels.length = 0;
     this.fields.length = 0;
     this.assets.length = 0;
     this.instructions.length = 0;
@@ -28688,6 +28796,7 @@ var ModuleAssembly = class {
       symbols: [...this.symbols.values()],
       fixups: this.fixups,
       ranges: this.ranges,
+      ...this.labels.length ? { labels: this.labels } : {},
       fields: this.fields,
       assets: this.assets,
       instructions: this.instructions,
@@ -29766,6 +29875,9 @@ var StructEngine = class {
   }
   /** Resolve a parsed path directly; index values are refreshed in the caller's active stage. */
   resolveStructPath(path10, evaluate) {
+    if (path10.segments.length === 0) {
+      return this.host.structs.get(path10.root)?.base;
+    }
     const names = [path10.root];
     let indexNode;
     let multipleIndexes = false;
@@ -30202,6 +30314,7 @@ var SymbolScopeService = class {
           throw new Error(`Error: Undefined backward label '${label}'.`);
         }
       }
+      this.host.recordLabelLocation?.(label.trim(), true);
       return targetAddress;
     }
     if (isPositive) {
@@ -30251,6 +30364,7 @@ var SymbolScopeService = class {
       if (!forwardLabels || forwardLabels.length === 0) {
         throw new Error("Error: Undefined unnamed label ':'.");
       }
+      this.host.recordLabelLocation?.(":", true);
       return targetAddress;
     }
     if (!relativeLabelBucket(this.host.forwardLabels, 0)) {
@@ -30573,6 +30687,9 @@ var SymbolScopeService = class {
       value: addr,
       containerName: this.symbolContainerName(fullLabel, isGlobal)
     });
+    if (value === void 0) {
+      this.host.recordLabelLocation?.(fullLabel);
+    }
     if (directScopeLabel) {
       this.storeLabel(directScopeLabel, {
         ...extent,
@@ -31221,6 +31338,8 @@ var Assembler = class _Assembler {
   #symbolReferenceKeys = /* @__PURE__ */ new Set();
   /** Pure occurrence plans replay against the current scope instead of caching resolved references. */
   referencePlanner = new ReferencePlanner();
+  /** A forward count becomes the mutable point in the final map once its declaration is reached. */
+  #labelReferences = /* @__PURE__ */ new Map();
   /** Static records need replay only when the same deduplication fields or analysis epoch change. */
   stableReferences = /* @__PURE__ */ new WeakMap();
   referenceEpoch = 0;
@@ -31230,6 +31349,15 @@ var Assembler = class _Assembler {
   includeEdges = [];
   /** Whether byte-to-source metadata is collected during emission. */
   collectSourceMetadata;
+  #debugMapOnly;
+  /** Honor the active metadata switch while allowing artifact builds to skip navigation records. */
+  get collectToolingSymbols() {
+    return this.collectSourceMetadata && !this.#debugMapOnly;
+  }
+  /** Build-only sessions walk source references just once, without retaining navigation records. */
+  get collectSourceReferences() {
+    return this.collectToolingSymbols || this.collectSourceMetadata && this.canEmitBytes;
+  }
   /** When false, `incsrc`/`include` record an edge but do not parse the included file. */
   followIncludes = true;
   activeStageExecutionState = null;
@@ -31514,7 +31642,7 @@ var Assembler = class _Assembler {
    * @param [options.assetTarget] Optional backing asset region for navigation.
    */
   recordSymbolDefinition(kind, name, options = {}) {
-    if (!this.collectSourceMetadata) {
+    if (!this.collectToolingSymbols) {
       return;
     }
     const file = options.file ?? this.currentFile;
@@ -31555,9 +31683,10 @@ var Assembler = class _Assembler {
    * @param [options.line] Optional source line override.
    * @param [options.span] Optional precise source span.
    * @param [options.containerName] Optional owning container name.
+   * @param [options.operandEnd] Exclusive end column of this instruction's operands.
    */
   recordSymbolReference(kind, name, options = {}) {
-    if (!this.collectSourceMetadata) {
+    if (!this.collectToolingSymbols) {
       return;
     }
     const file = options.file ?? this.currentFile;
@@ -31572,15 +31701,17 @@ var Assembler = class _Assembler {
       name,
       kind,
       location: createAssemblySourceLocation(file, line, options.span, this.currentSourceOrigin),
-      containerName: options.containerName
+      containerName: options.containerName,
+      // Keep the execution context and bounds, without retaining parsed operands in worker snapshots.
+      ...kind === "instruction" ? { architecture: this.arch, operandEnd: options.operandEnd } : {}
     });
   }
   /**
    * Avoid rebuilding an already-recorded static occurrence. These fields match reference deduplication;
    * hierarchy and struct-container selection stay outside this shortcut because they can change later.
    */
-  recordStableSymbolReference(owner, kind, name, span) {
-    if (!this.collectSourceMetadata) {
+  recordStableSymbolReference(owner, kind, name, span, operandEnd) {
+    if (!this.collectToolingSymbols) {
       return;
     }
     const line = span?.line ?? this.currentLine;
@@ -31588,7 +31719,7 @@ var Assembler = class _Assembler {
     if (cached?.epoch === this.referenceEpoch && cached.file === this.currentFile && cached.line === line && cached.kind === kind && cached.name === name && cached.span === span) {
       return;
     }
-    this.recordSymbolReference(kind, name, { span });
+    this.recordSymbolReference(kind, name, { span, operandEnd });
     this.stableReferences.set(owner, {
       epoch: this.referenceEpoch,
       file: this.currentFile,
@@ -31598,13 +31729,86 @@ var Assembler = class _Assembler {
       span
     });
   }
+  /** Repeated anonymous spellings identify different targets in each section and macro stream. */
+  relativeLabelKey(name, address3) {
+    const instance = name.startsWith("?") ? this.macroLabelInstance : 0;
+    return `\0${this.moduleSection ?? ""}\0${instance}\0${name}\0${address3}`;
+  }
+  /** Capture the definition cursor before any trailing instruction, data or origin change. */
+  recordLabelLocation(name, relative2 = false) {
+    if (!this.collectSourceMetadata || !this.canEmitBytes) {
+      return;
+    }
+    const address3 = this.currentTargetAddress;
+    const key = relative2 ? this.relativeLabelKey(name, address3) : name;
+    const pending = this.#labelReferences.get(key);
+    if (typeof pending === "object") {
+      return;
+    }
+    const referenceCount = pending ?? 0;
+    if (this.moduleAssembly) {
+      const label2 = {
+        ...this.moduleAssembly.position(address3),
+        source: this.moduleSource(),
+        name,
+        referenceCount
+      };
+      this.moduleAssembly.labels.push(label2);
+      this.#labelReferences.set(key, label2);
+      return;
+    }
+    const loadAddress = this.currentTargetBaseAddress;
+    const outputOffset = this.outputWriter.toOutputOffset(loadAddress);
+    const label = {
+      fileIdx: this.addressToLineMapping.getFileIndex(this.currentFile),
+      line: this.currentLine + 1,
+      name,
+      architecture: this.arch,
+      addressSpace: this.environment.getTarget(this.targetId)?.addressSpace ?? "target.logical",
+      address: address3,
+      referenceCount,
+      ...outputOffset >= 0 && loadAddress !== address3 ? { relocation: { loadAddress, runAddress: address3 } } : {},
+      ...outputOffset >= 0 ? { outputOffset } : {}
+    };
+    this.addressToLineMapping.labels.push(label);
+    this.#labelReferences.set(key, label);
+  }
+  /** Retain one counter per binding, even when thousands of operands target the same label. */
+  countLabelReference(key) {
+    const entry = this.#labelReferences.get(key);
+    if (typeof entry === "object") {
+      entry.referenceCount++;
+    } else {
+      this.#labelReferences.set(key, (entry ?? 0) + 1);
+    }
+  }
   /**
-   * Collects expression references.
-   * @param expression The expression.
-   * @param [fallbackSpan] The fallback span.
+   * Count bound operands only in final emission. Width probes and layout passes may read
+   * the same value repeatedly, and splitting a scoped name would also count its parent.
    */
+  countExpressionLabels(expression2) {
+    if (!this.collectSourceMetadata || !this.canEmitBytes) {
+      return;
+    }
+    for (const reference2 of this.referencePlanner.expression(expression2)) {
+      if (reference2.type === "identifier" && !this.activeLoopVariables.has(reference2.name)) {
+        const binding = this.symbolScope.resolveLabelBinding(reference2.name);
+        if (binding && !binding.entry.isStatic) {
+          this.countLabelReference(binding.name);
+        }
+      }
+    }
+  }
+  /** Directive expressions use the same syntax for navigation and build metadata. */
   collectExpressionReferences(expression2, fallbackSpan) {
-    if (!expression2) {
+    if (expression2) {
+      this.countExpressionLabels(expression2);
+      this.collectNavigationReferences(expression2, fallbackSpan);
+    }
+  }
+  /** Physical navigation keeps the authored spelling even when a define changes the operand. */
+  collectNavigationReferences(expression2, fallbackSpan) {
+    if (!this.collectToolingSymbols) {
       return;
     }
     for (const reference2 of this.referencePlanner.expression(expression2)) {
@@ -31666,7 +31870,7 @@ var Assembler = class _Assembler {
         });
         return;
       case "defineReference":
-        this.collectExpressionReferences(expression2, fallbackSpan);
+        this.collectNavigationReferences(expression2, fallbackSpan);
         return;
       case "member":
         this.collectStructReferenceSegments(expression2.object, fallbackSpan);
@@ -31677,7 +31881,7 @@ var Assembler = class _Assembler {
         return;
       case "index":
         this.collectStructReferenceSegments(expression2.object, fallbackSpan);
-        this.collectExpressionReferences(expression2.index, fallbackSpan);
+        this.collectNavigationReferences(expression2.index, fallbackSpan);
         return;
       case "relativeReference":
       default:
@@ -31799,7 +32003,7 @@ var Assembler = class _Assembler {
    */
   collectCommandReferences(command) {
     incrementInternalCounter("referenceCollections");
-    if (!this.collectSourceMetadata) {
+    if (!this.collectSourceReferences) {
       return;
     }
     const fallbackSpan = command.source.normalizedSpan;
@@ -31853,7 +32057,7 @@ var Assembler = class _Assembler {
       const raw = command.source.raw;
       const lineStarts = sourceLineStarts(raw);
       const literalStart = structInitializerStart(raw);
-      for (const field of parseStructInitializerEntries(raw.slice(literalStart))) {
+      for (const field of scanStructInitializerFields(raw.slice(literalStart))) {
         this.recordSymbolReference("label", field.name, {
           containerName,
           span: createTextSpan(
@@ -31915,7 +32119,7 @@ var Assembler = class _Assembler {
         span: command.source.tokenSpans[0] ?? fallbackSpan
       });
       for (const arg of parsed.macroInvocation.args) {
-        this.collectExpressionReferences(
+        this.collectNavigationReferences(
           this.frontEndService.parseAssemblyExpression(arg),
           fallbackSpan
         );
@@ -31931,24 +32135,25 @@ var Assembler = class _Assembler {
       );
     }
     const instructionCandidate = command.kind === "opcodeCandidate" && !this.directiveRegistry.has(this.canonicalizeDirectiveKeyword(command.keyword));
-    if (instructionCandidate && parsed.opcodeOperands?.mnemonic) {
+    if (instructionCandidate && !parsed.macroInvocation) {
       this.recordStableSymbolReference(
         command,
         "instruction",
-        parsed.opcodeOperands.mnemonic,
-        command.source.tokenSpans[0] ?? fallbackSpan
+        command.keyword,
+        command.source.tokenSpans[0] ?? fallbackSpan,
+        command.source.tokenSpans.at(-1)?.end
       );
     }
-    if (command.syntax?.kind === "numericData") {
+    if (this.collectToolingSymbols && command.syntax?.kind === "numericData") {
       for (const operand of command.syntax.statement.operands) {
-        this.collectExpressionReferences(operand.expression, fallbackSpan);
+        this.collectNavigationReferences(operand.expression, fallbackSpan);
       }
     }
-    if (instructionCandidate && parsed.opcodeOperands) {
+    if (this.collectToolingSymbols && instructionCandidate && parsed.opcodeOperands) {
       const instruction = this.commandLoweringService.parseInstruction(command);
       if (instruction) {
         for (const expression2 of this.referencePlanner.instruction(instruction.operands, command)) {
-          this.collectExpressionReferences(expression2, fallbackSpan);
+          this.collectNavigationReferences(expression2, fallbackSpan);
         }
       }
     }
@@ -32414,7 +32619,8 @@ var Assembler = class _Assembler {
     const files = options.fileProvider ?? new NodeAssemblyFileProvider();
     this.moduleFiles = options.module ? new ModuleFileProvider(files) : void 0;
     this.fileProvider = this.moduleFiles ?? files;
-    this.collectSourceMetadata = options.module !== void 0 || (options.collectSourceMetadata ?? true);
+    this.collectSourceMetadata = options.module !== void 0 || options.collectSourceMetadata !== false;
+    this.#debugMapOnly = options.collectSourceMetadata === "debug-map";
     this.cursorAddress = {
       recordCurrentAddress: () => this.recordCurrentAddress(),
       setWritePosition: (address3) => this.setWritePosition(address3),
@@ -32600,12 +32806,12 @@ var Assembler = class _Assembler {
       literal: (expression2) => this.mathCore.evaluateExpressionNode(expression2),
       bind: (expression2) => this.resolveExpressionInput(expression2),
       call: (expression2, compile) => {
-        const expanded = this.mathCore.bindLinkFunction(
+        const expanded2 = this.mathCore.bindLinkFunction(
           expression2.callee.name,
           expression2.arguments
         );
-        if (expanded) {
-          return compile(expanded);
+        if (expanded2) {
+          return compile(expanded2);
         }
         const name = expression2.callee.name.toLowerCase();
         if (["defined", "sizeof", "objectsize", "datasize"].includes(name)) {
@@ -33170,10 +33376,10 @@ var Assembler = class _Assembler {
   }
   /**
    * Records one emitted byte against the active command source.
-   * @param logicalAddress Logical byte address.
+   * @param loadAddress Normalized bus address passed to the output mapper.
    * @param outputOffset Physical output offset, or a negative value when unmapped.
    */
-  recordSourceWrite(logicalAddress, outputOffset) {
+  recordSourceWrite(loadAddress, outputOffset) {
     if (!this.collectSourceMetadata) {
       return;
     }
@@ -33184,8 +33390,10 @@ var Assembler = class _Assembler {
       (command?.line ?? this.currentLine) + 1,
       this.arch,
       target?.addressSpace ?? "target.logical",
-      logicalAddress,
-      outputOffset
+      loadAddress,
+      outputOffset,
+      // Mapper normalization alone does not indicate that the program relocated this byte.
+      this.currentTargetAddress === this.currentTargetBaseAddress ? loadAddress : this.currentTargetAddress
     );
   }
   /** Record the actual typed field encoding without splitting or overlapping its row's byte ownership. */
@@ -33977,6 +34185,7 @@ var Assembler = class _Assembler {
         this.lowerAndExecuteRuntimeNodes([node.statement.trailing]);
       }
     } else if (node.kind === "assignment") {
+      this.countExpressionLabels(node.statement.expression);
       this.frontEndCommandService.executeAssignmentStatement(node.statement);
     } else {
       this.executeAttributedCommand(node.command, () => {
@@ -33991,7 +34200,7 @@ var Assembler = class _Assembler {
   /** Keep nested write attribution and trace event ordering identical for typed and legacy data. */
   executeAttributedCommand(command, dispatch) {
     const startPC = normalizeAddressForWidth(this.currentTargetBaseAddress, this.addressWidth);
-    if (this.collectSourceMetadata) {
+    if (this.collectSourceReferences) {
       this.collectCommandReferences(command);
     }
     const traceListener = this.traceListener;
@@ -34303,7 +34512,25 @@ var Assembler = class _Assembler {
             });
           }
           if (capture) {
+            visitInstructionScalars(
+              operands2,
+              (scalar3) => this.countExpressionLabels(scalar3.expression)
+            );
             const operandText = node.command.parsed.opcodeOperands?.operandText ?? "";
+            for (const operand of operands2.operands) {
+              if (operand.kind !== "register") {
+                continue;
+              }
+              const { start, end } = operand.span;
+              if (node.resolved.values.some(
+                (value) => value.point === "operand" && value.width.spelling === "symbol" && value.span.start === start && value.span.end === end
+              )) {
+                this.countExpressionLabels({
+                  type: "identifier",
+                  name: operandText.slice(start, end)
+                });
+              }
+            }
             const observations = [];
             const observed = /* @__PURE__ */ new Map();
             for (const value of node.resolved.values) {
@@ -34600,10 +34827,12 @@ var Assembler = class _Assembler {
         return { kind: "resolved", value: this.mathCore.math(resolved) };
       }
       if (resolved.type === "relativeReference") {
-        return {
-          kind: "resolved",
-          value: this.symbolScope.resolveRelativeReference(resolved, relativeAddress)
-        };
+        const value2 = this.symbolScope.resolveRelativeReference(resolved, relativeAddress);
+        if (this.collectSourceMetadata && this.canEmitBytes) {
+          const name2 = resolved.stream === "unnamed" ? ":" : resolved.text;
+          this.countLabelReference(this.relativeLabelKey(name2, value2));
+        }
+        return { kind: "resolved", value: value2 };
       }
       const path10 = referencePath(resolved);
       if (!path10) {
@@ -34791,6 +35020,7 @@ var Assembler = class _Assembler {
    */
   activateStage(stage) {
     this.syncActiveStageExecutionState(stage);
+    this.#labelReferences.clear();
     if (this.moduleAssembly) {
       if (stage === "collectDefinitions") {
         this.moduleFiles?.beginBuild();
@@ -34853,6 +35083,7 @@ var Assembler = class _Assembler {
     this.outputWriter.finishPass();
     this.moduleAssembly?.finish();
     if (this.getActiveStageCapabilities().canFinalize) {
+      this.#labelReferences.clear();
       this.includeSource.endAssemblySnapshot();
       this.mathCore.endAssemblySnapshot();
       this.defineEngine.clearSyntaxCache();
@@ -35485,7 +35716,7 @@ var Assembler = class _Assembler {
         case "macroHeader":
           throw new Error("Macro header requires a captured body.");
         case "macroCall":
-          if (this.collectSourceMetadata) {
+          if (this.collectToolingSymbols) {
             this.collectCommandReferences(node.command);
           }
           this.macroEngine.executeInvocation(operation2, node.source);
@@ -35581,7 +35812,7 @@ var Assembler = class _Assembler {
       return;
     }
     if (node.kind === "typedInstruction") {
-      if (this.collectSourceMetadata) {
+      if (this.collectToolingSymbols) {
         this.collectCommandReferences(node.command);
       }
     }
@@ -36703,6 +36934,389 @@ function hasPolicy(value) {
   return "cpu65816" in value && typeof value.cpu65816 === "object" && value.cpu65816 !== null && "kind" in value.cpu65816 && value.cpu65816.kind === "cpu65816-v2";
 }
 
+// packages/plugin-snes/src/architectures/cx4.ts
+var forms = [];
+var hex = (value, width2) => "$" + value.toString(16).toUpperCase().padStart(width2, "0");
+function form(base, mnemonic, operands2 = "", field = "none", mask = 0, variable = 1023) {
+  const parts2 = operands2 ? operands2.split(",") : [];
+  forms.push({
+    base,
+    mnemonic,
+    operands: operands2,
+    field,
+    mask,
+    ignored: variable & ~mask,
+    parts: parts2,
+    slot: parts2.findIndex((part) => part.includes("%"))
+  });
+}
+form(0, "NOP");
+form(7168, "WAIT");
+form(15360, "RTS");
+form(16384, "INC", "MAR");
+form(22784, "SXB", "A", "none", 0, 255);
+form(23040, "SXW", "A", "none", 0, 255);
+form(63488, "CLEAR");
+form(64512, "HALT");
+for (const [op3, start] of [
+  ["JMP", 2048],
+  ["JSR", 10240]
+]) {
+  for (const [condition2, prefix] of ["", "EQ,", "GE,", "MI,", "VS,"].entries()) {
+    const base = start + condition2 * 1024;
+    form(base, op3, prefix + "%", "target", 255, 511);
+    form(base + 512, op3, prefix + "FAR,%", "target", 255, 511);
+  }
+}
+for (const [i, flag] of ["V", "C", "Z", "N"].entries()) {
+  form(9216 + 256 * i, "SKIP", flag + ",%", "bit", 1, 255);
+}
+for (const [op3, start] of [
+  ["CMPR", 18432],
+  ["CMP", 20480],
+  ["ADD", 32768],
+  ["SUBR", 34816],
+  ["SUB", 36864],
+  ["XNOR", 40960],
+  ["XOR", 43008],
+  ["AND", 45056],
+  ["OR", 47104]
+]) {
+  for (const [i, shift] of [0, 1, 8, 16].entries()) {
+    const prefix = shift ? "A<<" + shift + "," : "A,";
+    form(start + 256 * i, op3, prefix + "%", "register", 127, 255);
+    form(start + 1024 + 256 * i, op3, prefix + "#%", "immediate", 255, 255);
+  }
+}
+for (const [i, reg] of ["A", "MDR", "MAR", "P"].entries()) {
+  const field = reg === "P" ? "gpr" : "register";
+  form(24576 + 256 * i, "LD", reg + ",%", field, reg === "P" ? 15 : 127, 255);
+  form(25600 + 256 * i, "LD", reg + ",#%", "immediate", 255, 255);
+}
+for (const [op3, base] of [
+  ["RDRAM", 26624],
+  ["WRRAM", 59392]
+]) {
+  for (const i of [0, 1, 2]) {
+    form(base + 256 * i, op3, i + ",A", "none", 0, 255);
+    form(base + 1024 + 256 * i, op3, i + ",#%", "immediate", 255, 255);
+  }
+}
+form(28672, "RDROM", "A");
+form(29696, "RDROM", "#%", "immediate", 1023);
+form(31744, "LD", "PL,#%", "immediate", 255, 255);
+form(32e3, "LD", "PH,#%", "immediate", 127, 255);
+form(38912, "MUL", "%", "register", 127);
+form(39936, "MUL", "#%", "immediate", 255);
+for (const [i, op3] of ["SHR", "ASR", "ROR", "SHL"].entries()) {
+  form(49152 + 2048 * i, op3, "A,%", "register", 127);
+  form(50176 + 2048 * i, op3, "A,#%", "immediate", 31);
+}
+form(57344, "ST", "%,A", "register", 127, 255);
+form(57600, "ST", "%,MDR", "register", 127, 255);
+form(61440, "SWAP", "A,%", "gpr", 15);
+var byMnemonic = Map.groupBy(forms, (entry) => entry.mnemonic);
+var highBytes = Array.from(
+  { length: 256 },
+  (_, high) => forms.find((entry) => (high << 8 & ~(entry.mask | entry.ignored)) === entry.base)
+);
+var summaries2 = {
+  ADD: "Add the operand to the accumulator.",
+  AND: "Bitwise AND the accumulator with the operand.",
+  ASR: "Shift the accumulator right, preserving its sign.",
+  CLEAR: "Clear the accumulator, page register, RAM buffer and data pointer.",
+  CMP: "Set flags for the accumulator minus the operand.",
+  CMPR: "Set flags for the operand minus the accumulator.",
+  HALT: "Halt the Cx4 processor.",
+  INC: "Increment the memory address register.",
+  JMP: "Jump to a word address if the optional condition holds.",
+  JSR: "Call a subroutine if the optional condition holds.",
+  LD: "Load a register from another register or an immediate value.",
+  MUL: "Multiply the accumulator by the operand.",
+  NOP: "No operation.",
+  OR: "Bitwise OR the accumulator with the operand.",
+  RDRAM: "Read a data RAM byte into the selected byte of the RAM buffer.",
+  RDROM: "Read a word from the data ROM.",
+  ROR: "Rotate the accumulator right.",
+  RTS: "Return from a subroutine.",
+  SHL: "Shift the accumulator left.",
+  SHR: "Shift the accumulator right, filling high bits with zero.",
+  SKIP: "Skip the next instruction when the flag matches the supplied bit.",
+  ST: "Store the accumulator or memory data register in the selected register.",
+  SUB: "Subtract the operand from the accumulator.",
+  SUBR: "Subtract the accumulator from the operand.",
+  SWAP: "Exchange the accumulator with a general-purpose register.",
+  SXB: "Sign-extend the low byte of the accumulator.",
+  SXW: "Sign-extend the low word of the accumulator.",
+  WAIT: "Wait for the pending bus transfer to finish.",
+  WRRAM: "Write the selected byte of the RAM buffer to data RAM.",
+  XNOR: "Invert the exclusive OR of the accumulator and the operand.",
+  XOR: "Exclusive-OR the accumulator with the operand."
+};
+var cx4Catalog = [...byMnemonic].map(([mnemonic, entries3]) => ({
+  mnemonic,
+  summary: summaries2[mnemonic],
+  modes: entries3.map((entry) => ({
+    mode: hex(entry.base, 4),
+    syntax: entry.operands.replace("%", entry.field),
+    size: 2
+  }))
+}));
+function parseCx4Operands(mnemonic, text) {
+  const common = parseInstructionOperands(mnemonic, text, {
+    registers: [],
+    indexRegisters: [],
+    commaIndex: false
+  });
+  const parts2 = operandParts2(text);
+  let end = 0;
+  for (const [index, part] of parts2.entries()) {
+    if (text.slice(end, part.start).trim() !== (index ? "," : "")) {
+      return { ...common, cx4: null };
+    }
+    end = part.start + part.text.length;
+  }
+  if (text.slice(end).trim()) {
+    return { ...common, cx4: null };
+  }
+  const fixed = parts2.map((part) => part.text.toUpperCase().replace(/\s*<<\s*/g, "<<"));
+  for (const entry of byMnemonic.get(mnemonic.toUpperCase()) ?? []) {
+    if (parts2.length !== entry.parts.length || entry.parts.some((token, i) => i !== entry.slot && token !== fixed[i])) {
+      continue;
+    }
+    let value = 0;
+    let scalar3;
+    if (entry.slot >= 0) {
+      const part = parts2[entry.slot];
+      if (entry.field === "register" || entry.field === "gpr") {
+        const reg = /^r(\d{1,2})$/i.exec(part.text);
+        if (reg) {
+          value = Number(reg[1]);
+          if (value > 15) {
+            continue;
+          }
+          if (entry.field === "register") {
+            value += 96;
+          }
+        } else {
+          const selector = /^reg\(\$([\da-f]{1,2})\)$/i.exec(part.text);
+          if (!selector || entry.field === "gpr") {
+            continue;
+          }
+          value = parseInt(selector[1], 16);
+          if (value > entry.mask) {
+            continue;
+          }
+        }
+      } else {
+        const immediate3 = entry.field === "immediate";
+        if (part.text.startsWith("#") !== immediate3) {
+          continue;
+        }
+        const body = immediate3 ? part.text.slice(1).trim() : part.text;
+        if (!body) {
+          continue;
+        }
+        scalar3 = operandScalarSyntax(body, part.start + part.text.indexOf(body));
+      }
+    }
+    return {
+      ...common,
+      // Only the variable scalar slot can refer to a symbol. Classify register and flag names
+      // after matching the form so a jump to a label named A still resolves to that label.
+      operands: common.operands.map((operand, index) => {
+        if (operand.kind !== "memory" || index === entry.slot && scalar3) {
+          return operand;
+        }
+        const token = fixed[index];
+        if (!/^(?:A|M[AD]R|P[HL]?|R\d{1,2}|[CNVZ])$/.test(token)) {
+          return operand;
+        }
+        return { kind: "register", name: token.toLowerCase(), span: operand.span };
+      }),
+      cx4: {
+        kind: "cx4-word",
+        base: entry.base,
+        mask: entry.mask,
+        value,
+        ...scalar3 ? { scalar: scalar3 } : {}
+      }
+    };
+  }
+  return { ...common, cx4: null };
+}
+function hasCx4Syntax(operands2) {
+  return "cx4" in operands2 && typeof operands2.cx4 === "object" && operands2.cx4 !== null && "kind" in operands2.cx4 && operands2.cx4.kind === "cx4-word";
+}
+var TypedCx4 = class {
+  /** Word fields retain their link expression until section placement. */
+  supportsRelocatable = true;
+  /** Every supported form occupies exactly two output bytes. */
+  estimate(frame) {
+    return this.run(frame);
+  }
+  /** Emit the word chosen by the same form selector used in layout. */
+  encode(frame, context) {
+    return this.run(frame, context) !== 0;
+  }
+  run(frame, context) {
+    const { operands: operands2 } = frame.instruction;
+    if (!hasCx4Syntax(operands2) || !operands2.cx4) {
+      throw frame.error("Unknown Cx4 instruction or operand form.");
+    }
+    const syntax2 = operands2.cx4;
+    const { base, mask, scalar: scalar3 } = syntax2;
+    if (frame.isRelocatable && scalar3) {
+      const field = frame.compileLink(scalar3);
+      return new RelocatableInstruction(frame, context).field(linkBinary("|", linkConstant(base), field), {
+        width: 2,
+        kind: "absolute",
+        checks: [{ expression: field, minimum: 0, maximum: mask }]
+      }).finish("cx4-word");
+    }
+    frame.choose("cx4-word", 2);
+    if (context) {
+      const value = scalar3 ? frame.evaluate(scalar3, "operand").value : syntax2.value;
+      if (!Number.isInteger(value) || value < 0 || value > mask) {
+        throw frame.error("Cx4 operand outside its encoded field.");
+      }
+      context.emission.write2(base | value);
+    }
+    return 2;
+  }
+};
+function decodeCx4Word(word2, pc, p, offset = 0) {
+  if (!Number.isInteger(word2) || word2 < 0 || word2 > 65535) {
+    throw new RangeError("Cx4 opcode must be a 16-bit word.");
+  }
+  if (!Number.isInteger(pc) || pc < 0 || pc > 8388607) {
+    throw new RangeError("Cx4 word PC must fit in 23 bits.");
+  }
+  const entry = highBytes[word2 >>> 8];
+  const value = word2 & (entry?.mask ?? 0);
+  const mnemonic = entry?.mnemonic ?? "DW";
+  let rendered = hex(value, 2);
+  if (entry?.field === "bit") {
+    rendered = String(value);
+  }
+  if (entry?.field === "gpr") {
+    rendered = "R" + value;
+  }
+  if (entry?.field === "register") {
+    rendered = value >= 96 && value <= 111 ? "R" + (value - 96) : "REG(" + rendered + ")";
+  }
+  const operands2 = entry?.operands.replace("%", rendered) ?? "";
+  const spelling = (mnemonic + " " + operands2).trimEnd();
+  let source = spelling;
+  if (!entry) {
+    source = "dw " + hex(word2, 4) + " ; reserved Cx4 word";
+  } else if (word2 & entry.ignored) {
+    source = "dw " + hex(word2, 4) + " ; " + spelling;
+  }
+  let flow = { kind: "fallthrough", fallthrough: true };
+  const references = [];
+  const decodedOperands = [];
+  if (entry?.field === "register" || entry?.field === "gpr") {
+    decodedOperands.push({ kind: "register", register: rendered, value });
+  } else if (entry?.field === "target") {
+    decodedOperands.push({ kind: "address", value });
+  } else if (entry?.field === "bit") {
+    decodedOperands.push({ kind: "bit", value });
+  } else if (entry?.field === "immediate") {
+    decodedOperands.push({ kind: "immediate", value });
+  }
+  if (entry?.field === "target") {
+    const far = Boolean(word2 & 512);
+    const conditional = /^(EQ|GE|MI|VS),/.test(operands2);
+    const call = mnemonic === "JSR";
+    flow = { kind: "jump", fallthrough: false };
+    if (call) {
+      flow = { kind: "call", fallthrough: true };
+    } else if (conditional) {
+      flow = { kind: "conditionalBranch", fallthrough: true };
+    }
+    let bank = p;
+    if (!far) {
+      bank = (pc & 255) === 255 ? void 0 : pc >>> 8;
+    }
+    let reference2 = "jump";
+    if (call) {
+      reference2 = "call";
+    } else if (conditional) {
+      reference2 = "branch";
+    }
+    references.push({
+      kind: reference2,
+      operandIndex: 0,
+      ...bank === void 0 ? { indirect: true } : { address: bank << 8 | value }
+    });
+  } else if (mnemonic === "SKIP") {
+    flow = { kind: "conditionalBranch", fallthrough: true };
+    const targetAddress = (pc & 255) < 254 ? pc + 2 : void 0;
+    decodedOperands.push({ kind: "address", targetAddress });
+    references.push({
+      kind: "branch",
+      operandIndex: 1,
+      ...targetAddress === void 0 ? { indirect: true } : { address: targetAddress }
+    });
+  } else if (mnemonic === "RTS") {
+    flow = { kind: "return", fallthrough: false, indirect: true };
+  } else if (mnemonic === "WAIT") {
+    flow = { kind: "wait", fallthrough: true };
+  } else if (mnemonic === "HALT") {
+    flow = { kind: "stop", fallthrough: false };
+  }
+  const instruction = {
+    architecture: "snes.cx4",
+    specificationId: entry ? "snes.cx4." + entry.base.toString(16) : "snes.cx4.reserved",
+    opcode: word2 & 255,
+    mnemonic,
+    mode: entry?.operands || "implied",
+    offset,
+    logicalAddress: pc,
+    bytes: Uint8Array.of(word2 & 255, word2 >>> 8),
+    size: 2,
+    operands: decodedOperands,
+    references,
+    flow,
+    effects: []
+  };
+  return { instruction, source };
+}
+var Cx4Decoder = class {
+  /** Report truncated words at the byte boundary without reading past the source. */
+  decode(context) {
+    if (!Number.isInteger(context.offset) || context.offset < 0 || context.offset >= context.source.length) {
+      return {
+        kind: "error",
+        code: "outOfBounds",
+        offset: context.offset,
+        message: "Cx4 instruction starts outside the byte source."
+      };
+    }
+    const lo = context.source.readByte(context.offset), hi = context.source.readByte(context.offset + 1);
+    if (lo === void 0 || hi === void 0) {
+      return {
+        kind: "error",
+        code: "truncated",
+        message: "Incomplete Cx4 cache word.",
+        offset: context.offset,
+        requiredBytes: 2,
+        availableBytes: lo === void 0 ? 0 : 1
+      };
+    }
+    return {
+      kind: "instruction",
+      instruction: decodeCx4Word(
+        lo | hi << 8,
+        context.logicalAddress,
+        context.state?.p,
+        context.offset
+      ).instruction
+    };
+  }
+};
+
 // packages/plugin-snes/src/architectures/spc700-spec.ts
 var mode2 = (id2, syntax2, size) => ({
   id: id2,
@@ -36803,19 +37417,24 @@ var opcodeRows2 = [
   "CLRV:imp TCALL:tc SET7:dpBit BBS7:dpBitRel MOV:aDp MOV:aAbs MOV:regAIndX MOV:aDpxi MOV:aImm MOV:xAbs NOT1:bit MOV:yDp MOV:yAbs NOTC:imp POP:regY SLEEP:imp",
   "BEQ:rel TCALL:tc CLR7:dpBit BBC7:dpBitRel MOV:aDpx MOV:aAbx MOV:aAby MOV:aDpiy MOV:xDp MOV:xDpy MOV:dpDp MOV:yDpx INC:regY MOV:regYA2 DBNZ:yRel STOP:imp"
 ];
-var summaries2 = {
+var summaries3 = {
   ADC: "Add with carry.",
   ADDW: "Add a direct-page word to YA.",
   AND: "Bitwise AND.",
   AND1: "AND carry with a memory bit.",
   ASL: "Arithmetic shift left.",
-  BBC0: "Branch if direct-page bit 0 is clear.",
-  BBS0: "Branch if direct-page bit 0 is set.",
+  BCC: "Branch if carry is clear.",
+  BCS: "Branch if carry is set.",
+  BEQ: "Branch if equal (zero set).",
+  BMI: "Branch if negative.",
+  BNE: "Branch if not equal (zero clear).",
+  BPL: "Branch if positive or zero.",
   BRA: "Branch always.",
   BRK: "Software interrupt.",
+  BVC: "Branch if overflow is clear.",
+  BVS: "Branch if overflow is set.",
   CALL: "Call an absolute subroutine.",
   CBNE: "Compare accumulator and branch if not equal.",
-  CLR0: "Clear direct-page bit 0.",
   CLRC: "Clear carry.",
   CLRP: "Select direct page zero.",
   CLRV: "Clear overflow and half-carry.",
@@ -36852,7 +37471,6 @@ var summaries2 = {
   ROL: "Rotate left through carry.",
   ROR: "Rotate right through carry.",
   SBC: "Subtract with borrow.",
-  SET0: "Set direct-page bit 0.",
   SETC: "Set carry.",
   SETP: "Select direct page one.",
   SLEEP: "Wait for an interrupt.",
@@ -36863,6 +37481,24 @@ var summaries2 = {
   TSET: "Test and set accumulator bits in memory.",
   XCN: "Exchange accumulator nibbles."
 };
+function summaryFor(mnemonic) {
+  if (summaries3[mnemonic]) {
+    return summaries3[mnemonic];
+  }
+  const bit2 = mnemonic.at(-1);
+  switch (mnemonic.slice(0, -1)) {
+    case "BBC":
+      return `Branch if direct-page bit ${bit2} is clear.`;
+    case "BBS":
+      return `Branch if direct-page bit ${bit2} is set.`;
+    case "CLR":
+      return `Clear direct-page bit ${bit2}.`;
+    case "SET":
+      return `Set direct-page bit ${bit2}.`;
+    default:
+      return `${mnemonic} instruction.`;
+  }
+}
 var spc700ConditionalBranches = /* @__PURE__ */ new Set([
   "BCC",
   "BCS",
@@ -36938,7 +37574,6 @@ var spc700Specifications = Object.freeze(
       throw new Error(`Invalid SPC700 opcode entry '${entry}'.`);
     }
     const definition = spc700Modes[modeKeyText];
-    const summaryKey = mnemonic.replace(/[0-7]$/, "0");
     return Object.freeze({
       id: `snes.spc700.${opcode.toString(16).padStart(2, "0")}`,
       architecture: "snes.spc700",
@@ -36948,7 +37583,7 @@ var spc700Specifications = Object.freeze(
       syntax: definition.syntax,
       minimumSize: definition.size,
       maximumSize: definition.size,
-      summary: summaries2[mnemonic] ?? summaries2[summaryKey] ?? `${mnemonic} instruction.`,
+      summary: summaryFor(mnemonic),
       flow: flowFor2(mnemonic, definition.id),
       effects: effects2[mnemonic] ?? []
     });
@@ -37348,343 +37983,6 @@ function hasPolicy2(value) {
   return "spc700" in value && typeof value.spc700 === "object" && value.spc700 !== null && "kind" in value.spc700 && value.spc700.kind === "spc700-v2";
 }
 
-// packages/plugin-snes/src/architectures/cx4.ts
-var forms = [];
-var hex = (value, width2) => "$" + value.toString(16).toUpperCase().padStart(width2, "0");
-function form(base, mnemonic, operands2 = "", field = "none", mask = 0, variable = 1023) {
-  const parts2 = operands2 ? operands2.split(",") : [];
-  forms.push({
-    base,
-    mnemonic,
-    operands: operands2,
-    field,
-    mask,
-    ignored: variable & ~mask,
-    parts: parts2,
-    slot: parts2.findIndex((part) => part.includes("%"))
-  });
-}
-form(0, "NOP");
-form(7168, "WAIT");
-form(15360, "RTS");
-form(16384, "INC", "MAR");
-form(22784, "SXB", "A", "none", 0, 255);
-form(23040, "SXW", "A", "none", 0, 255);
-form(63488, "CLEAR");
-form(64512, "HALT");
-for (const [op3, start] of [
-  ["JMP", 2048],
-  ["JSR", 10240]
-]) {
-  for (const [condition2, prefix] of ["", "EQ,", "GE,", "MI,", "VS,"].entries()) {
-    const base = start + condition2 * 1024;
-    form(base, op3, prefix + "%", "target", 255, 511);
-    form(base + 512, op3, prefix + "FAR,%", "target", 255, 511);
-  }
-}
-for (const [i, flag] of ["V", "C", "Z", "N"].entries()) {
-  form(9216 + 256 * i, "SKIP", flag + ",%", "bit", 1, 255);
-}
-for (const [op3, start] of [
-  ["CMPR", 18432],
-  ["CMP", 20480],
-  ["ADD", 32768],
-  ["SUBR", 34816],
-  ["SUB", 36864],
-  ["XNOR", 40960],
-  ["XOR", 43008],
-  ["AND", 45056],
-  ["OR", 47104]
-]) {
-  for (const [i, shift] of [0, 1, 8, 16].entries()) {
-    const prefix = shift ? "A<<" + shift + "," : "A,";
-    form(start + 256 * i, op3, prefix + "%", "register", 127, 255);
-    form(start + 1024 + 256 * i, op3, prefix + "#%", "immediate", 255, 255);
-  }
-}
-for (const [i, reg] of ["A", "MDR", "MAR", "P"].entries()) {
-  const field = reg === "P" ? "gpr" : "register";
-  form(24576 + 256 * i, "LD", reg + ",%", field, reg === "P" ? 15 : 127, 255);
-  form(25600 + 256 * i, "LD", reg + ",#%", "immediate", 255, 255);
-}
-for (const [op3, base] of [
-  ["RDRAM", 26624],
-  ["WRRAM", 59392]
-]) {
-  for (const i of [0, 1, 2]) {
-    form(base + 256 * i, op3, i + ",A", "none", 0, 255);
-    form(base + 1024 + 256 * i, op3, i + ",#%", "immediate", 255, 255);
-  }
-}
-form(28672, "RDROM", "A");
-form(29696, "RDROM", "#%", "immediate", 1023);
-form(31744, "LD", "PL,#%", "immediate", 255, 255);
-form(32e3, "LD", "PH,#%", "immediate", 127, 255);
-form(38912, "MUL", "%", "register", 127);
-form(39936, "MUL", "#%", "immediate", 255);
-for (const [i, op3] of ["SHR", "ASR", "ROR", "SHL"].entries()) {
-  form(49152 + 2048 * i, op3, "A,%", "register", 127);
-  form(50176 + 2048 * i, op3, "A,#%", "immediate", 31);
-}
-form(57344, "ST", "%,A", "register", 127, 255);
-form(57600, "ST", "%,MDR", "register", 127, 255);
-form(61440, "SWAP", "A,%", "gpr", 15);
-var byMnemonic = Map.groupBy(forms, (entry) => entry.mnemonic);
-var highBytes = Array.from(
-  { length: 256 },
-  (_, high) => forms.find((entry) => (high << 8 & ~(entry.mask | entry.ignored)) === entry.base)
-);
-var cx4Catalog = [...byMnemonic].map(([mnemonic, entries3]) => ({
-  mnemonic,
-  modes: entries3.map((entry) => ({
-    mode: hex(entry.base, 4),
-    syntax: entry.operands.replace("%", entry.field),
-    size: 2
-  }))
-}));
-function parseCx4Operands(mnemonic, text) {
-  const common = parseInstructionOperands(mnemonic, text, {
-    registers: [],
-    indexRegisters: [],
-    commaIndex: false
-  });
-  const parts2 = operandParts2(text);
-  let end = 0;
-  for (const [index, part] of parts2.entries()) {
-    if (text.slice(end, part.start).trim() !== (index ? "," : "")) {
-      return { ...common, cx4: null };
-    }
-    end = part.start + part.text.length;
-  }
-  if (text.slice(end).trim()) {
-    return { ...common, cx4: null };
-  }
-  const fixed = parts2.map((part) => part.text.toUpperCase().replace(/\s*<<\s*/g, "<<"));
-  for (const entry of byMnemonic.get(mnemonic.toUpperCase()) ?? []) {
-    if (parts2.length !== entry.parts.length || entry.parts.some((token, i) => i !== entry.slot && token !== fixed[i])) {
-      continue;
-    }
-    let value = 0;
-    let scalar3;
-    if (entry.slot >= 0) {
-      const part = parts2[entry.slot];
-      if (entry.field === "register" || entry.field === "gpr") {
-        const reg = /^r(\d{1,2})$/i.exec(part.text);
-        if (reg) {
-          value = Number(reg[1]);
-          if (value > 15) {
-            continue;
-          }
-          if (entry.field === "register") {
-            value += 96;
-          }
-        } else {
-          const selector = /^reg\(\$([\da-f]{1,2})\)$/i.exec(part.text);
-          if (!selector || entry.field === "gpr") {
-            continue;
-          }
-          value = parseInt(selector[1], 16);
-          if (value > entry.mask) {
-            continue;
-          }
-        }
-      } else {
-        const immediate3 = entry.field === "immediate";
-        if (part.text.startsWith("#") !== immediate3) {
-          continue;
-        }
-        const body = immediate3 ? part.text.slice(1).trim() : part.text;
-        if (!body) {
-          continue;
-        }
-        scalar3 = operandScalarSyntax(body, part.start + part.text.indexOf(body));
-      }
-    }
-    return {
-      ...common,
-      cx4: {
-        kind: "cx4-word",
-        base: entry.base,
-        mask: entry.mask,
-        value,
-        ...scalar3 ? { scalar: scalar3 } : {}
-      }
-    };
-  }
-  return { ...common, cx4: null };
-}
-function hasCx4Syntax(operands2) {
-  return "cx4" in operands2 && typeof operands2.cx4 === "object" && operands2.cx4 !== null && "kind" in operands2.cx4 && operands2.cx4.kind === "cx4-word";
-}
-var TypedCx4 = class {
-  /** Word fields retain their link expression until section placement. */
-  supportsRelocatable = true;
-  /** Every supported form occupies exactly two output bytes. */
-  estimate(frame) {
-    return this.run(frame);
-  }
-  /** Emit the word chosen by the same form selector used in layout. */
-  encode(frame, context) {
-    return this.run(frame, context) !== 0;
-  }
-  run(frame, context) {
-    const { operands: operands2 } = frame.instruction;
-    if (!hasCx4Syntax(operands2) || !operands2.cx4) {
-      throw frame.error("Unknown Cx4 instruction or operand form.");
-    }
-    const syntax2 = operands2.cx4;
-    const { base, mask, scalar: scalar3 } = syntax2;
-    if (frame.isRelocatable && scalar3) {
-      const field = frame.compileLink(scalar3);
-      return new RelocatableInstruction(frame, context).field(linkBinary("|", linkConstant(base), field), {
-        width: 2,
-        kind: "absolute",
-        checks: [{ expression: field, minimum: 0, maximum: mask }]
-      }).finish("cx4-word");
-    }
-    frame.choose("cx4-word", 2);
-    if (context) {
-      const value = scalar3 ? frame.evaluate(scalar3, "operand").value : syntax2.value;
-      if (!Number.isInteger(value) || value < 0 || value > mask) {
-        throw frame.error("Cx4 operand outside its encoded field.");
-      }
-      context.emission.write2(base | value);
-    }
-    return 2;
-  }
-};
-function decodeCx4Word(word2, pc, p, offset = 0) {
-  if (!Number.isInteger(word2) || word2 < 0 || word2 > 65535) {
-    throw new RangeError("Cx4 opcode must be a 16-bit word.");
-  }
-  if (!Number.isInteger(pc) || pc < 0 || pc > 8388607) {
-    throw new RangeError("Cx4 word PC must fit in 23 bits.");
-  }
-  const entry = highBytes[word2 >>> 8];
-  const value = word2 & (entry?.mask ?? 0);
-  const mnemonic = entry?.mnemonic ?? "DW";
-  let rendered = hex(value, 2);
-  if (entry?.field === "bit") {
-    rendered = String(value);
-  }
-  if (entry?.field === "gpr") {
-    rendered = "R" + value;
-  }
-  if (entry?.field === "register") {
-    rendered = value >= 96 && value <= 111 ? "R" + (value - 96) : "REG(" + rendered + ")";
-  }
-  const operands2 = entry?.operands.replace("%", rendered) ?? "";
-  const spelling = (mnemonic + " " + operands2).trimEnd();
-  let source = spelling;
-  if (!entry) {
-    source = "dw " + hex(word2, 4) + " ; reserved Cx4 word";
-  } else if (word2 & entry.ignored) {
-    source = "dw " + hex(word2, 4) + " ; " + spelling;
-  }
-  let flow = { kind: "fallthrough", fallthrough: true };
-  const references = [];
-  const decodedOperands = [];
-  if (entry?.field === "register" || entry?.field === "gpr") {
-    decodedOperands.push({ kind: "register", register: rendered, value });
-  } else if (entry?.field === "target") {
-    decodedOperands.push({ kind: "address", value });
-  } else if (entry?.field === "bit") {
-    decodedOperands.push({ kind: "bit", value });
-  } else if (entry?.field === "immediate") {
-    decodedOperands.push({ kind: "immediate", value });
-  }
-  if (entry?.field === "target") {
-    const far = Boolean(word2 & 512);
-    const conditional = /^(EQ|GE|MI|VS),/.test(operands2);
-    const call = mnemonic === "JSR";
-    flow = { kind: "jump", fallthrough: false };
-    if (call) {
-      flow = { kind: "call", fallthrough: true };
-    } else if (conditional) {
-      flow = { kind: "conditionalBranch", fallthrough: true };
-    }
-    let bank = p;
-    if (!far) {
-      bank = (pc & 255) === 255 ? void 0 : pc >>> 8;
-    }
-    let reference2 = "jump";
-    if (call) {
-      reference2 = "call";
-    } else if (conditional) {
-      reference2 = "branch";
-    }
-    references.push({
-      kind: reference2,
-      operandIndex: 0,
-      ...bank === void 0 ? { indirect: true } : { address: bank << 8 | value }
-    });
-  } else if (mnemonic === "SKIP") {
-    flow = { kind: "conditionalBranch", fallthrough: true };
-    const targetAddress = (pc & 255) < 254 ? pc + 2 : void 0;
-    decodedOperands.push({ kind: "address", targetAddress });
-    references.push({
-      kind: "branch",
-      operandIndex: 1,
-      ...targetAddress === void 0 ? { indirect: true } : { address: targetAddress }
-    });
-  } else if (mnemonic === "RTS") {
-    flow = { kind: "return", fallthrough: false, indirect: true };
-  } else if (mnemonic === "WAIT") {
-    flow = { kind: "wait", fallthrough: true };
-  } else if (mnemonic === "HALT") {
-    flow = { kind: "stop", fallthrough: false };
-  }
-  const instruction = {
-    architecture: "snes.cx4",
-    specificationId: entry ? "snes.cx4." + entry.base.toString(16) : "snes.cx4.reserved",
-    opcode: word2 & 255,
-    mnemonic,
-    mode: entry?.operands || "implied",
-    offset,
-    logicalAddress: pc,
-    bytes: Uint8Array.of(word2 & 255, word2 >>> 8),
-    size: 2,
-    operands: decodedOperands,
-    references,
-    flow,
-    effects: []
-  };
-  return { instruction, source };
-}
-var Cx4Decoder = class {
-  /** Report truncated words at the byte boundary without reading past the source. */
-  decode(context) {
-    if (!Number.isInteger(context.offset) || context.offset < 0 || context.offset >= context.source.length) {
-      return {
-        kind: "error",
-        code: "outOfBounds",
-        offset: context.offset,
-        message: "Cx4 instruction starts outside the byte source."
-      };
-    }
-    const lo = context.source.readByte(context.offset), hi = context.source.readByte(context.offset + 1);
-    if (lo === void 0 || hi === void 0) {
-      return {
-        kind: "error",
-        code: "truncated",
-        message: "Incomplete Cx4 cache word.",
-        offset: context.offset,
-        requiredBytes: 2,
-        availableBytes: lo === void 0 ? 0 : 1
-      };
-    }
-    return {
-      kind: "instruction",
-      instruction: decodeCx4Word(
-        lo | hi << 8,
-        context.logicalAddress,
-        context.state?.p,
-        context.offset
-      ).instruction
-    };
-  }
-};
-
 // packages/plugin-snes/src/architectures/superfx-spec.ts
 function isSuperFxAltState(value) {
   return value === 0 || value === 1 || value === 2 || value === 3;
@@ -38052,32 +38350,79 @@ var effectsFor2 = (definition) => {
   }
   return [];
 };
-var summaryFor = (mnemonic) => {
-  const summaries4 = {
-    STOP: "Stop the GSU.",
-    NOP: "No operation.",
-    CACHE: "Set the cache base register.",
-    BRA: "Branch always.",
-    BGE: "Branch if greater or equal.",
-    BLT: "Branch if less than.",
-    BNE: "Branch if not equal.",
-    BEQ: "Branch if equal.",
-    BPL: "Branch if plus.",
-    BMI: "Branch if minus.",
-    BCC: "Branch if carry clear.",
-    BCS: "Branch if carry set.",
-    BVC: "Branch if overflow clear.",
-    BVS: "Branch if overflow set.",
-    JMP: "Jump through a register.",
-    LJMP: "Long jump through a register.",
-    IWT: "Load a register with a word.",
-    IBT: "Load a register with a signed byte.",
-    LM: "Load a register from RAM.",
-    LMS: "Load a register from short RAM.",
-    SM: "Store a register to RAM.",
-    SMS: "Store a register to short RAM."
-  };
-  return summaries4[mnemonic] ?? `${mnemonic} instruction.`;
+var summaries4 = {
+  STOP: "Stop the GSU.",
+  NOP: "No operation.",
+  CACHE: "Set the cache base register.",
+  BRA: "Branch always.",
+  BGE: "Branch if greater or equal.",
+  BLT: "Branch if less than.",
+  BNE: "Branch if not equal.",
+  BEQ: "Branch if equal.",
+  BPL: "Branch if plus.",
+  BMI: "Branch if minus.",
+  BCC: "Branch if carry clear.",
+  BCS: "Branch if carry set.",
+  BVC: "Branch if overflow clear.",
+  BVS: "Branch if overflow set.",
+  JMP: "Jump through a register.",
+  LJMP: "Long jump through a register.",
+  IWT: "Load a register with a word.",
+  IBT: "Load a register with a signed byte.",
+  LM: "Load a register from RAM.",
+  LMS: "Load a register from short RAM.",
+  SM: "Store a register to RAM.",
+  SMS: "Store a register to short RAM.",
+  ADC: "Add the operand and carry to the source register.",
+  ADD: "Add the operand to the source register.",
+  ALT1: "Select the ALT1 encoding for the next opcode.",
+  ALT2: "Select the ALT2 encoding for the next opcode.",
+  ALT3: "Select the ALT3 encoding for the next opcode.",
+  AND: "Bitwise AND the source register with the operand.",
+  ASR: "Shift right one bit, preserving the sign.",
+  BIC: "Clear the source bits selected by the operand.",
+  CMODE: "Set the plot mode from the source register.",
+  CMP: "Compare the source register with the operand and update flags.",
+  COLOR: "Set the plot color from the source register.",
+  DEC: "Decrement the selected register.",
+  DIV2: "Shift right arithmetically, mapping \u22121 to zero.",
+  FMULT: "Multiply the signed source by R6 and keep the high word.",
+  FROM: "Select the source register.",
+  GETB: "Read a byte from the ROM buffer.",
+  GETBH: "Combine a ROM byte with the low byte of the source register.",
+  GETBL: "Combine the high byte of the source register with a ROM byte.",
+  GETBS: "Read and sign-extend a byte from the ROM buffer.",
+  GETC: "Set the plot color from the ROM buffer.",
+  HIB: "Extract the high byte of the source register.",
+  INC: "Increment the selected register.",
+  LDB: "Load a byte from RAM through the specified register.",
+  LDW: "Load a word from RAM through the specified register.",
+  LINK: "Save the program counter plus the offset in R11.",
+  LMULT: "Multiply the signed source by R6, storing the low word in R4 and the high word in the destination.",
+  LOB: "Extract the low byte of the source register.",
+  LOOP: "Decrement R12 and jump to R13 if R12 is nonzero.",
+  LSR: "Shift right one bit, filling the high bit with zero.",
+  MERGE: "Combine the high bytes of R7 and R8 into a word.",
+  MULT: "Multiply two signed bytes.",
+  NOT: "Invert all bits of the source register.",
+  OR: "Bitwise OR the source register with the operand.",
+  PLOT: "Plot a pixel at (R1, R2) and increment R1.",
+  RAMB: "Select the RAM bank from the source register.",
+  ROL: "Rotate left through carry.",
+  ROMB: "Select the ROM bank from the source register.",
+  ROR: "Rotate right through carry.",
+  RPIX: "Read the pixel at (R1, R2).",
+  SBC: "Subtract the operand and borrow from the source register.",
+  SBK: "Store the source word at the last RAM address.",
+  SEX: "Sign-extend the low byte of the source register.",
+  STB: "Store a byte to RAM through the specified register.",
+  STW: "Store a word to RAM through the specified register.",
+  SUB: "Subtract the operand from the source register.",
+  SWAP: "Exchange the high and low bytes of the source register.",
+  TO: "Select the destination register.",
+  UMULT: "Multiply two unsigned bytes.",
+  WITH: "Select the same register as source and destination.",
+  XOR: "Exclusive-OR the source register with the operand."
 };
 var specification = (alt, opcode) => {
   const definition = altDefinition(alt, opcode);
@@ -38095,7 +38440,7 @@ var specification = (alt, opcode) => {
     maximumSize: definition.size,
     alt,
     ...definition.register === void 0 ? {} : { register: definition.register },
-    summary: summaryFor(definition.mnemonic),
+    summary: summaries4[definition.mnemonic] ?? `${definition.mnemonic} instruction.`,
     flow: flowFor3(definition, opcode),
     effects: effectsFor2(definition),
     ...definition.writesDestination ? { writesDestination: true } : {},
@@ -38746,17 +39091,17 @@ function preparedParts(frame) {
 
 // packages/plugin-snes/src/architectures/65816-resolution.ts
 function classify65816(syntax2, frame) {
-  const p = syntax2.cpu65816, expanded = expandOperandPlan(p.whole, frame);
-  let length = expanded.length;
+  const p = syntax2.cpu65816, expanded2 = expandOperandPlan(p.whole, frame);
+  let length = expanded2.length;
   let hexDigits = p.hexDigits ?? 0;
-  if (expanded.generated) {
-    hexDigits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
+  if (expanded2.generated) {
+    hexDigits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded2.value)) + 1) / 4));
   }
   const numeric = hexDigits > 0;
   if (p.bankWord) {
     length = 2;
-  } else if (expanded.generated) {
-    const same = (frame.currentAddress() >>> 16 & 255) === (expanded.value >>> 16 & 255);
+  } else if (expanded2.generated) {
+    const same = (frame.currentAddress() >>> 16 & 255) === (expanded2.value >>> 16 & 255);
     if (length === 3 && !p.explicitLong && same) {
       length = 2;
     }
@@ -38771,7 +39116,7 @@ function classify65816(syntax2, frame) {
   } else if (p.whole.immediate) {
     mode3 = "immediate";
   } else if (s?.kind === "memory") {
-    const delimiter = expanded.flattened ? "none" : s.delimiter;
+    const delimiter = expanded2.flattened ? "none" : s.delimiter;
     const index = s.index?.register;
     if (delimiter === "brackets") {
       mode3 = index === "y" ? "dily" : "dil";
@@ -38803,11 +39148,11 @@ function classify65816(syntax2, frame) {
     }
   }
   return {
-    ...expanded,
+    ...expanded2,
     length,
     mode: mode3,
     hexDigits,
-    explicitDp: numeric && hexDigits <= 2 && (p.numericSpelling || !expanded.generated),
+    explicitDp: numeric && hexDigits <= 2 && (p.numericSpelling || !expanded2.generated),
     scalar: p.scalar
   };
 }
@@ -39767,17 +40112,17 @@ var TypedSpc700 = class {
     }
     const state = preparedParts(frame);
     const parts2 = syntax2.parts.map((part, i) => {
-      const expanded = state?.[i] ?? expandOperandPlan(part.plan, frame);
+      const expanded2 = state?.[i] ?? expandOperandPlan(part.plan, frame);
       const s = part.shape;
       let mode3 = "direct", digits = part.hexDigits;
-      if (expanded.generated) {
-        digits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded.value)) + 1) / 4));
+      if (expanded2.generated) {
+        digits = Math.max(1, Math.ceil(Math.log2(Math.max(1, Math.abs(expanded2.value)) + 1) / 4));
       }
       if (s?.kind === "immediate") {
         mode3 = "immediate";
       } else if (s?.kind === "register") {
         mode3 = "register";
-      } else if (s?.kind === "memory" && !expanded.flattened) {
+      } else if (s?.kind === "memory" && !expanded2.flattened) {
         if ("kind" in s.address) {
           mode3 = s.postIncrement ? "post" : "indirectRegister";
         } else if (s.index?.position === "inside" && s.index.register === "x") {
@@ -39792,15 +40137,15 @@ var TypedSpc700 = class {
           mode3 = "parentheses";
         }
       }
-      const hex3 = expanded.generated || part.hexDigits > 0;
-      const value = expanded.generated ? expanded.value : part.hexPrefix;
+      const hex3 = expanded2.generated || part.hexDigits > 0;
+      const value = expanded2.generated ? expanded2.value : part.hexPrefix;
       let register5 = part.register;
       if (s?.kind === "memory" && "kind" in s.address) {
         register5 = s.address.name;
       }
       return {
         part,
-        expanded,
+        expanded: expanded2,
         register: register5,
         mode: mode3,
         digits,
@@ -41406,6 +41751,16 @@ var rawImporter = Object.freeze({
     value: input2.bytes.slice()
   })
 });
+function rawBytes(value) {
+  if (value instanceof Uint8Array) {
+    return value.slice();
+  }
+  if (typeof value !== "object" || value === null || !("bytes" in value) || !Array.isArray(value.bytes)) {
+    throw new Error("Raw document requires bytes.");
+  }
+  const bytes = value.bytes;
+  return Uint8Array.from(bytes, (byte, index) => integer(byte, `Raw byte ${index}`, 0, 255));
+}
 var rawEncoder = Object.freeze({
   id: "uttori.data.raw",
   version: "1.0.0",
@@ -41415,14 +41770,12 @@ var rawEncoder = Object.freeze({
     if (Object.keys(options).some((key) => key !== "anchors")) {
       throw new Error("Raw encoding accepts only the anchors option.");
     }
-    if (!(document2.value instanceof Uint8Array)) {
-      throw new Error("Raw document requires bytes.");
-    }
-    const regions = byteAnchorRegions(options.anchors, document2.value.length);
+    const bytes = rawBytes(document2.value);
+    const regions = byteAnchorRegions(options.anchors, bytes.length);
     return {
       outputs: {
         data: {
-          bytes: document2.value.slice(),
+          bytes,
           mediaType: "application/octet-stream",
           ...regions.length ? { regions } : {}
         }
@@ -41446,2629 +41799,6 @@ var jsonImporter = Object.freeze({
     return { kind: value.kind, value };
   }
 });
-
-// packages/assets/node_modules/pako/dist/pako.mjs
-var Z_FIXED2 = 4;
-var Z_BINARY2 = 0;
-var Z_TEXT2 = 1;
-var Z_UNKNOWN2 = 2;
-function zero$12(buf) {
-  let len = buf.length;
-  while (--len >= 0) buf[len] = 0;
-}
-var STORED_BLOCK2 = 0;
-var STATIC_TREES2 = 1;
-var DYN_TREES2 = 2;
-var LENGTH_CODES2 = 29;
-var LITERALS2 = 256;
-var L_CODES2 = 286;
-var D_CODES2 = 30;
-var BL_CODES2 = 19;
-var HEAP_SIZE$12 = 573;
-var MAX_BITS2 = 15;
-var Buf_size2 = 16;
-var END_BLOCK2 = 256;
-var REP_3_62 = 16;
-var REPZ_3_102 = 17;
-var REPZ_11_1382 = 18;
-var extra_lbits2 = new Uint8Array([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  1,
-  1,
-  1,
-  1,
-  2,
-  2,
-  2,
-  2,
-  3,
-  3,
-  3,
-  3,
-  4,
-  4,
-  4,
-  4,
-  5,
-  5,
-  5,
-  5,
-  0
-]);
-var extra_dbits2 = new Uint8Array([
-  0,
-  0,
-  0,
-  0,
-  1,
-  1,
-  2,
-  2,
-  3,
-  3,
-  4,
-  4,
-  5,
-  5,
-  6,
-  6,
-  7,
-  7,
-  8,
-  8,
-  9,
-  9,
-  10,
-  10,
-  11,
-  11,
-  12,
-  12,
-  13,
-  13
-]);
-var extra_blbits2 = new Uint8Array([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  2,
-  3,
-  7
-]);
-var bl_order2 = new Uint8Array([
-  16,
-  17,
-  18,
-  0,
-  8,
-  7,
-  9,
-  6,
-  10,
-  5,
-  11,
-  4,
-  12,
-  3,
-  13,
-  2,
-  14,
-  1,
-  15
-]);
-var DIST_CODE_LEN2 = 512;
-var static_ltree2 = new Array(288 * 2);
-zero$12(static_ltree2);
-var static_dtree2 = new Array(D_CODES2 * 2);
-zero$12(static_dtree2);
-var _dist_code2 = new Array(DIST_CODE_LEN2);
-zero$12(_dist_code2);
-var _length_code2 = new Array(256);
-zero$12(_length_code2);
-var base_length2 = new Array(LENGTH_CODES2);
-zero$12(base_length2);
-var base_dist2 = new Array(D_CODES2);
-zero$12(base_dist2);
-var d_code2 = (dist) => {
-  return dist < 256 ? _dist_code2[dist] : _dist_code2[256 + (dist >>> 7)];
-};
-var put_short2 = (s, w) => {
-  s.pending_buf[s.pending++] = w & 255;
-  s.pending_buf[s.pending++] = w >>> 8 & 255;
-};
-var send_bits2 = (s, value, length) => {
-  if (s.bi_valid > Buf_size2 - length) {
-    s.bi_buf |= value << s.bi_valid & 65535;
-    put_short2(s, s.bi_buf);
-    s.bi_buf = value >> Buf_size2 - s.bi_valid;
-    s.bi_valid += length - Buf_size2;
-  } else {
-    s.bi_buf |= value << s.bi_valid & 65535;
-    s.bi_valid += length;
-  }
-};
-var send_code2 = (s, c, tree) => {
-  send_bits2(s, tree[c * 2], tree[c * 2 + 1]);
-};
-var bi_reverse2 = (code, len) => {
-  let res = 0;
-  do {
-    res |= code & 1;
-    code >>>= 1;
-    res <<= 1;
-  } while (--len > 0);
-  return res >>> 1;
-};
-var gen_bitlen2 = (s, desc) => {
-  const tree = desc.dyn_tree;
-  const max_code = desc.max_code;
-  const stree = desc.stat_desc.static_tree;
-  const has_stree = desc.stat_desc.has_stree;
-  const extra = desc.stat_desc.extra_bits;
-  const base = desc.stat_desc.extra_base;
-  const max_length = desc.stat_desc.max_length;
-  let h;
-  let n, m;
-  let bits;
-  let xbits;
-  let f;
-  let overflow = 0;
-  for (bits = 0; bits <= MAX_BITS2; bits++) s.bl_count[bits] = 0;
-  tree[s.heap[s.heap_max] * 2 + 1] = 0;
-  for (h = s.heap_max + 1; h < HEAP_SIZE$12; h++) {
-    n = s.heap[h];
-    bits = tree[tree[n * 2 + 1] * 2 + 1] + 1;
-    if (bits > max_length) {
-      bits = max_length;
-      overflow++;
-    }
-    tree[n * 2 + 1] = bits;
-    if (n > max_code) continue;
-    s.bl_count[bits]++;
-    xbits = 0;
-    if (n >= base) xbits = extra[n - base];
-    f = tree[n * 2];
-    s.opt_len += f * (bits + xbits);
-    if (has_stree) s.static_len += f * (stree[n * 2 + 1] + xbits);
-  }
-  if (overflow === 0) return;
-  do {
-    bits = max_length - 1;
-    while (s.bl_count[bits] === 0) bits--;
-    s.bl_count[bits]--;
-    s.bl_count[bits + 1] += 2;
-    s.bl_count[max_length]--;
-    overflow -= 2;
-  } while (overflow > 0);
-  for (bits = max_length; bits !== 0; bits--) {
-    n = s.bl_count[bits];
-    while (n !== 0) {
-      m = s.heap[--h];
-      if (m > max_code) continue;
-      if (tree[m * 2 + 1] !== bits) {
-        s.opt_len += (bits - tree[m * 2 + 1]) * tree[m * 2];
-        tree[m * 2 + 1] = bits;
-      }
-      n--;
-    }
-  }
-};
-var gen_codes2 = (tree, max_code, bl_count) => {
-  const next_code = new Array(16);
-  let code = 0;
-  let bits;
-  let n;
-  for (bits = 1; bits <= MAX_BITS2; bits++) {
-    code = code + bl_count[bits - 1] << 1;
-    next_code[bits] = code;
-  }
-  for (n = 0; n <= max_code; n++) {
-    let len = tree[n * 2 + 1];
-    if (len === 0) continue;
-    tree[n * 2] = bi_reverse2(next_code[len]++, len);
-  }
-};
-var init_block2 = (s) => {
-  let n;
-  for (n = 0; n < L_CODES2; n++) s.dyn_ltree[n * 2] = 0;
-  for (n = 0; n < D_CODES2; n++) s.dyn_dtree[n * 2] = 0;
-  for (n = 0; n < BL_CODES2; n++) s.bl_tree[n * 2] = 0;
-  s.dyn_ltree[END_BLOCK2 * 2] = 1;
-  s.opt_len = s.static_len = 0;
-  s.sym_next = s.matches = 0;
-};
-var bi_windup2 = (s) => {
-  if (s.bi_valid > 8) put_short2(s, s.bi_buf);
-  else if (s.bi_valid > 0) s.pending_buf[s.pending++] = s.bi_buf;
-  s.bi_buf = 0;
-  s.bi_valid = 0;
-};
-var smaller2 = (tree, n, m, depth) => {
-  const _n2 = n * 2;
-  const _m2 = m * 2;
-  return tree[_n2] < tree[_m2] || tree[_n2] === tree[_m2] && depth[n] <= depth[m];
-};
-var pqdownheap2 = (s, tree, k) => {
-  const v = s.heap[k];
-  let j = k << 1;
-  while (j <= s.heap_len) {
-    if (j < s.heap_len && smaller2(tree, s.heap[j + 1], s.heap[j], s.depth)) j++;
-    if (smaller2(tree, v, s.heap[j], s.depth)) break;
-    s.heap[k] = s.heap[j];
-    k = j;
-    j <<= 1;
-  }
-  s.heap[k] = v;
-};
-var compress_block2 = (s, ltree, dtree) => {
-  let dist;
-  let lc;
-  let sx = 0;
-  let code;
-  let extra;
-  if (s.sym_next !== 0) do {
-    dist = s.pending_buf[s.sym_buf + sx++] & 255;
-    dist += (s.pending_buf[s.sym_buf + sx++] & 255) << 8;
-    lc = s.pending_buf[s.sym_buf + sx++];
-    if (dist === 0) send_code2(s, lc, ltree);
-    else {
-      code = _length_code2[lc];
-      send_code2(s, code + LITERALS2 + 1, ltree);
-      extra = extra_lbits2[code];
-      if (extra !== 0) {
-        lc -= base_length2[code];
-        send_bits2(s, lc, extra);
-      }
-      dist--;
-      code = d_code2(dist);
-      send_code2(s, code, dtree);
-      extra = extra_dbits2[code];
-      if (extra !== 0) {
-        dist -= base_dist2[code];
-        send_bits2(s, dist, extra);
-      }
-    }
-  } while (sx < s.sym_next);
-  send_code2(s, END_BLOCK2, ltree);
-};
-var build_tree2 = (s, desc) => {
-  const tree = desc.dyn_tree;
-  const stree = desc.stat_desc.static_tree;
-  const has_stree = desc.stat_desc.has_stree;
-  const elems = desc.stat_desc.elems;
-  let n, m;
-  let max_code = -1;
-  let node;
-  s.heap_len = 0;
-  s.heap_max = HEAP_SIZE$12;
-  for (n = 0; n < elems; n++) if (tree[n * 2] !== 0) {
-    s.heap[++s.heap_len] = max_code = n;
-    s.depth[n] = 0;
-  } else tree[n * 2 + 1] = 0;
-  while (s.heap_len < 2) {
-    node = s.heap[++s.heap_len] = max_code < 2 ? ++max_code : 0;
-    tree[node * 2] = 1;
-    s.depth[node] = 0;
-    s.opt_len--;
-    if (has_stree) s.static_len -= stree[node * 2 + 1];
-  }
-  desc.max_code = max_code;
-  for (n = s.heap_len >> 1; n >= 1; n--) pqdownheap2(s, tree, n);
-  node = elems;
-  do {
-    n = s.heap[1];
-    s.heap[1] = s.heap[s.heap_len--];
-    pqdownheap2(s, tree, 1);
-    m = s.heap[1];
-    s.heap[--s.heap_max] = n;
-    s.heap[--s.heap_max] = m;
-    tree[node * 2] = tree[n * 2] + tree[m * 2];
-    s.depth[node] = (s.depth[n] >= s.depth[m] ? s.depth[n] : s.depth[m]) + 1;
-    tree[n * 2 + 1] = tree[m * 2 + 1] = node;
-    s.heap[1] = node++;
-    pqdownheap2(s, tree, 1);
-  } while (s.heap_len >= 2);
-  s.heap[--s.heap_max] = s.heap[1];
-  gen_bitlen2(s, desc);
-  gen_codes2(tree, max_code, s.bl_count);
-};
-var scan_tree2 = (s, tree, max_code) => {
-  let n;
-  let prevlen = -1;
-  let curlen;
-  let nextlen = tree[1];
-  let count = 0;
-  let max_count = 7;
-  let min_count = 4;
-  if (nextlen === 0) {
-    max_count = 138;
-    min_count = 3;
-  }
-  tree[(max_code + 1) * 2 + 1] = 65535;
-  for (n = 0; n <= max_code; n++) {
-    curlen = nextlen;
-    nextlen = tree[(n + 1) * 2 + 1];
-    if (++count < max_count && curlen === nextlen) continue;
-    else if (count < min_count) s.bl_tree[curlen * 2] += count;
-    else if (curlen !== 0) {
-      if (curlen !== prevlen) s.bl_tree[curlen * 2]++;
-      s.bl_tree[REP_3_62 * 2]++;
-    } else if (count <= 10) s.bl_tree[REPZ_3_102 * 2]++;
-    else s.bl_tree[REPZ_11_1382 * 2]++;
-    count = 0;
-    prevlen = curlen;
-    if (nextlen === 0) {
-      max_count = 138;
-      min_count = 3;
-    } else if (curlen === nextlen) {
-      max_count = 6;
-      min_count = 3;
-    } else {
-      max_count = 7;
-      min_count = 4;
-    }
-  }
-};
-var send_tree2 = (s, tree, max_code) => {
-  let n;
-  let prevlen = -1;
-  let curlen;
-  let nextlen = tree[1];
-  let count = 0;
-  let max_count = 7;
-  let min_count = 4;
-  if (nextlen === 0) {
-    max_count = 138;
-    min_count = 3;
-  }
-  for (n = 0; n <= max_code; n++) {
-    curlen = nextlen;
-    nextlen = tree[(n + 1) * 2 + 1];
-    if (++count < max_count && curlen === nextlen) continue;
-    else if (count < min_count) do
-      send_code2(s, curlen, s.bl_tree);
-    while (--count !== 0);
-    else if (curlen !== 0) {
-      if (curlen !== prevlen) {
-        send_code2(s, curlen, s.bl_tree);
-        count--;
-      }
-      send_code2(s, REP_3_62, s.bl_tree);
-      send_bits2(s, count - 3, 2);
-    } else if (count <= 10) {
-      send_code2(s, REPZ_3_102, s.bl_tree);
-      send_bits2(s, count - 3, 3);
-    } else {
-      send_code2(s, REPZ_11_1382, s.bl_tree);
-      send_bits2(s, count - 11, 7);
-    }
-    count = 0;
-    prevlen = curlen;
-    if (nextlen === 0) {
-      max_count = 138;
-      min_count = 3;
-    } else if (curlen === nextlen) {
-      max_count = 6;
-      min_count = 3;
-    } else {
-      max_count = 7;
-      min_count = 4;
-    }
-  }
-};
-var build_bl_tree2 = (s) => {
-  let max_blindex;
-  scan_tree2(s, s.dyn_ltree, s.l_desc.max_code);
-  scan_tree2(s, s.dyn_dtree, s.d_desc.max_code);
-  build_tree2(s, s.bl_desc);
-  for (max_blindex = BL_CODES2 - 1; max_blindex >= 3; max_blindex--) if (s.bl_tree[bl_order2[max_blindex] * 2 + 1] !== 0) break;
-  s.opt_len += 3 * (max_blindex + 1) + 5 + 5 + 4;
-  return max_blindex;
-};
-var send_all_trees2 = (s, lcodes, dcodes, blcodes) => {
-  let rank2;
-  send_bits2(s, lcodes - 257, 5);
-  send_bits2(s, dcodes - 1, 5);
-  send_bits2(s, blcodes - 4, 4);
-  for (rank2 = 0; rank2 < blcodes; rank2++) send_bits2(s, s.bl_tree[bl_order2[rank2] * 2 + 1], 3);
-  send_tree2(s, s.dyn_ltree, lcodes - 1);
-  send_tree2(s, s.dyn_dtree, dcodes - 1);
-};
-var detect_data_type2 = (s) => {
-  let block_mask = 4093624447;
-  let n;
-  for (n = 0; n <= 31; n++, block_mask >>>= 1) if (block_mask & 1 && s.dyn_ltree[n * 2] !== 0) return Z_BINARY2;
-  if (s.dyn_ltree[18] !== 0 || s.dyn_ltree[20] !== 0 || s.dyn_ltree[26] !== 0) return Z_TEXT2;
-  for (n = 32; n < LITERALS2; n++) if (s.dyn_ltree[n * 2] !== 0) return Z_TEXT2;
-  return Z_BINARY2;
-};
-var _tr_stored_block2 = (s, buf, stored_len, last) => {
-  send_bits2(s, (STORED_BLOCK2 << 1) + (last ? 1 : 0), 3);
-  bi_windup2(s);
-  put_short2(s, stored_len);
-  put_short2(s, ~stored_len);
-  if (stored_len) s.pending_buf.set(s.window.subarray(buf, buf + stored_len), s.pending);
-  s.pending += stored_len;
-};
-var _tr_flush_block2 = (s, buf, stored_len, last) => {
-  let opt_lenb, static_lenb;
-  let max_blindex = 0;
-  if (s.level > 0) {
-    if (s.strm.data_type === Z_UNKNOWN2) s.strm.data_type = detect_data_type2(s);
-    build_tree2(s, s.l_desc);
-    build_tree2(s, s.d_desc);
-    max_blindex = build_bl_tree2(s);
-    opt_lenb = s.opt_len + 3 + 7 >>> 3;
-    static_lenb = s.static_len + 3 + 7 >>> 3;
-    if (static_lenb <= opt_lenb || s.strategy === Z_FIXED2) opt_lenb = static_lenb;
-  } else opt_lenb = static_lenb = stored_len + 5;
-  if (stored_len + 4 <= opt_lenb && buf !== -1) _tr_stored_block2(s, buf, stored_len, last);
-  else if (s.strategy === Z_FIXED2 || static_lenb === opt_lenb) {
-    send_bits2(s, (STATIC_TREES2 << 1) + (last ? 1 : 0), 3);
-    compress_block2(s, static_ltree2, static_dtree2);
-  } else {
-    send_bits2(s, (DYN_TREES2 << 1) + (last ? 1 : 0), 3);
-    send_all_trees2(s, s.l_desc.max_code + 1, s.d_desc.max_code + 1, max_blindex + 1);
-    compress_block2(s, s.dyn_ltree, s.dyn_dtree);
-  }
-  init_block2(s);
-  if (last) bi_windup2(s);
-};
-var _tr_tally2 = (s, dist, lc) => {
-  s.pending_buf[s.sym_buf + s.sym_next++] = dist;
-  s.pending_buf[s.sym_buf + s.sym_next++] = dist >> 8;
-  s.pending_buf[s.sym_buf + s.sym_next++] = lc;
-  if (dist === 0) s.dyn_ltree[lc * 2]++;
-  else {
-    s.matches++;
-    dist--;
-    s.dyn_ltree[(_length_code2[lc] + LITERALS2 + 1) * 2]++;
-    s.dyn_dtree[d_code2(dist) * 2]++;
-  }
-  return s.sym_next === s.sym_end;
-};
-var adler322 = (adler, buf, len, pos) => {
-  let s1 = adler & 65535 | 0, s2 = adler >>> 16 & 65535 | 0, n = 0;
-  while (len !== 0) {
-    n = len > 2e3 ? 2e3 : len;
-    len -= n;
-    do {
-      s1 = s1 + buf[pos++] | 0;
-      s2 = s2 + s1 | 0;
-    } while (--n);
-    s1 %= 65521;
-    s2 %= 65521;
-  }
-  return s1 | s2 << 16 | 0;
-};
-var makeTable2 = () => {
-  let c, table = [];
-  for (var n = 0; n < 256; n++) {
-    c = n;
-    for (var k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
-    table[n] = c;
-  }
-  return table;
-};
-var crcTable2 = new Uint32Array(makeTable2());
-var crc322 = (crc, buf, len, pos) => {
-  const t = crcTable2;
-  const end = pos + len;
-  crc ^= -1;
-  for (let i = pos; i < end; i++) crc = crc >>> 8 ^ t[(crc ^ buf[i]) & 255];
-  return crc ^ -1;
-};
-var messages_default2 = {
-  2: "need dictionary",
-  1: "stream end",
-  0: "",
-  "-1": "file error",
-  "-2": "stream error",
-  "-3": "data error",
-  "-4": "insufficient memory",
-  "-5": "buffer error",
-  "-6": "incompatible version"
-};
-var MIN_MATCH2 = 3;
-var MAX_MATCH2 = 258;
-var MIN_LOOKAHEAD2 = 262;
-var BS_NEED_MORE2 = 1;
-var BS_BLOCK_DONE2 = 2;
-var BS_FINISH_STARTED2 = 3;
-var BS_FINISH_DONE2 = 4;
-var slide_hash2 = (s) => {
-  let n, m;
-  let p;
-  let wsize = s.w_size;
-  n = s.hash_size;
-  p = n;
-  do {
-    m = s.head[--p];
-    s.head[p] = m >= wsize ? m - wsize : 0;
-  } while (--n);
-  n = wsize;
-  p = n;
-  do {
-    m = s.prev[--p];
-    s.prev[p] = m >= wsize ? m - wsize : 0;
-  } while (--n);
-};
-var HASH2 = (s, prev, data) => (prev << s.hash_shift ^ data) & s.hash_mask;
-var INSERT_STRING2 = (s, str) => {
-  let h;
-  if (s.legacy_hash) h = s.ins_h = HASH2(s, s.ins_h, s.window[str + MIN_MATCH2 - 1]);
-  else {
-    const w = s.window;
-    const value = w[str] | w[str + 1] << 8 | w[str + 2] << 16 | w[str + 3] << 24;
-    h = s.ins_h = Math.imul(value, 66521) + 66521 >>> 16 & s.hash_mask;
-  }
-  const hash_head = s.prev[str & s.w_mask] = s.head[h];
-  s.head[h] = str;
-  return hash_head;
-};
-var flush_pending2 = (strm) => {
-  const s = strm.state;
-  let len = s.pending;
-  if (len > strm.avail_out) len = strm.avail_out;
-  if (len === 0) return;
-  strm.output.set(s.pending_buf.subarray(s.pending_out, s.pending_out + len), strm.next_out);
-  strm.next_out += len;
-  s.pending_out += len;
-  strm.total_out += len;
-  strm.avail_out -= len;
-  s.pending -= len;
-  if (s.pending === 0) s.pending_out = 0;
-};
-var flush_block_only2 = (s, last) => {
-  _tr_flush_block2(s, s.block_start >= 0 ? s.block_start : -1, s.strstart - s.block_start, last);
-  s.block_start = s.strstart;
-  flush_pending2(s.strm);
-};
-var read_buf2 = (strm, buf, start, size) => {
-  let len = strm.avail_in;
-  if (len > size) len = size;
-  if (len === 0) return 0;
-  strm.avail_in -= len;
-  buf.set(strm.input.subarray(strm.next_in, strm.next_in + len), start);
-  if (strm.state.wrap === 1) strm.adler = adler322(strm.adler, buf, len, start);
-  else if (strm.state.wrap === 2) strm.adler = crc322(strm.adler, buf, len, start);
-  strm.next_in += len;
-  strm.total_in += len;
-  return len;
-};
-var longest_match2 = (s, cur_match) => {
-  let chain_length = s.max_chain_length;
-  let scan = s.strstart;
-  let match;
-  let len;
-  let best_len = s.prev_length;
-  let nice_match = s.nice_match;
-  const limit = s.strstart > s.w_size - MIN_LOOKAHEAD2 ? s.strstart - (s.w_size - MIN_LOOKAHEAD2) : 0;
-  const _win = s.window;
-  const wmask = s.w_mask;
-  const prev = s.prev;
-  const strend = s.strstart + MAX_MATCH2;
-  let scan_end1 = _win[scan + best_len - 1];
-  let scan_end = _win[scan + best_len];
-  if (s.prev_length >= s.good_match) chain_length >>= 2;
-  if (nice_match > s.lookahead) nice_match = s.lookahead;
-  do {
-    match = cur_match;
-    if (_win[match + best_len] !== scan_end || _win[match + best_len - 1] !== scan_end1 || _win[match] !== _win[scan] || _win[++match] !== _win[scan + 1]) continue;
-    scan += 2;
-    match++;
-    do
-      ;
-    while (_win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && _win[++scan] === _win[++match] && scan < strend);
-    len = MAX_MATCH2 - (strend - scan);
-    scan = strend - MAX_MATCH2;
-    if (len > best_len) {
-      s.match_start = cur_match;
-      best_len = len;
-      if (len >= nice_match) break;
-      scan_end1 = _win[scan + best_len - 1];
-      scan_end = _win[scan + best_len];
-    }
-  } while ((cur_match = prev[cur_match & wmask]) > limit && --chain_length !== 0);
-  if (best_len <= s.lookahead) return best_len;
-  return s.lookahead;
-};
-var fill_window2 = (s) => {
-  const _w_size = s.w_size;
-  let n, more, str;
-  do {
-    more = s.window_size - s.lookahead - s.strstart;
-    if (s.strstart >= _w_size + (_w_size - MIN_LOOKAHEAD2)) {
-      s.window.set(s.window.subarray(_w_size, _w_size + _w_size - more), 0);
-      s.match_start -= _w_size;
-      s.strstart -= _w_size;
-      s.block_start -= _w_size;
-      if (s.insert > s.strstart) s.insert = s.strstart;
-      slide_hash2(s);
-      more += _w_size;
-    }
-    if (s.strm.avail_in === 0) break;
-    n = read_buf2(s.strm, s.window, s.strstart + s.lookahead, more);
-    s.lookahead += n;
-    if (!s.legacy_hash) {
-      if (s.lookahead + s.insert > MIN_MATCH2) {
-        str = s.strstart - s.insert;
-        while (s.insert) {
-          INSERT_STRING2(s, str);
-          str++;
-          s.insert--;
-          if (s.lookahead + s.insert <= MIN_MATCH2) break;
-        }
-      }
-    } else if (s.lookahead + s.insert >= MIN_MATCH2) {
-      str = s.strstart - s.insert;
-      s.ins_h = s.window[str];
-      s.ins_h = HASH2(s, s.ins_h, s.window[str + 1]);
-      while (s.insert) {
-        INSERT_STRING2(s, str);
-        str++;
-        s.insert--;
-        if (s.lookahead + s.insert < MIN_MATCH2) break;
-      }
-    }
-  } while (s.lookahead < MIN_LOOKAHEAD2 && s.strm.avail_in !== 0);
-};
-var deflate_stored2 = (s, flush) => {
-  let min_block = s.pending_buf_size - 5 > s.w_size ? s.w_size : s.pending_buf_size - 5;
-  let len, left, have, last = 0;
-  let used = s.strm.avail_in;
-  do {
-    len = 65535;
-    have = s.bi_valid + 42 >> 3;
-    if (s.strm.avail_out < have) break;
-    have = s.strm.avail_out - have;
-    left = s.strstart - s.block_start;
-    if (len > left + s.strm.avail_in) len = left + s.strm.avail_in;
-    if (len > have) len = have;
-    if (len < min_block && (len === 0 && flush !== 4 || flush === 0 || len !== left + s.strm.avail_in)) break;
-    last = flush === 4 && len === left + s.strm.avail_in ? 1 : 0;
-    _tr_stored_block2(s, 0, 0, last);
-    s.pending_buf[s.pending - 4] = len;
-    s.pending_buf[s.pending - 3] = len >> 8;
-    s.pending_buf[s.pending - 2] = ~len;
-    s.pending_buf[s.pending - 1] = ~len >> 8;
-    flush_pending2(s.strm);
-    if (left) {
-      if (left > len) left = len;
-      s.strm.output.set(s.window.subarray(s.block_start, s.block_start + left), s.strm.next_out);
-      s.strm.next_out += left;
-      s.strm.avail_out -= left;
-      s.strm.total_out += left;
-      s.block_start += left;
-      len -= left;
-    }
-    if (len) {
-      read_buf2(s.strm, s.strm.output, s.strm.next_out, len);
-      s.strm.next_out += len;
-      s.strm.avail_out -= len;
-      s.strm.total_out += len;
-    }
-  } while (last === 0);
-  used -= s.strm.avail_in;
-  if (used) {
-    if (used >= s.w_size) {
-      s.matches = 2;
-      s.window.set(s.strm.input.subarray(s.strm.next_in - s.w_size, s.strm.next_in), 0);
-      s.strstart = s.w_size;
-      s.insert = s.strstart;
-    } else {
-      if (s.window_size - s.strstart <= used) {
-        s.strstart -= s.w_size;
-        s.window.set(s.window.subarray(s.w_size, s.w_size + s.strstart), 0);
-        if (s.matches < 2) s.matches++;
-        if (s.insert > s.strstart) s.insert = s.strstart;
-      }
-      s.window.set(s.strm.input.subarray(s.strm.next_in - used, s.strm.next_in), s.strstart);
-      s.strstart += used;
-      s.insert += used > s.w_size - s.insert ? s.w_size - s.insert : used;
-    }
-    s.block_start = s.strstart;
-  }
-  if (s.high_water < s.strstart) s.high_water = s.strstart;
-  if (last) return BS_FINISH_DONE2;
-  if (flush !== 0 && flush !== 4 && s.strm.avail_in === 0 && s.strstart === s.block_start) return BS_BLOCK_DONE2;
-  have = s.window_size - s.strstart;
-  if (s.strm.avail_in > have && s.block_start >= s.w_size) {
-    s.block_start -= s.w_size;
-    s.strstart -= s.w_size;
-    s.window.set(s.window.subarray(s.w_size, s.w_size + s.strstart), 0);
-    if (s.matches < 2) s.matches++;
-    have += s.w_size;
-    if (s.insert > s.strstart) s.insert = s.strstart;
-  }
-  if (have > s.strm.avail_in) have = s.strm.avail_in;
-  if (have) {
-    read_buf2(s.strm, s.window, s.strstart, have);
-    s.strstart += have;
-    s.insert += have > s.w_size - s.insert ? s.w_size - s.insert : have;
-  }
-  if (s.high_water < s.strstart) s.high_water = s.strstart;
-  have = s.bi_valid + 42 >> 3;
-  have = s.pending_buf_size - have > 65535 ? 65535 : s.pending_buf_size - have;
-  min_block = have > s.w_size ? s.w_size : have;
-  left = s.strstart - s.block_start;
-  if (left >= min_block || (left || flush === 4) && flush !== 0 && s.strm.avail_in === 0 && left <= have) {
-    len = left > have ? have : left;
-    last = flush === 4 && s.strm.avail_in === 0 && len === left ? 1 : 0;
-    _tr_stored_block2(s, s.block_start, len, last);
-    s.block_start += len;
-    flush_pending2(s.strm);
-  }
-  return last ? BS_FINISH_STARTED2 : BS_NEED_MORE2;
-};
-var deflate_fast2 = (s, flush) => {
-  let hash_head;
-  let bflush;
-  for (; ; ) {
-    if (s.lookahead < MIN_LOOKAHEAD2) {
-      fill_window2(s);
-      if (s.lookahead < MIN_LOOKAHEAD2 && flush === 0) return BS_NEED_MORE2;
-      if (s.lookahead === 0) break;
-    }
-    hash_head = 0;
-    if (s.lookahead >= MIN_MATCH2) hash_head = INSERT_STRING2(s, s.strstart);
-    if (hash_head !== 0 && s.strstart - hash_head <= s.w_size - MIN_LOOKAHEAD2) s.match_length = longest_match2(s, hash_head);
-    if (s.match_length >= MIN_MATCH2) {
-      bflush = _tr_tally2(s, s.strstart - s.match_start, s.match_length - MIN_MATCH2);
-      s.lookahead -= s.match_length;
-      if (s.match_length <= s.max_lazy_match && s.lookahead >= MIN_MATCH2) {
-        s.match_length--;
-        do {
-          s.strstart++;
-          hash_head = INSERT_STRING2(s, s.strstart);
-        } while (--s.match_length !== 0);
-        s.strstart++;
-      } else {
-        s.strstart += s.match_length;
-        s.match_length = 0;
-        if (s.legacy_hash) {
-          s.ins_h = s.window[s.strstart];
-          s.ins_h = HASH2(s, s.ins_h, s.window[s.strstart + 1]);
-        }
-      }
-    } else {
-      bflush = _tr_tally2(s, 0, s.window[s.strstart]);
-      s.lookahead--;
-      s.strstart++;
-    }
-    if (bflush) {
-      flush_block_only2(s, false);
-      if (s.strm.avail_out === 0) return BS_NEED_MORE2;
-    }
-  }
-  s.insert = s.strstart < MIN_MATCH2 - 1 ? s.strstart : MIN_MATCH2 - 1;
-  if (flush === 4) {
-    flush_block_only2(s, true);
-    if (s.strm.avail_out === 0) return BS_FINISH_STARTED2;
-    return BS_FINISH_DONE2;
-  }
-  if (s.sym_next) {
-    flush_block_only2(s, false);
-    if (s.strm.avail_out === 0) return BS_NEED_MORE2;
-  }
-  return BS_BLOCK_DONE2;
-};
-var deflate_slow2 = (s, flush) => {
-  let hash_head;
-  let bflush;
-  let max_insert;
-  for (; ; ) {
-    if (s.lookahead < MIN_LOOKAHEAD2) {
-      fill_window2(s);
-      if (s.lookahead < MIN_LOOKAHEAD2 && flush === 0) return BS_NEED_MORE2;
-      if (s.lookahead === 0) break;
-    }
-    hash_head = 0;
-    if (s.lookahead >= MIN_MATCH2) hash_head = INSERT_STRING2(s, s.strstart);
-    s.prev_length = s.match_length;
-    s.prev_match = s.match_start;
-    s.match_length = MIN_MATCH2 - 1;
-    if (hash_head !== 0 && s.prev_length < s.max_lazy_match && s.strstart - hash_head <= s.w_size - MIN_LOOKAHEAD2) {
-      s.match_length = longest_match2(s, hash_head);
-      if (s.match_length <= 5 && (s.strategy === 1 || s.match_length === MIN_MATCH2 && s.strstart - s.match_start > 4096)) s.match_length = MIN_MATCH2 - 1;
-    }
-    if (s.prev_length >= MIN_MATCH2 && s.match_length <= s.prev_length) {
-      max_insert = s.strstart + s.lookahead - MIN_MATCH2;
-      bflush = _tr_tally2(s, s.strstart - 1 - s.prev_match, s.prev_length - MIN_MATCH2);
-      s.lookahead -= s.prev_length - 1;
-      s.prev_length -= 2;
-      do
-        if (++s.strstart <= max_insert) hash_head = INSERT_STRING2(s, s.strstart);
-      while (--s.prev_length !== 0);
-      s.match_available = 0;
-      s.match_length = MIN_MATCH2 - 1;
-      s.strstart++;
-      if (bflush) {
-        flush_block_only2(s, false);
-        if (s.strm.avail_out === 0) return BS_NEED_MORE2;
-      }
-    } else if (s.match_available) {
-      bflush = _tr_tally2(s, 0, s.window[s.strstart - 1]);
-      if (bflush)
-        flush_block_only2(s, false);
-      s.strstart++;
-      s.lookahead--;
-      if (s.strm.avail_out === 0) return BS_NEED_MORE2;
-    } else {
-      s.match_available = 1;
-      s.strstart++;
-      s.lookahead--;
-    }
-  }
-  if (s.match_available) {
-    bflush = _tr_tally2(s, 0, s.window[s.strstart - 1]);
-    s.match_available = 0;
-  }
-  s.insert = s.strstart < MIN_MATCH2 - 1 ? s.strstart : MIN_MATCH2 - 1;
-  if (flush === 4) {
-    flush_block_only2(s, true);
-    if (s.strm.avail_out === 0) return BS_FINISH_STARTED2;
-    return BS_FINISH_DONE2;
-  }
-  if (s.sym_next) {
-    flush_block_only2(s, false);
-    if (s.strm.avail_out === 0) return BS_NEED_MORE2;
-  }
-  return BS_BLOCK_DONE2;
-};
-var Config2 = class {
-  constructor(good_length, max_lazy, nice_length, max_chain, func) {
-    this.good_length = good_length;
-    this.max_lazy = max_lazy;
-    this.nice_length = nice_length;
-    this.max_chain = max_chain;
-    this.func = func;
-  }
-};
-var configuration_table2 = [
-  new Config2(0, 0, 0, 0, deflate_stored2),
-  new Config2(4, 4, 8, 4, deflate_fast2),
-  new Config2(4, 5, 16, 8, deflate_fast2),
-  new Config2(4, 6, 32, 32, deflate_fast2),
-  new Config2(4, 4, 16, 16, deflate_slow2),
-  new Config2(8, 16, 32, 32, deflate_slow2),
-  new Config2(8, 16, 128, 128, deflate_slow2),
-  new Config2(8, 32, 128, 256, deflate_slow2),
-  new Config2(32, 128, 258, 1024, deflate_slow2),
-  new Config2(32, 258, 258, 4096, deflate_slow2)
-];
-var BAD$12 = 16209;
-var TYPE$12 = 16191;
-function inflate_fast2(strm, start) {
-  let _in;
-  let last;
-  let _out;
-  let beg;
-  let end;
-  let dmax;
-  let wsize;
-  let whave;
-  let wnext;
-  let s_window;
-  let hold;
-  let bits;
-  let lcode;
-  let dcode;
-  let lmask;
-  let dmask;
-  let here;
-  let op3;
-  let len;
-  let dist;
-  let from;
-  let from_source;
-  let input2, output;
-  const state = strm.state;
-  _in = strm.next_in;
-  input2 = strm.input;
-  last = _in + (strm.avail_in - 5);
-  _out = strm.next_out;
-  output = strm.output;
-  beg = _out - (start - strm.avail_out);
-  end = _out + (strm.avail_out - 257);
-  dmax = state.dmax;
-  wsize = state.wsize;
-  whave = state.whave;
-  wnext = state.wnext;
-  s_window = state.window;
-  hold = state.hold;
-  bits = state.bits;
-  lcode = state.lencode;
-  dcode = state.distcode;
-  lmask = (1 << state.lenbits) - 1;
-  dmask = (1 << state.distbits) - 1;
-  top: do {
-    if (bits < 15) {
-      hold += input2[_in++] << bits;
-      bits += 8;
-      hold += input2[_in++] << bits;
-      bits += 8;
-    }
-    here = lcode[hold & lmask];
-    dolen: for (; ; ) {
-      op3 = here >>> 24;
-      hold >>>= op3;
-      bits -= op3;
-      op3 = here >>> 16 & 255;
-      if (op3 === 0) output[_out++] = here & 65535;
-      else if (op3 & 16) {
-        len = here & 65535;
-        op3 &= 15;
-        if (op3) {
-          if (bits < op3) {
-            hold += input2[_in++] << bits;
-            bits += 8;
-          }
-          len += hold & (1 << op3) - 1;
-          hold >>>= op3;
-          bits -= op3;
-        }
-        if (bits < 15) {
-          hold += input2[_in++] << bits;
-          bits += 8;
-          hold += input2[_in++] << bits;
-          bits += 8;
-        }
-        here = dcode[hold & dmask];
-        dodist: for (; ; ) {
-          op3 = here >>> 24;
-          hold >>>= op3;
-          bits -= op3;
-          op3 = here >>> 16 & 255;
-          if (op3 & 16) {
-            dist = here & 65535;
-            op3 &= 15;
-            if (bits < op3) {
-              hold += input2[_in++] << bits;
-              bits += 8;
-              if (bits < op3) {
-                hold += input2[_in++] << bits;
-                bits += 8;
-              }
-            }
-            dist += hold & (1 << op3) - 1;
-            if (dist > dmax) {
-              strm.msg = "invalid distance too far back";
-              state.mode = BAD$12;
-              break top;
-            }
-            hold >>>= op3;
-            bits -= op3;
-            op3 = _out - beg;
-            if (dist > op3) {
-              op3 = dist - op3;
-              if (op3 > whave) {
-                if (state.sane) {
-                  strm.msg = "invalid distance too far back";
-                  state.mode = BAD$12;
-                  break top;
-                }
-              }
-              from = 0;
-              from_source = s_window;
-              if (wnext === 0) {
-                from += wsize - op3;
-                if (op3 < len) {
-                  len -= op3;
-                  do
-                    output[_out++] = s_window[from++];
-                  while (--op3);
-                  from = _out - dist;
-                  from_source = output;
-                }
-              } else if (wnext < op3) {
-                from += wsize + wnext - op3;
-                op3 -= wnext;
-                if (op3 < len) {
-                  len -= op3;
-                  do
-                    output[_out++] = s_window[from++];
-                  while (--op3);
-                  from = 0;
-                  if (wnext < len) {
-                    op3 = wnext;
-                    len -= op3;
-                    do
-                      output[_out++] = s_window[from++];
-                    while (--op3);
-                    from = _out - dist;
-                    from_source = output;
-                  }
-                }
-              } else {
-                from += wnext - op3;
-                if (op3 < len) {
-                  len -= op3;
-                  do
-                    output[_out++] = s_window[from++];
-                  while (--op3);
-                  from = _out - dist;
-                  from_source = output;
-                }
-              }
-              while (len > 2) {
-                output[_out++] = from_source[from++];
-                output[_out++] = from_source[from++];
-                output[_out++] = from_source[from++];
-                len -= 3;
-              }
-              if (len) {
-                output[_out++] = from_source[from++];
-                if (len > 1) output[_out++] = from_source[from++];
-              }
-            } else {
-              from = _out - dist;
-              do {
-                output[_out++] = output[from++];
-                output[_out++] = output[from++];
-                output[_out++] = output[from++];
-                len -= 3;
-              } while (len > 2);
-              if (len) {
-                output[_out++] = output[from++];
-                if (len > 1) output[_out++] = output[from++];
-              }
-            }
-          } else if ((op3 & 64) === 0) {
-            here = dcode[(here & 65535) + (hold & (1 << op3) - 1)];
-            continue dodist;
-          } else {
-            strm.msg = "invalid distance code";
-            state.mode = BAD$12;
-            break top;
-          }
-          break;
-        }
-      } else if ((op3 & 64) === 0) {
-        here = lcode[(here & 65535) + (hold & (1 << op3) - 1)];
-        continue dolen;
-      } else if (op3 & 32) {
-        state.mode = TYPE$12;
-        break top;
-      } else {
-        strm.msg = "invalid literal/length code";
-        state.mode = BAD$12;
-        break top;
-      }
-      break;
-    }
-  } while (_in < last && _out < end);
-  len = bits >> 3;
-  _in -= len;
-  bits -= len << 3;
-  hold &= (1 << bits) - 1;
-  strm.next_in = _in;
-  strm.next_out = _out;
-  strm.avail_in = _in < last ? 5 + (last - _in) : 5 - (_in - last);
-  strm.avail_out = _out < end ? 257 + (end - _out) : 257 - (_out - end);
-  state.hold = hold;
-  state.bits = bits;
-}
-var MAXBITS2 = 15;
-var ENOUGH_LENS$12 = 852;
-var ENOUGH_DISTS$12 = 592;
-var CODES$12 = 0;
-var LENS$12 = 1;
-var DISTS$12 = 2;
-var lbase2 = new Uint16Array([
-  3,
-  4,
-  5,
-  6,
-  7,
-  8,
-  9,
-  10,
-  11,
-  13,
-  15,
-  17,
-  19,
-  23,
-  27,
-  31,
-  35,
-  43,
-  51,
-  59,
-  67,
-  83,
-  99,
-  115,
-  131,
-  163,
-  195,
-  227,
-  258,
-  0,
-  0
-]);
-var lext2 = new Uint8Array([
-  16,
-  16,
-  16,
-  16,
-  16,
-  16,
-  16,
-  16,
-  17,
-  17,
-  17,
-  17,
-  18,
-  18,
-  18,
-  18,
-  19,
-  19,
-  19,
-  19,
-  20,
-  20,
-  20,
-  20,
-  21,
-  21,
-  21,
-  21,
-  16,
-  199,
-  75
-]);
-var dbase2 = new Uint16Array([
-  1,
-  2,
-  3,
-  4,
-  5,
-  7,
-  9,
-  13,
-  17,
-  25,
-  33,
-  49,
-  65,
-  97,
-  129,
-  193,
-  257,
-  385,
-  513,
-  769,
-  1025,
-  1537,
-  2049,
-  3073,
-  4097,
-  6145,
-  8193,
-  12289,
-  16385,
-  24577,
-  0,
-  0
-]);
-var dext2 = new Uint8Array([
-  16,
-  16,
-  16,
-  16,
-  17,
-  17,
-  18,
-  18,
-  19,
-  19,
-  20,
-  20,
-  21,
-  21,
-  22,
-  22,
-  23,
-  23,
-  24,
-  24,
-  25,
-  25,
-  26,
-  26,
-  27,
-  27,
-  28,
-  28,
-  29,
-  29,
-  64,
-  64
-]);
-var inflate_table2 = (type, lens, lens_index, codes, table, table_index, work, opts) => {
-  const bits = opts.bits;
-  let len = 0;
-  let sym = 0;
-  let min = 0, max = 0;
-  let root = 0;
-  let curr = 0;
-  let drop = 0;
-  let left = 0;
-  let used = 0;
-  let huff = 0;
-  let incr;
-  let fill;
-  let low;
-  let mask;
-  let next;
-  let base = null;
-  let match;
-  const count = /* @__PURE__ */ new Uint16Array(16);
-  const offs = /* @__PURE__ */ new Uint16Array(16);
-  let extra = null;
-  let here_bits, here_op, here_val;
-  for (len = 0; len <= MAXBITS2; len++) count[len] = 0;
-  for (sym = 0; sym < codes; sym++) count[lens[lens_index + sym]]++;
-  root = bits;
-  for (max = MAXBITS2; max >= 1; max--) if (count[max] !== 0) break;
-  if (root > max) root = max;
-  if (max === 0) {
-    table[table_index++] = 20971520;
-    table[table_index++] = 20971520;
-    opts.bits = 1;
-    return 0;
-  }
-  for (min = 1; min < max; min++) if (count[min] !== 0) break;
-  if (root < min) root = min;
-  left = 1;
-  for (len = 1; len <= MAXBITS2; len++) {
-    left <<= 1;
-    left -= count[len];
-    if (left < 0) return -1;
-  }
-  if (left > 0 && (type === CODES$12 || max !== 1)) return -1;
-  offs[1] = 0;
-  for (len = 1; len < MAXBITS2; len++) offs[len + 1] = offs[len] + count[len];
-  for (sym = 0; sym < codes; sym++) if (lens[lens_index + sym] !== 0) work[offs[lens[lens_index + sym]]++] = sym;
-  if (type === CODES$12) {
-    base = extra = work;
-    match = 20;
-  } else if (type === LENS$12) {
-    base = lbase2;
-    extra = lext2;
-    match = 257;
-  } else {
-    base = dbase2;
-    extra = dext2;
-    match = 0;
-  }
-  huff = 0;
-  sym = 0;
-  len = min;
-  next = table_index;
-  curr = root;
-  drop = 0;
-  low = -1;
-  used = 1 << root;
-  mask = used - 1;
-  if (type === LENS$12 && used > ENOUGH_LENS$12 || type === DISTS$12 && used > ENOUGH_DISTS$12) return 1;
-  for (; ; ) {
-    here_bits = len - drop;
-    if (work[sym] + 1 < match) {
-      here_op = 0;
-      here_val = work[sym];
-    } else if (work[sym] >= match) {
-      here_op = extra[work[sym] - match];
-      here_val = base[work[sym] - match];
-    } else {
-      here_op = 96;
-      here_val = 0;
-    }
-    incr = 1 << len - drop;
-    fill = 1 << curr;
-    min = fill;
-    do {
-      fill -= incr;
-      table[next + (huff >> drop) + fill] = here_bits << 24 | here_op << 16 | here_val | 0;
-    } while (fill !== 0);
-    incr = 1 << len - 1;
-    while (huff & incr) incr >>= 1;
-    if (incr !== 0) {
-      huff &= incr - 1;
-      huff += incr;
-    } else huff = 0;
-    sym++;
-    if (--count[len] === 0) {
-      if (len === max) break;
-      len = lens[lens_index + work[sym]];
-    }
-    if (len > root && (huff & mask) !== low) {
-      if (drop === 0) drop = root;
-      next += min;
-      curr = len - drop;
-      left = 1 << curr;
-      while (curr + drop < max) {
-        left -= count[curr + drop];
-        if (left <= 0) break;
-        curr++;
-        left <<= 1;
-      }
-      used += 1 << curr;
-      if (type === LENS$12 && used > ENOUGH_LENS$12 || type === DISTS$12 && used > ENOUGH_DISTS$12) return 1;
-      low = huff & mask;
-      table[low] = root << 24 | curr << 16 | next - table_index | 0;
-    }
-  }
-  if (huff !== 0) table[next + huff] = len - drop << 24 | 4194304;
-  opts.bits = root;
-  return 0;
-};
-var CODES2 = 0;
-var LENS2 = 1;
-var DISTS2 = 2;
-var HEAD2 = 16180;
-var FLAGS2 = 16181;
-var TIME2 = 16182;
-var OS2 = 16183;
-var EXLEN2 = 16184;
-var EXTRA2 = 16185;
-var NAME2 = 16186;
-var COMMENT2 = 16187;
-var HCRC2 = 16188;
-var DICTID2 = 16189;
-var DICT2 = 16190;
-var TYPE2 = 16191;
-var TYPEDO2 = 16192;
-var STORED2 = 16193;
-var COPY_2 = 16194;
-var COPY2 = 16195;
-var TABLE2 = 16196;
-var LENLENS2 = 16197;
-var CODELENS2 = 16198;
-var LEN_2 = 16199;
-var LEN2 = 16200;
-var LENEXT2 = 16201;
-var DIST2 = 16202;
-var DISTEXT2 = 16203;
-var MATCH2 = 16204;
-var LIT2 = 16205;
-var CHECK2 = 16206;
-var LENGTH2 = 16207;
-var DONE2 = 16208;
-var BAD2 = 16209;
-var MEM2 = 16210;
-var SYNC2 = 16211;
-var ENOUGH_LENS2 = 852;
-var ENOUGH_DISTS2 = 592;
-var zswap322 = (q) => {
-  return (q >>> 24 & 255) + (q >>> 8 & 65280) + ((q & 65280) << 8) + ((q & 255) << 24);
-};
-var InflateState2 = class {
-  constructor() {
-    this.strm = null;
-    this.mode = 0;
-    this.last = false;
-    this.wrap = 0;
-    this.havedict = false;
-    this.flags = 0;
-    this.dmax = 0;
-    this.check = 0;
-    this.total = 0;
-    this.head = null;
-    this.wbits = 0;
-    this.wsize = 0;
-    this.whave = 0;
-    this.wnext = 0;
-    this.window = null;
-    this.hold = 0;
-    this.bits = 0;
-    this.length = 0;
-    this.offset = 0;
-    this.extra = 0;
-    this.lencode = null;
-    this.distcode = null;
-    this.lenbits = 0;
-    this.distbits = 0;
-    this.ncode = 0;
-    this.nlen = 0;
-    this.ndist = 0;
-    this.have = 0;
-    this.next = null;
-    this.lens = /* @__PURE__ */ new Uint16Array(320);
-    this.work = /* @__PURE__ */ new Uint16Array(288);
-    this.lendyn = null;
-    this.distdyn = null;
-    this.sane = 0;
-    this.back = 0;
-    this.was = 0;
-  }
-};
-var inflateStateCheck2 = (strm) => {
-  if (!strm) return 1;
-  const state = strm.state;
-  if (!state || state.strm !== strm || state.mode < HEAD2 || state.mode > SYNC2) return 1;
-  return 0;
-};
-var inflateResetKeep2 = (strm) => {
-  if (inflateStateCheck2(strm)) return -2;
-  const state = strm.state;
-  strm.total_in = strm.total_out = state.total = 0;
-  strm.msg = "";
-  if (state.wrap) strm.adler = state.wrap & 1;
-  state.mode = HEAD2;
-  state.last = 0;
-  state.havedict = 0;
-  state.flags = -1;
-  state.dmax = 32768;
-  state.head = null;
-  state.hold = 0;
-  state.bits = 0;
-  state.lencode = state.lendyn = new Int32Array(ENOUGH_LENS2);
-  state.distcode = state.distdyn = new Int32Array(ENOUGH_DISTS2);
-  state.sane = 1;
-  state.back = -1;
-  return 0;
-};
-var inflateReset3 = (strm) => {
-  if (inflateStateCheck2(strm)) return -2;
-  const state = strm.state;
-  state.wsize = 0;
-  state.whave = 0;
-  state.wnext = 0;
-  return inflateResetKeep2(strm);
-};
-var inflateReset22 = (strm, windowBits) => {
-  let wrap;
-  if (inflateStateCheck2(strm)) return -2;
-  const state = strm.state;
-  if (windowBits < 0) {
-    wrap = 0;
-    windowBits = -windowBits;
-  } else {
-    wrap = (windowBits >> 4) + 5;
-    if (windowBits < 48) windowBits &= 15;
-  }
-  if (windowBits && (windowBits < 8 || windowBits > 15)) return -2;
-  if (state.window !== null && state.wbits !== windowBits) state.window = null;
-  state.wrap = wrap;
-  state.wbits = windowBits;
-  return inflateReset3(strm);
-};
-var inflateInit22 = (strm, windowBits) => {
-  if (!strm) return -2;
-  const state = new InflateState2();
-  strm.state = state;
-  state.strm = strm;
-  state.window = null;
-  state.mode = HEAD2;
-  const ret = inflateReset22(strm, windowBits);
-  if (ret !== 0) strm.state = null;
-  return ret;
-};
-var virgin2 = true;
-var lenfix2;
-var distfix2;
-var fixedtables2 = (state) => {
-  if (virgin2) {
-    lenfix2 = /* @__PURE__ */ new Int32Array(512);
-    distfix2 = /* @__PURE__ */ new Int32Array(32);
-    let sym = 0;
-    while (sym < 144) state.lens[sym++] = 8;
-    while (sym < 256) state.lens[sym++] = 9;
-    while (sym < 280) state.lens[sym++] = 7;
-    while (sym < 288) state.lens[sym++] = 8;
-    inflate_table2(LENS2, state.lens, 0, 288, lenfix2, 0, state.work, { bits: 9 });
-    sym = 0;
-    while (sym < 32) state.lens[sym++] = 5;
-    inflate_table2(DISTS2, state.lens, 0, 32, distfix2, 0, state.work, { bits: 5 });
-    virgin2 = false;
-  }
-  state.lencode = lenfix2;
-  state.lenbits = 9;
-  state.distcode = distfix2;
-  state.distbits = 5;
-};
-var updatewindow2 = (strm, src, end, copy) => {
-  let dist;
-  const state = strm.state;
-  if (state.window === null) state.window = new Uint8Array(1 << state.wbits);
-  if (state.wsize === 0) {
-    state.wsize = 1 << state.wbits;
-    state.wnext = 0;
-    state.whave = 0;
-  }
-  if (copy >= state.wsize) {
-    state.window.set(src.subarray(end - state.wsize, end), 0);
-    state.wnext = 0;
-    state.whave = state.wsize;
-  } else {
-    dist = state.wsize - state.wnext;
-    if (dist > copy) dist = copy;
-    state.window.set(src.subarray(end - copy, end - copy + dist), state.wnext);
-    copy -= dist;
-    if (copy) {
-      state.window.set(src.subarray(end - copy, end), 0);
-      state.wnext = copy;
-      state.whave = state.wsize;
-    } else {
-      state.wnext += dist;
-      if (state.wnext === state.wsize) state.wnext = 0;
-      if (state.whave < state.wsize) state.whave += dist;
-    }
-  }
-  return 0;
-};
-var inflate$12 = (strm, flush) => {
-  let state;
-  let input2, output;
-  let next;
-  let put;
-  let have, left;
-  let hold;
-  let bits;
-  let _in, _out;
-  let copy;
-  let from;
-  let from_source;
-  let here = 0;
-  let here_bits, here_op, here_val;
-  let last_bits, last_op, last_val;
-  let len;
-  let ret;
-  const hbuf = /* @__PURE__ */ new Uint8Array(4);
-  let opts;
-  let n;
-  const order = new Uint8Array([
-    16,
-    17,
-    18,
-    0,
-    8,
-    7,
-    9,
-    6,
-    10,
-    5,
-    11,
-    4,
-    12,
-    3,
-    13,
-    2,
-    14,
-    1,
-    15
-  ]);
-  if (inflateStateCheck2(strm) || !strm.output || !strm.input && strm.avail_in !== 0) return -2;
-  state = strm.state;
-  if (state.mode === TYPE2) state.mode = TYPEDO2;
-  put = strm.next_out;
-  output = strm.output;
-  left = strm.avail_out;
-  next = strm.next_in;
-  input2 = strm.input;
-  have = strm.avail_in;
-  hold = state.hold;
-  bits = state.bits;
-  _in = have;
-  _out = left;
-  ret = 0;
-  inf_leave: for (; ; ) switch (state.mode) {
-    case HEAD2:
-      if (state.wrap === 0) {
-        state.mode = TYPEDO2;
-        break;
-      }
-      while (bits < 16) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if (state.wrap & 2 && hold === 35615) {
-        if (state.wbits === 0) state.wbits = 15;
-        state.check = 0;
-        hbuf[0] = hold & 255;
-        hbuf[1] = hold >>> 8 & 255;
-        state.check = crc322(state.check, hbuf, 2, 0);
-        hold = 0;
-        bits = 0;
-        state.mode = FLAGS2;
-        break;
-      }
-      if (state.head) state.head.done = false;
-      if (!(state.wrap & 1) || (((hold & 255) << 8) + (hold >> 8)) % 31) {
-        strm.msg = "incorrect header check";
-        state.mode = BAD2;
-        break;
-      }
-      if ((hold & 15) !== 8) {
-        strm.msg = "unknown compression method";
-        state.mode = BAD2;
-        break;
-      }
-      hold >>>= 4;
-      bits -= 4;
-      len = (hold & 15) + 8;
-      if (state.wbits === 0) state.wbits = len;
-      if (len > 15 || len > state.wbits) {
-        strm.msg = "invalid window size";
-        state.mode = BAD2;
-        break;
-      }
-      state.dmax = 1 << state.wbits;
-      state.flags = 0;
-      strm.adler = state.check = 1;
-      state.mode = hold & 512 ? DICTID2 : TYPE2;
-      hold = 0;
-      bits = 0;
-      break;
-    case FLAGS2:
-      while (bits < 16) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      state.flags = hold;
-      if ((state.flags & 255) !== 8) {
-        strm.msg = "unknown compression method";
-        state.mode = BAD2;
-        break;
-      }
-      if (state.flags & 57344) {
-        strm.msg = "unknown header flags set";
-        state.mode = BAD2;
-        break;
-      }
-      if (state.head) state.head.text = hold >> 8 & 1;
-      if (state.flags & 512 && state.wrap & 4) {
-        hbuf[0] = hold & 255;
-        hbuf[1] = hold >>> 8 & 255;
-        state.check = crc322(state.check, hbuf, 2, 0);
-      }
-      hold = 0;
-      bits = 0;
-      state.mode = TIME2;
-    case TIME2:
-      while (bits < 32) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if (state.head) state.head.time = hold >>> 0;
-      if (state.flags & 512 && state.wrap & 4) {
-        hbuf[0] = hold & 255;
-        hbuf[1] = hold >>> 8 & 255;
-        hbuf[2] = hold >>> 16 & 255;
-        hbuf[3] = hold >>> 24 & 255;
-        state.check = crc322(state.check, hbuf, 4, 0);
-      }
-      hold = 0;
-      bits = 0;
-      state.mode = OS2;
-    case OS2:
-      while (bits < 16) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if (state.head) {
-        state.head.xflags = hold & 255;
-        state.head.os = hold >> 8;
-      }
-      if (state.flags & 512 && state.wrap & 4) {
-        hbuf[0] = hold & 255;
-        hbuf[1] = hold >>> 8 & 255;
-        state.check = crc322(state.check, hbuf, 2, 0);
-      }
-      hold = 0;
-      bits = 0;
-      state.mode = EXLEN2;
-    case EXLEN2:
-      if (state.flags & 1024) {
-        while (bits < 16) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        state.length = hold;
-        if (state.head) state.head.extra_len = hold;
-        if (state.flags & 512 && state.wrap & 4) {
-          hbuf[0] = hold & 255;
-          hbuf[1] = hold >>> 8 & 255;
-          state.check = crc322(state.check, hbuf, 2, 0);
-        }
-        hold = 0;
-        bits = 0;
-      } else if (state.head) state.head.extra = null;
-      state.mode = EXTRA2;
-    case EXTRA2:
-      if (state.flags & 1024) {
-        copy = state.length;
-        if (copy > have) copy = have;
-        if (copy) {
-          if (state.head) {
-            len = state.head.extra_len - state.length;
-            if (!state.head.extra) state.head.extra = new Uint8Array(state.head.extra_len);
-            state.head.extra.set(input2.subarray(next, next + copy), len);
-          }
-          if (state.flags & 512 && state.wrap & 4) state.check = crc322(state.check, input2, copy, next);
-          have -= copy;
-          next += copy;
-          state.length -= copy;
-        }
-        if (state.length) break inf_leave;
-      }
-      state.length = 0;
-      state.mode = NAME2;
-    case NAME2:
-      if (state.flags & 2048) {
-        if (have === 0) break inf_leave;
-        copy = 0;
-        do {
-          len = input2[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.name += String.fromCharCode(len);
-        } while (len && copy < have);
-        if (state.flags & 512 && state.wrap & 4) state.check = crc322(state.check, input2, copy, next);
-        have -= copy;
-        next += copy;
-        if (len) break inf_leave;
-      } else if (state.head) state.head.name = null;
-      state.length = 0;
-      state.mode = COMMENT2;
-    case COMMENT2:
-      if (state.flags & 4096) {
-        if (have === 0) break inf_leave;
-        copy = 0;
-        do {
-          len = input2[next + copy++];
-          if (state.head && len && state.length < 65536) state.head.comment += String.fromCharCode(len);
-        } while (len && copy < have);
-        if (state.flags & 512 && state.wrap & 4) state.check = crc322(state.check, input2, copy, next);
-        have -= copy;
-        next += copy;
-        if (len) break inf_leave;
-      } else if (state.head) state.head.comment = null;
-      state.mode = HCRC2;
-    case HCRC2:
-      if (state.flags & 512) {
-        while (bits < 16) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        if (state.wrap & 4 && hold !== (state.check & 65535)) {
-          strm.msg = "header crc mismatch";
-          state.mode = BAD2;
-          break;
-        }
-        hold = 0;
-        bits = 0;
-      }
-      if (state.head) {
-        state.head.hcrc = state.flags >> 9 & 1;
-        state.head.done = true;
-      }
-      strm.adler = state.check = 0;
-      state.mode = TYPE2;
-      break;
-    case DICTID2:
-      while (bits < 32) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      strm.adler = state.check = zswap322(hold);
-      hold = 0;
-      bits = 0;
-      state.mode = DICT2;
-    case DICT2:
-      if (state.havedict === 0) {
-        strm.next_out = put;
-        strm.avail_out = left;
-        strm.next_in = next;
-        strm.avail_in = have;
-        state.hold = hold;
-        state.bits = bits;
-        return 2;
-      }
-      strm.adler = state.check = 1;
-      state.mode = TYPE2;
-    case TYPE2:
-      if (flush === 5 || flush === 6) break inf_leave;
-    case TYPEDO2:
-      if (state.last) {
-        hold >>>= bits & 7;
-        bits -= bits & 7;
-        state.mode = CHECK2;
-        break;
-      }
-      while (bits < 3) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      state.last = hold & 1;
-      hold >>>= 1;
-      bits -= 1;
-      switch (hold & 3) {
-        case 0:
-          state.mode = STORED2;
-          break;
-        case 1:
-          fixedtables2(state);
-          state.mode = LEN_2;
-          if (flush === 6) {
-            hold >>>= 2;
-            bits -= 2;
-            break inf_leave;
-          }
-          break;
-        case 2:
-          state.mode = TABLE2;
-          break;
-        case 3:
-          strm.msg = "invalid block type";
-          state.mode = BAD2;
-      }
-      hold >>>= 2;
-      bits -= 2;
-      break;
-    case STORED2:
-      hold >>>= bits & 7;
-      bits -= bits & 7;
-      while (bits < 32) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if ((hold & 65535) !== (hold >>> 16 ^ 65535)) {
-        strm.msg = "invalid stored block lengths";
-        state.mode = BAD2;
-        break;
-      }
-      state.length = hold & 65535;
-      hold = 0;
-      bits = 0;
-      state.mode = COPY_2;
-      if (flush === 6) break inf_leave;
-    case COPY_2:
-      state.mode = COPY2;
-    case COPY2:
-      copy = state.length;
-      if (copy) {
-        if (copy > have) copy = have;
-        if (copy > left) copy = left;
-        if (copy === 0) break inf_leave;
-        output.set(input2.subarray(next, next + copy), put);
-        have -= copy;
-        next += copy;
-        left -= copy;
-        put += copy;
-        state.length -= copy;
-        break;
-      }
-      state.mode = TYPE2;
-      break;
-    case TABLE2:
-      while (bits < 14) {
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      state.nlen = (hold & 31) + 257;
-      hold >>>= 5;
-      bits -= 5;
-      state.ndist = (hold & 31) + 1;
-      hold >>>= 5;
-      bits -= 5;
-      state.ncode = (hold & 15) + 4;
-      hold >>>= 4;
-      bits -= 4;
-      if (state.nlen > 286 || state.ndist > 30) {
-        strm.msg = "too many length or distance symbols";
-        state.mode = BAD2;
-        break;
-      }
-      state.have = 0;
-      state.mode = LENLENS2;
-    case LENLENS2:
-      while (state.have < state.ncode) {
-        while (bits < 3) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        state.lens[order[state.have++]] = hold & 7;
-        hold >>>= 3;
-        bits -= 3;
-      }
-      while (state.have < 19) state.lens[order[state.have++]] = 0;
-      state.lencode = state.lendyn;
-      state.lenbits = 7;
-      opts = { bits: state.lenbits };
-      ret = inflate_table2(CODES2, state.lens, 0, 19, state.lencode, 0, state.work, opts);
-      state.lenbits = opts.bits;
-      if (ret) {
-        strm.msg = "invalid code lengths set";
-        state.mode = BAD2;
-        break;
-      }
-      state.have = 0;
-      state.mode = CODELENS2;
-    case CODELENS2:
-      while (state.have < state.nlen + state.ndist) {
-        for (; ; ) {
-          here = state.lencode[hold & (1 << state.lenbits) - 1];
-          here_bits = here >>> 24;
-          here_op = here >>> 16 & 255;
-          here_val = here & 65535;
-          if (here_bits <= bits) break;
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        if (here_val < 16) {
-          hold >>>= here_bits;
-          bits -= here_bits;
-          state.lens[state.have++] = here_val;
-        } else {
-          if (here_val === 16) {
-            n = here_bits + 2;
-            while (bits < n) {
-              if (have === 0) break inf_leave;
-              have--;
-              hold += input2[next++] << bits;
-              bits += 8;
-            }
-            hold >>>= here_bits;
-            bits -= here_bits;
-            if (state.have === 0) {
-              strm.msg = "invalid bit length repeat";
-              state.mode = BAD2;
-              break;
-            }
-            len = state.lens[state.have - 1];
-            copy = 3 + (hold & 3);
-            hold >>>= 2;
-            bits -= 2;
-          } else if (here_val === 17) {
-            n = here_bits + 3;
-            while (bits < n) {
-              if (have === 0) break inf_leave;
-              have--;
-              hold += input2[next++] << bits;
-              bits += 8;
-            }
-            hold >>>= here_bits;
-            bits -= here_bits;
-            len = 0;
-            copy = 3 + (hold & 7);
-            hold >>>= 3;
-            bits -= 3;
-          } else {
-            n = here_bits + 7;
-            while (bits < n) {
-              if (have === 0) break inf_leave;
-              have--;
-              hold += input2[next++] << bits;
-              bits += 8;
-            }
-            hold >>>= here_bits;
-            bits -= here_bits;
-            len = 0;
-            copy = 11 + (hold & 127);
-            hold >>>= 7;
-            bits -= 7;
-          }
-          if (state.have + copy > state.nlen + state.ndist) {
-            strm.msg = "invalid bit length repeat";
-            state.mode = BAD2;
-            break;
-          }
-          while (copy--) state.lens[state.have++] = len;
-        }
-      }
-      if (state.mode === BAD2) break;
-      if (state.lens[256] === 0) {
-        strm.msg = "invalid code -- missing end-of-block";
-        state.mode = BAD2;
-        break;
-      }
-      state.lenbits = 9;
-      opts = { bits: state.lenbits };
-      ret = inflate_table2(LENS2, state.lens, 0, state.nlen, state.lencode, 0, state.work, opts);
-      state.lenbits = opts.bits;
-      if (ret) {
-        strm.msg = "invalid literal/lengths set";
-        state.mode = BAD2;
-        break;
-      }
-      state.distbits = 6;
-      state.distcode = state.distdyn;
-      opts = { bits: state.distbits };
-      ret = inflate_table2(DISTS2, state.lens, state.nlen, state.ndist, state.distcode, 0, state.work, opts);
-      state.distbits = opts.bits;
-      if (ret) {
-        strm.msg = "invalid distances set";
-        state.mode = BAD2;
-        break;
-      }
-      state.mode = LEN_2;
-      if (flush === 6) break inf_leave;
-    case LEN_2:
-      state.mode = LEN2;
-    case LEN2:
-      if (have >= 6 && left >= 258) {
-        strm.next_out = put;
-        strm.avail_out = left;
-        strm.next_in = next;
-        strm.avail_in = have;
-        state.hold = hold;
-        state.bits = bits;
-        inflate_fast2(strm, _out);
-        put = strm.next_out;
-        output = strm.output;
-        left = strm.avail_out;
-        next = strm.next_in;
-        input2 = strm.input;
-        have = strm.avail_in;
-        hold = state.hold;
-        bits = state.bits;
-        if (state.mode === TYPE2) state.back = -1;
-        break;
-      }
-      state.back = 0;
-      for (; ; ) {
-        here = state.lencode[hold & (1 << state.lenbits) - 1];
-        here_bits = here >>> 24;
-        here_op = here >>> 16 & 255;
-        here_val = here & 65535;
-        if (here_bits <= bits) break;
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if (here_op && (here_op & 240) === 0) {
-        last_bits = here_bits;
-        last_op = here_op;
-        last_val = here_val;
-        for (; ; ) {
-          here = state.lencode[last_val + ((hold & (1 << last_bits + last_op) - 1) >> last_bits)];
-          here_bits = here >>> 24;
-          here_op = here >>> 16 & 255;
-          here_val = here & 65535;
-          if (last_bits + here_bits <= bits) break;
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        hold >>>= last_bits;
-        bits -= last_bits;
-        state.back += last_bits;
-      }
-      hold >>>= here_bits;
-      bits -= here_bits;
-      state.back += here_bits;
-      state.length = here_val;
-      if (here_op === 0) {
-        state.mode = LIT2;
-        break;
-      }
-      if (here_op & 32) {
-        state.back = -1;
-        state.mode = TYPE2;
-        break;
-      }
-      if (here_op & 64) {
-        strm.msg = "invalid literal/length code";
-        state.mode = BAD2;
-        break;
-      }
-      state.extra = here_op & 15;
-      state.mode = LENEXT2;
-    case LENEXT2:
-      if (state.extra) {
-        n = state.extra;
-        while (bits < n) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        state.length += hold & (1 << state.extra) - 1;
-        hold >>>= state.extra;
-        bits -= state.extra;
-        state.back += state.extra;
-      }
-      state.was = state.length;
-      state.mode = DIST2;
-    case DIST2:
-      for (; ; ) {
-        here = state.distcode[hold & (1 << state.distbits) - 1];
-        here_bits = here >>> 24;
-        here_op = here >>> 16 & 255;
-        here_val = here & 65535;
-        if (here_bits <= bits) break;
-        if (have === 0) break inf_leave;
-        have--;
-        hold += input2[next++] << bits;
-        bits += 8;
-      }
-      if ((here_op & 240) === 0) {
-        last_bits = here_bits;
-        last_op = here_op;
-        last_val = here_val;
-        for (; ; ) {
-          here = state.distcode[last_val + ((hold & (1 << last_bits + last_op) - 1) >> last_bits)];
-          here_bits = here >>> 24;
-          here_op = here >>> 16 & 255;
-          here_val = here & 65535;
-          if (last_bits + here_bits <= bits) break;
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        hold >>>= last_bits;
-        bits -= last_bits;
-        state.back += last_bits;
-      }
-      hold >>>= here_bits;
-      bits -= here_bits;
-      state.back += here_bits;
-      if (here_op & 64) {
-        strm.msg = "invalid distance code";
-        state.mode = BAD2;
-        break;
-      }
-      state.offset = here_val;
-      state.extra = here_op & 15;
-      state.mode = DISTEXT2;
-    case DISTEXT2:
-      if (state.extra) {
-        n = state.extra;
-        while (bits < n) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        state.offset += hold & (1 << state.extra) - 1;
-        hold >>>= state.extra;
-        bits -= state.extra;
-        state.back += state.extra;
-      }
-      if (state.offset > state.dmax) {
-        strm.msg = "invalid distance too far back";
-        state.mode = BAD2;
-        break;
-      }
-      state.mode = MATCH2;
-    case MATCH2:
-      if (left === 0) break inf_leave;
-      copy = _out - left;
-      if (state.offset > copy) {
-        copy = state.offset - copy;
-        if (copy > state.whave) {
-          if (state.sane) {
-            strm.msg = "invalid distance too far back";
-            state.mode = BAD2;
-            break;
-          }
-        }
-        if (copy > state.wnext) {
-          copy -= state.wnext;
-          from = state.wsize - copy;
-        } else from = state.wnext - copy;
-        if (copy > state.length) copy = state.length;
-        from_source = state.window;
-      } else {
-        from_source = output;
-        from = put - state.offset;
-        copy = state.length;
-      }
-      if (copy > left) copy = left;
-      left -= copy;
-      state.length -= copy;
-      do
-        output[put++] = from_source[from++];
-      while (--copy);
-      if (state.length === 0) state.mode = LEN2;
-      break;
-    case LIT2:
-      if (left === 0) break inf_leave;
-      output[put++] = state.length;
-      left--;
-      state.mode = LEN2;
-      break;
-    case CHECK2:
-      if (state.wrap) {
-        while (bits < 32) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold |= input2[next++] << bits;
-          bits += 8;
-        }
-        _out -= left;
-        strm.total_out += _out;
-        state.total += _out;
-        if (state.wrap & 4 && _out) strm.adler = state.check = state.flags ? crc322(state.check, output, _out, put - _out) : adler322(state.check, output, _out, put - _out);
-        _out = left;
-        if (state.wrap & 4 && (state.flags ? hold : zswap322(hold)) !== state.check) {
-          strm.msg = "incorrect data check";
-          state.mode = BAD2;
-          break;
-        }
-        hold = 0;
-        bits = 0;
-      }
-      state.mode = LENGTH2;
-    case LENGTH2:
-      if (state.wrap && state.flags) {
-        while (bits < 32) {
-          if (have === 0) break inf_leave;
-          have--;
-          hold += input2[next++] << bits;
-          bits += 8;
-        }
-        if (state.wrap & 4 && hold !== (state.total & 4294967295)) {
-          strm.msg = "incorrect length check";
-          state.mode = BAD2;
-          break;
-        }
-        hold = 0;
-        bits = 0;
-      }
-      state.mode = DONE2;
-    case DONE2:
-      ret = 1;
-      break inf_leave;
-    case BAD2:
-      ret = -3;
-      break inf_leave;
-    case MEM2:
-      return -4;
-    case SYNC2:
-    default:
-      return -2;
-  }
-  strm.next_out = put;
-  strm.avail_out = left;
-  strm.next_in = next;
-  strm.avail_in = have;
-  state.hold = hold;
-  state.bits = bits;
-  if (state.wsize || _out !== strm.avail_out && state.mode < BAD2 && (state.mode < CHECK2 || flush !== 4)) {
-    if (updatewindow2(strm, strm.output, strm.next_out, _out - strm.avail_out)) {
-      state.mode = MEM2;
-      return -4;
-    }
-  }
-  _in -= strm.avail_in;
-  _out -= strm.avail_out;
-  strm.total_in += _in;
-  strm.total_out += _out;
-  state.total += _out;
-  if (state.wrap & 4 && _out) strm.adler = state.check = state.flags ? crc322(state.check, output, _out, strm.next_out - _out) : adler322(state.check, output, _out, strm.next_out - _out);
-  strm.data_type = state.bits + (state.last ? 64 : 0) + (state.mode === TYPE2 ? 128 : 0) + (state.mode === LEN_2 || state.mode === COPY_2 ? 256 : 0);
-  if ((_in === 0 && _out === 0 || flush === 4) && ret === 0) ret = -5;
-  return ret;
-};
-var inflateEnd2 = (strm) => {
-  if (inflateStateCheck2(strm)) return -2;
-  let state = strm.state;
-  if (state.window) state.window = null;
-  strm.state = null;
-  return 0;
-};
-var inflateSetDictionary2 = (strm, dictionary) => {
-  const dictLength = dictionary.length;
-  let state;
-  let dictid;
-  let ret;
-  if (inflateStateCheck2(strm)) return -2;
-  state = strm.state;
-  if (state.wrap !== 0 && state.mode !== DICT2) return -2;
-  if (state.mode === DICT2) {
-    dictid = 1;
-    dictid = adler322(dictid, dictionary, dictLength, 0);
-    if (dictid !== state.check) return -3;
-  }
-  ret = updatewindow2(strm, dictionary, dictLength, dictLength);
-  if (ret) {
-    state.mode = MEM2;
-    return -4;
-  }
-  state.havedict = 1;
-  return 0;
-};
-var ZStream2 = class {
-  constructor() {
-    this.input = null;
-    this.next_in = 0;
-    this.avail_in = 0;
-    this.total_in = 0;
-    this.output = null;
-    this.next_out = 0;
-    this.avail_out = 0;
-    this.total_out = 0;
-    this.msg = "";
-    this.state = null;
-    this.data_type = 2;
-    this.adler = 0;
-  }
-};
-var flattenChunks2 = (chunks) => {
-  const result = new Uint8Array(chunks.reduce((len, chunk2) => len + chunk2.length, 0));
-  let pos = 0;
-  for (const chunk2 of chunks) {
-    result.set(chunk2, pos);
-    pos += chunk2.length;
-  }
-  return result;
-};
-var toString2 = Object.prototype.toString;
-var defaultOptions2 = {
-  chunkSize: 1024 * 64,
-  windowBits: 15,
-  raw: false,
-  dictionary: /* @__PURE__ */ new Uint8Array(0)
-};
-var Inflate2 = class {
-  options;
-  /**
-  * Error code after inflate finishes. {@link Z_OK} on success.
-  * Should be checked when broken data is possible.
-  */
-  err;
-  /** Error message, if {@link Inflate.err} is not {@link Z_OK}. */
-  msg;
-  /**
-  * `true` once the compressed stream has ended. A stream may end before the
-  * caller's data does (trailing bytes), so check this to know when to stop
-  * pushing - further {@link Inflate.push} calls are no-ops.
-  */
-  ended;
-  started;
-  /**
-  * Chunks of output data, if {@link Inflate.onData} not overridden.
-  * @internal
-  */
-  chunks;
-  strm;
-  /**
-  * Uncompressed result, generated by default {@link Inflate.onData}
-  * and {@link Inflate.onEnd} handlers. Filled after you push last chunk
-  * (call {@link Inflate.push} with {@link Z_FINISH} / `true` param).
-  */
-  result;
-  /**
-  * Creates a new inflator instance with the specified params. Throws an
-  * exception on bad params. See {@link InflateOptions} for the list of
-  * supported options.
-  *
-  * By default, when no options are set, the deflate/gzip data format is
-  * autodetected via the wrapper header.
-  *
-  * @example
-  * ```javascript
-  * import { Inflate } from 'pako'
-  *
-  * const chunk1 = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
-  * const chunk2 = new Uint8Array([10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
-  *
-  * const inflate = new Inflate({ level: 3 })
-  *
-  * inflate.push(chunk1, false)
-  * inflate.push(chunk2, true)  // true -> last chunk
-  *
-  * if (inflate.err) throw new Error(inflate.err)
-  *
-  * console.log(inflate.result)
-  * ```
-  */
-  constructor(options = {}) {
-    this.options = Object.assign({}, defaultOptions2, options);
-    const opt = this.options;
-    if (opt.raw && opt.windowBits >= 0 && opt.windowBits < 16) {
-      opt.windowBits = -opt.windowBits;
-      if (opt.windowBits === 0) opt.windowBits = -15;
-    }
-    if (opt.windowBits >= 0 && opt.windowBits < 16 && !options.windowBits) opt.windowBits += 32;
-    if (opt.windowBits > 15 && opt.windowBits < 48) {
-      if ((opt.windowBits & 15) === 0) opt.windowBits |= 15;
-    }
-    this.err = 0;
-    this.msg = "";
-    this.ended = false;
-    this.started = false;
-    this.chunks = [];
-    this.result = /* @__PURE__ */ new Uint8Array(0);
-    this.strm = new ZStream2();
-    this.strm.avail_out = 0;
-    let status = inflateInit22(this.strm, opt.windowBits);
-    if (status !== 0) throw new Error(messages_default2[status]);
-    if (toString2.call(opt.dictionary) === "[object ArrayBuffer]") opt.dictionary = new Uint8Array(opt.dictionary);
-    const dictionary = opt.dictionary;
-    if (opt.raw && dictionary.length) {
-      status = inflateSetDictionary2(this.strm, dictionary);
-      if (status !== 0) throw new Error(messages_default2[status]);
-    }
-  }
-  /**
-  * Sends input data to the inflate pipe, generating {@link Inflate.onData} calls
-  * with new output chunks. Returns `true` on success. If end of stream is
-  * detected, {@link Inflate.onEnd} will be called.
-  *
-  * `flush_mode` is not needed for normal operation, because end of stream
-  * is detected automatically. Pass {@link Z_SYNC_FLUSH} to force the decoder
-  * to emit all currently available output — handy when you need to decode
-  * data frame-by-frame from a long-running stream.
-  *
-  * On failure, calls {@link Inflate.onEnd} with the error code and returns false.
-  *
-  * Once the stream has ended (a compressed stream may end before your data
-  * does), further `push` calls are no-ops and return whether the decode
-  * finished successfully. The final outcome is in {@link Inflate.result},
-  * {@link Inflate.err} and {@link Inflate.msg}.
-  *
-  * @param flush_mode 0..6 for corresponding {@link Z_NO_FLUSH}..{@link Z_TREES}
-  *   flush modes. See constants. Skipped or `false` means {@link Z_NO_FLUSH},
-  *   `true` means {@link Z_FINISH}.
-  *
-  * @example
-  * ```javascript
-  * push(chunk, false) // push one of data chunks
-  * ...
-  * push(chunk, true)  // push last chunk
-  * ```
-  */
-  push(data, flush_mode = false) {
-    const strm = this.strm;
-    const chunkSize = this.options.chunkSize;
-    let status;
-    let _flush_mode;
-    let last_avail_out;
-    if (this.ended) return this.err === 0;
-    if (typeof flush_mode === "number") _flush_mode = flush_mode;
-    else _flush_mode = flush_mode === true ? 4 : 0;
-    if (toString2.call(data) === "[object ArrayBuffer]") strm.input = new Uint8Array(data);
-    else strm.input = data;
-    strm.next_in = 0;
-    strm.avail_in = strm.input.length;
-    if (!this.started) {
-      this.started = true;
-      this.onStart(strm);
-    }
-    for (; ; ) {
-      if (strm.avail_out === 0) {
-        strm.output = new Uint8Array(chunkSize);
-        strm.next_out = 0;
-        strm.avail_out = chunkSize;
-      }
-      status = inflate$12(strm, _flush_mode);
-      if (status === 2) {
-        const dictionary = this.options.dictionary;
-        if (dictionary.length) {
-          status = inflateSetDictionary2(strm, dictionary);
-          if (status === 0) status = inflate$12(strm, _flush_mode);
-          else if (status === -3) status = 2;
-        }
-      }
-      while (strm.avail_in > 0 && status === 1 && strm.state.wrap & 2 && strm.state.flags !== 0 && strm.input[strm.next_in] !== 0) {
-        inflateReset3(strm);
-        status = inflate$12(strm, _flush_mode);
-      }
-      if (status === -2 || status === -3 || status === 2 || status === -4) break;
-      last_avail_out = strm.avail_out;
-      if (strm.next_out) {
-        if (strm.avail_out === 0 || status === 1 || _flush_mode > 0) {
-          this.onData(strm.output.length === strm.next_out ? strm.output : strm.output.subarray(0, strm.next_out));
-          strm.avail_out = 0;
-          strm.next_out = 0;
-        }
-      }
-      if ((status === 0 || status === -5) && last_avail_out === 0) continue;
-      if (status === 1) {
-        status = inflateEnd2(this.strm);
-        break;
-      }
-      if (strm.avail_in === 0) {
-        if (_flush_mode === 4) {
-          status = inflateEnd2(this.strm);
-          if (status === 0) status = -5;
-          break;
-        }
-        return true;
-      }
-    }
-    this.err = status;
-    this.msg = strm.msg || messages_default2[status];
-    this.ended = true;
-    this.onEnd(status);
-    return status === 0;
-  }
-  /**
-  * Called once before the first low-level inflate call.
-  *
-  * Override this handler to attach low-level inflate state, for example to read
-  * gzip header metadata:
-  *
-  * ```javascript
-  * import { Inflate, GZheader, zlibInflateGetHeader } from 'pako'
-  *
-  * const inflator = new Inflate()
-  *
-  * inflator.onStart = function (strm) {
-  *   this.header = new GZheader()
-  *   zlibInflateGetHeader(strm, this.header)
-  * }
-  *
-  * inflator.push(data, true)
-  * console.log(inflator.header.name)
-  * ```
-  */
-  onStart(strm) {
-  }
-  /**
-  * By default, stores data blocks in the {@link Inflate.chunks} property and glues
-  * them in {@link Inflate.onEnd}. Override this handler if you need another behaviour.
-  *
-  * @param chunk output data.
-  */
-  onData(chunk2) {
-    this.chunks.push(chunk2);
-  }
-  /**
-  * Called after you tell inflate that the input stream is
-  * complete ({@link Z_FINISH}). By default, joins the collected {@link Inflate.chunks},
-  * frees memory and fills the {@link Inflate.result} property.
-  *
-  * @param status inflate status. {@link Z_OK} on success, other if not.
-  */
-  onEnd(status) {
-    if (status === 0) this.result = flattenChunks2(this.chunks);
-    this.chunks = [];
-  }
-};
 
 // packages/assets/src/aseprite-binary.ts
 var ATLAS_FILE_LIMIT = ASSET_LIMITS.asepriteBytes;
@@ -44180,7 +41910,7 @@ function rasterZlibSync(bytes, expected) {
   integer(expected, "Decoded payload", 0, ASSET_LIMITS.decodedBytes);
   const output = new Uint8Array(expected);
   let offset = 0;
-  const inflator = new Inflate2({ windowBits: 15, chunkSize: 16 * 1024 });
+  const inflator = new Inflate({ windowBits: 15, chunkSize: 16 * 1024 });
   let unread;
   inflator.onStart = (stream) => {
     unread = () => stream.avail_in;
@@ -45644,6 +43374,9 @@ var snesAssetFormats = encoders.map((encoder) => ({
   }
 }));
 
+// packages/plugin-snes/src/config.ts
+var SNES_TARGET_ID = "snes.sfc";
+
 // packages/plugin-snes/src/session-state.ts
 var SNES_SESSION_STATE_ID = "snes.session-state";
 function isSessionStateKey(value) {
@@ -46534,7 +44267,9 @@ function createSnesLinkTarget() {
       );
       for (const module of modules) {
         for (const instruction of module.instructions) {
-          if (!["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(instruction.source.architecture)) {
+          if (!["snes.65816", "snes.spc700", "snes.superfx", "snes.cx4"].includes(
+            instruction.source.architecture
+          )) {
             throw new LinkError(
               "snes-architecture",
               "Unsupported processor in SNES object.",
@@ -47212,8 +44947,182 @@ var directiveByKeyword = new Map(
   directiveCatalog2.map((descriptor3) => [descriptor3.keyword.toLowerCase(), descriptor3])
 );
 
+// packages/plugin-snes/src/disassembler/spc700-hardware-registers.ts
+var registers = [
+  { address: 240, symbol: "TEST", description: "APU test register" },
+  { address: 241, symbol: "CONTROL", description: "APU control register" },
+  { address: 242, symbol: "DSPADDR", description: "DSP register address" },
+  { address: 243, symbol: "DSPDATA", description: "DSP register data" },
+  ...Array.from({ length: 4 }, (_, index) => ({
+    address: 244 + index,
+    symbol: `CPUIO${index}`,
+    description: `CPU/APU communication port ${index}`
+  })),
+  ...Array.from({ length: 2 }, (_, index) => ({
+    address: 248 + index,
+    symbol: `AUXIO${index + 4}`,
+    description: `Auxiliary I/O register ${index + 4}`
+  })),
+  ...Array.from({ length: 3 }, (_, index) => ({
+    address: 250 + index,
+    symbol: `TIMER${index}_TARGET`,
+    description: `Timer ${index} target`
+  })),
+  ...Array.from({ length: 3 }, (_, index) => ({
+    address: 253 + index,
+    symbol: `TIMER${index}_COUNTER`,
+    description: `Timer ${index} output counter`
+  }))
+];
+var byAddress = new Map(registers.map((register5) => [register5.address, register5]));
+var identifySpc700HardwareRegister = (address3) => byAddress.get(address3);
+
+// packages/plugin-snes/src/tooling/operand-docs.ts
+var spcRegisters = {
+  a: "A is the 8-bit accumulator.",
+  x: "X is an 8-bit index register.",
+  y: "Y is an 8-bit index register and the high byte of YA.",
+  ya: "YA is the 16-bit register pair with Y as the high byte and A as the low byte.",
+  sp: "SP is the 8-bit stack pointer within page $01.",
+  p: "P is the processor status word (PSW).",
+  psw: "PSW holds the processor status flags, including the direct-page selector P.",
+  c: "C is the carry flag in the processor status word."
+};
+function describeSpc700Operand(mnemonic, syntax2, index) {
+  const operand = syntax2.operands[index];
+  let detail;
+  if (operand.kind === "register") {
+    detail = spcRegisters[operand.name];
+  } else if (operand.kind === "immediate") {
+    detail = "Immediate byte encoded in the instruction.";
+  } else if (operand.kind === "memory") {
+    detail = spcAddress(mnemonic, syntax2, index, operand);
+  }
+  if (detail && (mnemonic === "MOV" || mnemonic === "MOVW" || mnemonic === "MOV1")) {
+    const role = index === 0 ? "Destination" : "Source";
+    return `**${role}** \xB7 ${detail}`;
+  }
+  return detail;
+}
+function spcAddress(mnemonic, syntax2, index, operand) {
+  if (mnemonic === "TCALL") {
+    return "Vector number 0\u201315. The subroutine address is read from $FFDE minus twice this number.";
+  }
+  if (mnemonic === "PCALL") {
+    return "Low byte of the subroutine address in page $FF.";
+  }
+  if (index === syntax2.operands.length - 1 && (mnemonic === "BRA" || spc700ConditionalBranches.has(mnemonic) || /^BB[CS]/.test(mnemonic))) {
+    return "Branch target encoded as a signed 8-bit offset from the next instruction.";
+  }
+  if (mnemonic === "JMP" || mnemonic === "CALL") {
+    return operand.index ? "Add X to the absolute address, then read the 16-bit jump target there." : "Absolute 16-bit code address.";
+  }
+  if ("kind" in operand.address) {
+    const register5 = operand.address.name.toUpperCase();
+    const increment = operand.postIncrement ? ` Increment ${register5} after the access.` : "";
+    return `Direct-page address held in ${register5}.${increment}`;
+  }
+  if (operand.bit) {
+    const selector = operand.bit.selector.expression;
+    const bit2 = selector.type === "literal" ? `Bit ${selector.value}` : "Selected bit";
+    const invert = operand.bit.inverted ? " Invert the bit before using it." : "";
+    return `${bit2} of the addressed byte.${invert}`;
+  }
+  if (operand.index) {
+    if (operand.index.position === "inside") {
+      return "Add X to the direct-page offset, then read the 16-bit pointer there.";
+    }
+    if (operand.delimiter !== "none") {
+      return "Read a 16-bit pointer from the direct page, then add Y to the address.";
+    }
+    return `Add the index register ${operand.index.register.toUpperCase()} to the base address.`;
+  }
+  const { expression: expression2, width: width2 } = operand.address;
+  if (expression2.type !== "literal" || expression2.numericValue === void 0) {
+    return void 0;
+  }
+  const hardware = identifySpc700HardwareRegister(expression2.numericValue);
+  const directOnly = mnemonic.endsWith("W") || /^(?:BB[CS]|SET|CLR|DBNZ|CBNE)/.test(mnemonic) || syntax2.operands.length === 2 && syntax2.operands.every((part) => part.kind !== "register");
+  const addressBytes = syntax2.width ?? width2.literalBytes;
+  const absolute = mnemonic === "TSET" || mnemonic === "TCLR" || !directOnly && (addressBytes === 2 || addressBytes === void 0 && expression2.numericValue > 255);
+  if (absolute) {
+    return hardware ? `\`${hardware.symbol}\` \xB7 ${hardware.description}.` : "Absolute 16-bit memory address.";
+  }
+  if (hardware) {
+    return `Direct-page offset. With PSW.P clear this selects \`${hardware.symbol}\` \xB7 ${hardware.description}.`;
+  }
+  return "Direct-page offset. PSW.P selects the page starting at $0000 or $0100.";
+}
+function describe65816Operand(_mnemonic, syntax2, index) {
+  const operand = syntax2.operands[index];
+  if (operand.kind === "register" && operand.name === "a") {
+    return "Accumulator A. The M flag selects 8-bit or 16-bit operation.";
+  }
+  if (operand.kind === "memory" && operand.innerIndex === "s") {
+    return "Read a pointer relative to the stack pointer S, then add Y.";
+  }
+  if (operand.kind === "memory" && operand.index?.register === "s") {
+    return "Stack-relative address. Add the offset to the stack pointer S.";
+  }
+  return void 0;
+}
+function describeSuperFxOperand(mnemonic, syntax2, index) {
+  const operand = syntax2.operands[index];
+  if (operand.kind === "register") {
+    return `16-bit GSU register ${operand.name.toUpperCase()}.`;
+  }
+  if (operand.kind === "memory" && operand.delimiter !== "none") {
+    return "Address in the selected RAM bank.";
+  }
+  if (operand.kind === "immediate") {
+    if (mnemonic === "IBT") {
+      return "Immediate signed byte extended to 16 bits.";
+    }
+    if (mnemonic === "IWT") {
+      return "Immediate 16-bit word.";
+    }
+  }
+  return void 0;
+}
+function describeCx4Operand(mnemonic, syntax2, index) {
+  const operand = syntax2.operands[index];
+  if (mnemonic === "SKIP" && index === 1) {
+    return "Required flag value, 0 for clear or 1 for set.";
+  }
+  if (operand.kind !== "register") {
+    return void 0;
+  }
+  const name = operand.name.toUpperCase();
+  if (/^R(?:\d|1[0-5])$/.test(name)) {
+    return `24-bit general-purpose register ${name}.`;
+  }
+  switch (name) {
+    case "A":
+      return "24-bit accumulator A.";
+    case "MAR":
+      return "Memory address register.";
+    case "MDR":
+      return "Memory data register.";
+    case "P":
+      return "Page register for far jumps and calls.";
+    case "PL":
+      return "Low byte of the page register.";
+    case "PH":
+      return "High seven bits of the page register.";
+    case "C":
+      return "Carry flag.";
+    case "V":
+      return "Overflow flag.";
+    case "Z":
+      return "Zero flag.";
+    case "N":
+      return "Negative flag.";
+    default:
+      return void 0;
+  }
+}
+
 // packages/plugin-snes/src/assembler.ts
-var SNES_TARGET_ID = "snes.sfc";
 var toolingFor = (keywords) => {
   const wanted = new Set(keywords);
   return directiveCatalog2.filter((descriptor3) => wanted.has(descriptor3.keyword));
@@ -47327,7 +45236,7 @@ var createInitialState = (context) => {
 };
 var plugin = definePlugin({
   manifest: {
-    id: "uttori.asm-plugin-snes",
+    id: "uttori.snes",
     name: "Uttori ASM SNES Plugin",
     version: "1.0.0",
     apiVersion: PLUGIN_API_VERSION,
@@ -47361,7 +45270,8 @@ var plugin = definePlugin({
       createTypedEncoder: (factory) => new Typed65816(() => factory.state.get(snesSessionStateKey).optimizeDirectPage),
       createDecoder: () => new Cpu65816Decoder(),
       instructionSpecifications: cpu65816Specifications,
-      instructions: cpu65816Catalog
+      instructions: cpu65816Catalog,
+      describeOperand: describe65816Operand
     });
     context.registerArchitecture({
       id: "snes.spc700",
@@ -47372,17 +45282,19 @@ var plugin = definePlugin({
       createTypedEncoder: () => new TypedSpc700(),
       createDecoder: () => new Spc700Decoder(),
       instructionSpecifications: spc700Specifications,
-      instructions: spc700Catalog
+      instructions: spc700Catalog,
+      describeOperand: describeSpc700Operand
     });
     context.registerArchitecture({
       id: "snes.cx4",
       aliases: ["cx4"],
       displayName: "Hitachi Cx4",
-      operandGrammar: { version: "1", parse: cachedOperandGrammar(parseCx4Operands) },
+      operandGrammar: { version: "2", parse: cachedOperandGrammar(parseCx4Operands) },
       unknownInstructionBehavior: "throw",
       createTypedEncoder: () => new TypedCx4(),
       createDecoder: () => new Cx4Decoder(),
-      instructions: cx4Catalog
+      instructions: cx4Catalog,
+      describeOperand: describeCx4Operand
     });
     context.registerArchitecture({
       id: "snes.superfx",
@@ -47393,7 +45305,8 @@ var plugin = definePlugin({
       createTypedEncoder: (factory) => new TypedSuperFx(() => factory.state.get(snesSessionStateKey).asarSuperFxMoveShortAddress),
       createDecoder: () => new SuperFxDecoder(),
       instructionSpecifications: superFxSpecifications,
-      instructions: superFxCatalog
+      instructions: superFxCatalog,
+      describeOperand: describeSuperFxOperand
     });
     context.registerAddressSpace({
       id: "snes.cpu",
@@ -47617,6 +45530,7 @@ var plugin = definePlugin({
 var assembler_default = plugin;
 
 // packages/game-secret-of-mana/src/boot-palette.ts
+var expanded = (channel) => channel & 248 | channel >>> 5;
 var bootPaletteFormat = {
   id: "som.boot.palette",
   version: "1.0.0",
@@ -47630,7 +45544,6 @@ var bootPaletteFormat = {
     for (let column = 0; column < width2; column += 8) {
       const first = column * 4;
       const [r, g, b, a] = rgba.subarray(first, first + 4);
-      const expanded = (channel) => channel & 248 | channel >>> 5;
       if (a !== 255 || r !== expanded(r) || g !== expanded(g) || b !== expanded(b)) {
         throw new Error("Boot swatches must be opaque colors on the SNES BGR555 scale.");
       }
@@ -47662,21 +45575,26 @@ var sheets = {
   ]
 };
 var blankTile = { ending: 16, title: 96 };
+function isRecord9(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 var bootTilemapFormat = {
   id: "som.boot.tilemap",
   version: "1.0.0",
   targets: ["snes.sfc"],
   convert(source) {
     const map = JSON.parse(new TextDecoder().decode(source.bytes));
-    const layer = map?.layers?.[0];
-    if (map?.type !== "map" || map.orientation !== "orthogonal" || map.infinite || map.tilewidth !== tileSize || map.tileheight !== tileSize || map.width !== width || map.height !== height || map.layers?.length !== 1 || layer?.type !== "tilelayer" || layer.x !== 0 || layer.y !== 0 || layer.width !== width || layer.height !== height || !Array.isArray(layer.data) || layer.data.length !== width * height) {
+    const layers = isRecord9(map) && Array.isArray(map.layers) ? map.layers : [];
+    const layer = layers[0];
+    if (!isRecord9(map) || map.type !== "map" || map.orientation !== "orthogonal" || map.infinite || map.tilewidth !== tileSize || map.tileheight !== tileSize || map.width !== width || map.height !== height || layers.length !== 1 || !isRecord9(layer) || layer.type !== "tilelayer" || layer.x !== 0 || layer.y !== 0 || layer.width !== width || layer.height !== height || !Array.isArray(layer.data) || layer.data.length !== width * height) {
       throw new Error("Boot tilemaps require one 32 x 29 orthogonal tile layer of 8 x 8 cells.");
     }
-    const kind = map.tilesets?.length === 1 ? "ending" : "title";
+    const tilesets = Array.isArray(map.tilesets) ? map.tilesets : [];
+    const kind = tilesets.length === 1 ? "ending" : "title";
     const expected = sheets[kind];
-    if (!Array.isArray(map.tilesets) || map.tilesets.length !== expected.length || !expected.every((sheet, i) => {
-      const actual = map.tilesets[i];
-      return actual?.image === sheet.image && actual.columns === sheet.columns && actual.firstgid === sheet.firstgid && actual.tilecount === sheet.tilecount && actual.tilewidth === tileSize && actual.tileheight === tileSize && actual.margin === 0 && actual.spacing === 0;
+    if (tilesets.length !== expected.length || !expected.every((sheet, i) => {
+      const actual = tilesets[i];
+      return isRecord9(actual) && actual.image === sheet.image && actual.columns === sheet.columns && actual.firstgid === sheet.firstgid && actual.tilecount === sheet.tilecount && actual.tilewidth === tileSize && actual.tileheight === tileSize && actual.margin === 0 && actual.spacing === 0;
     })) {
       throw new Error(
         "Boot tilemap tilesets must match the PNG sheets and tile allocation loaded by the scene."
@@ -47684,9 +45602,12 @@ var bootTilemapFormat = {
     }
     const last = expected[expected.length - 1];
     const limit = last.firstgid + last.tilecount;
-    const bytes = Uint8Array.from(layer.data, (gid, index) => {
-      if (!Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
-        throw new Error(`Invalid or transformed boot tile GID ${gid} at cell ${index}.`);
+    const cells = layer.data;
+    const bytes = Uint8Array.from(cells, (gid, index) => {
+      if (typeof gid !== "number" || !Number.isSafeInteger(gid) || gid < 0 || gid >= limit) {
+        throw new Error(
+          `Invalid or transformed boot tile GID ${JSON.stringify(gid)} at cell ${index}.`
+        );
       }
       return gid === 0 ? blankTile[kind] : gid - 1;
     });
@@ -47752,12 +45673,18 @@ function bootAssemblyFormat(environment) {
 }
 function bootIncludes(options) {
   const includes = options.includes ?? {};
-  if (Object.keys(options).some((key) => key !== "includes") || typeof includes !== "object" || includes === null || Array.isArray(includes) || !Object.entries(includes).every(
-    ([name, file]) => name.length > 0 && typeof file === "string" && file.length > 0
-  )) {
+  if (Object.keys(options).some((key) => key !== "includes") || typeof includes !== "object" || Array.isArray(includes)) {
     throw new Error("Boot assembly includes must map filenames to resource paths.");
   }
-  return includes;
+  const paths = [];
+  const entries3 = Object.entries(includes);
+  for (const [name, file] of entries3) {
+    if (!name || typeof file !== "string" || !file) {
+      throw new Error("Boot assembly includes must map filenames to resource paths.");
+    }
+    paths.push([name, file]);
+  }
+  return Object.fromEntries(paths);
 }
 
 // packages/game-secret-of-mana/src/boot-night-tiles.ts
@@ -48370,13 +46297,13 @@ function hexBytes(value) {
   }
   return Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 }
-function isRecord9(value) {
+function isRecord10(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function hasDialogueLayoutShape(value) {
-  return isRecord9(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && (value.anchors === void 0 || isRecord9(value.anchors)) && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
-    (segment) => isRecord9(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
-      (slot) => isRecord9(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
+  return isRecord10(value) && value.format === "som-dialogue-script" && value.version === 1 && typeof value.dictionaryHex === "string" && (value.anchors === void 0 || isRecord10(value.anchors)) && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.length <= MAX_GLYPHS && value.segments.every(
+    (segment) => isRecord10(segment) && (segment.kind === "raw" || segment.kind === "text") && typeof segment.nativeHex === "string" && (segment.encoding === void 0 || segment.encoding === "dialogue" || segment.encoding === "credits" || segment.encoding === "legacy-japanese") && (segment.literal === void 0 || typeof segment.literal === "boolean") && (segment.lineColumns === void 0 || typeof segment.lineColumns === "number") && (segment.initialColumn === void 0 || typeof segment.initialColumn === "number") && (segment.commands === void 0 || Array.isArray(segment.commands) && segment.commands.length <= MAX_GLYPHS && segment.commands.every(
+      (slot) => isRecord10(slot) && typeof slot.offset === "number" && typeof slot.token === "string" && (slot.editable === void 0 || typeof slot.editable === "boolean")
     ))
   );
 }
@@ -48668,17 +46595,17 @@ function convertSomDialogueScript(source, options, resources) {
 }
 
 // packages/assets/src/secret-of-mana/som-room-assets.ts
-function isRecord10(value) {
+function isRecord11(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isRoomEntity(value) {
-  return isRecord10(value);
+  return isRecord11(value);
 }
 function isRoomPiece(value) {
-  return isRecord10(value);
+  return isRecord11(value);
 }
 function isRoomAsset(value) {
-  return isRecord10(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
+  return isRecord11(value) && Array.isArray(value.entities) && value.entities.every(isRoomEntity) && Array.isArray(value.pieces) && value.pieces.every(isRoomPiece) && Array.isArray(value.triggers) && value.triggers.every((item) => typeof item === "number");
 }
 function integer4(value, maximum, name) {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > maximum) {
@@ -48689,7 +46616,7 @@ function integer4(value, maximum, name) {
 function parseRoomAsset(source) {
   equal(source.mediaType, "application/json", "Room source must be JSON.");
   const parsed = JSON.parse(new TextDecoder().decode(source.bytes));
-  if (!isRecord10(parsed)) {
+  if (!isRecord11(parsed)) {
     fail("Room source must be a JSON object.");
   }
   equal(parsed.format, "som.room");
@@ -48710,7 +46637,7 @@ function parseRoomAsset(source) {
   }
   if (parsed.assemblyStorage !== void 0) {
     invariant(
-      Array.isArray(parsed.assemblyStorage) && parsed.assemblyStorage.length > 0 && parsed.assemblyStorage.every(isRecord10) && !parsed.pieces.length,
+      Array.isArray(parsed.assemblyStorage) && parsed.assemblyStorage.length > 0 && parsed.assemblyStorage.every(isRecord11) && !parsed.pieces.length,
       "Stored placement fragments and a playable placement list cannot own the same bytes."
     );
   }
@@ -48721,6 +46648,33 @@ function parseRoomAsset(source) {
     );
   }
   return parsed;
+}
+function readRoomPreviewEnvelope(bytes) {
+  const parsed = JSON.parse(new TextDecoder().decode(bytes));
+  if (!isRecord11(parsed)) {
+    fail("Room preview resource must be a JSON object.");
+  }
+  equal(parsed.format, "som.room.preview");
+  return parsed;
+}
+function referencedTilesetsDigest(preview) {
+  if (preview.version === 1) {
+    return void 0;
+  }
+  equal(preview.version, 2, "Unsupported room preview version.");
+  if (!isRecord11(preview.provenance) || preview.provenance.kind !== "native-room-loader-initial-state" || Object.hasOwn(preview, "tilesets")) {
+    fail("Shared tilesets require a native initial-state room preview without inline tilesets.");
+  }
+  const digest = preview.tilesetsRef;
+  if (typeof digest !== "string" || !/^[\da-f]{64}$/.test(digest)) {
+    fail("Room preview tilesetsRef must be a lowercase SHA-256 digest.");
+  }
+  return digest;
+}
+var tilesetsPath = (digest) => `tilesets/${digest}.json`;
+function roomPreviewTilesetsPath(bytes) {
+  const digest = referencedTilesetsDigest(readRoomPreviewEnvelope(bytes));
+  return digest === void 0 ? void 0 : tilesetsPath(digest);
 }
 function condition(record2) {
   const variable = integer4(record2.variable, 255, "story variable");
@@ -48735,8 +46689,9 @@ function encodeRoomSection(room, section) {
   );
   const bytes = [];
   if (section === "objects") {
-    if (room.sections?.objects?.bytes === 0) {
-      const owner2 = integer4(room.sections.objects.ownerRoom, 511, "shared object owner");
+    const objects = room.sections?.objects;
+    if (objects?.bytes === 0) {
+      const owner2 = integer4(objects.ownerRoom, 511, "shared object owner");
       invariant(owner2 !== room.id && !room.entities.length, "A shared header cannot own entities.");
     } else {
       bytes.push(...room.header);
@@ -48763,7 +46718,9 @@ function encodeRoomSection(room, section) {
           Array.isArray(piece.bytes) && piece.bytes.length > 0 && typeof piece.description === "string" && piece.description.trim().length > 0,
           "A stored placement fragment requires bytes and a description."
         );
-        for (const byte of piece.bytes) bytes.push(integer4(byte, 255, "placement fragment byte"));
+        for (const byte of piece.bytes) {
+          bytes.push(integer4(byte, 255, "placement fragment byte"));
+        }
         continue;
       }
       if (piece.marker !== void 0) {
@@ -50010,7 +47967,9 @@ function encodeWorldRow(bytes) {
 // packages/game-secret-of-mana/src/font.ts
 function convertSomFont(source, options) {
   const png = readAssetPng(source.bytes);
-  if (png.colorType !== 3) throw new Error("SoM fonts require an indexed PNG.");
+  if (png.colorType !== 3) {
+    throw new Error("SoM fonts require an indexed PNG.");
+  }
   const image = png.toIndexed({ copy: false });
   const { width: width2, height: height2, indexes } = image;
   const { glyphWidth, glyphHeight, glyphCount } = options;
@@ -50025,9 +47984,13 @@ function convertSomFont(source, options) {
   for (let y = 0; y < height2; y++) {
     for (let x = 0; x < width2; x++) {
       const pixel = indexes[y * width2 + x];
-      if (pixel === 0) continue;
+      if (pixel === 0) {
+        continue;
+      }
       const glyph = Math.floor(y / glyphHeight) * columns + Math.floor(x / glyphWidth);
-      if (pixel !== 1 || glyph >= glyphCount) throw new Error("Invalid ink or cell in SoM font.");
+      if (pixel !== 1 || glyph >= glyphCount) {
+        throw new Error("Invalid ink or cell in SoM font.");
+      }
       const bit2 = (glyph * glyphHeight + y % glyphHeight) * glyphWidth + x % glyphWidth;
       packed[Math.floor(bit2 / 8)] |= 128 >> bit2 % 8;
     }
@@ -50188,7 +48151,7 @@ function convertWorldOverviewColors(source) {
   }
   const image = readAssetPng(source.bytes).toRGBA({ copy: false });
   if (image.width !== PALETTE_COLUMNS || image.height !== WORLD_OVERVIEW_COLOR_COUNT / PALETTE_COLUMNS) {
-    throw new Error("Flammie overview colors require 16 \xD7 12 opaque swatches.");
+    throw new Error("Flammie overview colors require 16 x 12 opaque swatches.");
   }
   const colors = new Uint8Array(WORLD_OVERVIEW_COLOR_COUNT);
   for (let id2 = 0; id2 < colors.length; id2++) {
@@ -50207,7 +48170,7 @@ function readWorldOverviewTileIds(source) {
   }
   const image = readAssetPng(source.bytes).toIndexed({ copy: false });
   if (image.width !== WORLD_TILE_SIDE || image.height !== WORLD_TILE_SIDE) {
-    throw new Error("Flammie overview tile IDs require a 512 \xD7 512 grid.");
+    throw new Error("Flammie overview tile IDs require a 512 x 512 grid.");
   }
   return image.indexes;
 }
@@ -50218,11 +48181,13 @@ function convertPackedWorldTiles(source, options) {
     throw new Error("Unknown packed world tile paletteGroups option.");
   }
   const png = readAssetPng(source.bytes);
-  if (png.colorType !== 3) throw new Error("Packed world tiles require an indexed PNG.");
+  if (png.colorType !== 3) {
+    throw new Error("Packed world tiles require an indexed PNG.");
+  }
   const { width: width2, height: height2, indexes } = png.toIndexed({ copy: false });
   const count = width2 * height2 / 64;
   if (width2 % 8 || height2 % 8 || count > 256 || count !== options.tiles) {
-    throw new Error("Packed world tiles require the declared number of complete 8\xD78 tiles.");
+    throw new Error("Packed world tiles require the declared number of complete 8x8 tiles.");
   }
   const tiles = new Uint8Array(count * 32);
   const selectors = new Uint8Array(Math.ceil(count / 2));
@@ -50230,9 +48195,12 @@ function convertPackedWorldTiles(source, options) {
   for (let tile = 0; tile < count; tile++) {
     const start = Math.floor(tile / columns) * 8 * width2 + tile % columns * 8;
     const group = indexes[start] >> 4;
-    if (group && options.paletteGroups !== "per-tile")
+    if (group && options.paletteGroups !== "per-tile") {
       throw new Error("Reveal tiles must use palette indexes 0-15.");
-    if (group === 15) throw new Error("World tile palette group 15 has no flight palette.");
+    }
+    if (group === 15) {
+      throw new Error("World tile palette group 15 has no flight palette.");
+    }
     selectors[tile >> 1] |= group << tile % 2 * 4;
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x += 2) {
@@ -50251,23 +48219,39 @@ function convertPackedWorldTiles(source, options) {
   };
 }
 function worldRowLayout(source) {
-  if (source?.mediaType !== "application/json")
+  if (source?.mediaType !== "application/json") {
     throw new Error("World rows require a JSON layout.");
+  }
   const layout2 = JSON.parse(new TextDecoder().decode(source.bytes));
-  const banks = layout2?.bankBytes;
-  if (!Array.isArray(banks) || banks.length !== 2 || !banks.every((size) => Number.isSafeInteger(size) && size >= 1 && size <= 65536) || !Array.isArray(layout2.sharedRows))
+  if (typeof layout2 !== "object" || layout2 === null || !("bankBytes" in layout2) || !("sharedRows" in layout2)) {
     throw new Error("Invalid world row bank layout.");
+  }
+  const banks = layout2.bankBytes;
+  if (!Array.isArray(banks) || banks.length !== 2 || !banks.every(
+    (size) => typeof size === "number" && Number.isSafeInteger(size) && size >= 1 && size <= 65536
+  ) || !Array.isArray(layout2.sharedRows)) {
+    throw new Error("Invalid world row bank layout.");
+  }
   const owners = Array.from({ length: WORLD_TILE_SIDE }, (_, row) => row);
-  for (const range of layout2.sharedRows) {
-    if (!range || ![range.first, range.last, range.owner].every(Number.isSafeInteger) || range.owner < 0 || range.owner >= range.first || range.last < range.first || range.last >= owners.length)
+  const sharedRows = layout2.sharedRows;
+  for (const range of sharedRows) {
+    if (typeof range !== "object" || range === null || !("first" in range) || !("last" in range) || !("owner" in range)) {
       throw new Error("Invalid world row alias.");
-    for (let row = range.first; row <= range.last; row++) {
-      if (owners[row] !== row) throw new Error("Overlapping world row aliases.");
-      owners[row] = range.owner;
+    }
+    const { first, last, owner } = range;
+    if (typeof first !== "number" || typeof last !== "number" || typeof owner !== "number" || ![first, last, owner].every(Number.isSafeInteger) || owner < 0 || owner >= first || last < first || last >= owners.length) {
+      throw new Error("Invalid world row alias.");
+    }
+    for (let row = first; row <= last; row++) {
+      if (owners[row] !== row) {
+        throw new Error("Overlapping world row aliases.");
+      }
+      owners[row] = owner;
     }
   }
-  if (owners.some((owner) => owners[owner] !== owner))
+  if (owners.some((owner) => owners[owner] !== owner)) {
     throw new Error("A world row alias targets another alias.");
+  }
   return { banks, owners };
 }
 function convertWorldRows(source, options, resources) {
@@ -50283,8 +48267,9 @@ function convertWorldRows(source, options, resources) {
     const owner = owners[row];
     if (owner === row) {
       const encoded = encodeWorldRow(pixels);
-      if (used + encoded.length > storage.length)
+      if (used + encoded.length > storage.length) {
         throw new Error("World row stream exceeds its two-bank allocation.");
+      }
       starts[row] = used;
       storage.set(encoded, used);
       used += encoded.length;
@@ -50495,7 +48480,7 @@ function convertSomPacked3bpp(source, expectedTiles) {
   const image = png.toIndexed({ copy: false });
   const { width: width2, height: height2, indexes } = image;
   if (width2 % 8 || height2 % 8) {
-    throw new Error("Packed 3bpp images require complete 8\xD78 tiles.");
+    throw new Error("Packed 3bpp images require complete 8x8 tiles.");
   }
   const tileCount = width2 * height2 / 64;
   if (tileCount !== expectedTiles) {
@@ -50582,7 +48567,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
       name: "Secret of Mana assets",
       version: "1.0.0",
       apiVersion: PLUGIN_API_VERSION,
-      requires: [{ pluginId: "uttori.asm-plugin-snes", version: "1.0.0" }]
+      requires: [{ pluginId: "uttori.snes", version: "1.0.0" }]
     },
     async activate(context) {
       context.registerAssetFormat(bootNightTilesFormat);
@@ -50616,6 +48601,14 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         version: "1.0.0",
         targets: ["snes.sfc"],
         resourcePaths: (options) => typeof options.preview === "string" ? [options.preview] : [],
+        resourceDependencies: (_source, options, resources) => {
+          const preview = options.preview;
+          if (typeof preview !== "string" || !Object.hasOwn(resources, preview)) {
+            return [];
+          }
+          const path10 = Object.keys(resources).find((key) => key !== preview) ?? roomPreviewTilesetsPath(resources[preview].bytes);
+          return path10 ? [{ key: path10, path: path10, relativeTo: preview, mediaType: "application/json" }] : [];
+        },
         convert: convertRoomAsset
       });
       context.registerAssetFormat({
@@ -50623,7 +48616,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         version: "1.0.0",
         targets: ["snes.sfc"],
         optionSchema: {
-          tiles: { summary: "Number of allocated 8\xD78 tiles, up to 256." },
+          tiles: { summary: "Number of allocated 8x8 tiles, up to 256." },
           paletteGroups: {
             summary: "Use per-tile for the flight atlas to emit its palette selectors."
           }
@@ -50643,7 +48636,7 @@ function createSomAssetPlugin(sourceCodecs = indexedSourceCodecs()) {
         version: "1.0.0",
         targets: ["snes.sfc"],
         optionSchema: {
-          tiles: { summary: "Extracted indexed 512 \xD7 512 world tile grid for preview." }
+          tiles: { summary: "Extracted indexed 512 x 512 world tile grid for preview." }
         },
         resourcePaths: (options) => typeof options.tiles === "string" ? [options.tiles] : [],
         convert: convertWorldOverviewColors
@@ -53949,11 +51942,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord11(value) {
+function isRecord12(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord11(configured) ? configured : {};
+  const value = isRecord12(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -54479,7 +52472,7 @@ var syntax = {
   basePageIndirectIndexedZ: "[zp],z",
   quadAccumulator: "Q"
 };
-var summaries3 = {
+var summaries5 = {
   ADC: "Add memory to the accumulator with carry.",
   AND: "Bitwise AND memory with the accumulator.",
   ASL: "Shift left one bit.",
@@ -54489,26 +52482,93 @@ var summaries3 = {
   BIT: "Test accumulator bits without storing a result.",
   BMI: "Branch when negative.",
   BNE: "Branch when not equal (zero clear).",
-  BPL: "Branch when positive.",
+  BPL: "Branch when positive or zero.",
+  BRA: "Branch always.",
   BRK: "Trigger a software interrupt.",
   BVC: "Branch when overflow is clear.",
   BVS: "Branch when overflow is set.",
+  CLC: "Clear carry.",
+  CLD: "Clear decimal mode.",
+  CLI: "Clear the interrupt disable flag.",
+  CLV: "Clear overflow.",
   CMP: "Compare memory with the accumulator.",
   CPX: "Compare memory with X.",
   CPY: "Compare memory with Y.",
+  CPZ: "Compare memory with Z.",
+  DEA: "Decrement the accumulator.",
+  DEC: "Decrement the operand.",
+  DEX: "Decrement X.",
+  DEY: "Decrement Y.",
+  DEZ: "Decrement Z.",
   EOR: "Exclusive-OR memory with the accumulator.",
+  INA: "Increment the accumulator.",
+  INC: "Increment the operand.",
+  INX: "Increment X.",
+  INY: "Increment Y.",
+  INZ: "Increment Z.",
   JMP: "Jump to an address.",
   JSR: "Call a subroutine.",
   LDA: "Load the accumulator.",
   LDX: "Load X.",
   LDY: "Load Y.",
+  LDZ: "Load Z.",
+  LSR: "Shift right one bit, filling the high bit with zero.",
   NOP: "Perform no operation.",
   ORA: "Bitwise OR memory with the accumulator.",
+  PHA: "Push the accumulator onto the stack.",
+  PHP: "Push processor status onto the stack.",
+  PHX: "Push X onto the stack.",
+  PHY: "Push Y onto the stack.",
+  PLA: "Pull the accumulator from the stack.",
+  PLP: "Pull processor status from the stack.",
+  PLX: "Pull X from the stack.",
+  PLY: "Pull Y from the stack.",
+  ROL: "Rotate left through carry.",
+  ROR: "Rotate right through carry.",
+  RTI: "Return from an interrupt.",
+  RTS: "Return from a subroutine.",
   SBC: "Subtract memory and borrow from the accumulator.",
+  SEC: "Set carry.",
+  SED: "Set decimal mode.",
+  SEI: "Set the interrupt disable flag.",
   STA: "Store the accumulator.",
+  STP: "Stop the processor.",
   STX: "Store X.",
-  STY: "Store Y."
+  STY: "Store Y.",
+  TAX: "Copy the accumulator to X.",
+  TAY: "Copy the accumulator to Y.",
+  TRB: "Test and clear memory bits selected by the accumulator.",
+  TSB: "Test and set memory bits selected by the accumulator.",
+  TSX: "Copy the stack pointer to X.",
+  TXA: "Copy X to the accumulator.",
+  TXS: "Copy X to the stack pointer.",
+  TYA: "Copy Y to the accumulator.",
+  WAI: "Wait for an interrupt."
 };
+function summaryFor2(mnemonic, entries3, hasZ) {
+  if (summaries5[mnemonic]) {
+    return summaries5[mnemonic];
+  }
+  if (mnemonic === "STZ") {
+    return hasZ ? "Store Z." : "Store zero in memory.";
+  }
+  const bit2 = mnemonic.at(-1);
+  switch (mnemonic.slice(0, -1)) {
+    case "BBR":
+    case "BBC":
+      return `Branch if bit ${bit2} is clear.`;
+    case "BBS":
+      return `Branch if bit ${bit2} is set.`;
+    case "RMB":
+    case "CLB":
+      return `Clear bit ${bit2}.`;
+    case "SMB":
+    case "SEB":
+      return `Set bit ${bit2}.`;
+    default:
+      return entries3.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`;
+  }
+}
 function buildInstructionCatalog(forms2) {
   const grouped = /* @__PURE__ */ new Map();
   for (const form2 of forms2) {
@@ -54516,9 +52576,10 @@ function buildInstructionCatalog(forms2) {
     entries3.push(form2);
     grouped.set(form2.mnemonic, entries3);
   }
+  const hasZ = grouped.has("LDZ");
   return [...grouped.entries()].toSorted(([left], [right]) => left.localeCompare(right)).map(([mnemonic, entries3]) => ({
     mnemonic,
-    summary: summaries3[mnemonic] ?? (entries3.some((entry) => !entry.documented) ? "Undocumented NMOS 6502 instruction." : `${mnemonic} instruction.`),
+    summary: summaryFor2(mnemonic, entries3, hasZ),
     modes: entries3.map((form2) => ({
       mode: form2.mode,
       syntax: syntax[form2.mode],
@@ -56015,7 +54076,7 @@ function validate65xxPluginOptions(configured) {
 }
 var plugin2 = definePlugin({
   manifest: {
-    id: "uttori.asm-plugin-65xx",
+    id: "uttori.65xx",
     name: "Uttori ASM 65xx",
     version: "1.0.0",
     apiVersion: PLUGIN_API_VERSION,
@@ -56029,13 +54090,13 @@ var src_default = plugin2;
 // packages/language-server/src/bundled-plugins.ts
 var bundledProjectOptions = {
   bundledPlugins: /* @__PURE__ */ new Map([
-    ["@uttori/asm-game-secret-of-mana", assembly_default],
-    ["@uttori/asm-plugin-snes", assembler_default],
-    ["@uttori/asm-plugin-65xx", src_default]
+    ["secret-of-mana", assembly_default],
+    ["snes", assembler_default],
+    ["65xx", src_default]
   ]),
   activateBundledPlugins: true,
   defaults: {
-    plugins: [{ module: "@uttori/asm-plugin-snes" }],
+    plugins: [{ module: "snes" }],
     target: SNES_TARGET_ID,
     includePaths: ["./"]
   }
@@ -56156,7 +54217,7 @@ var OverlayFileProvider = class {
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path3 from "node:path";
-var CACHE_VERSION = 9;
+var CACHE_VERSION = 10;
 var RootAnalysisCache = class {
   /** Resolved absolute directory holding one JSON file per cached root. */
   cacheDir;
@@ -56182,7 +54243,7 @@ var RootAnalysisCache = class {
    * @param root Absolute root source path.
    * @param identity Current assembler identity.
    * @param hashFile Content hasher.
-   * @param allowMtime False for live overlays whose disk timestamp cannot establish freshness.
+   * @param allowMtime False for live overlays and explicitly reported disk changes that require hashing.
    * @returns The cached artifacts, or undefined on miss.
    */
   read(root, identity2, hashFile, allowMtime = () => true) {
@@ -56321,13 +54382,24 @@ function identitiesMatch(stored, current) {
   if (stored.targetOptionsIdentity !== current.targetOptionsIdentity) {
     return false;
   }
-  const left = [...stored.includePaths].toSorted();
-  const right = [...current.includePaths].toSorted();
+  const left = stored.includePaths;
+  const right = current.includePaths;
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 // packages/core/src/lsp/workspace-index.ts
 import path4 from "node:path";
+function collectRootFiles(root, includeEdges, assetDependencies) {
+  const files = /* @__PURE__ */ new Set([root]);
+  for (const edge of includeEdges) {
+    files.add(edge.fromFile);
+    files.add(edge.toFile);
+  }
+  for (const assetFile of Object.keys(assetDependencies)) {
+    files.add(assetFile);
+  }
+  return files;
+}
 var WORKSPACE_ANALYSIS_SNAPSHOT_VERSION = 5;
 var WorkspaceIndex = class _WorkspaceIndex {
   /** Open editor buffers keyed by absolute path. */
@@ -56399,7 +54471,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
   /**
    * Files that appear as fromFile or toFile in any full-pass root's include
    * edges, plus the roots themselves. Used by {@link isCoveredByFullPass} so
-   * it can answer in O(1) instead of O(roots × edges).
+   * it can answer in O(1) instead of O(roots x edges).
    */
   #coveredByFullPass = /* @__PURE__ */ new Set();
   /**
@@ -56500,7 +54572,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
       index.rootAnalyses.set(root, analysis);
       index.#rootFileSets.set(
         root,
-        /* @__PURE__ */ new Set([root, ...analysis.includeEdges.flatMap((edge) => [edge.fromFile, edge.toFile])])
+        collectRootFiles(root, analysis.includeEdges, analysis.assetDependencies)
       );
     }
     index.includeEdges = [...snapshot.includeEdges];
@@ -56819,15 +54891,10 @@ var WorkspaceIndex = class _WorkspaceIndex {
       const result = this.analyzeRoot(root, { followIncludes: true });
       if (result) {
         this.rootAnalyses.set(root, result);
-        const fileSet = /* @__PURE__ */ new Set([root]);
-        for (const edge of result.includeEdges) {
-          fileSet.add(edge.fromFile);
-          fileSet.add(edge.toFile);
-        }
-        for (const assetFile of Object.keys(result.assetDependencies)) {
-          fileSet.add(assetFile);
-        }
-        this.#rootFileSets.set(root, fileSet);
+        this.#rootFileSets.set(
+          root,
+          collectRootFiles(root, result.includeEdges, result.assetDependencies)
+        );
         if (this.lastRootServedFromCache) {
           cachedRoots += 1;
         } else {
@@ -56881,7 +54948,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
         root,
         this.cacheIdentity(),
         (file) => this.hashFile(file),
-        (file) => !this.overlay.has(file)
+        (file) => !this.overlay.has(file) && !this.dirtyFiles.has(file)
       );
       if (cached) {
         this.lastRootServedFromCache = true;
@@ -57013,6 +55080,10 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns The mutable analysis bucket.
    */
   bucketFor(file) {
+    const existing = this.fileAnalysis.get(file);
+    if (existing) {
+      return existing;
+    }
     const resolved = path4.resolve(file);
     let bucket = this.fileAnalysis.get(resolved);
     if (!bucket) {
@@ -57104,14 +55175,7 @@ var WorkspaceIndex = class _WorkspaceIndex {
    * @returns Path-to-hash and path-to-mtime maps, or undefined when incomplete.
    */
   collectFileHashes(root, includeEdges, assetDependencies = {}) {
-    const files = /* @__PURE__ */ new Set([root]);
-    for (const edge of includeEdges) {
-      files.add(edge.fromFile);
-      files.add(edge.toFile);
-    }
-    for (const file of Object.keys(assetDependencies)) {
-      files.add(file);
-    }
+    const files = collectRootFiles(root, includeEdges, assetDependencies);
     const fileHashes = {};
     const fileMtimes = {};
     for (const file of [...files].toSorted()) {
@@ -57197,7 +55261,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -57223,7 +55287,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord12(value)) {
+  if (!isRecord13(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown = Object.keys(value).filter((key) => !PLUGIN_KEYS.has(key));
@@ -57235,7 +55299,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord12(value.options)) {
+  if (value.options !== void 0 && !isRecord13(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -57244,7 +55308,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord12(value)) {
+  if (!isRecord13(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown = Object.keys(value).filter((key) => !TOP_LEVEL_KEYS.has(key));
@@ -57320,12 +55384,12 @@ import { realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
 import path6 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord14 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var toOptionsRecord = (value, entry) => {
   if (value === void 0) {
     return {};
   }
-  if (!isRecord13(value)) {
+  if (!isRecord14(value)) {
     throw new PluginError(`Configuration entry '${entry}.options' must be an object.`, {
       code: "PLUGIN_CONFIGURATION_INVALID"
     });
@@ -57333,7 +55397,7 @@ var toOptionsRecord = (value, entry) => {
   return { ...value };
 };
 var pluginIdFromNamespace = (namespace) => {
-  if (!isRecord13(namespace) || !isRecord13(namespace.default) || !isRecord13(namespace.default.manifest)) {
+  if (!isRecord14(namespace) || !isRecord14(namespace.default) || !isRecord14(namespace.default.manifest)) {
     return void 0;
   }
   return typeof namespace.default.manifest.id === "string" ? namespace.default.manifest.id : void 0;
@@ -57342,7 +55406,7 @@ var stableValue = (value) => {
   if (Array.isArray(value)) {
     return value.map(stableValue);
   }
-  if (isRecord13(value)) {
+  if (isRecord14(value)) {
     return Object.fromEntries(
       Object.keys(value).toSorted().map((key) => [key, stableValue(value[key])])
     );
@@ -57635,7 +55699,16 @@ var NodePluginLoader = class {
     let namespace;
     if (bundled) {
       resolvedModule = `bundled:${request.module}`;
-      namespace = { default: bundled };
+      try {
+        namespace = { default: typeof bundled === "function" ? await bundled() : bundled };
+      } catch (error) {
+        throw moduleLoadError(
+          request,
+          "built-in plugin could not be loaded",
+          resolvedModule,
+          error
+        );
+      }
     } else {
       resolvedModule = await resolveExternalModule(request);
       try {
@@ -57688,11 +55761,11 @@ import fs2 from "node:fs";
 import path7 from "node:path";
 
 // packages/core/src/linker/value.ts
-function isRecord14(value) {
+function isRecord15(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function record(value, purpose) {
-  if (!isRecord14(value)) {
+  if (!isRecord15(value)) {
     throw new Error(`${purpose} must be a record.`);
   }
   return value;
@@ -57863,13 +55936,13 @@ function assertLinkRecipe(input2) {
 
 // packages/plugin-loader-node/src/build-configuration.ts
 function isModuleRecipeSelection(value) {
-  return isRecord15(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
+  return isRecord16(value) && value.from === "modules" && isText(value.target) && Object.keys(value).every((key) => key === "from" || key === "target");
 }
-var isRecord15 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord16 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isPaths = (value) => Array.isArray(value) && value.length <= 65536 && value.every(isText);
 function assertBuildManifest(value) {
-  if (!isRecord15(value) || value.format !== "uttori-build" || value.version !== 1) {
+  if (!isRecord16(value) || value.format !== "uttori-build" || value.version !== 1) {
     throw new Error("Build manifest requires format uttori-build and version 1.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -57909,7 +55982,7 @@ function assertBuildManifest(value) {
     }
     const ids = /* @__PURE__ */ new Set();
     for (const entry of value.modules) {
-      if (!isRecord15(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
+      if (!isRecord16(entry) || !isText(entry.id) || !isText(entry.source) || Object.keys(entry).some((key) => !["id", "source", "sourceAdapter"].includes(key)) || entry.sourceAdapter !== void 0 && entry.sourceAdapter !== "asar" && entry.sourceAdapter !== "ca65") {
         throw new Error(
           "Each build module requires id, source and an optional supported sourceAdapter."
         );
@@ -57920,7 +55993,7 @@ function assertBuildManifest(value) {
       ids.add(entry.id);
     }
   }
-  if (!isText(value.recipe) && !isRecord15(value.recipe)) {
+  if (!isText(value.recipe) && !isRecord16(value.recipe)) {
     throw new Error("Build recipe must be a portable recipe object or JSON path.");
   }
   if (typeof value.recipe !== "string") {
@@ -58032,7 +56105,7 @@ var ProjectEnvironmentController = class {
     const hasWorkspaceConfiguration = Boolean(configuredPath && existsSync3(configuredPath)) || Boolean(!link && settings.configFile);
     const workspacePluginsRequested = hasWorkspaceConfiguration || pluginModules.length > 0;
     const useHostDefaults = !settings.workspaceTrusted || !hasWorkspaceConfiguration && pluginModules.length === 0;
-    const linkPlugin = link?.target.startsWith("65xx.") ? "@uttori/asm-plugin-65xx" : "@uttori/asm-plugin-snes";
+    const linkPlugin = link?.target.startsWith("65xx.") ? "65xx" : "snes";
     const loader = new NodePluginLoader();
     let next;
     try {

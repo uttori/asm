@@ -4,8 +4,8 @@
   "source": "packages/vscode-extension/src/assets/png-worker.ts",
   "target": "node24",
   "notices": "packages/vscode-extension/out/png-worker.cjs.licenses.txt",
-  "sha256": "0874779a1ba2d0eb1bdbed579e86addd13e949896fd8fb3c3c00db31adeb9caa",
-  "noticesSha256": "7b8f30493d45e9bb5f5d79f49dbb463feb84785a0d6a1187045a44f821f7ee54",
+  "sha256": "7a04e7bbec1a4a5710674b1aac313f9efc30a493bbc5dd080f8d255f76a1fcf3",
+  "noticesSha256": "3167247f91c285cbf847e0c1243cbf932553f8d2ac7a52a02581d9e2f4f6d3eb",
   "inputs": [
     {
       "file": "node_modules/@uttori/data-tools/dist/data-buffer.js",
@@ -36,20 +36,24 @@
       "sha256": "2182593c50e8822d5dbfa3a78fe68fde05106cddd7c46f9e9010a5b411904a9a"
     },
     {
-      "file": "node_modules/@uttori/data-tools/node_modules/pako/dist/pako.mjs",
-      "sha256": "1e22e9ce4302e5376e507e82425d5385c0d7d7e00485cc9c2e1870782ea4033b"
+      "file": "node_modules/pako/dist/pako.mjs",
+      "sha256": "45f37901f1d2ce7811d162bfaad7c622cd6c8de48c58e420244f17c76cc7c41d"
     },
     {
       "file": "package-lock.json",
-      "sha256": "f707128468a7652805f9500e199e907d60bafda90590ff38c6a47fbbfc767d23"
+      "sha256": "70d845658bf782d047664ebb70d46515c2d44928e6eafab6442a1ebfefba72c5"
+    },
+    {
+      "file": "package.json",
+      "sha256": "7e65d4f450a3afa967e078532cfa7cb324db765f612b870347424c6129da8e74"
     },
     {
       "file": "packages/assets/src/data-anchors.ts",
-      "sha256": "00aca286c388d05d890fa107befb854fa6a38500e2abb53986651338cc59aa7a"
+      "sha256": "c9bab5bb71edfc230f42f96f8f09bbb61f3aaa5eb3d5f0560f7d053ac53f9d32"
     },
     {
       "file": "packages/assets/src/image-conversion.ts",
-      "sha256": "2c0d341eaf429111ab5a68497b054bc7b647ed3419ed1cd1148783682bbe25ca"
+      "sha256": "14ff03df37dbef6b61d36164f838d76eeb416ff55c4b9149d9251e61e48f3737"
     },
     {
       "file": "packages/assets/src/image.ts",
@@ -73,7 +77,7 @@
     },
     {
       "file": "packages/assets/src/native/wasm-binary.ts",
-      "sha256": "4d8b3470072c3574054047c2011b7b41da89fe4385fc399178970ab73d9087df"
+      "sha256": "0dc4d0b50c3ac13e42be4da4d44b3d2768b4331376f52e5daa251011999f624b"
     },
     {
       "file": "packages/assets/src/png-edit.ts",
@@ -85,19 +89,19 @@
     },
     {
       "file": "packages/assets/src/snes.ts",
-      "sha256": "e3d56e86aab28332411c551ed45edd663741118a9699247112201845edca9ae1"
+      "sha256": "c02f136add1855376c273a82871db3f96b9a7d7432aca44bfe9836b07f596af7"
     },
     {
       "file": "packages/assets/src/validation.ts",
-      "sha256": "1f611a1ed459aef243cc6ef05dc1ed00bc1a2e8b95f52f6de55629d31865a8ce"
+      "sha256": "b43a19af563a709d91ebf20f4ef1dcfa94387e01a8cdbe49a90db005166d7931"
     },
     {
       "file": "packages/vscode-extension/esbuild.mjs",
-      "sha256": "b640ee4a290b4f884ff588b67ea2b3d7d6ba205686970f97ec9dbca3b54763fe"
+      "sha256": "f5a68318adeeece6926eee01715d6672c3a1e8abe96e7e7ce87099367c010e80"
     },
     {
       "file": "packages/vscode-extension/src/assets/png-worker.ts",
-      "sha256": "03006bcf20323c2c6b95698a669d0e88e8fb1582c99eafdb1bd6aa5db4dee1f5"
+      "sha256": "0496d0df70ea876eb48279d642e959b98763db2bd139d3b2bec09b380dc84b2e"
     },
     {
       "file": "scripts/bundle-notices.mjs",
@@ -105,7 +109,11 @@
     },
     {
       "file": "scripts/runtime-bundles.mjs",
-      "sha256": "1b47a5860356045fdbed9b4a92591094f0d4e6c88e5ad9a7c0e5f1b70f703132"
+      "sha256": "be6c34126b06963dde7fc70f8628fb4e54bf78babdc70bbdb9ce3bfab15eb1bf"
+    },
+    {
+      "file": "tsconfig.editor-paths.json",
+      "sha256": "de11941a3c914107bd2be71b203634ac1c0b7f1a8f6d98b99014cd8817fb1ad5"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "extends": "../tsconfig.base.json",
+  "extends": ["../tsconfig.base.json", "../tsconfig.editor-paths.json"],
   "include": [
     "./ava-helper.ts",
     "./atlas-file-roundtrip.test.ts",

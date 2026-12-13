@@ -1,4 +1,4 @@
-import { parseAssetCall } from "@uttori/asm-core";
+import { parseAssetCall } from "#core";
 
 /** Evaluated emission attribution identifies the call; raw syntax supplies only precise edit coordinates. */
 export interface AssetCallLocation {

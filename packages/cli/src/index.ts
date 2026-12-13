@@ -1,40 +1,12 @@
-import * as fs from "node:fs";
-import path from "node:path";
-
-import { Assembler, NodeAssemblyFileProvider, PluginError, createDebugMap } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
-import type { AssemblerPlugin } from "@uttori/asm-core/plugin";
 import {
-  ANALYSIS_PROJECT_MANIFEST,
-  RomImage,
-  importRuntimeTraceIntoProject,
-  openAnalysisProjectStore,
-  loadAnalysisProjectView,
-  compactAnalysisProject,
   DEFAULT_STATIC_ANALYSIS_MAX_CALL_DEPTH,
   DEFAULT_STATIC_ANALYSIS_MAX_WORK_ITEMS,
-  DEFAULT_RUNTIME_TRACE_MAX_BYTES,
-  validateProjectRom,
-} from "@uttori/asm-disassembler";
-import { type AnalysisStoragePolicy } from "@uttori/asm-disassembler/storage";
-import somPlugin from "@uttori/asm-game-secret-of-mana";
-import {
-  loadProjectEnvironment,
-  PROJECT_CONFIG_FILENAME,
-  type PluginModuleRequest,
-  type ProjectConfigurationOverrides,
-} from "@uttori/asm-plugin-loader-node";
-import snesPlugin, { SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
-import {
-  SNES_MAPPERS,
-  analyzeSnesProject,
-  createSnesAnalysisProject,
-  type SnesMapper,
-} from "@uttori/asm-plugin-snes/disassembler";
+} from "#disassembler/defaults";
+import type { AnalysisStoragePolicy } from "#disassembler/storage";
+import { SNES_MAPPERS, isSnesMapper, type SnesMapper } from "#plugin-snes/config";
 
 import { assetUsage, runAssetCli } from "./asset-interchange/cli.js";
 import { assemblyBuildUsage, runAssemblyBuildCli } from "./build.js";
-import { publishOutputFiles } from "./output-files.js";
 import { runSourceCli, sourceUsage } from "./source.js";
 
 /** Explicit subcommands. An invocation without one defaults to assemble. */
@@ -107,11 +79,6 @@ export interface CliArguments {
 /** True when the token names a supported CLI command. */
 function isCliCommand(value: string): value is CliCommand {
   return Object.hasOwn(commandOptions, value);
-}
-
-/** True when the token is a SNES mapper identifier accepted by source commands. */
-function isSnesMapper(value: string): value is SnesMapper {
-  return SNES_MAPPERS.some((mapper) => mapper === value);
 }
 
 /**
@@ -194,8 +161,8 @@ Assemble options:
   --target <target-id>
   --architecture <architecture-id>
   --base-image <path>          Patch a copy, preserving unwritten bytes
-  --debug                      Collect metadata and write <output>.debug.json
-  --debug-map <path>           Collect metadata and write the map at this path
+  --debug                      Collect metadata and write <output>.debug.json.gz
+  --debug-map <path>           Write gzip for .gz paths or JSON for other explicit paths
   --include-path <path>        Repeatable
   --plugin-option <plugin:key=value>
   --verbose
@@ -469,386 +436,6 @@ export const parseCliArguments = (argv: readonly string[]): CliArguments => {
 };
 
 /**
- * Replace the input file's extension, keeping its directory and stem.
- * @param inputFile Source path whose directory and stem are reused.
- * @param extension Replacement extension, including the leading dot.
- * @returns Path in the same directory as the input.
- */
-const defaultOutputPath = (inputFile: string, extension: string): string => {
-  const parsed = path.parse(inputFile);
-  return path.join(parsed.dir, `${parsed.name}${extension}`);
-};
-
-/** JSON-stringify a thrown value when it is not an Error, returning undefined on circular data. */
-function stringifyCaught(value: unknown): string | undefined {
-  return JSON.stringify(value);
-}
-
-/**
- * Format a caught assemble/plugin failure for stderr.
- * PluginError includes plugin, module, and target identity when present.
- */
-const formatFailure = (error: unknown): string => {
-  if (error instanceof PluginError) {
-    const context = [
-      error.pluginId ? `plugin=${error.pluginId}` : undefined,
-      error.pluginModule ? `module=${error.pluginModule}` : undefined,
-      error.targetId ? `target=${error.targetId}` : undefined,
-    ].filter(Boolean);
-    return `${error.code}: ${error.message}${context.length > 0 ? ` (${context.join(", ")})` : ""}`;
-  }
-  return error instanceof Error ? error.message : (stringifyCaught(error) ?? "Unknown error");
-};
-
-/**
- * Creates an analysis project from a ROM file.
- * @param parsed The parsed CLI arguments.
- * @param cwd The current working directory.
- * @returns The exit code.
- */
-const createAnalysisProject = (parsed: CliArguments, cwd: string): number => {
-  const inputFile = path.resolve(cwd, parsed.input!);
-  if (!fs.existsSync(inputFile)) {
-    console.error(`Error: ROM file '${inputFile}' not found.`);
-    return 1;
-  }
-  const outputDirectory = parsed.output
-    ? path.resolve(cwd, parsed.output)
-    : defaultOutputPath(inputFile, ".analysis");
-  if (fs.existsSync(path.join(outputDirectory, ANALYSIS_PROJECT_MANIFEST))) {
-    console.error(
-      `Project creation failed: '${outputDirectory}' already contains an analysis project.`,
-    );
-    return 1;
-  }
-  try {
-    const result = createSnesAnalysisProject({
-      romFile: inputFile,
-      projectDirectory: outputDirectory,
-      ...(parsed.mapper === undefined ? {} : { mapper: parsed.mapper }),
-      ...(parsed.headerSize === undefined ? {} : { headerSize: parsed.headerSize }),
-      ...(parsed.dizraw === undefined ? {} : { dizRawFile: path.resolve(cwd, parsed.dizraw) }),
-    });
-    console.log(`Success: Analysis project written to '${outputDirectory}'.`);
-    if (result.importReport) {
-      console.log(
-        `Import: ${result.importReport.imported.metadataBytes} metadata bytes. ${result.importReport.unsupported.length} unsupported field group(s).`,
-      );
-    }
-    return 0;
-  } catch (error) {
-    console.error(`Project creation failed: ${formatFailure(error)}`);
-    return 1;
-  }
-};
-
-/**
- * Validates a project's analysis and ROM identity.
- * @param parsed The parsed CLI arguments.
- * @param cwd The current working directory.
- * @returns The exit code.
- */
-const validateProject = (parsed: CliArguments, cwd: string): number => {
-  const directory = path.resolve(cwd, parsed.input!);
-  try {
-    // The loader validates each runtime fact before passing it to this sink. Validation should
-    // neither retain millions of facts nor reload the entire project to check its ROM identity.
-    const loaded = loadAnalysisProjectView(directory, () => ({
-      push: () => undefined,
-      finish: () => [],
-    }));
-    const rom = parsed.rom
-      ? RomImage.load(path.resolve(cwd, parsed.rom), { headerSize: loaded.manifest.rom.headerSize })
-      : undefined;
-    if (rom) {
-      validateProjectRom(loaded.manifest, rom);
-    }
-    console.log(
-      `Success: Analysis project '${directory}' is valid${rom ? " and its ROM identity matches" : ""}.`,
-    );
-    return 0;
-  } catch (error) {
-    console.error(`Project validation failed: ${formatFailure(error)}`);
-    return 1;
-  }
-};
-
-/**
- * Imports a native instruction recording into a verified project.
- * The shared disk importer streams the capture without loading prior runtime history.
- * @param parsed Parsed command-line arguments.
- * @param cwd Current working directory.
- * @returns Process exit code.
- */
-const importProjectEvidence = async (parsed: CliArguments, cwd: string): Promise<number> => {
-  const directory = path.resolve(cwd, parsed.input!);
-  if (!parsed.rom) {
-    console.error("Evidence import failed: --rom is required so project identity can be verified.");
-    return 1;
-  }
-  if (!parsed.instructionTrace) {
-    console.error("Evidence import failed: provide --instruction-trace.");
-    return 1;
-  }
-  try {
-    const store = openAnalysisProjectStore(directory);
-    const manifest = (() => {
-      try {
-        return store.transaction(() => store.manifest(), false);
-      } finally {
-        store.close();
-      }
-    })();
-    const rom = RomImage.load(path.resolve(cwd, parsed.rom), {
-      headerSize: manifest.rom.headerSize,
-    });
-    validateProjectRom(manifest, rom);
-    if (!isSnesMapper(manifest.mapping.mapper)) {
-      throw new Error(`Unsupported SNES mapper '${manifest.mapping.mapper}'.`);
-    }
-    const filename = path.resolve(cwd, parsed.instructionTrace);
-    const result = await importRuntimeTraceIntoProject(
-      filename,
-      directory,
-      {
-        projectRomContentSha256: manifest.rom.contentSha256,
-        sourceName: path.basename(filename),
-        indexMode: parsed.traceIndex ?? "analysis",
-      },
-      {
-        maxBytes: (parsed.traceMaxMiB ?? DEFAULT_RUNTIME_TRACE_MAX_BYTES / 1024 ** 2) * 1024 ** 2,
-        onStage: (stage) => console.log(stage),
-        storagePolicy: parsed.storagePolicy,
-      },
-    );
-    console.log(`Storage: ${JSON.stringify(result.storage)}`);
-    for (const warning of result.warnings) {
-      console.warn(warning);
-    }
-    const action = result.changed ? "updated" : "no-op reimport for";
-    console.log(
-      `Success: ${action} '${directory}'. ${result.added.runtime} new runtime record(s).`,
-    );
-    console.log(
-      `Import: ${result.report.format}: ${Object.values(result.report.imported).reduce((sum, count) => sum + count, 0)} normalized item(s), ${result.report.unsupported.reduce((sum, item) => sum + item.count, 0)} unsupported.`,
-    );
-    return 0;
-  } catch (error) {
-    console.error(`Evidence import failed: ${formatFailure(error)}`);
-    return 1;
-  }
-};
-
-/**
- * Prints or writes deterministic runtime conflict and explanation diagnostics.
- * @param parsed Parsed command-line arguments.
- * @param cwd Current working directory.
- * @returns Process exit code.
- */
-const reportProjectEvidence = (parsed: CliArguments, cwd: string): number => {
-  const directory = path.resolve(cwd, parsed.input!);
-  try {
-    const store = openAnalysisProjectStore(directory);
-    const inspection = (() => {
-      try {
-        return store.transaction(() => store.inspectEvidence(), false);
-      } finally {
-        store.close();
-      }
-    })();
-    const text = canonicalJson(inspection);
-    if (parsed.output) {
-      const output = path.resolve(cwd, parsed.output);
-      fs.mkdirSync(path.dirname(output), { recursive: true });
-      fs.writeFileSync(output, text);
-      console.log(`Success: Evidence report written to '${output}'.`);
-    } else {
-      console.log(text.trimEnd());
-    }
-    return 0;
-  } catch (error) {
-    console.error(`Evidence report failed: ${formatFailure(error)}`);
-    return 1;
-  }
-};
-
-/**
- * Analyzes a project's 65816 code.
- * @param parsed The parsed CLI arguments.
- * @param cwd The current working directory.
- * @returns The exit code.
- */
-const analyzeProject = (parsed: CliArguments, cwd: string): number => {
-  const directory = path.resolve(cwd, parsed.input!);
-  if (!parsed.rom) {
-    console.error("Analysis failed: --rom is required so project identity can be verified.");
-    return 1;
-  }
-  try {
-    const result = analyzeSnesProject({
-      projectDirectory: directory,
-      romFile: path.resolve(cwd, parsed.rom),
-      entryPoints: parsed.entryPoints.map((address) => ({
-        id: `cli-${address.toString(16).padStart(6, "0")}`,
-        address,
-      })),
-      ...(parsed.maxWorkItems === undefined ? {} : { maxWorkItems: parsed.maxWorkItems }),
-      ...(parsed.maxCallDepth === undefined ? {} : { maxCallDepth: parsed.maxCallDepth }),
-    });
-    console.log(
-      `Success: ${result.status} 65816 analysis wrote ${result.instructions} instruction(s), ${result.functions} function candidate(s), ${result.conflicts} conflict(s), and ${result.unresolved} unresolved flow(s).`,
-    );
-    console.log(
-      `Runtime evidence: ${result.runtimeSeeds} observed PC(s) seeded as code. ${result.omittedRuntimeSeeds} omitted by the safety bound. Captured instruction variants: ${result.capturedInstructions}. Observed PCs without code: ${result.runtimePcsWithoutCode}.`,
-    );
-    if (result.status === "incomplete") {
-      console.log(
-        `Incomplete: ${result.incompleteReasons.map((reason) => reason.message).join(" ")}`,
-      );
-    }
-    return 0;
-  } catch (error) {
-    console.error(`Analysis failed: ${formatFailure(error)}`);
-    return 1;
-  }
-};
-
-/**
- * Assembles a source file into a binary output.
- * @param parsed The parsed CLI arguments.
- * @param cwd The current working directory.
- * @returns The exit code.
- */
-const assemble = async (parsed: CliArguments, cwd: string): Promise<number> => {
-  const inputFile = path.resolve(cwd, parsed.input!);
-  if (!fs.existsSync(inputFile)) {
-    console.error(`Error: Input file '${inputFile}' not found.`);
-    return 1;
-  }
-  const explicitConfig = parsed.configFile
-    ? path.resolve(cwd, parsed.configFile)
-    : path.resolve(cwd, PROJECT_CONFIG_FILENAME);
-  const hasProjectConfiguration = fs.existsSync(explicitConfig);
-  const pluginModules: PluginModuleRequest[] = parsed.plugins.map((module) => ({ module }));
-  const overrides: ProjectConfigurationOverrides = {
-    ...(parsed.target === undefined ? {} : { target: parsed.target }),
-    ...(parsed.architecture === undefined ? {} : { architecture: parsed.architecture }),
-    ...(parsed.includePaths.length === 0 ? {} : { includePaths: parsed.includePaths }),
-    ...(Object.keys(parsed.pluginOptions).length === 0
-      ? {}
-      : { pluginOptions: parsed.pluginOptions }),
-  };
-  const useSnesHostDefault = !hasProjectConfiguration && pluginModules.length === 0;
-  const bundledPlugins = new Map<string, AssemblerPlugin>([
-    ["@uttori/asm-game-secret-of-mana", somPlugin],
-    ["@uttori/asm-plugin-snes", snesPlugin],
-  ]);
-
-  let loaded: Awaited<ReturnType<typeof loadProjectEnvironment>> | undefined;
-  let assembler: Assembler | undefined;
-  try {
-    loaded = await loadProjectEnvironment({
-      cwd,
-      ...(parsed.configFile === undefined ? {} : { configFile: parsed.configFile }),
-      pluginModules,
-      bundledPlugins,
-      overrides,
-      ...(useSnesHostDefault
-        ? {
-            defaults: {
-              plugins: [{ module: "@uttori/asm-plugin-snes" }],
-              target: SNES_TARGET_ID,
-              includePaths: ["./"],
-            },
-          }
-        : {}),
-    });
-    const fileProvider = new NodeAssemblyFileProvider();
-    const baseImage = parsed.baseImage
-      ? fileProvider.readFile(path.resolve(cwd, parsed.baseImage))
-      : undefined;
-    assembler = new Assembler({
-      environment: loaded.environment,
-      target: loaded.target,
-      architecture: loaded.architecture,
-      targetOptions: loaded.targetOptions,
-      baseImage,
-      fileProvider,
-      collectSourceMetadata: parsed.debug,
-    });
-    // The core base image supplies reads. CLI patching also preserves every unwritten byte.
-    // A growable array lets source directives extend the image beyond its original length.
-    if (baseImage) {
-      assembler.outputBytes = Array.from(baseImage);
-    }
-    assembler.setIncludePaths([...new Set([path.dirname(inputFile), ...loaded.includePaths])]);
-    assembler.setCurrentFile(inputFile);
-
-    if (parsed.verbose) {
-      console.log(
-        `Plugins: ${loaded.configuration.plugins.map((plugin) => plugin.pluginId).join(", ")}`,
-      );
-      console.log(`Target: ${loaded.target}`);
-      console.log(`Architecture: ${loaded.architecture}`);
-    }
-
-    const source = fileProvider.readTextFile(inputFile);
-    assembler.assembleProgram(assembler.buildProgramModel(source, inputFile, 0));
-    const extension = loaded.environment.getTarget(loaded.target)!.defaultOutputExtension;
-    const outputFile = parsed.output
-      ? path.resolve(cwd, parsed.output)
-      : defaultOutputPath(inputFile, extension);
-    const output = assembler.getBinaryOutput();
-    const outputs: Array<{ file: string; contents: string | Uint8Array }> = [
-      { file: outputFile, contents: output },
-    ];
-    let debugMapFile: string | undefined;
-    if (parsed.debug) {
-      // Includes containing only constants and binary inputs still determine the emitted bytes.
-      // Record them so editor snapshots from CLI builds expire when those dependencies change.
-      if (loaded.configuration.configFile) {
-        fileProvider.readFiles.add(loaded.configuration.configFile);
-      }
-      for (const dependency of fileProvider.readFiles) {
-        const snapshot = assembler.assetAssembly.snapshot(dependency);
-        if (snapshot) {
-          assembler.addressToLineMapping.registerDependencySnapshot(dependency, snapshot);
-        } else {
-          assembler.addressToLineMapping.getFileIndex(dependency);
-        }
-      }
-      debugMapFile = parsed.debugMap
-        ? path.resolve(cwd, parsed.debugMap)
-        : `${outputFile}.debug.json`;
-      const debugMap = createDebugMap({
-        target: loaded.target,
-        output,
-        mapping: assembler.addressToLineMapping,
-        dependencyKinds: assembler.assetAssembly.dependencies,
-        sourceRoot: path.dirname(inputFile),
-      });
-      outputs.push({ file: debugMapFile, contents: canonicalJson(debugMap) });
-    }
-    publishOutputFiles(outputs, [inputFile, loaded.configuration.configFile ?? explicitConfig]);
-    console.log(`Success: Output written to '${outputFile}'.`);
-    if (debugMapFile) {
-      console.log(`Debug map: '${debugMapFile}'.`);
-    }
-    return 0;
-  } catch (error) {
-    console.error(`Compilation failed: ${formatFailure(error)}`);
-    return 1;
-  } finally {
-    // Session cleanup can throw too. The owned plugin environment still needs disposal.
-    try {
-      assembler?.dispose();
-    } finally {
-      await loaded?.dispose();
-    }
-  }
-};
-
-/**
  * Run one invocation using process.cwd(), the real filesystem, and the process console. Status/help
  * goes to stdout. Errors/warnings go to stderr. Output is human-readable, not a stable JSON protocol.
  * Owns and disposes its assembler/plugin environment. Failures including cleanup return 1. Plugins
@@ -873,7 +460,7 @@ export const runCli = async (argv: readonly string[] = process.argv.slice(2)): P
   try {
     parsed = parseCliArguments(argv);
   } catch (error) {
-    console.error(`Error: ${formatFailure(error)}\n\n${usage}`);
+    console.error(`Error: ${error instanceof Error ? error.message : String(error)}\n\n${usage}`);
     return 1;
   }
   if (parsed.help) {
@@ -885,85 +472,19 @@ export const runCli = async (argv: readonly string[] = process.argv.slice(2)): P
     return 1;
   }
   try {
-    return await runCommand(parsed, process.cwd());
+    // Await inside the error boundary so disposal failures become exit codes too.
+    const cwd = process.cwd();
+    if (parsed.command === "assemble") {
+      const { assemble } = await import("./assemble.js");
+      return await assemble(parsed, cwd);
+    }
+    const { runAnalysisCommand } = await import("./analysis.js");
+    return await runAnalysisCommand(parsed, cwd);
   } catch (error) {
-    // Include failures from async finally/disposal in the same exit-code contract as command errors.
+    const { formatFailure } = await import("./command.js");
     console.error(`Command failed: ${formatFailure(error)}`);
     return 1;
   }
-};
-
-/**
- * Dispatch a validated invocation. Unexpected failures are reported by runCli's outer boundary.
- * @param parsed Parsed options with a required input already checked.
- * @param cwd Invocation working directory, captured before asynchronous work.
- * @returns Command status after its owned resources are released.
- */
-const runCommand = async (parsed: CliArguments, cwd: string): Promise<number> => {
-  if (parsed.command === "disassemble") {
-    return createAnalysisProject(parsed, cwd);
-  }
-  if (parsed.command === "evidence-import") {
-    return importProjectEvidence(parsed, cwd);
-  }
-  if (parsed.command === "evidence-report") {
-    return reportProjectEvidence(parsed, cwd);
-  }
-  if (parsed.command === "analyze") {
-    return analyzeProject(parsed, cwd);
-  }
-  if (parsed.command === "project-validate") {
-    return validateProject(parsed, cwd);
-  }
-
-  if (parsed.command === "project-storage") {
-    let store: ReturnType<typeof openAnalysisProjectStore> | undefined;
-    try {
-      store = openAnalysisProjectStore(path.resolve(cwd, parsed.input!));
-      const active = store;
-      store.transaction(() => {
-        if (parsed.storagePolicy) {
-          active.setStoragePolicy(parsed.storagePolicy);
-        }
-      });
-      const maintenance = store.maintainStorage();
-      console.log(
-        JSON.stringify(
-          {
-            policy: store.storagePolicy(),
-            storage: { ...store.storageSnapshot(), optionalCacheBytes: store.storageCacheBytes() },
-            captures: store.captureCatalog(),
-            maintenance,
-          },
-          null,
-          2,
-        ),
-      );
-      return 0;
-    } catch (error) {
-      console.error(`Storage maintenance failed: ${formatFailure(error)}`);
-      return 1;
-    } finally {
-      store?.close();
-    }
-  }
-
-  if (parsed.command === "project-compact") {
-    try {
-      const result = compactAnalysisProject(path.resolve(cwd, parsed.input!), {
-        analysisOnly: parsed.analysisOnly,
-        onProgress: (message) => console.error(message),
-      });
-      console.log(
-        `Success: compacted analysis storage. Freed ${(result.maintenance.removedBytes / 1024 / 1024).toFixed(1)} MiB.`,
-      );
-      return result.maintenance.warnings.length ? 1 : 0;
-    } catch (error) {
-      console.error(`Project compaction failed: ${formatFailure(error)}`);
-      return 1;
-    }
-  }
-  return assemble(parsed, cwd);
 };
 
 // Node resolves npm bin symlinks and platform path aliases before identifying the entry module.

@@ -3,19 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { decodeAsepriteDocument, encodeAsepriteDocument } from "@uttori/asm-assets/aseprite";
-import { readIndexedOwnership } from "@uttori/asm-assets/indexed-ownership";
+import { decodeAsepriteDocument, encodeAsepriteDocument } from "#assets/aseprite";
+import { readIndexedOwnership } from "#assets/indexed-ownership";
 import {
   interchangeCapabilities,
   inspectTilemapInterchange,
   type TilemapInterchangeBaseline,
-} from "@uttori/asm-assets/interchange";
-import { ASSET_LIMITS, boundedSum } from "@uttori/asm-assets/limits";
+} from "#assets/interchange";
+import { ASSET_LIMITS, boundedSum } from "#assets/limits";
 import {
   inspectRasterInterchange,
   type RasterInterchangeBaseline,
-} from "@uttori/asm-assets/raster-interchange";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+} from "#assets/raster-interchange";
+import { canonicalJson } from "#core/canonical-json";
 import {
   acquireSourceOperationLease,
   applySourceFileTransaction,
@@ -23,9 +23,8 @@ import {
   assertSourcePath,
   openSourceProject,
   syncDirectory,
-  type SourceFileReplacement,
-} from "@uttori/asm-disassembler/source-project";
-import { fingerprintNodeToolchain } from "@uttori/asm-plugin-loader-node";
+} from "#disassembler/source-project";
+import { fingerprintNodeToolchain } from "#plugin-loader-node";
 
 import { inspectSourceProject, type SourceProjectInspection } from "../source.js";
 import type {
@@ -123,25 +122,29 @@ interface ReviewedPlan {
   readonly toolchain: string;
   readonly implementation: string;
   readonly snapshots: readonly FileHash[];
-  readonly files: readonly SourceFileReplacement[];
+  readonly files: AssetAdapterPlan["files"];
   readonly effects: readonly AssetNativeEffect[];
 }
 
 /** Source names are relative to the current selected checkout. No copied manifest can supply an absolute path. */
-function sourceFile(root: string, name: string): string {
+function sourceFile(root: string, name: string): string;
+function sourceFile(root: string, name: string, allowMissingLeaf: true): string | undefined;
+function sourceFile(root: string, name: string, allowMissingLeaf = false): string | undefined {
   assertSourcePath(name);
   let file = root;
   const parts = name.split("/");
-  parts.forEach((part, index) => {
+  for (const [index, part] of parts.entries()) {
     file = path.join(file, part);
-    const stat = fs.lstatSync(file);
-    if (
-      stat.isSymbolicLink() ||
-      (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
-    ) {
+    const leaf = index === parts.length - 1;
+    // Only the leaf may be absent. lstat also rejects dangling symlinks as publication targets.
+    const stat = fs.lstatSync(file, { throwIfNoEntry: !leaf || !allowMissingLeaf });
+    if (!stat) {
+      return undefined;
+    }
+    if (stat.isSymbolicLink() || (leaf ? !stat.isFile() : !stat.isDirectory())) {
       throw new Error(`Invalid asset source path: ${name}.`);
     }
-  });
+  }
   return file;
 }
 /** Parse a JSON array of path/hash pairs, rejecting malformed entries. */
@@ -161,8 +164,8 @@ function fileHashes(value: unknown): FileHash[] {
     return { path: name, sha256: digest(item.sha256) };
   });
 }
-/** Parse planned source-file replacements from untrusted review JSON. */
-function replacements(value: unknown): SourceFileReplacement[] {
+/** Parse source replacements and creations from untrusted review JSON. */
+function replacements(value: unknown): AssetAdapterPlan["files"] {
   if (!Array.isArray(value) || value.length > 65536) {
     throw new Error("Invalid asset replacement inventory.");
   }
@@ -176,11 +179,11 @@ function replacements(value: unknown): SourceFileReplacement[] {
       throw new Error("Duplicate asset source replacement.");
     }
     seen.add(name);
-    const before = Uint8Array.from(bytes(item.before)),
+    const before = item.before === null ? null : Uint8Array.from(bytes(item.before)),
       after = Uint8Array.from(bytes(item.after));
     total = boundedSum(
       total,
-      before.length + after.length,
+      (before?.length ?? 0) + after.length,
       ASSET_LIMITS.decodedBytes,
       "Asset replacements",
     );
@@ -303,6 +306,15 @@ function assertFiles(root: string, files: readonly FileHash[]): void {
     }
   }
 }
+
+/** A reviewed creation must remain absent through overlay validation and publication. */
+function assertCreations(root: string, files: AssetAdapterPlan["files"]): void {
+  for (const file of files) {
+    if (file.before === null && sourceFile(root, file.path, true) !== undefined) {
+      throw new Error(`Asset source already exists: ${file.path}. Review again.`);
+    }
+  }
+}
 /** Canonical identity string for an import review payload. */
 function reviewIdentity(
   value: Omit<ReviewedPlan, "summary">,
@@ -368,20 +380,26 @@ export class AssetInterchangeService<Selection, Bindings> {
     reads?: Set<string>,
   ): AssetAdapterContext {
     const captured = new Map(build.snapshots);
+    const readSnapshot = (name: string, file: string): Uint8Array => {
+      reads?.add(name);
+      let original = captured.get(file);
+      // Research and unused alias declarations may not be assembly inputs; retain their first exact read too.
+      if (!original) {
+        original = readAssetFile(file, ASSET_LIMITS.decodedBytes);
+        captured.set(file, original);
+      }
+      return Uint8Array.from(original);
+    };
     return {
       project,
       build: { ...build, snapshots: captured },
       signal,
       read(name) {
-        const file = sourceFile(build.root, name);
-        reads?.add(name);
-        let original = captured.get(file);
-        // Research and unused alias declarations may not be assembly inputs; retain their first exact read too.
-        if (!original) {
-          original = readAssetFile(file, ASSET_LIMITS.decodedBytes);
-          captured.set(file, original);
-        }
-        return Uint8Array.from(original);
+        return readSnapshot(name, sourceFile(build.root, name));
+      },
+      readOptional(name) {
+        const file = sourceFile(build.root, name, true);
+        return file === undefined ? undefined : readSnapshot(name, file);
       },
     };
   }
@@ -490,7 +508,7 @@ export class AssetInterchangeService<Selection, Bindings> {
         outputSha256: digest(summary.outputSha256),
         files: files.map((item) => ({
           path: item.path,
-          before: assetHash(item.before),
+          before: item.before === null ? null : assetHash(item.before),
           after: assetHash(item.after),
         })),
         effects: native.map((item) => ({
@@ -710,6 +728,9 @@ export class AssetInterchangeService<Selection, Bindings> {
     ];
     this.drafts(loaded.build.root, names, [documentFile]);
     for (const file of plan.files) {
+      if (file.before === null) {
+        continue;
+      }
       if (
         !loaded.baseline.dependencies.some((entry) => entry.path === file.path) ||
         !equal(
@@ -720,6 +741,7 @@ export class AssetInterchangeService<Selection, Bindings> {
         throw new Error(`Adapter proposed an undeclared or stale source change: ${file.path}.`);
       }
     }
+    assertCreations(loaded.build.root, plan.files);
     const expected = expectedOutput(loaded.build, plan.effects),
       overlay = plan.files.length
         ? await this.host.inspect(
@@ -755,7 +777,7 @@ export class AssetInterchangeService<Selection, Bindings> {
       outputSha256: assetHash(overlay.output),
       files: plan.files.map((item) => ({
         path: item.path,
-        before: assetHash(item.before),
+        before: item.before === null ? null : assetHash(item.before),
         after: assetHash(item.after),
       })),
       effects: plan.effects.map((item) => ({
@@ -773,10 +795,11 @@ export class AssetInterchangeService<Selection, Bindings> {
       assertNoSourceOperation(loaded.project.repository);
       this.drafts(
         loaded.build.root,
-        inputSnapshots.map((item) => item.path),
+        [...inputSnapshots.map((item) => item.path), ...plan.files.map((item) => item.path)],
         [documentFile],
       );
       assertFiles(loaded.build.root, inputSnapshots);
+      assertCreations(loaded.build.root, plan.files);
       if (
         hashAssetFile(documentFile, this.codec.fileBytes) !== documentSha256 ||
         details.implementation !== this.implementation()
@@ -814,14 +837,14 @@ export class AssetInterchangeService<Selection, Bindings> {
     ) {
       throw new Error("Stale or mismatched asset review. Review again.");
     }
-    const names = reviewed.snapshots.map((item) => item.path);
+    const names = [...new Set([...reviewed.snapshots, ...reviewed.files].map((item) => item.path))];
     const validate = (): void => {
       signal?.throwIfAborted();
       this.drafts(loaded.build.root, names, [documentFile]);
       assertFiles(loaded.build.root, reviewed.snapshots);
+      assertCreations(loaded.build.root, reviewed.files);
       if (
-        hashAssetFile(documentFile, this.codec.fileBytes) !==
-          reviewed.summary.documentSha256 ||
+        hashAssetFile(documentFile, this.codec.fileBytes) !== reviewed.summary.documentSha256 ||
         reviewed.implementation !== this.implementation() ||
         loaded.stores.exports.read(loaded.manifest.id, (value) => this.parseBaseline(value))
           .hash !== reviewed.baselineSha256

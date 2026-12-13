@@ -1,4 +1,4 @@
-import { createIndexedPng, rewriteIndexedPng } from "@uttori/asm-assets/image";
+import { createIndexedPng, rewriteIndexedPng } from "#assets/image";
 
 import { test } from "../../../tests/ava-helper.js";
 import { convertSomPacked3bpp } from "../src/assembly.js";

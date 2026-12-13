@@ -3,16 +3,17 @@ import * as fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { Assembler, NodeAssemblySnapshotProvider } from "@uttori/asm-core";
-import { encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import { Assembler, NodeAssemblySnapshotProvider } from "#core";
+import { encodeObject, linkObjects } from "#core/linker";
 import {
   RomImage,
+  SNES_ANALYSIS_STATE_FIELDS,
   publishAnalysisProject,
   openAnalysisProjectStore,
   type AnalysisProject,
   type AnalysisControlFlowNodeRecord,
   type RuntimeInstructionRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -77,6 +78,63 @@ const projectFor = (
     shards: { ...project.shards, analysis: analyzeSnesRuntimeCode(project.shards, rom, "lorom") },
   };
 };
+
+for (const fixture of [
+  {
+    chip: "dsp1",
+    load: [0xaf, 0x00, 0x80, 0x30],
+    state: { dsp1Ports: "008030e09004", dsp1Multiply: "008105004000c000e0" },
+    expected: /DSP-1 multiply \$4000 × \$C000 → \$E000 .*\n  LDA\.l \$308000/,
+  },
+  {
+    chip: "st018",
+    load: [0xad, 0x00, 0x38],
+    state: { st018Ports: "003800a78104", st018Checksum: "00810af8505ea7" },
+    expected:
+      /ST018 command \$F6 at \$00810A returned data-ROM checksum \$A75E50F8[\S\s]*?LDA\.w \$3800/,
+  },
+] as const) {
+  test(`SQLite instruction grouping preserves the completed ${fixture.chip} command at its ROM caller`, (t) => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-" + fixture.chip + "-caller-"));
+    t.teardown(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const bytes = new Uint8Array(0x8000);
+    const { load } = fixture;
+    bytes.set(load);
+    const rom = new RomImage(bytes, { headerSize: 0 });
+    const sample = capture(fixture.chip, load, fixture.state);
+    // The 65816 uses the same load instruction for each of the four checksum bytes.
+    const otherBytes =
+      fixture.chip === "st018"
+        ? ["f8", "50", "5e"].map((byte) =>
+            capture("read-" + byte, load, { st018Ports: "003800" + byte + "8104" }),
+          )
+        : [];
+    const project = projectFor(rom, [sample, ...otherBytes]);
+    publishAnalysisProject(directory, project);
+    const store = openAnalysisProjectStore(directory);
+    try {
+      const variants = [
+        ...store.runtimeInstructionVariants("snes.65816", "snes.cpu", SNES_ANALYSIS_STATE_FIELDS),
+      ];
+      const grouped = variants.filter(
+        (r): r is RuntimeInstructionRecord => r.kind === "runtime-instruction",
+      );
+      const source = path.join(directory, "source");
+      renderSourceFixture(projectFor(rom, grouped), rom, source, {
+        sourceProjectSha256: "a".repeat(64),
+      });
+      const bank = fs.readFileSync(path.join(source, "banks/bank-000.asm"), "utf8");
+      t.regex(bank, fixture.expected);
+      if (fixture.chip === "st018") {
+        for (const byte of ["F8", "50", "5E", "A7"]) {
+          t.true(bank.includes("ST018 mailbox read $" + byte));
+        }
+      }
+    } finally {
+      store.close();
+    }
+  });
+}
 
 const ramMap = {
   format: "uttori-asm-snes-ram-map",

@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+
+import { openDatabase } from "./sqlite.js";
 
 /**
  * Exact duplicate detection that spills long ID histories after 4 Mi characters. The disk index
@@ -37,7 +39,7 @@ export class RecordIdSet {
   #spill(): void {
     this.#directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-record-ids-"));
     try {
-      this.#database = new DatabaseSync(path.join(this.#directory, "ids.sqlite"));
+      this.#database = openDatabase(path.join(this.#directory, "ids.sqlite"));
       // The index is disposable validation state, never project storage. Bound the page cache and
       // omit journaling. Any error or interrupted scan cannot authorize project publication.
       this.#database.exec(

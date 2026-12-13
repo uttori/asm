@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { Uint8ArrayDecoderSource, type DecodedInstruction } from "@uttori/asm-core";
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { Uint8ArrayDecoderSource, type DecodedInstruction } from "#core";
+import { canonicalJson } from "#core/canonical-json";
 import {
   EvidencePool,
   type AnalysisRecord,
@@ -11,7 +11,7 @@ import {
   type RomImage,
   type RuntimeInstructionRecord,
   type RuntimeEvidenceRecord,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 import { Cpu65816Decoder, type Cpu65816DecodeState } from "../architectures/65816-decoder.js";
 import { snesRomAddressSpace } from "../target/address-space.js";
@@ -110,6 +110,21 @@ export const analyzeSnesRuntimeCode = (
     const origins = mapped
       ? sample.bytes.map((_, i) => sample.state["origin" + i] ?? null)
       : undefined;
+    // Keep ordered device observations with the instruction that owned the bus, across repeated calls.
+    const { dsp1Ports, dsp1Multiply } = sample.state;
+    const dsp1 =
+      typeof dsp1Ports === "string"
+        ? { dsp1Ports, ...(typeof dsp1Multiply === "string" ? { dsp1Multiply } : {}) }
+        : undefined;
+    const { st018Ports, st018Checksum, st018Firmware } = sample.state;
+    const st018 =
+      typeof st018Ports === "string"
+        ? {
+            st018Ports,
+            ...(typeof st018Firmware === "string" ? { st018Firmware } : {}),
+            ...(typeof st018Checksum === "string" ? { st018Checksum } : {}),
+          }
+        : undefined;
     const variant = createHash("sha256")
       .update(
         canonicalJson({
@@ -117,6 +132,8 @@ export const analyzeSnesRuntimeCode = (
           bytes: sample.bytes,
           state,
           ...(origins ? { origins } : {}),
+          ...(dsp1 ? { dsp1 } : {}),
+          ...(st018 ? { st018 } : {}),
         }),
       )
       .digest("hex")
@@ -168,6 +185,8 @@ export const analyzeSnesRuntimeCode = (
       fileOffset + sample.bytes.length <= rom.length &&
       sample.bytes.every((byte, index) => romBytes[fileOffset + index] === byte);
     const incomingState = {
+      ...dsp1,
+      ...st018,
       e: known(state.e),
       m: known(state.m),
       x: known(state.x),
@@ -226,7 +245,9 @@ export const analyzeSnesRuntimeCode = (
           );
         }),
     });
-    if (origins) {backingKeys.set(id, String(origins[0] ?? "unknown"));}
+    if (origins) {
+      backingKeys.set(id, String(origins[0] ?? "unknown"));
+    }
     instructions.set(id, instruction);
   }
   onProgress?.(

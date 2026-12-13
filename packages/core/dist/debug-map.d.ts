@@ -1,8 +1,10 @@
-import type { AddressToLineMapping, SerializableAddressRange, InstructionSourceInfo, AssetEmissionInfo, StructFieldEmissionInfo } from "./addressToLine.js";
+import type { AddressToLineMapping, SerializableAddressRange, LabelSourceInfo, InstructionSourceInfo, AssetEmissionInfo, StructFieldEmissionInfo } from "./addressToLine.js";
 /** Format discriminator written into every serialized debug map payload. */
 export declare const DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 /** Schema version bumped when required debug-map fields change shape. */
 export declare const DEBUG_MAP_SCHEMA_VERSION = 1;
+/** Conventional binary sidecars, including plain JSON from earlier builds. */
+export declare const DEBUG_MAP_FILE_SUFFIX: RegExp;
 /** Fingerprinted source file or binary dependency entry in a debug map catalog. */
 export interface DebugMapSource {
     /** Stable source index referenced by ranges and optional metadata tables. */
@@ -21,6 +23,11 @@ export interface DebugMapSource {
 /** Address range mapped to a cataloged source line within an architecture and address space. */
 export interface DebugMapRange extends Omit<SerializableAddressRange, "source"> {
     /** Index into the debug map sources table for this range. */
+    readonly sourceId: number;
+}
+/** Point location in the sorted source catalog. A label need not have an emitted range. */
+export interface DebugMapLabel extends Omit<LabelSourceInfo, "fileIdx"> {
+    /** Index of the defining file after portable path sorting. */
     readonly sourceId: number;
 }
 /** Final encoder operand values attached to a fingerprinted source snapshot. */
@@ -64,6 +71,8 @@ export interface DebugMap {
     readonly sources: readonly DebugMapSource[];
     /** Address ranges mapped back to source lines. */
     readonly ranges: readonly DebugMapRange[];
+    /** Optional so existing version-one maps remain readable and keep their fingerprints. */
+    readonly labels?: readonly DebugMapLabel[];
     /** Optional additive editor metadata; older maps remain valid without it. */
     readonly instructions?: readonly DebugMapInstruction[];
     /** Optional asset metadata; binary inputs never receive assembly line mappings. */
@@ -82,6 +91,18 @@ export interface CreateDebugMapOptions {
     /** Base directory used to make source paths portable. Defaults to the process cwd. */
     readonly sourceRoot?: string;
 }
+/**
+ * Encode top-level tables in batches so fingerprinting and publication share the same v1 bytes.
+ * @yields Consecutive fragments of canonical JSON, including its final newline.
+ */
+export declare function serializeDebugMap(payload: DebugMap | Omit<UncheckedDebugMap, "fingerprint">): Generator<string>;
+/**
+ * Stream one gzip member with backpressure while preserving the canonical JSON bytes.
+ * @yields Compressed chunks as the consumer requests them, after destination checks have passed.
+ */
+export declare function gzipDebugMap(chunks: Iterable<string>): AsyncGenerator<Uint8Array>;
+/** Decode either sidecar encoding. An inspection budget applies to the expanded JSON as well. */
+export declare function parseDebugMapBytes(bytes: Uint8Array, maxBytes?: number): Promise<unknown>;
 /**
  * Creates a deterministic debug map whose fingerprint covers every field except itself.
  * @param options Output and mapping inputs.

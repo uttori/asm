@@ -1,5 +1,5 @@
-import { readAssetPng } from "@uttori/asm-assets/image";
-import { encodePlanarTiles } from "@uttori/asm-assets/snes";
+import { readAssetPng } from "#assets/image";
+import { encodePlanarTiles } from "#assets/snes";
 /** Two consecutive 16x16 VRAM pages supply the left and right halves of the night layer. */
 export const bootNightTilesFormat = {
     id: "som.boot.night-tiles",

@@ -1,45 +1,80 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { promisify } from "node:util";
+import { createGzip, gunzip } from "node:zlib";
 import { canonicalJson } from "./canonical-json.js";
 /** Format discriminator written into every serialized debug map payload. */
 export const DEBUG_MAP_FORMAT = "uttori-asm-debug-map";
 /** Schema version bumped when required debug-map fields change shape. */
 export const DEBUG_MAP_SCHEMA_VERSION = 1;
+/** Conventional binary sidecars, including plain JSON from earlier builds. */
+export const DEBUG_MAP_FILE_SUFFIX = /\.debug\.json(?:\.gz)?$/;
 /** Computes a lowercase hex SHA-256 digest for strings or byte payloads. */
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
-/** Hash the v1 canonical JSON bytes without copying all debug-map tables into one string. */
-function debugMapFingerprint(payload) {
-    const hash = createHash("sha256");
+/**
+ * Encode top-level tables in batches so fingerprinting and publication share the same v1 bytes.
+ * @yields Consecutive fragments of canonical JSON, including its final newline.
+ */
+export function* serializeDebugMap(payload) {
     // Object enumeration preserves JSON.stringify's numeric-key ordering after the locale sort.
-    const keys = Object.keys(Object.fromEntries(Object.keys(payload)
-        .toSorted((a, b) => a.localeCompare(b))
-        .map((key) => [key, true])));
-    hash.update("{");
+    const sorted = Object.fromEntries(Object.entries(payload).toSorted(([a], [b]) => a.localeCompare(b)));
+    yield "{";
     let separator = "\n";
-    for (const key of keys) {
-        const value = payload[key];
+    for (const [key, value] of Object.entries(sorted)) {
         if (!Array.isArray(value) || value.length === 0) {
             const property = canonicalJson({ [key]: value }).slice(2, -3);
             if (property) {
-                hash.update(separator).update(property);
+                yield separator + property;
                 separator = ",\n";
             }
             continue;
         }
-        hash.update(`${separator}  ${JSON.stringify(key)}: [\n`);
-        // Each batch uses the same canonical escaping and key order as the original serializer.
-        // Indent only structural LF characters. JSON strings can contain literal Unicode line separators.
+        const property = `  ${JSON.stringify(key)}: [\n`;
+        yield separator + property;
+        // Serialize in the property's actual nesting level, then strip the object and array wrapper.
         for (let start = 0; start < value.length; start += 1024) {
-            const elements = canonicalJson(value.slice(start, start + 1024)).slice(2, -3);
+            const elements = canonicalJson({ [key]: value.slice(start, start + 1024) }).slice("{\n".length + property.length, -"\n  ]\n}\n".length);
             if (start > 0) {
-                hash.update(",\n");
+                yield ",\n";
             }
-            hash.update(`  ${elements.replaceAll("\n", "\n  ")}`);
+            yield elements;
         }
-        hash.update("\n  ]");
+        yield "\n  ]";
         separator = ",\n";
     }
-    return hash.update(`${separator === "\n" ? "" : "\n"}}\n`).digest("hex");
+    yield separator === "\n" ? "}\n" : "\n}\n";
+}
+/**
+ * Stream one gzip member with backpressure while preserving the canonical JSON bytes.
+ * @yields Compressed chunks as the consumer requests them, after destination checks have passed.
+ */
+export async function* gzipDebugMap(chunks) {
+    const compressed = Readable.from(chunks, {
+        objectMode: false,
+    }).compose(createGzip());
+    yield* compressed;
+}
+const decompress = promisify(gunzip);
+/** Decode either sidecar encoding. An inspection budget applies to the expanded JSON as well. */
+export async function parseDebugMapBytes(bytes, maxBytes) {
+    if (maxBytes !== undefined && bytes.byteLength > maxBytes) {
+        throw new Error("Debug map exceeds its inspection budget.");
+    }
+    const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Detect the gzip signature so explicit paths and older plain JSON maps both work.
+    const json = buffer[0] === 0x1f && buffer[1] === 0x8b
+        ? await decompress(buffer, { maxOutputLength: maxBytes })
+        : buffer;
+    return JSON.parse(json.toString("utf8"));
+}
+/** The fingerprint excludes its own property and uses the same byte encoding as publication. */
+function debugMapFingerprint(payload) {
+    const hash = createHash("sha256");
+    for (const chunk of serializeDebugMap(payload)) {
+        hash.update(chunk);
+    }
+    return hash.digest("hex");
 }
 /**
  * Creates a deterministic debug map whose fingerprint covers every field except itself.
@@ -85,6 +120,16 @@ export const createDebugMap = (options) => {
         output: { size: options.output.length, sha256: sha256(options.output) },
         sources,
         ranges,
+        ...(options.mapping.labels.length
+            ? {
+                labels: options.mapping.labels
+                    .map(({ fileIdx, ...label }) => ({
+                    ...label,
+                    sourceId: sourceIdByOriginal.get(fileIdx) ?? -1,
+                }))
+                    .filter((label) => label.sourceId >= 0),
+            }
+            : {}),
         ...(options.mapping.instructions.length
             ? {
                 instructions: options.mapping.instructions

@@ -1,4 +1,4 @@
-import { canonicalValue } from "@uttori/asm-core/canonical-json";
+import { canonicalValue } from "#core/canonical-json";
 /**
  * Accept only non-null, non-array objects.
  * @param value Candidate value.

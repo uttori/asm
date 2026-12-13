@@ -3,7 +3,7 @@ import type {
   TargetAddressSpace,
   TargetFactoryContext,
   TargetOutputFormat,
-} from "@uttori/asm-core/plugin";
+} from "#core/plugin";
 
 import { applyLinkerSymbols, closeActiveSegment } from "../directives/ca65.js";
 import {

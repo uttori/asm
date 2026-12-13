@@ -1,4 +1,4 @@
-import { validateDebugMap } from "@uttori/asm-core/debug-map";
+import { validateDebugMap } from "#core/debug-map";
 /** Maps one debug-map range to a backend address, including optional output offset. */
 const addressFor = (range) => ({
     architecture: range.architecture,

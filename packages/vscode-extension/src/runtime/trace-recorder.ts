@@ -1,6 +1,6 @@
 import { open, type FileHandle } from "node:fs/promises";
 
-import type { RuntimeInstructionDetail } from "@uttori/asm-disassembler";
+import type { RuntimeInstructionDetail } from "#disassembler";
 
 /**
  * Honor the requested capture detail without silently losing execution evidence.
@@ -198,7 +198,7 @@ export class RuntimeTraceFileRecorder {
 
   async #pump(): Promise<RuntimeTraceFileSummary> {
     try {
-      const { validateRuntimeInstructionDetails } = await import("@uttori/asm-disassembler");
+      const { validateRuntimeInstructionDetails } = await import("#disassembler");
       while (!this.#cancelled) {
         const batch = await this.#options.readTrace(this.#options.maxBatchEvents);
         if (batch.details !== undefined) {

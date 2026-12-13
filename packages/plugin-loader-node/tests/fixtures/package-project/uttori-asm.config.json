@@ -1,7 +1,7 @@
 {
   "plugins": [
     {
-      "module": "@uttori/asm-plugin-65xx",
+      "module": "65xx",
       "options": { "origin": 32768 }
     }
   ],

@@ -12,18 +12,13 @@ npm run cli -- packages/plugin-author/main.asm packages/plugin-author/main.bin \
   --config packages/plugin-author/uttori-asm.config.json
 ```
 
-The output is one byte, `0x42`. `npm run example:typecheck` checks the example's public API usage.
+The output is one byte, `0x42`. `npm run example:typecheck` checks the example's private imports.
 
 ## Use it for your plugin
 
-Copy this directory, give the package and contribution IDs unique names, and install
-`@uttori/asm-core` as a runtime dependency. Compile `src/index.ts` to ESM JavaScript and point your
-package export and project configuration at that output. Replace the repository-relative schema
-path with `./node_modules/@uttori/asm-plugin-loader-node/asm-config.schema.json` when using the loader.
-
-The included configuration references TypeScript for repository development. It requires the
-repository's source loader and is not the configuration to publish. The included `tsconfig.json`
-also extends the repository configuration. Replace it when copying the example out.
+Follow the [bundle and run guide](GUIDE.md#bundle-the-example) to create a self-contained
+JavaScript plugin. The TypeScript configuration here uses private modules and
+the repository source loader. The npm CLI exposes no separate plugin SDK.
 
 Validate plugin options before activation, keep mutable state per assembly session, and release
 host resources through plugin disposal. A decoder-only architecture can support analysis, but an

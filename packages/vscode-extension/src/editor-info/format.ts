@@ -1,12 +1,12 @@
-import { canonicalValue } from "@uttori/asm-core/canonical-json";
-import type { DebugMapInstruction, DebugMapRange } from "@uttori/asm-core/debug-map";
+import { canonicalValue } from "#core/canonical-json";
+import type { DebugMapInstruction, DebugMapLabel, DebugMapRange } from "#core/debug-map";
 import type {
   InstructionAnalysisAnnotation,
   InstructionEffectiveAddressAnnotation,
   InstructionMemoryAccessAnnotation,
   InstructionStateObservationAnnotation,
   InstructionStateTransitionAnnotation,
-} from "@uttori/asm-disassembler";
+} from "#disassembler";
 
 /** Qualified location; an absent count means observations were not requested or unavailable. */
 export interface EditorLocation {
@@ -28,6 +28,8 @@ export interface LineInformation {
   readonly label: string;
   /** Debug-map ranges backing this line. */
   readonly ranges: readonly DebugMapRange[];
+  /** Separate declarations preserve independent counts for labels sharing a line or address. */
+  readonly labels?: readonly DebugMapLabel[];
   /** Qualified output/CPU locations for template fields. */
   readonly locations: readonly EditorLocation[];
   /** Instructions contributing operand and execution facts. */
@@ -54,9 +56,10 @@ export interface InformationRequirements {
 
 /** Discoverable fields. State placeholders additionally accept a single explicit register/field name. */
 export const INFORMATION_FIELDS = {
-  output_offsets: "File and logical addresses",
+  output_offsets: "File offset and load → runtime addresses when relocated",
   output_offset_file: "Single file offset",
   output_offset_cpu: "Single CPU logical address",
+  label_reference_count: "Source references to each label defined here",
   output_bytes: "Output bytes (up to eight)",
   output_size: "Emitted byte count",
   operand_value: "Single resolved operand",
@@ -179,9 +182,81 @@ const locationLabel = (location: EditorLocation, locations: readonly EditorLocat
   return spaces.size > 1 ? `${location.addressSpace}:${address}` : address;
 };
 
+/** Group relocated addresses for display only. Execution counts still belong to the original locations. */
+function outputOffsets(
+  info: LineInformation,
+  file: readonly EditorLocation[],
+  cpu: readonly EditorLocation[],
+): string | undefined {
+  if (!file.length && !cpu.length) {
+    return undefined;
+  }
+  const parts = file.map((entry) => locationLabel(entry, file));
+  // Most lines have no relocation. Older maps also use this path, without guessing a mapper or mirror.
+  if (
+    !info.labels?.some((label) => label.relocation) &&
+    !info.ranges.some((range) => range.relocation)
+  ) {
+    return parts.concat(cpu.map((entry) => locationLabel(entry, cpu))).join(" / ");
+  }
+
+  // A label and its instruction can contribute opposite ends of the same pair. Deduplicate
+  // whole pairs so separate copies at the same runtime address remain visible.
+  const pairs = new Set<string>();
+  const covered = new Set<string>();
+  const qualify = new Set(cpu.map((entry) => entry.addressSpace)).size > 1;
+  for (const record of [...(info.labels ?? []), ...info.ranges]) {
+    if (!record.relocation) {
+      continue;
+    }
+    const { loadAddress, runAddress } = record.relocation;
+    const pair = `${informationHex(loadAddress)} → ${informationHex(runAddress)}`;
+    pairs.add(qualify ? `${record.addressSpace}:${pair}` : pair);
+    covered.add(`${record.addressSpace}:${loadAddress}`);
+    covered.add(`${record.addressSpace}:${runAddress}`);
+  }
+  // Analysis can add other qualified aliases. Leave them separate from the build's relocation.
+  parts.push(...pairs);
+  for (const entry of cpu) {
+    if (!covered.has(`${entry.addressSpace}:${entry.address}`)) {
+      parts.push(locationLabel(entry, cpu));
+    }
+  }
+  return parts.join(" / ");
+}
+
 /** Narrow structured state values before reading known/unknown envelopes. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Version-one maps may omit the pair. When present, both addresses must be usable together. */
+export function isOptionalRelocation(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (isRecord(value) &&
+      Number.isSafeInteger(value.loadAddress) &&
+      Number.isSafeInteger(value.runAddress) &&
+      value.loadAddress !== value.runAddress)
+  );
+}
+
+/** Validate the optional point table at both the disk and worker boundaries. Zero is a known count. */
+export function isDebugMapLabel(value: unknown): value is DebugMapLabel {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.architecture === "string" &&
+    typeof value.addressSpace === "string" &&
+    Number.isSafeInteger(value.sourceId) &&
+    Number.isSafeInteger(value.line) &&
+    Number.isSafeInteger(value.address) &&
+    isOptionalRelocation(value.relocation) &&
+    (value.outputOffset === undefined || Number.isSafeInteger(value.outputOffset)) &&
+    typeof value.referenceCount === "number" &&
+    Number.isSafeInteger(value.referenceCount) &&
+    value.referenceCount >= 0
+  );
 }
 
 /** Top-level undefined, functions, and symbols have no JSON text. */
@@ -245,13 +320,27 @@ export const informationField = (field: string, info: LineInformation): string |
   const cpu = locations.filter((entry) => !entry.file);
   switch (field) {
     case "output_offsets":
-      return locations.length
-        ? locations.map((entry) => locationLabel(entry, locations)).join(" / ")
-        : undefined;
+      return outputOffsets(info, file, cpu);
     case "output_offset_file":
       return file.length === 1 ? informationHex(file[0].address) : undefined;
     case "output_offset_cpu":
       return cpu.length === 1 ? informationHex(cpu[0].address) : undefined;
+    case "label_reference_count": {
+      const labels = info.labels;
+      if (!labels?.length) {
+        return undefined;
+      }
+      if (labels.length === 1) {
+        return String(labels[0].referenceCount);
+      }
+      // Keep each alias identifiable when several declarations share the same source line.
+      return (
+        labels
+          .slice(0, 4)
+          .map((label) => `${label.name}=${label.referenceCount}`)
+          .join(" / ") + (labels.length > 4 ? " …" : "")
+      );
+    }
     case "output_size":
       return info.outputSize === undefined ? undefined : String(info.outputSize);
     case "output_bytes": {
@@ -421,7 +510,7 @@ const stateText = (observation: InstructionStateObservationAnnotation): string =
     .toSorted(([left], [right]) => left.localeCompare(right))
     .map(([name, value]) => `${name}=${stateValue(value, true, true)}`)
     .join(",");
-  return `${observation.source} state ${fields || "∅"}${observation.count === undefined ? "" : ` ×${observation.count}`}`;
+  return `${observation.source} state ${fields || "∅"}${observation.count === undefined ? "" : ` x${observation.count}`}`;
 };
 
 /**
@@ -448,7 +537,7 @@ const accessText = (access: InstructionMemoryAccessAnnotation): string => {
     actor += " ";
   }
   const value = access.value === undefined ? "" : `=${informationHex(access.value)}`;
-  return `${actor}${mode} ${access.accessedAddressSpace}:${informationHex(access.accessedAddress)}${value} ${access.width}B ×${access.count}`;
+  return `${actor}${mode} ${access.accessedAddressSpace}:${informationHex(access.accessedAddress)}${value} ${access.width}B x${access.count}`;
 };
 
 /**
@@ -465,7 +554,7 @@ export const formatInstructionAnnotationSummary = (
   const parts: string[] = [];
   parts.push(...(annotation.comments ?? []).slice(0, 2).map(({ text }) => text));
   if (annotation.executionCount > 0) {
-    parts.push(`▶ ${annotation.executionCount}×`);
+    parts.push(`▶ ${annotation.executionCount}x`);
   }
   if (annotation.detailsLimited) {
     parts.push("details limited");
@@ -512,7 +601,7 @@ export const formatInstructionAnnotationDetails = (
   if (annotation.runtimeCoverage.length > 0) {
     lines.push("Runtime coverage:");
     for (const { coverage, count, recordIds } of annotation.runtimeCoverage) {
-      lines.push(`  ${coverage} ×${count} (${recordIds.join(", ")})`);
+      lines.push(`  ${coverage} x${count} (${recordIds.join(", ")})`);
     }
   }
   if (annotation.effectiveAddresses.length > 0) {

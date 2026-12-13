@@ -2,9 +2,11 @@ import * as assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 
-import { writePcmWave } from "@uttori/asm-assets/audio";
-import { rgbaPreviewPng } from "@uttori/asm-assets/preview";
 import * as vscode from "vscode";
+
+import { writePcmWave } from "#assets/audio";
+import { rgbaPreviewPng } from "#assets/preview";
+import { parseDebugMapBytes } from "#core/debug-map";
 
 import { AnalysisCoverageProvider } from "../src/analysis/coverage-tree.js";
 import { AnalysisSourcesProvider } from "../src/analysis/sources-tree.js";
@@ -674,9 +676,9 @@ export async function run(): Promise<void> {
   const outputUri = vscode.Uri.joinPath(folder.uri, "main.sfc");
   const output = await vscode.workspace.fs.readFile(outputUri);
   assert.ok(output.length > 0, "VS Code build command produced no ROM bytes.");
-  const debugMapUri = vscode.Uri.joinPath(folder.uri, "main.sfc.debug.json");
-  const debugMap: unknown = JSON.parse(
-    Buffer.from(await vscode.workspace.fs.readFile(debugMapUri)).toString("utf8"),
+  const debugMapUri = vscode.Uri.joinPath(folder.uri, "main.sfc.debug.json.gz");
+  const debugMap: unknown = await parseDebugMapBytes(
+    await vscode.workspace.fs.readFile(debugMapUri),
   );
   if (!isRecord(debugMap)) {
     assert.fail("Debug map must be an object.");

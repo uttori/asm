@@ -1,5 +1,5 @@
-import type { DecodedInstruction } from "@uttori/asm-core";
-import type { RomImage } from "@uttori/asm-disassembler";
+import type { DecodedInstruction } from "#core";
+import type { RomImage } from "#disassembler";
 import { type SnesStructAccessPart } from "./struct-expressions.js";
 import type { SnesStructBinding, SnesStructConstant, SnesStructLayout } from "./struct-map.js";
 /** A curated capture reference, separate from static operand identity and CPU control flow. */

@@ -1,5 +1,5 @@
-import { assertLinkRecipe } from "@uttori/asm-core/linker";
-export { readAssemblyBuildManifest, } from "@uttori/asm-plugin-loader-node/build-configuration";
+import { assertLinkRecipe } from "#core/linker";
+export { readAssemblyBuildManifest, } from "#plugin-loader-node/build-configuration";
 /** Authenticate the small worker receipt before an editor can launch the returned ROM. */
 function assertBuildResult(value) {
     if (!isRecord(value) || !isText(value.outputFile)) {

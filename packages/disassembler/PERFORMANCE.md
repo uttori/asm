@@ -27,20 +27,21 @@ outside the timed boundary, followed by one requested garbage collection. Report
 baseline/end RSS and heap measurements, signed deltas, and the larger boundary sample.
 `boundaryMax*` measures retained memory at those boundaries, not an in-operation peak.
 
-## Release budgets
+## Comparing against a local baseline
+
+Generate a report on the machine that will run the comparison. Use the same fixtures,
+warmup count and repetition count in both runs.
 
 ```sh
-npm run benchmark:disassembler -- --warmups 0 --repetitions 3 --budgets docs/performance/disassembler-budgets-macos-arm64.json --summary-only
+npm run benchmark:disassembler -- --warmups 0 --repetitions 3 --json baseline.json
 ```
 
-The release gate uses a versioned policy and three measured repetitions. It rejects a different
-platform, architecture, Node major, or CPU model instead of applying one host's observations to
-another. A new supported benchmark host needs its own retained report and reviewed policy.
-
-After reviewing and accepting a new baseline, regenerate the policy with:
+Review the measurements before deriving a budget. The policy checks the platform,
+architecture, Node major version and CPU model.
 
 ```sh
-node --conditions=uttori-source --import=tsx scripts/derive-disassembler-budgets.ts docs/performance/disassembler-macos-arm64-2026-09-03.json docs/performance/disassembler-budgets-macos-arm64.json
+node --conditions=uttori-source --import=tsx scripts/derive-disassembler-budgets.ts baseline.json budgets.json
+npm run benchmark:disassembler -- --warmups 0 --repetitions 3 --budgets budgets.json --summary-only
 ```
 
 Wall-time budgets use the greater of baseline p95 plus 50% or p95 plus 20 ms, rounded up to a
@@ -48,11 +49,8 @@ millisecond. RSS budgets use the greater of baseline maximum plus 15% or plus 64
 to 16 MiB. The policy records the report path and SHA-256. Measured reports record the policy and
 source-report hashes. Ad hoc command-line thresholds cannot silently redefine the gate.
 
-Compare like with like: Node version, OS, architecture, CPU, fixture, operation, warmup count,
-repetition count, and memory-sampling mode. Retained benchmark observations are internal research,
-not universal latency promises. Preserve canonical bytes and analysis meaning when optimizing.
-Use isolated comparisons and the [testing guide](https://github.com/uttori/asm/blob/master/TESTING.md#performance-gates)
-for correctness and release expectations.
+Use the same memory-sampling mode across runs. The measurements describe the
+selected fixtures and host.
 
 ## Optional local ROM probe
 
@@ -60,3 +58,24 @@ for correctness and release expectations.
 fixtures. It validates expected size/hash, creates temporary project/source data under the OS
 temporary directory, and removes it after each operation. Reports exclude the private inputs,
 their paths, and content hashes. This probe is separate from redistributable release fixtures.
+
+## Full Git source assembly benchmark
+
+Set `SOM_PROJECT` to a clean Secret of Mana Git source project and `SOM_ORIGINAL_ROM`
+to your original ROM. From the toolkit checkout, run the benchmark against the bundled CLI.
+
+```sh
+node --conditions=uttori-source --import=tsx scripts/benchmark-som-project.ts \
+  --project "$SOM_PROJECT" --rom "$SOM_ORIGINAL_ROM" --json som-assembly.json
+```
+
+The report records fresh CLI processes for ROM-only and debug assembly. It includes raw wall and CPU
+times, OS high-water RSS, exit-boundary memory, output sizes, and aggregate statistics. Each run
+compares the ROM with the original, and debug runs also verify that their maps are valid and
+byte-identical. The report contains counts and runtime identities. Temporary build files are removed
+after the run.
+
+Use `--compare-bundle /path/to/candidate.mjs --operation debug --repetitions 7` to compare two CLI
+bundles in alternating order. Set `--repetitions 1` for a smoke check. Use a fresh receipt filename
+for each run. These measurements cover CLI assembly with shared filesystem caches. Source-build
+publication and editor worker requests have separate timing boundaries.

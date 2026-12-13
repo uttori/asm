@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import snesPlugin, { SNES_TARGET_ID } from "@uttori/asm-plugin-snes";
+import somPlugin from "#game-secret-of-mana";
+import snesPlugin, { SNES_TARGET_ID } from "#plugin-snes";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -17,11 +18,12 @@ import { completionsFor } from "../src/providers.js";
 const createController = (): ProjectEnvironmentController =>
   new ProjectEnvironmentController({
     bundledPlugins: new Map([
-      ["@uttori/asm-plugin-snes", snesPlugin],
+      ["snes", snesPlugin],
+      ["secret-of-mana", somPlugin],
       ["fixture-plugin", createFixturePlugin()],
     ]),
     defaults: {
-      plugins: [{ module: "@uttori/asm-plugin-snes" }],
+      plugins: [{ module: "snes" }],
       target: SNES_TARGET_ID,
       includePaths: ["./"],
     },
@@ -157,7 +159,7 @@ test("language server replaces target tooling and preserves build/analysis parit
       {
         cwd: directory,
         workspaceTrusted: true,
-        plugins: ["@uttori/asm-plugin-snes"],
+        plugins: ["snes"],
         target: SNES_TARGET_ID,
         architecture: "65816",
       },
@@ -194,7 +196,7 @@ test("SNES include fragments without org emit 0 ROM bytes", async (t) => {
       {
         cwd: directory,
         workspaceTrusted: true,
-        plugins: ["@uttori/asm-plugin-snes"],
+        plugins: ["snes"],
         target: SNES_TARGET_ID,
       },
       new Map([[sourceFile, "org $008000\ncreate:\n"]]),
@@ -255,12 +257,12 @@ test("activateBundledPlugins keeps unused bundled targets in the catalog", async
   const sourceFile = path.join(directory, "main.asm");
   const controller = new ProjectEnvironmentController({
     bundledPlugins: new Map([
-      ["@uttori/asm-plugin-snes", snesPlugin],
+      ["snes", snesPlugin],
       ["fixture-plugin", createFixturePlugin()],
     ]),
     activateBundledPlugins: true,
     defaults: {
-      plugins: [{ module: "@uttori/asm-plugin-snes" }],
+      plugins: [{ module: "snes" }],
       target: SNES_TARGET_ID,
       includePaths: ["./"],
     },
@@ -270,7 +272,7 @@ test("activateBundledPlugins keeps unused bundled targets in the catalog", async
       {
         cwd: directory,
         workspaceTrusted: true,
-        plugins: ["@uttori/asm-plugin-snes"],
+        plugins: ["snes"],
         target: SNES_TARGET_ID,
       },
       new Map([[sourceFile, "org $008000\nLDA #$01\n"]]),

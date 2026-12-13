@@ -1,10 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { sourceContentHash } from "@uttori/asm-disassembler/source-project";
-import type { SnesSourceBuild } from "@uttori/asm-plugin-snes/disassembler";
-import type { SourceAction } from "@uttori/asm-workflows/source";
-import { readSourceOperation } from "@uttori/asm-workflows/source-requests";
 import {
   commands,
   CustomExecution,
@@ -21,6 +17,11 @@ import {
   type Pseudoterminal,
   type WorkspaceFolder,
 } from "vscode";
+
+import { sourceContentHash } from "#disassembler/source-project";
+import type { SnesSourceBuild } from "#plugin-snes/disassembler";
+import type { SourceAction } from "#workflows/source";
+import { readSourceOperation } from "#workflows/source-requests";
 
 import { summarizeSourceAnalysis } from "./analysis-summary.js";
 import { captureBuildControls, changedBuildInputs } from "./build-inputs.js";

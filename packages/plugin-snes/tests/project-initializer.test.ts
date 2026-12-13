@@ -3,7 +3,18 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { commitAnalysisProjectTransaction, importRuntimeInstructionTrace, loadAnalysisProjectSnapshot, mergeRuntimeEvidence, openAnalysisProjectStore } from "@uttori/asm-disassembler";
+import {
+  commitAnalysisProjectTransaction,
+  importRuntimeInstructionTrace,
+  loadAnalysisProjectSnapshot,
+  mergeRuntimeEvidence,
+  openAnalysisProjectStore,
+} from "#disassembler";
+import {
+  analyzeSnesProject,
+  SnesProjectInitializationCancelledError,
+  probeSnesProject,
+} from "#plugin-snes/disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import {
@@ -11,7 +22,6 @@ import {
   renderAnalysisFixture,
   verifyRenderedFixture,
 } from "../../../tests/helpers/source-render-fixture.js";
-import { analyzeSnesProject, SnesProjectInitializationCancelledError, probeSnesProject } from "@uttori/asm-plugin-snes/disassembler";
 
 /** Small LoROM with a reset entry and no interrupt handlers outside the tested code. */
 const fixtureRom = (): Uint8Array => {

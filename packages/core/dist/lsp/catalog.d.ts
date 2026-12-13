@@ -39,9 +39,10 @@ export declare function findDirectiveOperand(lineText: string, word: string, dir
 /**
  * Renders an instruction descriptor as Markdown hover documentation.
  * @param descriptor The instruction descriptor.
+ * @param processor Display name when the source selects a processor at this occurrence.
  * @returns The Markdown documentation.
  */
-export declare function renderInstructionDocs(descriptor: InstructionDescriptor): string;
+export declare function renderInstructionDocs(descriptor: InstructionDescriptor, processor?: string): string;
 /**
  * Renders a directive descriptor as Markdown hover documentation.
  * @param descriptor The directive or operand descriptor.

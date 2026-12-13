@@ -14,7 +14,7 @@ const planeOffset = (depth, plane, row) => {
     }
     return Math.floor(plane / 2) * 16 + row * 2 + (plane % 2);
 };
-/** Enforce 8×8 shape and per-depth index bounds before encoding. */
+/** Enforce 8x8 shape and per-depth index bounds before encoding. */
 const validateTile = (tile, label, maximum) => {
     if (tile.length !== 8) {
         throw new RangeError(`${label} must contain exactly 8 rows.`);
@@ -36,7 +36,7 @@ const planeOffsetTable = (depth) => {
     }
     return table;
 };
-/** Split flat row-major tile indexes into display-order 8×8 rows. */
+/** Split flat row-major tile indexes into display-order 8x8 rows. */
 const tilesFromIndexes = (indexes) => {
     const tiles = [];
     for (let start = 0; start < indexes.length; start += 64) {
@@ -141,7 +141,7 @@ export function decodePlanarTiles(bytes, depth) {
 }
 /**
  * Encode new planar tiles without a source ROM or fixed output capacity.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @param depth Native bit planes per pixel.
  * @returns Owned planar tile bytes.
  */
@@ -159,7 +159,7 @@ export function decodeMode7Tiles(bytes) {
 }
 /**
  * Encode Mode 7's row-major byte-per-pixel tiles.
- * @param tiles Display-order pixels, each exactly 8×8.
+ * @param tiles Display-order pixels, each exactly 8x8.
  * @returns Owned chunky tile bytes.
  */
 export function encodeMode7Tiles(tiles) {

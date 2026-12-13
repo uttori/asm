@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { incrementInternalCounter, measureInternalPhase } from "../internal-instrumentation.js";
-// Recompute cached symbol definitions that predate resolved asset-region destinations.
-const CACHE_VERSION = 9;
+// Older instruction references lack the active architecture and operand bounds.
+const CACHE_VERSION = 10;
 /**
  * Disk-backed cache of full-pass workspace analysis artifacts.
  *
@@ -35,7 +35,7 @@ export class RootAnalysisCache {
      * @param root Absolute root source path.
      * @param identity Current assembler identity.
      * @param hashFile Content hasher.
-     * @param allowMtime False for live overlays whose disk timestamp cannot establish freshness.
+     * @param allowMtime False for live overlays and explicitly reported disk changes that require hashing.
      * @returns The cached artifacts, or undefined on miss.
      */
     read(root, identity, hashFile, allowMtime = () => true) {
@@ -59,9 +59,8 @@ export class RootAnalysisCache {
             for (const recorded of recordedFiles) {
                 const recordedHash = payload.fileHashes[recorded];
                 const recordedMtime = payload.fileMtimes?.[recorded];
-                // A live overlay has no disk timestamp; the host must force hashing before this shortcut.
-                // Source files use the mtime fast path. Binary inputs always rehash so
-                // copy tools that preserve timestamps cannot leave a stale dependency graph.
+                // Disk timestamps cannot establish freshness for overlays or reported changes. Always
+                // rehash binary inputs so copy tools that preserve timestamps cannot hide replacements.
                 if (allowMtime(recorded) &&
                     recordedMtime !== undefined &&
                     !Object.hasOwn(payload.analysis.assetDependencies, recorded)) {
@@ -253,7 +252,7 @@ function isCachePayload(value) {
         isCachedAnalysis(value.analysis) &&
         (!("fileMtimes" in value) || value.fileMtimes === undefined || isNumberRecord(value.fileMtimes)));
 }
-/** Compares stored and live identity tuples field-wise, including sorted include paths. */
+/** Compares stored and live identity tuples, keeping include search precedence. */
 function identitiesMatch(stored, current) {
     if (stored.target !== current.target || stored.architecture !== current.architecture) {
         return false;
@@ -264,8 +263,8 @@ function identitiesMatch(stored, current) {
     if (stored.targetOptionsIdentity !== current.targetOptionsIdentity) {
         return false;
     }
-    const left = [...stored.includePaths].toSorted();
-    const right = [...current.includePaths].toSorted();
+    const left = stored.includePaths;
+    const right = current.includePaths;
     return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 //# sourceMappingURL=root-analysis-cache.js.map

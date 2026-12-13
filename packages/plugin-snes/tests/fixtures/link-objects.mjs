@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { buildLinkedObjects } from "@uttori/asm-disassembler/source-project";
-import { createNesLinkTarget } from "@uttori/asm-plugin-65xx";
-import { createSnesLinkTarget } from "@uttori/asm-plugin-snes/target";
+import { buildLinkedObjects } from "#disassembler/source-project";
+import { createNesLinkTarget } from "#plugin-65xx";
+import { createSnesLinkTarget } from "#plugin-snes/target";
 
 const directory = process.argv[2];
 const input = JSON.parse(fs.readFileSync(path.join(directory, "link-input.json"), "utf8"));

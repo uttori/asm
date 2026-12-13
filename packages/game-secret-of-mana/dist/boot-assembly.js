@@ -1,5 +1,5 @@
-import { Assembler, definePlugin, MemoryAssemblyFileProvider, PluginManager, PLUGIN_API_VERSION, } from "@uttori/asm-core";
-import snes from "@uttori/asm-plugin-snes";
+import { Assembler, definePlugin, MemoryAssemblyFileProvider, PluginManager, PLUGIN_API_VERSION, } from "#core";
+import snes from "#plugin-snes";
 import { bootPaletteFormat } from "./boot-palette.js";
 import { bootTilemapFormat } from "./boot-tilemap.js";
 /** The nested overlay needs the game data formats but cannot recursively assemble another overlay. */
@@ -63,11 +63,17 @@ function bootIncludes(options) {
     const includes = options.includes ?? {};
     if (Object.keys(options).some((key) => key !== "includes") ||
         typeof includes !== "object" ||
-        includes === null ||
-        Array.isArray(includes) ||
-        !Object.entries(includes).every(([name, file]) => name.length > 0 && typeof file === "string" && file.length > 0)) {
+        Array.isArray(includes)) {
         throw new Error("Boot assembly includes must map filenames to resource paths.");
     }
-    return includes;
+    const paths = [];
+    const entries = Object.entries(includes);
+    for (const [name, file] of entries) {
+        if (!name || typeof file !== "string" || !file) {
+            throw new Error("Boot assembly includes must map filenames to resource paths.");
+        }
+        paths.push([name, file]);
+    }
+    return Object.fromEntries(paths);
 }
 //# sourceMappingURL=boot-assembly.js.map

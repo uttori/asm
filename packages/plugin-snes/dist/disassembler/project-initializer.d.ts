@@ -1,5 +1,5 @@
-import { type AnalysisProjectManifest, type ImportReport, type ProjectMapping, type RomIdentity, type StaticAnalysisIncompleteReason, type ResearchSnapshot, type CaptureAddedCode } from "@uttori/asm-disassembler";
-import { type SourceCodeWithdrawal } from "@uttori/asm-disassembler/source-project";
+import { type AnalysisProjectManifest, type ImportReport, type ProjectMapping, type RomIdentity, type StaticAnalysisIncompleteReason, type ResearchSnapshot, type CaptureAddedCode } from "#disassembler";
+import { type SourceCodeWithdrawal } from "#disassembler/source-project";
 import { type Snes65816EntryPoint } from "./65816-analysis.js";
 import { type SnesMapper, type SnesRomDetection } from "./rom-header.js";
 /** Stable target id written to native SNES analysis projects. */

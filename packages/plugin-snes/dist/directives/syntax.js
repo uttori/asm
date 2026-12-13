@@ -1,4 +1,4 @@
-import { syntaxCodec, } from "@uttori/asm-core/plugin";
+import { syntaxCodec, } from "#core/plugin";
 import { SnesSpcRuntimeService } from "../services/spc-runtime.js";
 import { snesSessionStateKey } from "../session-state.js";
 import { getActiveArch65816, handlePopcpu, handlePushcpu } from "./ca65-compat.js";

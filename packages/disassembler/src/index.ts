@@ -301,6 +301,7 @@ export {
 } from "./research-inputs/analysis.js";
 export { type HalfOpenInterval, HalfOpenIntervalIndex } from "./internal/interval-index.js";
 
+export { readDeviceAssets } from "./runtime/device-assets.js";
 export { createRuntimeCaptureSource } from "./runtime/capture-instruction-source.js";
 export { createRuntimeBusCaptureSource } from "./runtime/capture-bus-source.js";
 export { type RuntimeCaptureSource, openRuntimeCaptureSource } from "./runtime/capture-source.js";

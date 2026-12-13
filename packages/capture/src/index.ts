@@ -76,3 +76,13 @@ export {
   type Sa1InstructionState,
   type NesInstructionState,
 } from "./target-payload.js";
+
+export {
+  DEVICE_ASSET_ROW_BYTES,
+  verifyDeviceAssetDescriptor,
+  DSP1_PORT_ROW_BYTES,
+  ST018_PORT_ROW_BYTES,
+  ST018_STOCK_FIRMWARE,
+  verifyDsp1PortDescriptor,
+  verifySt018PortDescriptor,
+} from "./cartridge-ports.js";

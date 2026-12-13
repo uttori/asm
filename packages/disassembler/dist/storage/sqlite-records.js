@@ -1,4 +1,4 @@
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 import { isFiniteNumber, isRecord, isStringArray } from "../model/record-shape.js";
 import { isRuntimeGraphicsFact } from "../model/runtime-graphics-fact.js";
 import { parseSqlitePayload, decodeSqliteRuntimeIdentity } from "./sqlite-payload.js";

@@ -1,4 +1,4 @@
-import { byteAnchorRegions, encodeScalarArray } from "@uttori/asm-assets/data";
+import { byteAnchorRegions, encodeScalarArray } from "#assets/data";
 /** The include selects a physical layout so a source edit cannot resize the following ROM data. */
 const layouts = {
     motion: {

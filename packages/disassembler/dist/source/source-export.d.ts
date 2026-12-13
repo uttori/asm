@@ -1,4 +1,4 @@
-import type { AssemblyLinkRecipe } from "@uttori/asm-core";
+import type { AssemblyLinkRecipe } from "#core";
 import type { RomIdentity } from "../model/rom-image.js";
 /** Format of the pure renderer's in-memory inventory. */
 export declare const SOURCE_EXPORT_FORMAT = "uttori-asm-source-export";

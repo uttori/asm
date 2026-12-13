@@ -1,7 +1,6 @@
-import { type AssemblerEnvironment } from "@uttori/asm-core";
-import type { AssemblerPlugin } from "@uttori/asm-core/plugin";
-/** Canonical SNES cartridge target id (`snes`, `sfc`, `snes-65816` are aliases). */
-export declare const SNES_TARGET_ID = "snes.sfc";
+import { type AssemblerEnvironment } from "#core";
+import type { AssemblerPlugin } from "#core/plugin";
+export { SNES_TARGET_ID } from "./config.js";
 /**
  * Target options accepted by `validateOptions` / `createOptions`.
  * Unknown keys are ignored. `checksumMode` is the only enum that throws.

@@ -1,4 +1,5 @@
 import { byteAnchorRegions } from "./data-anchors.js";
+import { integer } from "./validation.js";
 export { byteAnchorRegions } from "./data-anchors.js";
 export { decodeScalarArray, encodeScalarArray } from "./data-scalar.js";
 export { decodeStructRecords, encodeStructRecords, decodePointerTable, encodePointerTable, decodeIndexTable, encodeIndexTable, } from "./data-structured.js";
@@ -14,7 +15,21 @@ export const rawImporter = Object.freeze({
         value: input.bytes.slice(),
     }),
 });
-/** Identity encoder for files or independently assembled code images. */
+/** Read exact bytes from binary input or a JSON raw asset with optional display metadata. */
+function rawBytes(value) {
+    if (value instanceof Uint8Array) {
+        return value.slice();
+    }
+    if (typeof value !== "object" ||
+        value === null ||
+        !("bytes" in value) ||
+        !Array.isArray(value.bytes)) {
+        throw new Error("Raw document requires bytes.");
+    }
+    const bytes = value.bytes;
+    return Uint8Array.from(bytes, (byte, index) => integer(byte, `Raw byte ${index}`, 0, 255));
+}
+/** Identity encoder for files or JSON byte arrays. */
 export const rawEncoder = Object.freeze({
     id: "uttori.data.raw",
     version: "1.0.0",
@@ -24,14 +39,12 @@ export const rawEncoder = Object.freeze({
         if (Object.keys(options).some((key) => key !== "anchors")) {
             throw new Error("Raw encoding accepts only the anchors option.");
         }
-        if (!(document.value instanceof Uint8Array)) {
-            throw new Error("Raw document requires bytes.");
-        }
-        const regions = byteAnchorRegions(options.anchors, document.value.length);
+        const bytes = rawBytes(document.value);
+        const regions = byteAnchorRegions(options.anchors, bytes.length);
         return {
             outputs: {
                 data: {
-                    bytes: document.value.slice(),
+                    bytes,
                     mediaType: "application/octet-stream",
                     ...(regions.length ? { regions } : {}),
                 },

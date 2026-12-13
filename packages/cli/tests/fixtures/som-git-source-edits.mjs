@@ -9,16 +9,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { bindFrameAtlasPalette } from "@uttori/asm-assets/secret-of-mana/som-frame-atlas";
-import { renameResearchSymbol, writeResearchDocument } from "@uttori/asm-disassembler";
+import { bindFrameAtlasPalette } from "#assets/secret-of-mana/som-frame-atlas";
+import { renameResearchSymbol, writeResearchDocument } from "#disassembler";
 import {
   openSourceProject,
   sourceGit,
   sourceContentHash,
   sourceStatus,
   acceptedSourceGeneration,
-} from "@uttori/asm-disassembler/source-project";
-import { executeSourceOperation } from "@uttori/asm-workflows/source";
+} from "#disassembler/source-project";
+import { executeSourceOperation } from "#game-secret-of-mana/source-host";
 
 const application = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const root = path.join(application, "experiments/secret-of-mana-git-workflow-full");

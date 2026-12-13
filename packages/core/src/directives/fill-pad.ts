@@ -142,7 +142,7 @@ export const registerFillPadDirectives = (
   registry: DirectiveRegistry,
   context: FillPadDirectiveContext,
 ): void => {
-  const pattern = (kind: "fill" | "pad", keywords: readonly string[]): void => {
+  const registerPattern = (kind: "fill" | "pad", keywords: readonly string[]): void => {
     registry.registerImmutableTyped(
       keywords,
       ({ words }) => parsePattern(words, kind),
@@ -150,8 +150,8 @@ export const registerFillPadDirectives = (
       (payload) => executePattern(context, kind, payload),
     );
   };
-  pattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
-  pattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
+  registerPattern("fill", ["fillbyte", "fillword", "filllong", "filldword"]);
+  registerPattern("pad", ["padbyte", "padword", "padlong", "paddword"]);
   registry.registerImmutableTyped(
     "fillwith",
     parseFillWith,
@@ -166,7 +166,9 @@ export const registerFillPadDirectives = (
       const count = context.operandResolver.getnum(length);
       if (!Number.isSafeInteger(count) || count < 0 || count > 2 ** context.session.addressWidth) {
         // Forward label differences can be negative until layout assigns both endpoints.
-        if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) {return;}
+        if (context.operandResolver.deps.shouldDeferExpressionEvaluation()) {
+          return;
+        }
         throw new Error(
           "fillWith length must be a nonnegative byte count within the target address space.",
         );
@@ -211,9 +213,7 @@ function parseFillWith({ words }: SyntaxParseInput) {
   return { pattern: parseFillWithPattern(source), length: parseDirectiveExpression(length) };
 }
 
-/**
- *
- */
+/** Preserve a list of independently evaluated byte expressions or the original scalar literal. */
 function parseFillWithPattern(source: string) {
   return source.startsWith("[") && source.endsWith("]")
     ? {
@@ -234,7 +234,9 @@ function resolveFillWithPattern(
   if ("type" in pattern && pattern.type === "template" && pattern.form === "source") {
     pattern = parseFillWithPattern(context.session.resolvedefines(pattern.text));
   }
-  if (!("bytes" in pattern)) {return scalarPatternBytes(context, pattern);}
+  if (!("bytes" in pattern)) {
+    return scalarPatternBytes(context, pattern);
+  }
   return pattern.bytes.map((item) => {
     const value = context.operandResolver.getnum(item);
     if (!Number.isInteger(value) || value < 0 || value > 255) {

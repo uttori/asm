@@ -1,6 +1,6 @@
 import net from "node:net";
 
-import type { DebugSubscription } from "@uttori/asm-debug-adapter";
+import type { DebugSubscription } from "#debug-adapter";
 
 import type { GdbRspTransport } from "./gdb-rsp-client.js";
 

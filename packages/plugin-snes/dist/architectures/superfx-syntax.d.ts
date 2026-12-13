@@ -1,4 +1,4 @@
-import type { ParsedInstructionOperands, OperandScalar } from "@uttori/asm-core";
+import type { ParsedInstructionOperands, OperandScalar } from "#core";
 import { type ExpansionPlan } from "./operand-plans.js";
 /** Source-only register recognition and numeric slots; no execution method parses these spellings. */
 export interface SuperFxOperand {

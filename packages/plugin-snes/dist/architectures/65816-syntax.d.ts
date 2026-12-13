@@ -1,4 +1,4 @@
-import type { ParsedInstructionOperands, OperandScalar, ParsedOperand } from "@uttori/asm-core";
+import type { ParsedInstructionOperands, OperandScalar, ParsedOperand } from "#core";
 import { type ExpansionPlan } from "./operand-plans.js";
 /** Lexical facts retained separately from stage-local values and processor flags. */
 export interface Syntax65816 extends ParsedInstructionOperands {

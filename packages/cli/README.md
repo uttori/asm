@@ -1,23 +1,23 @@
-# @uttori/asm-cli
+# uttori-asm
 
-For Aseprite/PNG source conversion and saved-file export, review, application and recovery, see the
-[asset editing guide](ASSET_INTERCHANGE.md).
-
-Command-line assembly, ROM analysis, evidence import, and Git source editing for Uttori ASM.
-Includes the SNES plugin. Other targets use installed plugins and project configuration. Git source
-projects support SNES and iNES ROMs; standalone analysis projects are SNES-only.
-
-Native `assemble-object`, `library`, `link`, and `build` commands are also available. See the shared
-[linked build guide](../workflows/LINKED-BUILDS.md) for manifests, atomic artifact receipts and editor opt-in.
+Assemble binaries, analyze ROMs, import execution traces and edit Git source projects.
+Git source projects support SNES and iNES ROMs. Standalone analysis projects support SNES.
 
 ## Install
 
-Requires Node.js 26 or newer. Exposes an executable, ESM JavaScript, and TypeScript declarations.
+Use Node.js 26 or newer. Install the CLI in your project and run it through npm.
 
 ```sh
-npm install --save-dev @uttori/asm-cli
+npm install --save-dev uttori-asm
 npx uttori-asm --help
 ```
+
+For a system-wide command, run `npm install --global uttori-asm` and use `uttori-asm` directly.
+The package provides the executable and JSON schemas. It has no public JavaScript or TypeScript API.
+
+SNES is the default. The CLI loads bundled plugins as needed. Use `snes` or `65xx` in project files.
+For Secret of Mana, list `snes` before `secret-of-mana` to register the required target.
+Only third-party plugins need a local JavaScript file or a separate install.
 
 ## Usage
 
@@ -27,11 +27,14 @@ npx uttori-asm main.asm output.sfc --debug
 npx uttori-asm patch.asm patched.sfc --base-image original.sfc
 ```
 
-An omitted output path uses the target's extension. `--debug` adds `<output>.debug.json`.
+An omitted output path uses the target's extension. `--debug` adds `<output>.debug.json.gz`. Use `--debug-map <path>.json` to write plain JSON. Both encodings carry the same map fingerprint.
 A base-image build preserves bytes the patch does not replace. Output paths cannot overwrite inputs.
 Use `uttori-asm.config.json` for plugins, target, architecture, and include paths. Command-line options
 override configuration; a configuration file replaces the default SNES plugin, so list its plugins.
-Workspace plugins execute code, so load only plugins you trust.
+Plugins run with your permissions. Only load code you trust.
+With a local installation, use `./node_modules/uttori-asm/asm-config.schema.json` for project
+configuration and `./node_modules/uttori-asm/build.schema.json` for linked build manifests.
+Adjust paths relative to each file or omit the optional `$schema` field.
 
 Create a Git source project, then edit assembly, assets, and research as ordinary files:
 
@@ -86,11 +89,13 @@ any candidate that does not rebuild the original ROM. Mutable edits remain part 
 merge, not the next pure baseline.
 
 The executable exits with 0 on success or 1 on failure. Check stderr for diagnostics and stdout for
-command results. For embedding, import `parseCliArguments` or `runCli` from the package root.
+command results.
 See the guide for output channels, defaults, overwrite rules, and interruption behavior.
 
 ## Documentation and support
 
+[Asset editing](https://github.com/uttori/asm/blob/master/packages/cli/ASSET_INTERCHANGE.md) ·
+[Linked builds](https://github.com/uttori/asm/blob/master/packages/workflows/LINKED-BUILDS.md) ·
 [CLI guide](https://github.com/uttori/asm/blob/master/packages/cli/GUIDE.md) ·
 [Configuration](https://github.com/uttori/asm/blob/master/packages/plugin-loader-node/CONFIGURATION.md) ·
 [Trace import](https://github.com/uttori/asm/blob/master/packages/disassembler/TRACES.md).
@@ -98,4 +103,4 @@ See the guide for output channels, defaults, overwrite rules, and interruption b
 [Report an issue](https://github.com/uttori/asm/issues). Licensed under
 [MIT](https://github.com/uttori/asm/blob/master/LICENSE).
 
-Generated Git source projects can opt into linked disassembly with `uttori-asm source prepare <project> --linked`. Review and adopt the candidate through the normal Git workflow; see [Disassembly Migration](../workflows/DISASSEMBLY-MIGRATION.md). Existing absolute assembly remains the default.
+Generated Git source projects can opt into linked disassembly with `uttori-asm source prepare <project> --linked`. Review and adopt the candidate through the normal Git workflow; see [Disassembly Migration](https://github.com/uttori/asm/blob/master/packages/workflows/DISASSEMBLY-MIGRATION.md). Existing absolute assembly remains the default.

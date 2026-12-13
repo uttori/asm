@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { AddressToLineMapping, createDebugMap } from "@uttori/asm-core";
+import { AddressToLineMapping, createDebugMap } from "#core";
 
 import { test } from "../../../../tests/ava-helper.js";
 import { resolveDebugSourceRoot } from "../../src/debug/source-root.js";

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { readAssemblyBuildResult } from "@uttori/asm-workflows/build";
+import { readAssemblyBuildResult } from "#workflows/build";
 
 import { test } from "../../../../tests/ava-helper.js";
 import {

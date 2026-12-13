@@ -1,6 +1,6 @@
-import { Assembler, type AssemblyLinkRecipe } from "@uttori/asm-core";
-import { debugMapRangesForSource, validateDebugMap } from "@uttori/asm-core/debug-map";
-import { encodeLibrary, encodeObject, linkObjects } from "@uttori/asm-core/linker";
+import { Assembler, type AssemblyLinkRecipe } from "#core";
+import { debugMapRangesForSource, validateDebugMap } from "#core/debug-map";
+import { encodeLibrary, encodeObject, linkObjects } from "#core/linker";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createSnesAssemblerEnvironment } from "../src/assembler.js";
@@ -76,6 +76,20 @@ dataStruct Record,{pointer=Data}
   t.deepEqual([...result.output.subarray(0x40, 0x43)], [0, 0, 0xc1]);
   t.is(result.output[0x10000], 0x42);
   t.is(result.debugMap.fields?.[0].address, 0xc00040);
+  t.deepEqual(
+    result.debugMap.labels?.map(({ name, line, address, outputOffset, referenceCount }) => [
+      name,
+      line,
+      address,
+      outputOffset,
+      referenceCount,
+    ]),
+    [
+      ["Start", 3, 0xc00000, 0, 1],
+      ["Draw", 4, 0xc0000e, 14, 1],
+      ["Data", 3, 0xc10000, 0x10000, 4],
+    ],
+  );
   t.deepEqual(result.debugMap.instructions?.[0].operands, [
     { expression: "Draw", value: 0xc0000e },
   ]);
@@ -103,6 +117,7 @@ dataStruct Record,{pointer=Data}
   t.is(moved.output[7], 0xc2);
   t.is(moved.output[11], 0xc2);
   t.is(moved.output[0x42], 0xc2);
+  t.is(moved.debugMap.labels?.find((label) => label.name === "Data")?.address, 0xc20000);
 });
 
 test("SPC700 packed bits and SuperFX scaled fields are checked against their original symbolic addresses", (t) => {

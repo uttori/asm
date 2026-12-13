@@ -1,5 +1,5 @@
-import { AddressToLineMapping, type Assembler, type AssemblyLinkRecipe, type AssemblyModuleOptions } from "@uttori/asm-core";
-import { type LinkResult } from "@uttori/asm-core/linker";
+import { AddressToLineMapping, type Assembler, type AssemblyLinkRecipe, type AssemblyModuleOptions } from "#core";
+import { type LinkResult } from "#core/linker";
 /** One generated source unit with independently replaceable placement; ordinary absolute builds omit this contract. */
 export interface SourceLinkBuild {
     /** Single generated module identity and adapter selection from the portable manifest. */

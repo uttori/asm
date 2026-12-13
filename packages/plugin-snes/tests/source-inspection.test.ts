@@ -8,7 +8,7 @@ import {
   sourceContentHash,
   sourceLinkFiles,
   readSourceLinkBuild,
-} from "@uttori/asm-disassembler/source-project";
+} from "#disassembler/source-project";
 
 import { test } from "../../../tests/ava-helper.js";
 import { createSnesAssemblerEnvironment } from "../src/assembler.js";

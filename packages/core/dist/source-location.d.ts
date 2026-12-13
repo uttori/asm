@@ -31,7 +31,7 @@ export type SourceRange = {
  * Creates a source span.
  * @param start The inclusive starting offset.
  * @param end The exclusive ending offset.
- * @param [line] Optional 0-based line number.
+ * @param [line] Optional 0-based line number. Operand-local spans omit the property.
  * @returns The source span.
  */
 export declare function createSourceSpan(start: number, end: number, line?: number): SourceSpan;

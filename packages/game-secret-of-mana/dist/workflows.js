@@ -1,5 +1,5 @@
-import { executeAssetOperation as execute, registerAssetAdapter, } from "@uttori/asm-workflows/asset-interchange";
-import { executeAssetSourceOperation as convert, createAssetSourceConversionService as create, } from "@uttori/asm-workflows/asset-source";
+import { executeAssetOperation as execute, registerAssetAdapter, } from "#workflows/asset-interchange";
+import { executeAssetSourceOperation as convert, createAssetSourceConversionService as create, } from "#workflows/asset-source";
 import { somRoomSourceAdapter } from "./room-adapter.js";
 import { somSourceConversionAdapter } from "./source-adapter.js";
 import { somAssetSourceHost } from "./source-host.js";

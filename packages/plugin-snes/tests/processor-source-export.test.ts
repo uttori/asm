@@ -1,4 +1,4 @@
-import { RomImage, type RuntimeInstructionRecord } from "@uttori/asm-disassembler";
+import { RomImage, type RuntimeInstructionRecord } from "#disassembler";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Assembler } from "../../../tests/test-assembler.js";
@@ -9,7 +9,6 @@ import {
 } from "../src/disassembler/processor-source-export.js";
 import { Spc700AramImage } from "../src/disassembler/spc700-address-space.js";
 import { analyzeSpc700RuntimeCode } from "../src/disassembler/spc700-runtime-code.js";
-import { Spc700AramImage } from "../src/disassembler/spc700-address-space.js";
 import { parseSpc700UploadStream } from "../src/disassembler/spc700-upload.js";
 import { SuperFxRomImage } from "../src/disassembler/superfx-address-space.js";
 
@@ -77,43 +76,44 @@ test("maximum-size SPC700 upload retains every instruction and round-trips as li
   t.true(Buffer.from(assemble(linearSource)).equals(bytes));
 });
 
+const spc700Sample = (
+  address: number,
+  value: number,
+  origin: number,
+  generation: number,
+): RuntimeInstructionRecord => ({
+  id: "trace",
+  kind: "runtime-instruction",
+  architecture: "snes.spc700",
+  addressSpace: "snes.spc700.aram",
+  address,
+  bytes: [0xe8, value],
+  count: 1,
+  evidence: ["capture"],
+  state: {
+    psw: 0,
+    ipl: 1,
+    origin0: origin,
+    origin1: origin + 1,
+    generation0: generation,
+    generation1: generation,
+  },
+});
+
 test("SPC700 analysis grants ROM extents only to complete, matching uploads", (t) => {
   const rom = new RomImage(Uint8Array.of(0xe8, 0x11, 0xe8, 0x22), { headerSize: 0 });
-  const sample = (
-    address: number,
-    value: number,
-    origin: number,
-    generation: number,
-  ): RuntimeInstructionRecord => ({
-    id: "trace",
-    kind: "runtime-instruction",
-    architecture: "snes.spc700",
-    addressSpace: "snes.spc700.aram",
-    address,
-    bytes: [0xe8, value],
-    count: 1,
-    evidence: ["capture"],
-    state: {
-      psw: 0,
-      ipl: 1,
-      origin0: origin,
-      origin1: origin + 1,
-      generation0: generation,
-      generation1: generation,
-    },
-  });
-  const uploaded = sample(0x200, 0x11, 0, 1);
+  const uploaded = spc700Sample(0x200, 0x11, 0, 1);
   const changed = {
     ...uploaded,
     state: { ...uploaded.state, origin1: 0x80000201, generation1: 2 },
   };
-  const sameBytesRewritten = sample(0x200, 0x11, 0, 3);
+  const sameBytesRewritten = spc700Sample(0x200, 0x11, 0, 3);
   const nodes = analyzeSpc700RuntimeCode(rom, [
     uploaded,
-    sample(0x200, 0x22, 2, 2),
-    sample(0xffc0, 0x11, 0x1000000, 0),
+    spc700Sample(0x200, 0x22, 2, 2),
+    spc700Sample(0xffc0, 0x11, 0x1000000, 0),
     changed,
-    sample(0x200, 0x33, 2, 4),
+    spc700Sample(0x200, 0x33, 2, 4),
     sameBytesRewritten,
     uploaded,
   ]);

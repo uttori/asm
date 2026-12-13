@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { canonicalJson } from "@uttori/asm-core/canonical-json";
+import { canonicalJson } from "#core/canonical-json";
 
 import { acquireFileLease, durableReplace } from "../internal/durable-files.js";
 import type { ImportReport } from "../model/project-types.js";

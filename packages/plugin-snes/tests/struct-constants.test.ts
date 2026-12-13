@@ -1,4 +1,4 @@
-import { Uint8ArrayDecoderSource } from "@uttori/asm-core";
+import { Uint8ArrayDecoderSource } from "#core";
 
 import { test } from "../../../tests/ava-helper.js";
 import { Cpu65816Decoder } from "../src/architectures/65816-decoder.js";
@@ -54,8 +54,9 @@ test("constant definitions reject collisions, invalid values and missing contrac
     { name: "INVALID", value: 0x1000000, description: "Out of range." },
     { name: "INVALID", value: 0.5, description: "Fraction." },
     { name: "INVALID", value: 1, description: "" },
-  ])
-    {t.throws(() => validateSnesStructMap({ ...fixture(), constants: [constant] }));}
+  ]) {
+    t.throws(() => validateSnesStructMap({ ...fixture(), constants: [constant] }));
+  }
   t.throws(() => validateSnesStructMap({ ...fixture(), constants: {} }));
 });
 
@@ -80,11 +81,15 @@ test("status-mask constants preserve REP/SEP syntax and reject unrelated signatu
       state: { e: false, m: true, x: false },
     });
     t.is(decoded.kind, "instruction");
-    if (decoded.kind !== "instruction") {continue;}
+    if (decoded.kind !== "instruction") {
+      continue;
+    }
     const render = () =>
       applySnesStructInstructionOperand(decoded.instruction, "", map.instructionUses![0]);
-    if (opcode === 0xc2 || opcode === 0xe2)
-      {t.is(render(), `${decoded.instruction.mnemonic} #LZ_COPY_FLAG`);}
-    else {t.throws(render);}
+    if (opcode === 0xc2 || opcode === 0xe2) {
+      t.is(render(), `${decoded.instruction.mnemonic} #LZ_COPY_FLAG`);
+    } else {
+      t.throws(render);
+    }
   }
 });

@@ -1,5 +1,5 @@
-import type { ExpressionNode } from "@uttori/asm-core";
-import { type PluginSessionCapabilities } from "@uttori/asm-core/plugin";
+import type { ExpressionNode } from "#core";
+import { type PluginSessionCapabilities } from "#core/plugin";
 import type { SnesSessionState } from "../session-state.js";
 /** Prepared operands preserve validation timing relative to block-state checks and header writes. */
 export type SpcBlockSyntax = {

@@ -1,13 +1,6 @@
 import path from "node:path";
 
 import {
-  readAssemblyBuildResult,
-  type AssemblyBuildOperation,
-  type AssemblyBuildResult,
-  type AssemblyLinkedResult,
-} from "@uttori/asm-workflows/build-contracts";
-import { resolveAssemblyBuildSelection } from "@uttori/asm-workflows/build-selection";
-import {
   commands,
   EventEmitter,
   ProgressLocation,
@@ -20,6 +13,14 @@ import {
   type FileSystemWatcher,
   type LogOutputChannel,
 } from "vscode";
+
+import {
+  readAssemblyBuildResult,
+  type AssemblyBuildOperation,
+  type AssemblyBuildResult,
+  type AssemblyLinkedResult,
+} from "#workflows/build-contracts";
+import { resolveAssemblyBuildSelection } from "#workflows/build-selection";
 
 import type { BinaryDrafts } from "./assets/binary-drafts.js";
 import { SourceProcessClient } from "./source/process-client.js";
@@ -91,7 +92,10 @@ export class LinkedBuildController implements Disposable {
   }
 
   /** An absent manifest preserves the existing build route; an invalid opted-in build fails without falling back. */
-  async buildConfigured(uri?: Uri): Promise<AssemblyLinkedResult | undefined> {
+  async buildConfigured(
+    uri?: Uri,
+    report?: (message: string) => void,
+  ): Promise<AssemblyLinkedResult | undefined> {
     const folder = uri ? workspace.getWorkspaceFolder(uri) : workspace.workspaceFolders?.[0];
     if (!folder) {
       return undefined;
@@ -110,6 +114,7 @@ export class LinkedBuildController implements Disposable {
       return undefined;
     }
     this.#track(manifest);
+    report?.(`Building linked project ${manifest}.`);
     const result = await this.run({
       action: "build-linked",
       directory: path.dirname(manifest),
