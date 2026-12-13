@@ -1,17 +1,18 @@
+import { type AresFrontend } from "./launch.js";
 /** Path-resolved launch inputs for the ares production sidecar executable. */
 export interface AresSidecarArguments {
-    /** Absolute path to the versioned ares runtime manifest JSON. */
-    readonly manifest: string;
+    /** Selects the native flags used to start the debugger. */
+    readonly frontend: AresFrontend;
     /** Absolute path to the separately installed ares executable. */
     readonly executable: string;
-    /** Absolute path to the SNES ROM matching the build or manifest pin. */
+    /** Absolute path to the selected cartridge. */
     readonly rom: string;
-    /** Explicit verified build identity; omitted retains the runtime manifest's original ROM pin. */
+    /** Expected file hash from the build. Defaults to the current cartridge bytes. */
     readonly romSha256?: string;
     /** SHA-256 of the headerless SNES payload when the original includes a copier header. */
     readonly romContentSha256?: string;
-    /** Portable root containing bin, resources, settings, and default saves. */
-    readonly runtimeDirectory: string;
+    /** Optional writable settings folder independent of the executable. */
+    readonly settingsDirectory?: string;
     /** Optional persistent SRAM/state root, resolved independently of the runtime. */
     readonly saveDirectory?: string;
     /** Ares system name passed through to the frontend, when overridden. */

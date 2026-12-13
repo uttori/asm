@@ -31,7 +31,7 @@ transfer it before sending it.
 
 - Plugins are trusted in-process JavaScript and are not sandboxed. Loading an untrusted plugin is
   equivalent to running untrusted Node code.
-- ROMs, analysis projects, generated-source manifests, traces, debug maps, runtime manifests,
+- ROMs, analysis projects, generated-source manifests, traces, debug maps,
   sidecar frames, and child-process output are untrusted data and should fail closed at their parser.
 - Workspace plugin/configuration execution requires VS Code Workspace Trust. Read-only views do not
   make a workspace plugin safe.

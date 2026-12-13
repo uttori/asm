@@ -7,9 +7,6 @@
       "#core/*": ["./packages/core/src/*.ts"],
       "#core/plugin": ["./packages/core/src/plugin/index.ts"],
       "#debug-sidecar-ares/*": ["./packages/debug-sidecar-ares/src/*.ts"],
-      "#debug-sidecar-ares/runtime-manifest": [
-        "./packages/debug-sidecar-ares/src/ares-process-host.ts"
-      ],
       "#disassembler/*": ["./packages/disassembler/src/*.ts"],
       "#disassembler/defaults": ["./packages/disassembler/src/analysis/defaults.ts"],
       "#game-secret-of-mana": ["./packages/game-secret-of-mana/src/assembly.ts"],

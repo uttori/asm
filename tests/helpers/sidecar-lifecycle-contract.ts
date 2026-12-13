@@ -32,31 +32,12 @@ interface SidecarLifecycleOptions {
     createClient(options: { readonly reset?: boolean }): Promise<unknown>;
     terminate(): Promise<void>;
   };
-  manifest: unknown;
   executableOption: string;
   /** Repository-relative TypeScript entry point used for CLI smoke assertions. */
   entryPoint: string;
 }
 
 const session = "fixture-session-".repeat(4);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-function readJsonObject(text: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(text);
-  if (!isRecord(parsed)) {
-    throw new Error("Expected a JSON object.");
-  }
-  return parsed;
-}
-
-function hostManifest(value: unknown): Record<string, unknown> {
-  if (!isRecord(value) || !isRecord(value.manifest)) {
-    throw new Error("Sidecar host is missing its runtime manifest.");
-  }
-  return value.manifest;
-}
 
 /**
  * Exercise stdio ordering and shutdown without starting a native emulator.
@@ -78,11 +59,12 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
     sourcemap: "inline",
   });
   const nativeRequire = createRequire(entryPoint);
-  /** Own the temporary streams, manifest, process hooks, and stubs for a single serial case. */
+  /** Own the temporary streams, files, process hooks, and stubs for a single serial case. */
   const setup = (t: { teardown(callback: () => void): void }) => {
     const sandbox = sinon.createSandbox();
     const directory = mkdtempSync(path.join(os.tmpdir(), "sidecar-lifecycle-"));
-    const manifest = path.join(directory, "manifest.json");
+    const executable = path.join(directory, "emulator");
+    const rom = path.join(directory, "game.sfc");
     const input = new PassThrough();
     const pause = sandbox.spy(input, "pause");
     const output = new PassThrough();
@@ -94,7 +76,8 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
       errors.destroy();
       rmSync(directory, { recursive: true, force: true });
     });
-    writeFileSync(manifest, JSON.stringify(options.manifest));
+    writeFileSync(executable, "mock executable");
+    writeFileSync(rom, "mock cartridge");
     const chunks: Buffer[] = [];
     const errorChunks: Buffer[] = [];
     output.on("data", (data: Buffer) => chunks.push(data));
@@ -137,16 +120,7 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
       { filename: `${entryPoint}.unit.cjs` },
     );
     const run = module.exports[options.runExport];
-    const args = [
-      "--manifest",
-      manifest,
-      options.executableOption,
-      path.join(directory, "unused-emulator"),
-      "--rom",
-      "unused-rom",
-      "--runtime-dir",
-      directory,
-    ];
+    const args = [options.executableOption, executable, "--rom", rom, "--settings-dir", directory];
     const frame = (command: DebugSidecarRequest["command"], sequence: number, token = session) =>
       encodeDebugSidecarMessage({
         protocol: DEBUG_SIDECAR_PROTOCOL,
@@ -161,7 +135,7 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
       run,
       sandbox,
       args,
-      manifest,
+      executable,
       input,
       pause,
       output,
@@ -176,18 +150,14 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
   };
 
   test.serial(
-    "sidecar validates authentication and manifest before installing stdio handlers",
+    "sidecar validates authentication and executable access before installing stdio handlers",
     async (t) => {
       const fixture = setup(t);
       await t.throwsAsync(fixture.run(fixture.args, {}), { message: /session token/ });
       t.is(fixture.input.listenerCount("data"), 0);
-      writeFileSync(fixture.manifest, "{broken");
+      rmSync(fixture.executable);
       await t.throwsAsync(fixture.run(fixture.args, { [DEBUG_SIDECAR_SESSION_ENV]: session }), {
-        name: "SyntaxError",
-      });
-      writeFileSync(fixture.manifest, "null");
-      await t.throwsAsync(fixture.run(fixture.args, { [DEBUG_SIDECAR_SESSION_ENV]: session }), {
-        message: /must be an object/,
+        code: "ENOENT",
       });
       t.is(fixture.input.listenerCount("data"), 0);
       t.false(fixture.createClient.called);
@@ -222,26 +192,18 @@ export function testSidecarLifecycle(options: SidecarLifecycleOptions): void {
     },
   );
 
-  test.serial(
-    "selected build identity reaches the runtime host without changing installed runtime pins",
-    async (t) => {
-      const fixture = setup(t);
-      const original = readFileSync(fixture.manifest, "utf8");
-      const expected = "1".repeat(64);
-      await fixture.run([...fixture.args, "--rom-sha256", expected], {
-        [DEBUG_SIDECAR_SESSION_ENV]: session,
-      });
-      const finished = once(fixture.output, "finish");
-      fixture.input.end(fixture.frame("connect", 1));
-      await finished;
-      const manifest = hostManifest(fixture.createClient.thisValues[0]);
-      t.is(manifest.romSha256, expected);
-      const installed = readJsonObject(original);
-      t.is(manifest.executableSha256, installed.executableSha256);
-      t.deepEqual(manifest.resources, installed.resources);
-      t.is(readFileSync(fixture.manifest, "utf8"), original);
-    },
-  );
+  test.serial("selected build identity reaches the process host", async (t) => {
+    const fixture = setup(t);
+    const expected = "1".repeat(64);
+    await fixture.run([...fixture.args, "--rom-sha256", expected], {
+      [DEBUG_SIDECAR_SESSION_ENV]: session,
+    });
+    const finished = once(fixture.output, "finish");
+    fixture.input.end(fixture.frame("connect", 1));
+    await finished;
+    const host = fixture.createClient.thisValues[0];
+    t.is(Reflect.get(host, "romSha256"), expected);
+  });
 
   for (const signal of ["SIGINT", "SIGTERM"]) {
     test.serial(

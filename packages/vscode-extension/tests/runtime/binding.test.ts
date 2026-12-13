@@ -1,41 +1,23 @@
-import * as fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 import test from "ava";
 
-import { runtimeBindingFromLaunch, runtimeExecutable } from "../../src/runtime/binding.js";
+import { runtimeBindingFromLaunch } from "../../src/runtime/binding.js";
 
-test("a runtime app link must resolve to the selected macOS executable", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-app-link-"));
-  t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
-  const runtimeDirectory = path.join(root, "runtime");
-  const app = path.join(root, "Applications", "ares.app");
-  const binary = path.join("Contents", "MacOS", "ares");
-  const installed = path.join(app, binary);
-  const linkedApp = path.join(runtimeDirectory, "desktop-ui", "ares.app");
-  const binding = { backend: "ares" as const, runtimeManifest: "manifest.json", runtimeDirectory };
-  fs.mkdirSync(path.dirname(installed), { recursive: true });
-  fs.writeFileSync(installed, "");
-  fs.mkdirSync(path.dirname(linkedApp), { recursive: true });
-  t.is(runtimeExecutable({ ...binding, emulator: app }), installed);
-  fs.symlinkSync(app, linkedApp, "junction");
-  for (const emulator of [installed, app]) {
-    t.is(runtimeExecutable({ ...binding, emulator }), path.join(linkedApp, binary));
+test("a macOS app is resolved in its original installation directory", (t) => {
+  const root = path.resolve("project");
+  const app = path.resolve("Applications", "Custom ares.app");
+  const binary = path.join(app, "Contents", "MacOS", "ares");
+  for (const selected of [app, binary]) {
+    t.is(runtimeBindingFromLaunch([], root, selected)?.emulator, binary);
   }
-  const other = path.join(root, "Other.app", binary);
-  fs.mkdirSync(path.dirname(other), { recursive: true });
-  fs.writeFileSync(other, "");
-  t.is(runtimeExecutable({ ...binding, emulator: other }), other);
 });
 
 const launch = {
   type: "uttori-asm",
   request: "launch",
   backend: "ares",
-  runtimeManifest: "${workspaceFolder}/runtime/manifest.json",
   emulator: "runtime/bin/ares",
-  runtimeDirectory: "runtime",
   saveDirectory: "${workspaceFolder}/.uttori-local/saves",
   fastBoot: false,
 };
@@ -47,10 +29,8 @@ test("run commands reuse one explicit workspace live runtime", (t) => {
     ),
     {
       backend: "ares",
-      runtimeManifest: "/project/runtime/manifest.json",
-      emulator: "/project/runtime/bin/ares",
-      runtimeDirectory: "/project/runtime",
-      saveDirectory: "/project/.uttori-local/saves",
+      emulator: path.resolve("/project/runtime/bin/ares"),
+      saveDirectory: path.resolve("/project/.uttori-local/saves"),
       fastBoot: false,
     },
   );
@@ -60,13 +40,33 @@ test("run commands do not guess between runtimes or unresolved launch inputs", (
     runtimeBindingFromLaunch([launch, { ...launch, emulator: "/another/emulator" }], "/project"),
     undefined,
   );
-  t.is(
-    runtimeBindingFromLaunch([{ ...launch, runtimeManifest: "${env:MANIFEST}" }], "/project"),
-    undefined,
-  );
+  t.is(runtimeBindingFromLaunch([{ ...launch, emulator: "${env:ARES}" }], "/project"), undefined);
   t.is(runtimeBindingFromLaunch([{ ...launch, emulator: "" }], "/project"), undefined);
   t.is(
     runtimeBindingFromLaunch([{ ...launch, saveDirectory: "${env:SAVES}" }], "/project"),
     undefined,
+  );
+});
+
+test("the user path fills missing executables while keeping explicit save and frontend settings", (t) => {
+  const root = path.resolve("workspace");
+  const emulator = path.resolve("custom build");
+  const profile = {
+    ...launch,
+    emulator: undefined,
+    aresFrontend: "headless",
+    settingsDirectory: "settings",
+  };
+  t.deepEqual(runtimeBindingFromLaunch([profile], root, emulator), {
+    backend: "ares",
+    emulator,
+    fastBoot: false,
+    aresFrontend: "headless",
+    saveDirectory: path.join(root, ".uttori-local", "saves"),
+    settingsDirectory: path.join(root, "settings"),
+  });
+  t.throws(
+    () => runtimeBindingFromLaunch([{ ...profile, saveDirectory: "${env:SAVES}" }], root, emulator),
+    { message: /resolve/ },
   );
 });

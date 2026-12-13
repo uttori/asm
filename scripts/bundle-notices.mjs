@@ -1,8 +1,25 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { runtimeBundleFor, writeRuntimeBundleReceipt } from "./runtime-bundles.mjs";
-export { pruneRuntimeOutputs } from "./runtime-bundles.mjs";
+/** @type {Set<string>} Absolute paths emitted by this build process, including their notices. */
+const emitted = new Set();
+
+/**
+ * Prune retired files only after the build succeeds, leaving the last working outputs on failure.
+ * @param {string} directory Output directory owned by this build.
+ */
+export function pruneRuntimeOutputs(directory) {
+  const root = path.resolve(directory);
+  if (![...emitted].some((file) => path.dirname(file) === root)) {
+    throw new Error(`No bundles emitted in ${root}`);
+  }
+  for (const name of fs.readdirSync(root)) {
+    const file = path.join(root, name);
+    if (!emitted.has(file)) {
+      fs.rmSync(file, { recursive: true, force: true });
+    }
+  }
+}
 
 /**
  * Wrap esbuild so each shipped bundle carries the license text of its bundled npm dependencies.
@@ -11,7 +28,6 @@ export { pruneRuntimeOutputs } from "./runtime-bundles.mjs";
  * @returns {(options: import("esbuild").BuildOptions & { outfile: string }) => Promise<import("esbuild").BuildResult>} Builder that also writes OUTFILE.licenses.txt.
  */
 export const withBundleNotices = (build) => async (options) => {
-  const bundle = runtimeBundleFor(options);
   // VSIX packaging runs from the extension workspace. Keep embedded source paths and hashes identical to root builds.
   const base = options.absWorkingDir ?? path.resolve(import.meta.dirname, "..");
   const result = await build({ ...options, absWorkingDir: base, metafile: true });
@@ -95,6 +111,7 @@ export const withBundleNotices = (build) => async (options) => {
   const header =
     "Bundled npm dependency notices. License text is reproduced with normalized line endings.\n";
   fs.writeFileSync(`${options.outfile}.licenses.txt`, header + "\n" + sections.join("\n\n"));
-  writeRuntimeBundleReceipt(bundle, result.metafile, base);
+  emitted.add(path.resolve(options.outfile));
+  emitted.add(path.resolve(`${options.outfile}.licenses.txt`));
   return result;
 };

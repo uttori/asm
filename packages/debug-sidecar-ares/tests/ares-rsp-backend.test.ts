@@ -853,7 +853,7 @@ test("ares RSP backend rejects failed or malformed named-memory replies and repo
   await short.disconnect({ terminate: true });
 });
 
-test("native file capture binds local manifest identity and keeps event bytes off RSP", async (t) => {
+test("native file capture binds the ROM and executable hashes and keeps event bytes off RSP", async (t) => {
   const client = new FakeAresRspClient(
     fakeState(),
     targetXml,

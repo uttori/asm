@@ -37,14 +37,13 @@ export interface AresRspBackendOptions {
     /** Full-file start of PRG, including the iNES header and optional trainer; defaults to 16. */
     readonly nesPrgFileOffset?: number;
     /**
-     * Set only by the manifest-verified local process host. Binds file provenance
+     * Set only by the local process host. Binds file provenance
      * and prevents native paths from being sent to an arbitrary remote RSP server.
      */
     readonly nativeFileIdentity?: {
         readonly romSha256: string;
         readonly romFileSha256?: string;
         readonly executableSha256: string;
-        readonly producerRevision?: string;
     };
 }
 /** 65816 `DebugBackend` implemented over the maintained ares fork's private RSP channel. */

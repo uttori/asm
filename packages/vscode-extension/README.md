@@ -12,8 +12,9 @@ For native object/library/link commands and opt-in Build/Run/Debug manifests, se
 
 Use the latest stable VS Code release. The current extension API floor is 1.145.0;
 acceptance targets latest stable as it advances. The extension uses VS Code's bundled
-runtime. No separate Node.js installation is required. Live debugging needs a separately
-installed, manifest-matched emulator.
+runtime. No separate Node.js installation is required. Set `asm.ares.path` to your ares executable or
+macOS app, or use **Assembly: Select ares Executable**. **Run in Emulator** and **Run and Watch**
+launch it directly. Live debugging requires the debugger-enabled ares fork.
 
 Install **Uttori Assembly** (`uttori.uttori-asm-vscode`) from Extensions, or use **Extensions: Install from VSIX** with the release VSIX.
 
@@ -168,7 +169,7 @@ For supported SNES cartridge mappings, a source breakpoint covers every confirme
 
 Use `uttori-asm.config.json` for project plugins, target, architecture, and paths. VS Code's `asm.*` settings override project values. See Settings under **Uttori Assembly** for all defaults.
 
-Built-in assembly works in Restricted Mode. Workspace plugins execute code and require Workspace Trust. Analysis edits and live emulator launch require a trusted local filesystem workspace. Virtual workspaces are unsupported. Remote native-emulator workflows have not been validated. Replay is a snapshot viewer, not an emulator. Ares capabilities depend on its separately verified runtime.
+Built-in assembly works in Restricted Mode. Workspace plugins execute code and require Workspace Trust. Analysis edits and live emulator launch require a trusted local filesystem workspace. Virtual workspaces are unsupported. Remote native-emulator workflows have not been validated. Replay is a snapshot viewer, not an emulator. The selected ares build determines the available debug and capture features.
 
 For Git source builds, regeneration, imports and analysis queries, check **Output → Uttori Analysis**. It is available as soon as the extension activates and opens automatically when a source command fails. Standalone assembly builds and language-server diagnostics use **Uttori Assembly Language Server**; emulator operations use **Uttori Emulator**. Rebuild stale debug maps or regenerate stale source before retrying navigation/debugging.
 

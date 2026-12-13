@@ -211,6 +211,7 @@ const result = {
   },
   samples,
 };
-const output = process.argv[2] ?? "docs/package-contract-benchmarks-2026-10-17.json";
+const output = process.argv[2] ?? ".verification/package-contract-benchmarks.json";
+fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(output, JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result, null, 2));

@@ -110,7 +110,15 @@ The extension rejects stale maps whose binary identity does not match. Without a
 
 ## Live Debugging
 
-The extension ships the MIT ares protocol sidecar. Live debugging requires a trusted workspace and a separate debugger-enabled ares runtime. The extension verifies that the binary matches its debug map before the emulator starts.
+In a trusted workspace, run **Assembly: Select ares Executable** or set `asm.ares.path` in VS Code user settings. Use an executable path on Windows or Linux. On macOS you can select the application itself.
+
+```json
+{
+  "asm.ares.path": "/Applications/ares.app"
+}
+```
+
+**Run in Emulator**, **Run and Watch** and **Run Without Debugging** with the ares backend launch the game directly. **Debug in Emulator** and **F5** with the ares backend use the bundled sidecar and require a debugger-enabled ares build. The debugger checks the ROM against the debug map before starting.
 
 For an assembly project with a configured entry point, share this profile in `.vscode/launch.json`.
 
@@ -124,9 +132,9 @@ For an assembly project with a configured entry point, share this profile in `.v
 }
 ```
 
-**F5** uses the extension's bundled builder for the launch folder. It launches only the binary and debug map from that build. Omit `preLaunchTask`, `program` and `debugMap`. The first launch prompts for a local runtime if none is configured. Saves default to `.uttori-local/saves/` in the project. Use `sourceProject` for a Git source build or `sourceOriginal` to launch the original ROM.
+**F5** uses the extension's bundled builder for the launch folder. It launches only the binary and debug map from that build. Omit `preLaunchTask`, `program` and `debugMap`. The first launch prompts for the ares executable if none is configured. Saves default to `.uttori-local/saves/` in the project. Use `sourceProject` for a Git source build or `sourceOriginal` to launch the original ROM.
 
-For a prebuilt binary, supply the artifact and runtime paths explicitly.
+For a prebuilt binary, specify the artifact paths. The optional `emulator` field overrides `asm.ares.path` for that launch.
 
 ```json
 {
@@ -137,9 +145,7 @@ For a prebuilt binary, supply the artifact and runtime paths explicitly.
   "program": "${workspaceFolder}/build/rebuilt-content.sfc",
   "debugMap": "${workspaceFolder}/build/rebuilt-content.sfc.debug.json",
   "sourceRoot": "${workspaceFolder}",
-  "runtimeManifest": "${workspaceFolder}/.debug/ares-runtime-manifest.json",
-  "emulator": "${workspaceFolder}/.debug/ares/ares.app/Contents/MacOS/ares",
-  "runtimeDirectory": "${workspaceFolder}/.debug/ares"
+  "emulator": "/Applications/ares-debug.app"
 }
 ```
 
@@ -147,11 +153,15 @@ The extension starts the ares sidecar without a shell, passes a fresh 256-bit se
 
 Watches evaluate only bounded integer expressions against the selected stopped frame's registers. Native `$hex`, `%binary`, low/high/bank selectors, arithmetic, comparisons, logical operations, bitwise operations, shifts, and parentheses are supported. Expressions cannot call JavaScript, read files, access emulator memory, or mutate emulator state.
 
-The ares manifest selects `"frontend": "desktop"` for a graphical game window, audio, and controller input. `"headless"` (the default when omitted) remains available for automation. Both use the same debugger/trace bridge. A desktop runtime must contain the separately built and hashed application resources. A headless executable cannot become graphical by changing the manifest alone. Launch pauses at entry: **Continue (F5)** starts gameplay. Configure controls in **ares Settings → Input**. The desktop stays responsive while the CPU is paused, and runs while unfocused for capture dialogs.
+Desktop is the default. An executable named `ares-headless` uses the headless flags. For a renamed build, set `aresFrontend` to `desktop` or `headless`. Set `settingsDirectory` to reuse an existing `settings.bml` directory. It defaults to `~/.uttori-asm/ares`. The optional `saveDirectory` selects a separate location for SRAM and states.
+
+For controls shared by the original ROM and edited builds, open **Settings → Input** in ares and select **Super Famicom** in the system list. Close Settings to save the bindings. **This game** stores overrides under the game title, which can change when a modified ROM is identified by its filename. A game-specific binding takes precedence over the system binding for that button.
+
+Debug pauses at entry. Press **Continue (F5)** to start gameplay. Configure controls in **ares Settings → Input**.
 
 Set a source breakpoint by clicking the editor gutter or pressing **F9** on a generated assembly line, then use **Continue (F5)**. A label, comment, or directive breakpoint moves to the next mapped executable line and VS Code shows the resolved location. Breakpoints may also be added, removed, or changed while the emulator is running: the adapter performs a hidden pause/update/resume transaction because the native emulator protocols only mutate execute breakpoints at a stopped boundary. The next matching instruction produces a normal breakpoint stop, where stepping and inspection are available. Use **Debug in Emulator**, not **Run in Emulator**, when breakpoints are required.
 
-Run **Assembly: Configure Emulator Runtime** once per workspace and select the ares runtime manifest, emulator executable, and runtime directory. The absolute binding is kept in machine-local extension storage rather than project settings. **Run in Emulator** and **Debug in Emulator** build first and launch only the returned ROM/debug-map pair. If no picker binding exists, these commands reuse a single unambiguous live runtime explicitly configured in the folder's `launch.json`. Conflicting runtime configurations require the picker. Unresolved variables other than `${workspaceFolder}` are not guessed. Startup status, the chosen frontend, native stderr, and failures appear in **Output → Uttori Emulator**. Launch errors also produce a notification. Optional analysis annotations load asynchronously after debugger connection rather than delaying initialization. **Run and Watch** rebuilds on a debounced save and performs a deterministic full emulator restart only when a successful build changes the ROM or map. A compilation error leaves the current session running, and VS Code reapplies source breakpoints against the replacement map.
+Toolbar commands build first. They use a single unambiguous ares profile from the folder's `launch.json` or fall back to `asm.ares.path`. Relative paths resolve from the workspace folder. Toolbar commands expand `${workspaceFolder}`. Use F5 for other launch variables. **Run and Watch** restarts only its own process when a successful save changes the ROM. A failed build leaves the game running. Stopping Watch leaves the current game open.
 
 Generated configs contain `entryPoints: ["main.asm"]`. To open a parent folder instead of the generated directory, set `asm.configFile` to `disassembly/uttori-asm.config.json` and `asm.analysisProject` to `disassembly/analysis` in the parent's `.vscode/settings.json`. Paths read from the config resolve beside that config. Explicit `asm.*` path settings resolve from the workspace root. Run **Build Binary** before using a direct F5 launch after switching workspace roots so portable debug-map source paths match the launch's `sourceRoot`. At launch the debugger also checks the map's portable source paths against the configured root and adjacent artifact parents, choosing and logging the best on-disk match. This keeps source navigation valid for an initial generated map when the project is opened from its parent folder.
 
@@ -177,7 +187,7 @@ Replay scripts can model instruction, step-in, step-over, and step-out transitio
 - **Analyze Evidence** refreshes derived code using the selected branch's research.
 - **Relocate Object** and **Expand ROM Capacity** propose supported layout changes and repair known references.
 - **Assembly: Build Binary**, **Run in Emulator**, **Debug in Emulator**, and **Run and Watch** use the
-  selected source project's validated build and matching debug map.
+  selected source project's validated build. Debug also loads its matching debug map.
 - **Start Capture**, **Stop Capture**, and **Stop Capture and Import Evidence**
   control capture. Import and regeneration remain separate operations.
 - **Explain Analysis Evidence** opens read-only provenance and reverse references.
@@ -194,7 +204,7 @@ refresh source status before resuming an interrupted operation.
 
 ### Record an Execution Window
 
-1. Start a debug session with a manifest-matched ares runtime that supports instruction tracing.
+1. Start a debug session with an ares build that supports instruction tracing.
 2. While paused, choose **Start Capture** and a destination file.
 3. Continue until the behavior of interest has run, then pause.
 4. Choose **Stop Capture and Import Evidence** to finalize and import into the selected matching source project.

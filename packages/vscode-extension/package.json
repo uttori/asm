@@ -1,7 +1,7 @@
 {
   "name": "uttori-asm-vscode",
   "displayName": "Uttori Assembly",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Assembly editing, builds, ROM analysis, and debugging for SNES and 65xx.",
   "categories": [
@@ -93,7 +93,7 @@
       },
       {
         "command": "asm.configureEmulatorRuntime",
-        "title": "Configure Emulator Runtime",
+        "title": "Select ares Executable",
         "category": "Assembly",
         "enablement": "isWorkspaceTrusted"
       },
@@ -661,23 +661,24 @@
                   "ares"
                 ],
                 "default": "replay",
-                "description": "Debug backend. Live backends require a trusted workspace and separately managed emulator runtime."
-              },
-              "runtimeManifest": {
-                "type": "string",
-                "description": "Versioned emulator runtime manifest required by live backends."
+                "description": "Debug backend. Live debugging requires a trusted workspace and a debugger-enabled ares build."
               },
               "emulator": {
                 "type": "string",
-                "description": "Separately installed emulator executable required by live backends."
+                "description": "Override asm.ares.path for this launch with an executable or macOS .app path."
               },
-              "runtimeDirectory": {
+              "aresFrontend": {
                 "type": "string",
-                "description": "Portable emulator runtime root required by live backends."
+                "enum": ["desktop", "headless"],
+                "description": "Override frontend detection for renamed ares executables."
+              },
+              "settingsDirectory": {
+                "type": "string",
+                "description": "Optional directory for settings.bml. Defaults to ~/.uttori-asm/ares."
               },
               "saveDirectory": {
                 "type": "string",
-                "description": "Persistent ares SRAM and save-state directory. Set outside the runtime directory to keep saves across emulator updates; existing saves must be migrated explicitly."
+                "description": "Persistent ares SRAM and save-state directory. Existing saves are never moved automatically."
               },
               "sidecar": {
                 "type": "string",
@@ -695,7 +696,7 @@
               "buildBeforeLaunch": {
                 "type": "boolean",
                 "default": false,
-                "description": "Build the workspace's configured assembly entry with the extension and launch the resulting binary and debug map. For ares, select a local runtime on first launch."
+                "description": "Build the workspace's configured assembly entry with the extension and launch the resulting binary and debug map. Choose the ares executable on first launch."
               },
               "sourceOriginal": {
                 "type": "boolean",
@@ -892,6 +893,12 @@
           },
           "default": [],
           "description": "Plugin module specifiers appended to plugins from uttori-asm.config.json. Workspace Trust is required."
+        },
+        "asm.ares.path": {
+          "scope": "machine-overridable",
+          "type": "string",
+          "default": "",
+          "description": "Path to the ares executable or macOS .app. Run launches it directly. Debug requires a build with Uttori debugger support."
         },
         "asm.target": {
           "scope": "resource",
@@ -1215,6 +1222,7 @@
       "supported": "limited",
       "description": "Built-in assembly support remains available, but workspace plugin modules and uttori-asm.config.json are disabled until the workspace is trusted.",
       "restrictedConfigurations": [
+        "asm.ares.path",
         "asm.configFile",
         "asm.plugins"
       ]

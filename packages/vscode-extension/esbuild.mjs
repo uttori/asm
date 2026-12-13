@@ -1,10 +1,10 @@
-import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build as esbuild } from "esbuild";
 
-import { withBundleNotices } from "../../scripts/bundle-notices.mjs";
+import { pruneRuntimeOutputs, withBundleNotices } from "../../scripts/bundle-notices.mjs";
 
 const build = withBundleNotices(esbuild);
 
@@ -12,11 +12,6 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // VS Code 1.128 embeds Node 24. Standalone tools target Node 26. Every executable shipped
 // inside the VSIX is built separately for the editor's runtime, including forked workers.
 const editorRuntime = "node24";
-// These directories contain only build outputs. Clearing them prevents removed worker entry points
-// from surviving a rebuild and being shipped accidentally by the VSIX packager.
-for (const directory of ["out", "server", "sidecars", "tests-host/out"]) {
-  rmSync(path.join(here, directory), { recursive: true, force: true });
-}
 // Data Tools' optional debug branches use top-level await. Production workers keep logging
 // disabled, which lets their portable conversion code bundle into the required CJS hosts.
 const dataToolsDebugDisabled = {
@@ -205,4 +200,9 @@ for (const name of ["index-worker", "build-worker"]) {
     },
     logLevel: "info",
   });
+}
+
+// Only prune after all entry points have built so a failed build keeps its previous workers.
+for (const directory of ["out", "server", "sidecars", "tests-host/out"]) {
+  pruneRuntimeOutputs(path.join(here, directory));
 }

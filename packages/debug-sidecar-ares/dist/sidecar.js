@@ -2,17 +2,18 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { DEBUG_SIDECAR_SESSION_ENV, DebugSidecarServer, assertDebugSidecarSessionToken, } from "#debug-adapter";
-import { AresProcessHost, parseAresRuntimeManifest } from "./ares-process-host.js";
+import { AresProcessHost } from "./ares-process-host.js";
 import { ARES_RSP_BACKEND_ID, AresRspDebugBackend } from "./ares-rsp-backend.js";
+import { aresExecutable, aresFileSha256, aresFrontend } from "./launch.js";
 const usage = `Usage: uttori-asm-debug-sidecar-ares [options]
 
 Required:
-  --manifest path       Versioned ares runtime manifest JSON
-  --ares path           Separately installed ares executable (manifest selects frontend)
-  --rom path            SNES ROM matching the selected build or manifest SHA-256
-  --runtime-dir path    Portable root containing bin, resources, settings, and saves
+  --ares path           Path to ares or a macOS app bundle
+  --rom path            Cartridge file
 
 Optional:
+  --frontend name       desktop or headless (default inferred from executable)
+  --settings-dir path   Writable settings directory (default ~/.uttori-asm/ares)
   --save-dir path       Persistent SRAM/state root, independent of runtime updates
   --rom-sha256 hash     Expected ROM SHA-256 from a verified build (64 hex digits)
   --rom-content-sha256 hash  Verified payload hash for a SNES original with a copier header
@@ -21,12 +22,12 @@ Optional:
   --help                Show this help
 `;
 const optionNames = new Set([
-    "--manifest",
+    "--frontend",
     "--ares",
     "--rom",
     "--rom-sha256",
     "--rom-content-sha256",
-    "--runtime-dir",
+    "--settings-dir",
     "--save-dir",
     "--system",
 ]);
@@ -68,6 +69,7 @@ export const parseAresSidecarArguments = (arguments_) => {
         }
         return path.resolve(value);
     };
+    const executable = aresExecutable(required("--ares"));
     const system = values.get("--system");
     const romSha256 = values.get("--rom-sha256");
     if (romSha256 !== undefined && !/^[\da-f]{64}$/i.test(romSha256)) {
@@ -80,10 +82,10 @@ export const parseAresSidecarArguments = (arguments_) => {
     return {
         ...(romSha256 ? { romSha256: romSha256.toLowerCase() } : {}),
         ...(romContentSha256 ? { romContentSha256: romContentSha256.toLowerCase() } : {}),
-        manifest: required("--manifest"),
-        executable: required("--ares"),
+        executable,
+        frontend: aresFrontend(executable, values.get("--frontend")),
         rom: required("--rom"),
-        runtimeDirectory: required("--runtime-dir"),
+        ...(values.has("--settings-dir") ? { settingsDirectory: required("--settings-dir") } : {}),
         ...(values.has("--save-dir") ? { saveDirectory: required("--save-dir") } : {}),
         ...(system ? { system } : {}),
         fastBoot,
@@ -110,24 +112,21 @@ export const runAresSidecar = async (arguments_, environment = process.env) => {
     const options = parseAresSidecarArguments(arguments_);
     const session = environment[DEBUG_SIDECAR_SESSION_ENV];
     assertDebugSidecarSessionToken(session);
-    const runtimeManifest = parseAresRuntimeManifest(JSON.parse(await readFile(options.manifest, "utf8")));
-    // A modification selects a new ROM identity for this session only. Executable and
-    // resource pins still come from the installed runtime; its saved manifest is unchanged.
-    const manifest = {
-        ...runtimeManifest,
-        romSha256: options.romSha256 ?? runtimeManifest.romSha256,
-    };
+    // Identify the binary actually selected for this session. Rebuilds require no registration.
+    const executableSha256 = await aresFileSha256(options.executable);
+    const romSha256 = options.romSha256 ?? (await aresFileSha256(options.rom));
     const host = new AresProcessHost({
         executable: options.executable,
+        frontend: options.frontend,
         rom: options.rom,
-        runtimeDirectory: options.runtimeDirectory,
+        romSha256,
+        settingsDirectory: options.settingsDirectory,
         saveDirectory: options.saveDirectory,
-        manifest,
         system: options.system,
         fastBoot: options.fastBoot,
     });
     // Only Famicom has an external iNES prefix. Keep ordinary sidecar startup lazy until connect.
-    let contentSha256 = manifest.romSha256;
+    let contentSha256 = romSha256;
     let nesPrgFileOffset;
     if (/^(famicom|nes|fc)$/i.test(options.system ?? "")) {
         const romBytes = await readFile(options.rom);
@@ -150,9 +149,8 @@ export const runAresSidecar = async (arguments_, environment = process.env) => {
         createClient: (connect) => host.createClient(connect),
         nativeFileIdentity: {
             romSha256: contentSha256,
-            romFileSha256: manifest.romSha256,
-            executableSha256: manifest.executableSha256,
-            producerRevision: `${manifest.forkRevision}:${manifest.patchSha256}:${manifest.executableSha256}`,
+            romFileSha256: romSha256,
+            executableSha256,
         },
         terminate: () => host.terminate(),
     });

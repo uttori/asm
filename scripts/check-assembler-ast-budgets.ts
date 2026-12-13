@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 
-/** Budget reports are repository data, but malformed/missing measurements must fail closed. */
+/** Reject malformed measurements before comparing them with a reference run. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -25,21 +26,22 @@ function array(value: unknown): readonly unknown[] {
   return value;
 }
 
-// This checker never writes budgets. Source/harness identity and byte parity precede timing gates.
-const budget = object(
-  JSON.parse(fs.readFileSync("docs/benchmarks/assembler-ast-b1/budgets.json", "utf8")),
+// Keep the baseline separate from the run being measured. The checker never writes it.
+const args = process.argv.slice(2);
+const mode = args[0]?.startsWith("--") ? args.shift() : undefined;
+const [input, directory] = args;
+assert.ok(
+  input && directory && args.length === 2,
+  "Usage: check-assembler-ast-budgets.ts [--production|--editor|--installed-plugin] <report.json> <baseline-directory>",
 );
-const mode = process.argv[2];
-let input = mode;
-if (mode.startsWith("--")) {
-  input = process.argv[3];
+function readBaseline(file: string) {
+  return object(JSON.parse(fs.readFileSync(path.join(directory, file), "utf8")));
 }
+const budget = readBaseline("budgets.json");
 const report = object(JSON.parse(fs.readFileSync(input, "utf8")));
 assert.equal(report.node ?? object(report.environment).node, budget.node, "Node version changed");
 if (mode === "--production") {
-  const baseline = object(
-    JSON.parse(fs.readFileSync("docs/benchmarks/assembler-ast-b1/production.json", "utf8")),
-  );
+  const baseline = readBaseline("production.json");
   assert.deepEqual(
     array(report.benchmarks)
       .map((entry) => string(object(entry).id))
@@ -60,9 +62,7 @@ if (mode === "--production") {
     );
   }
 } else if (mode === "--editor") {
-  const baseline = object(
-    JSON.parse(fs.readFileSync("docs/benchmarks/assembler-ast-b1/editor.json", "utf8")),
-  );
+  const baseline = readBaseline("editor.json");
   assert.equal(report.sourceSha256, baseline.sourceSha256, "editor input drift");
   assert.deepEqual(report.workload, baseline.workload, "editor configuration drift");
   assert.equal(
@@ -76,9 +76,7 @@ if (mode === "--production") {
     }
   }
 } else if (mode === "--installed-plugin") {
-  const baseline = object(
-    JSON.parse(fs.readFileSync("docs/benchmarks/assembler-ast-b1/installed-plugin.json", "utf8")),
-  );
+  const baseline = readBaseline("installed-plugin.json");
   assert.equal(report.sourceSha256, baseline.sourceSha256, "installed plugin input drift");
   assert.equal(report.directives, baseline.directives);
   assert.equal(report.stages, baseline.stages);
@@ -97,7 +95,7 @@ if (mode === "--production") {
     "installed plugin syntax gate",
   );
 } else {
-  assert.ok(!mode.startsWith("--"), "Unknown budget report kind");
+  assert.equal(mode, undefined, "Unknown budget report kind");
   assert.equal(report.harnessSha256, budget.harnessSha256, "benchmark harness changed");
   assert.equal(report.node, budget.node, "Node version changed");
   assert.ok(number(report.peakRssBytes) <= number(budget.peakRssBytes), "process RSS exceeds gate");

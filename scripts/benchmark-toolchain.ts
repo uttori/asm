@@ -60,7 +60,7 @@ fs.writeFileSync(
       warm: { medianMs: times[2], p95Ms: times[4] },
       peakProcessRssBytes: process.resourceUsage().maxRSS * 1024,
       decision:
-        "No cross-operation cache: each guard must still detect dirty executable bytes. A bundle receipt is a freshness check, not permission to trust unchanged metadata.",
+        "No cross-operation cache: each guard must still detect dirty executable bytes.",
     },
     null,
     2,

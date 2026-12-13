@@ -126,15 +126,22 @@ try {
         : {}),
     });
   }
-  const file = path.join(root, "docs/package-api-inventory.json");
+  const file = path.join(root, ".verification", "package-api-inventory.json");
   const text = JSON.stringify({ version: 1, entries: inventory }, null, 2) + "\n";
   if (process.argv.includes("--check")) {
+    // Never create a baseline from the snapshot being checked.
+    if (!fs.existsSync(file)) {
+      throw new Error(
+        "Capture the starting API with npm run api:inventory before checking changes.",
+      );
+    }
     if (fs.readFileSync(file, "utf8") !== text) {
       throw new Error(
         "API inventory changed; review exports and regenerate with npm run api:inventory.",
       );
     }
   } else {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
   }
   console.log(

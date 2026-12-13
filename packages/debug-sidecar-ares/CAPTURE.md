@@ -1,6 +1,6 @@
 # ares capture modes and recovery
 
-Capture requires a manifest-matched downstream ares runtime and matching sidecar/editor builds.
+Capture requires an ares build that supports the requested capture mode and a compatible sidecar and editor.
 Select it through the [runtime setup](RUNTIME.md). Capabilities are negotiated before recording.
 Unsupported scopes or sinks fail instead of silently dropping requested evidence. Native candidates
 are separate from stock ares. These features are not stock ares APIs.
@@ -162,7 +162,7 @@ directly, avoiding event transport through RSP/DAP:
 }
 ```
 
-The verified local process host binds the destination and capture identity to the launch manifest.
+The sidecar binds the capture to the selected ROM and the SHA-256 digest of the ares executable.
 Native paths are not sent to arbitrary remote servers. The sink supports instruction, bus,
 transfer, and PPU scopes without changing their evidence. It preserves existing destinations,
 partial files, and symlinks. Stop drains and syncs the writer before no-clobber publication.

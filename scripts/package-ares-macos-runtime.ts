@@ -2,8 +2,6 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { parseAresRuntimeManifest } from "../packages/debug-sidecar-ares/src/ares-process-host.js";
-
 interface Options {
   readonly runtime: string;
   readonly output: string;
@@ -17,17 +15,14 @@ interface ArchiveEntry {
 
 const workspace = process.cwd();
 const defaults: Options = {
-  runtime: path.join(workspace, "Local Only/ares-current-live-runtime"),
-  output: path.join(
-    workspace,
-    "Local Only/ares-current-live-runtime/uttori-ares-runtime-darwin-arm64.tar",
-  ),
+  runtime: path.join(workspace, "fixtures/external/ares/build"),
+  output: path.join(workspace, "fixtures/external/ares/build/uttori-ares-runtime-darwin-arm64.tar"),
 };
 
 const usage = `Usage: npm run fixture:ares:package -- [options]
 
 Options:
-  --runtime <path>      Portable runtime root containing the verified manifest
+  --runtime <path>      Build directory containing headless ares, patch and notices
   --output <path>       Deterministic uncompressed tar archive to create
   --help                Show this help
 `;
@@ -126,53 +121,24 @@ if (!statSync(options.runtime).isDirectory()) {
   throw new Error(`Ares runtime root is not a directory: ${options.runtime}`);
 }
 const runtime = realpathSync(options.runtime);
-const manifestPath = path.join(runtime, "ares-runtime-manifest.json");
-const manifestBytes = readFileSync(manifestPath);
-const manifest = parseAresRuntimeManifest(JSON.parse(manifestBytes.toString("utf8")));
-if (manifest.platform !== "darwin" || manifest.architecture !== "arm64") {
-  throw new Error(
-    `This packager requires a darwin/arm64 manifest, got ${manifest.platform}/${manifest.architecture}.`,
-  );
-}
-
-const relativeFiles = [
-  "ares-runtime-manifest.json",
-  "bin/ares-headless",
-  "patches/0001-Add-bounded-SNES-debugger-hooks-to-headless-runtime.patch",
-  "patches/headless-series.patch",
-  ...manifest.resources.map(({ path: resourcePath }) => resourcePath),
+// Include only the headless binary, its integration patch and the corresponding notices.
+// Build directories can also contain games, state and unrelated developer tools.
+const prefix = "uttori-ares-runtime-darwin-arm64";
+const files = [
+  "headless/ares-headless",
+  "patches/integration.patch",
+  "LICENSES/ares-LICENSE.txt",
+  "LICENSES/FFmpeg-LGPL-2.1.txt",
+  "LICENSES/libchdr-LICENSE.txt",
+  "LICENSES/lzma-sdk-LICENSE.txt",
+  "LICENSES/miniz-3.1.1-LICENSE.txt",
+  "LICENSES/sljit-LICENSE.txt",
+  "LICENSES/TZXFile-LICENSE.txt",
+  "LICENSES/zstd-1.5.7-LICENSE.txt",
 ];
-const uniqueFiles = [...new Set(relativeFiles)].toSorted();
-if (uniqueFiles.length !== relativeFiles.length) {
-  throw new Error("Runtime archive allowlist contains duplicate paths.");
-}
-if (
-  !manifest.resources.some(({ path: resourcePath }) => resourcePath === "LICENSES/ares-LICENSE.txt")
-) {
-  throw new Error("Runtime manifest does not contain the aggregate ares license.");
-}
-if (
-  manifest.resources.filter(({ path: resourcePath }) => resourcePath.startsWith("LICENSES/"))
-    .length < 7
-) {
-  throw new Error("Runtime manifest does not contain the complete macOS notice set.");
-}
-
-const hashExpectations = new Map<string, string>([
-  ["bin/ares-headless", manifest.executableSha256],
-  ["patches/0001-Add-bounded-SNES-debugger-hooks-to-headless-runtime.patch", manifest.patchSha256],
-  ["patches/headless-series.patch", manifest.headlessPatchSha256],
-  ...manifest.resources.map(
-    ({ path: resourcePath, sha256: digest }) => [resourcePath, digest] as const,
-  ),
-]);
-const prefix = `uttori-ares-runtime-${manifest.platform}-${manifest.architecture}`;
-const entries = uniqueFiles.map((relativePath): ArchiveEntry => {
-  if (path.isAbsolute(relativePath) || relativePath.split("/").includes("..")) {
-    throw new Error(`Unsafe archive path: ${relativePath}`);
-  }
+const entries = files.map((relativePath): ArchiveEntry => {
   const file = path.resolve(runtime, relativePath);
-  if (!file.startsWith(`${runtime}${path.sep}`)) {
+  if (!realpathSync(file).startsWith(`${runtime}${path.sep}`)) {
     throw new Error(`Archive path escapes runtime root: ${relativePath}`);
   }
   const metadata = lstatSync(file);
@@ -180,14 +146,20 @@ const entries = uniqueFiles.map((relativePath): ArchiveEntry => {
     throw new Error(`Archive input must be a regular non-symlink file: ${relativePath}`);
   }
   const bytes = readFileSync(file);
-  const expectedHash = hashExpectations.get(relativePath);
-  if (expectedHash && sha256(bytes) !== expectedHash) {
-    throw new Error(`Archive input hash mismatch: ${relativePath}`);
+  const executable = relativePath === "headless/ares-headless";
+  // Require a little-endian 64-bit Mach-O with CPU_TYPE_ARM64 before labeling the archive.
+  if (
+    executable &&
+    (bytes.length < 8 ||
+      bytes.readUInt32LE(0) !== 0xfeedfacf ||
+      bytes.readUInt32LE(4) !== 0x0100000c)
+  ) {
+    throw new Error("Expected a macOS arm64 ares-headless binary.");
   }
   return {
     path: `${prefix}/${relativePath}`,
     bytes,
-    mode: relativePath === "bin/ares-headless" ? 0o755 : 0o644,
+    mode: executable ? 0o755 : 0o644,
   };
 });
 

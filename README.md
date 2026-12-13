@@ -7,7 +7,7 @@ Build binaries, inspect evidence, regenerate source, and verify byte-identical R
 
 - Node.js 26 or newer for the CLI, standalone tools, and development.
 - VS Code 1.145.0 or newer for the extension. It uses the editor's embedded runtime.
-- Live debugging requires a separately installed, manifest-matched ares runtime.
+- Run uses your installed ares. Live debugging requires a debugger-enabled ares build.
 
 Support starts at the versions currently declared in the package manifests and moves forward.
 Earlier Node/editor releases and earlier development project formats are outside the support baseline.

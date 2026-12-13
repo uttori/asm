@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { ChildProcess } from "node:child_process";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import * as vscode from "vscode";
 
 import { pngImporter, type IndexedImage } from "#assets/image";
+import { aresExecutable } from "#debug-sidecar-ares/launch";
 import { sourceContentHash, sourceGit } from "#disassembler/source-project";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -42,11 +45,11 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
   const root = folder.uri.fsPath;
   assert.equal((await sourceGit(root, ["status", "--porcelain"])).stdout.length, 0);
   const application = path.resolve(root, "../..");
-  const pinned = path.join(application, "fixtures/external/ares/runtime");
-  const runtime = await fs.mkdtemp(path.join(root, ".verification/editor-runtime-"));
-  for (const resource of ["ares.app", "LICENSES", "patches"]) {
-    await fs.symlink(path.join(pinned, resource), path.join(runtime, resource));
-  }
+  const executable = aresExecutable(
+    process.env.UTTORI_ARES_LIVE_EXECUTABLE ??
+      path.join(application, "fixtures/external/ares/build/desktop-ui/ares.app"),
+  );
+  const runtime = await fs.mkdtemp(path.join(root, ".verification/editor-settings-"));
   await fs.mkdir(path.join(runtime, "systems"));
   await fs.mkdir(path.join(runtime, "saves"));
   await fs.writeFile(
@@ -118,24 +121,57 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
       await until(() => ended.has(session.id), "native session termination");
     }
   }
-  /** Native commands must launch the exact newly built ROM/map pair through the selected project. */
-  async function launch(command: string, noDebug: boolean): Promise<vscode.DebugSession> {
+  // The extension and this test share a host. Observe only its own direct launches,
+  // excluding the debugger's child processes and any unrelated emulator on the machine.
+  const runs: ChildProcess[] = [];
+  function observeProcess(message: unknown): void {
+    if (!isRecord(message) || !(message.process instanceof ChildProcess)) {
+      return;
+    }
+    const child = message.process;
+    child.once("spawn", () => {
+      if (
+        child.spawnfile === executable &&
+        child.spawnargs.at(-1)?.startsWith(path.join(root, ".uttori-local"))
+      ) {
+        runs.push(child);
+      }
+    });
+  }
+  subscribe("child_process", observeProcess);
+  async function checkRun(count: number, phase: string): Promise<void> {
+    await until(() => runs.length >= count, phase);
+    const child = runs.at(-1)!;
+    assert.equal(child.exitCode, null);
+    assert.equal(child.signalCode, null);
+    assert.equal(
+      child.spawnargs.some((arg) => /DebugServerEnabled=true|--wait-on-gdb/.test(arg)),
+      false,
+    );
+    assert.equal(sessions.length, 1, "Only Debug should start a debug session.");
+    assert.equal(
+      sourceContentHash(await fs.readFile(child.spawnargs.at(-1)!)),
+      (await builds()).at(-1)!.outputSha256,
+    );
+    const previous = runs.at(-2);
+    if (previous) {
+      assert.ok(previous.exitCode !== null || previous.signalCode !== null);
+    }
+  }
+  async function launch(command: string): Promise<vscode.DebugSession> {
     console.log(`Source launch: ${command}`);
     const count = sessions.length;
     await vscode.commands.executeCommand(command);
     await until(() => sessions.length > count, `${command} session`);
     const session = sessions.at(-1)!;
-    assert.equal(Boolean(session.configuration.noDebug), noDebug);
+    assert.equal(Boolean(session.configuration.noDebug), false);
     assert.ok(session.configuration.program.startsWith(path.join(root, ".uttori-local")));
     assert.equal(
       sourceContentHash(await fs.readFile(session.configuration.program)),
       session.configuration.outputSha256,
     );
     await until(
-      () =>
-        (events.get(session.id) ?? []).some(
-          (message) => message.event === (noDebug ? "continued" : "stopped"),
-        ),
+      () => (events.get(session.id) ?? []).some((message) => message.event === "stopped"),
       `${command} native execution`,
     );
     assert.equal(
@@ -147,14 +183,23 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     return session;
   }
   try {
-    await vscode.commands.executeCommand("uttori.tests.runtime", folder.uri.toString(), {
-      backend: "ares",
-      runtimeManifest: path.join(pinned, "ares-runtime-manifest.json"),
-      emulator: path.join(runtime, "ares.app/Contents/MacOS/ares"),
-      runtimeDirectory: runtime,
-      aresSystem: "Super Famicom",
-      fastBoot: true,
-    });
+    // This launch lives in the disposable test profile. Keep settings and saves isolated.
+    await vscode.workspace.getConfiguration("launch").update(
+      "configurations",
+      [
+        {
+          name: "Source game",
+          type: "uttori-asm",
+          request: "launch",
+          backend: "ares",
+          emulator: executable,
+          settingsDirectory: runtime,
+          saveDirectory: path.join(runtime, "saves"),
+          fastBoot: true,
+        },
+      ],
+      true,
+    );
     await vscode.commands.executeCommand("asm.source.select", folder.uri);
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const task = (await vscode.tasks.fetchTasks({ type: "uttori-source" })).find(
@@ -183,7 +228,7 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
       "6abc48cc519de82d50edc730ba9ad32bdadc1e26e62f7420c3b75ea7eb033622",
     );
     checks.push("native task and Build command use selected source with no open editor");
-    const debug = await launch("asm.debugEmulator", false);
+    const debug = await launch("asm.debugEmulator");
     const threads: unknown = await debug.customRequest("threads");
     if (!isRecord(threads) || !Array.isArray(threads.threads)) {
       assert.fail("threads response must list threads.");
@@ -220,14 +265,16 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     );
     await stop(debug);
     checks.push("Debug launches the exact ROM/map pair and steps the native CPU");
-    const running = await launch("asm.runEmulator", true);
-    await stop(running);
+    await vscode.commands.executeCommand("asm.runEmulator");
+    await checkRun(1, "Run");
+    runs[0].kill();
+    await until(() => runs[0].exitCode !== null || runs[0].signalCode !== null, "Run termination");
     checks.push("Run executes the selected build without debugger mode");
     // Watch must also work without any active text editor or configured asm.entryPoints.
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     watch = true;
-    await launch("asm.runAndWatch", false);
-    const initialSessions = sessions.length;
+    await vscode.commands.executeCommand("asm.runAndWatch");
+    await checkRun(2, "Run and Watch");
     const initialBuilds = (await builds()).length;
     await fs.writeFile(palette.fsPath, savedPalette);
     await until(
@@ -235,7 +282,7 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
       "unchanged external asset save",
     );
     await new Promise((resolve) => setTimeout(resolve, 750));
-    assert.equal(sessions.length, initialSessions, "Identical ROM/map must not restart the game.");
+    assert.equal(runs.length, 2, "Identical ROM must not restart the game.");
     const first = paletteView(savedPalette)[0];
     const word = (parseInt(first.words[0], 16) ^ 1).toString(16).padStart(4, "0").toUpperCase();
     const edit = paletteWordEdit(savedPalette, first.id, first.firstIndex, word);
@@ -251,10 +298,9 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     );
     assert.equal(await vscode.workspace.applyEdit(patch), true);
     assert.equal(await document.save(), true);
-    await until(() => sessions.length > initialSessions, "palette save rebuild and launch");
-    assert.notEqual(sessions.at(-1)!.configuration.outputSha256, built.outputSha256);
+    await checkRun(3, "palette save rebuild and launch");
+    assert.notEqual((await builds()).at(-1)!.outputSha256, built.outputSha256);
     checks.push("Watch rebuilds palette JSON saves and skips identical output reloads");
-    const paletteSessions = sessions.length;
     const imported = pngImporter.import({ bytes: savedPng, mediaType: "image/png" });
     if (!isIndexedImage(imported.value)) {
       assert.fail("PNG import did not produce an indexed image.");
@@ -263,7 +309,7 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     const region = (await readPngGuidance(png.fsPath, original))!.regions[0];
     const pixel = region.y * original.width + region.x;
     const firstSlot = region.paletteStart + 1;
-    const paletteHash = sessions.at(-1)!.configuration.outputSha256;
+    const paletteHash = (await builds()).at(-1)!.outputSha256;
     await vscode.commands.executeCommand("vscode.openWith", png, "uttori.indexedPng", {
       preview: false,
     });
@@ -278,9 +324,9 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     );
     assert.equal(draft.dirty, true);
     await vscode.commands.executeCommand("workbench.action.files.save");
-    await until(() => sessions.length > paletteSessions, "native PNG save rebuild and launch");
+    await checkRun(4, "native PNG save rebuild and launch");
     assert.notEqual(
-      sessions.at(-1)!.configuration.outputSha256,
+      (await builds()).at(-1)!.outputSha256,
       paletteHash,
       "An encoded source pixel must change the ROM, not just its build-map identity.",
     );
@@ -300,13 +346,13 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
       }),
     );
     const beforeSwitchBuilds = (await builds()).length;
-    const beforeSwitchSessions = sessions.length;
+    const beforeSwitchRuns = runs.length;
     await vscode.commands.executeCommand("asm.source.select", vscode.Uri.file(otherRoot));
     watch = false;
     await fs.writeFile(palette.fsPath, savedPalette);
     await new Promise((resolve) => setTimeout(resolve, 2000));
     assert.equal((await builds()).length, beforeSwitchBuilds);
-    assert.equal(sessions.length, beforeSwitchSessions);
+    assert.equal(runs.length, beforeSwitchRuns);
     checks.push(
       "Selecting another Git project cancels Watch; old-project saves neither build nor relaunch",
     );
@@ -323,6 +369,12 @@ export async function runSourceLaunchSmoke(folder: vscode.WorkspaceFolder): Prom
     report.events = [...events];
     throw error;
   } finally {
+    unsubscribe("child_process", observeProcess);
+    for (const child of runs) {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill();
+      }
+    }
     await fs.writeFile(
       path.join(root, `.verification/source-launch-${vscode.version}.json`),
       JSON.stringify(report, null, 2) + "\n",

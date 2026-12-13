@@ -15,16 +15,12 @@ export {
   AresRspDebugBackend,
 } from "./ares-rsp-backend.js";
 export {
-  ARES_RUNTIME_MANIFEST_VERSION,
-  type AresRuntimeResource,
-  type AresRuntimeManifest,
   type AresProcessLaunch,
   type AresProcessExit,
   type AresProcessHandle,
   type AresProcessRuntime,
   type AresProcessHostOptions,
   nodeAresProcessRuntime,
-  parseAresRuntimeManifest,
   AresProcessHost,
 } from "./ares-process-host.js";
 export {

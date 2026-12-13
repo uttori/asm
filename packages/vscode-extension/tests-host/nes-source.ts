@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 
 import { recoverCaptureFile, validateCaptureResult } from "#capture";
 import { NativeCaptureFileRecorder } from "#debug-adapter";
+import { aresExecutable, aresFileSha256 } from "#debug-sidecar-ares/launch";
 import { sourceContentHash } from "#disassembler/source-project";
 import type { NesSourceBuild } from "#plugin-65xx/disassembler";
 
@@ -27,13 +28,14 @@ export async function runNesSourceSmoke(folder: vscode.WorkspaceFolder): Promise
       entry.type === "uttori-asm" && entry.aresSystem === "Famicom" && entry.sourceProject,
   );
   assert.ok(configuration, "NES smoke requires a Famicom source launch.");
-  const manifest = JSON.parse(
-    await fs.readFile(configuration.runtimeManifest.replace("${workspaceFolder}", root), "utf8"),
+  const selected =
+    configuration.emulator ??
+    vscode.workspace.getConfiguration("asm", folder.uri).get<string>("ares.path");
+  assert.ok(typeof selected === "string" && selected.length);
+  const executable = aresExecutable(
+    path.resolve(root, selected.replace("${workspaceFolder}", root)),
   );
-  const producer = {
-    id: "ares",
-    revision: `${manifest.forkRevision}:${manifest.patchSha256}:${manifest.executableSha256}`,
-  };
+  const producer = { id: "ares", revision: await aresFileSha256(executable) };
   const events: { event?: string; command?: string; success?: boolean; message?: string }[] = [];
   const tracking = vscode.debug.registerDebugAdapterTrackerFactory("uttori-asm", {
     createDebugAdapterTracker: () => ({ onDidSendMessage: (message) => events.push(message) }),
@@ -51,7 +53,10 @@ export async function runNesSourceSmoke(folder: vscode.WorkspaceFolder): Promise
       folder.uri,
     );
     assert.ok(build);
-    assert.equal(build.verification.outputSha256, manifest.romSha256);
+    assert.equal(
+      build.verification.outputSha256,
+      sourceContentHash(await fs.readFile(build.outputFile)),
+    );
     assert.equal(await vscode.debug.startDebugging(folder, configuration.name), true);
     await until(
       () => !!session && events.some((event) => event.event === "stopped"),
@@ -199,7 +204,7 @@ export async function runNesSourceSmoke(folder: vscode.WorkspaceFolder): Promise
       folder.uri,
     );
     assert.ok(rebuilt);
-    assert.equal(rebuilt.verification.outputSha256, manifest.romSha256);
+    assert.equal(rebuilt.verification.outputSha256, build.verification.outputSha256);
     const report = {
       editor: vscode.version,
       node: process.versions.node,

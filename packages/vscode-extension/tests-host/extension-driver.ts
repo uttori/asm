@@ -1,8 +1,7 @@
-import { commands, type ExtensionContext } from "vscode";
+import { commands, workspace, type ExtensionContext } from "vscode";
 
 import type { PngDocument } from "../src/assets/png-document.js";
 import { PngEditor } from "../src/assets/png-editor.js";
-import type { EmulatorRuntimeBinding } from "../src/debug/session.js";
 import { activate as activateExtension } from "../src/extension.js";
 import { SourceController } from "../src/source/controller.js";
 import {
@@ -157,10 +156,8 @@ export function activate(context: ExtensionContext): void {
     commands.registerCommand("uttori.tests.buildMutation", (file: string, append = "") => {
       buildMutation = { path: file, append };
     }),
-    commands.registerCommand(
-      "uttori.tests.runtime",
-      (folder: string, binding: EmulatorRuntimeBinding) =>
-        context.globalState.update("uttoriAsm.emulatorRuntimeBindings.v1", { [folder]: binding }),
+    commands.registerCommand("uttori.tests.runtime", (executable: string) =>
+      workspace.getConfiguration("asm").update("ares.path", executable, true),
     ),
     commands.registerCommand(
       "uttori.tests.png",

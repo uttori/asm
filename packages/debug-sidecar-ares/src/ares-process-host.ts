@@ -1,57 +1,20 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 
 import { DEBUG_SIDECAR_SESSION_ENV, type DebugBackendConnectOptions } from "#debug-adapter";
 
 import { GdbRspClient, type GdbRspTransport } from "./gdb-rsp-client.js";
+import {
+  aresExecutable,
+  aresFrontend,
+  aresSettingsDirectory,
+  aresFileSha256,
+  requestAresQuit,
+  type AresFrontend,
+} from "./launch.js";
 import { NodeTcpGdbRspTransport } from "./node-tcp-gdb-rsp-transport.js";
-
-/** Only ares runtime manifest schema version accepted by `parseAresRuntimeManifest`. */
-export const ARES_RUNTIME_MANIFEST_VERSION = 1 as const;
-
-/** One separately distributed runtime resource resolved relative to the portable runtime root. */
-export interface AresRuntimeResource {
-  /** Normalized POSIX path relative to the runtime directory; never absolute and never contains `..`. */
-  readonly path: string;
-  /** Lowercase hex SHA-256 of the resource file contents. */
-  readonly sha256: string;
-}
-
-/** Versioned identity required before a native ares process may be launched. */
-export interface AresRuntimeManifest {
-  /** Manifest schema version; must equal `ARES_RUNTIME_MANIFEST_VERSION`. */
-  readonly schemaVersion: typeof ARES_RUNTIME_MANIFEST_VERSION;
-  /** Emulator family discriminator; always `ares`. */
-  readonly emulator: "ares";
-  /** Omitted by legacy manifests, which launch the headless frontend. */
-  readonly frontend?: "headless" | "desktop";
-  /** Lowercase 40-digit upstream ares git revision the fork is based on. */
-  readonly upstreamRevision: string;
-  /** Lowercase 40-digit revision the headless frontend patch was applied to. */
-  readonly headlessBaseRevision: string;
-  /** Lowercase 40-digit revision of the built fork checkout. */
-  readonly forkRevision: string;
-  /** Lowercase hex SHA-256 of the headless frontend patch. */
-  readonly headlessPatchSha256: string;
-  /** Lowercase hex SHA-256 of the debugger protocol patch. */
-  readonly patchSha256: string;
-  /** Lowercase hex SHA-256 the executable must match before every launch. */
-  readonly executableSha256: string;
-  /** Lowercase hex SHA-256 of the entire ROM file, including any copier header. */
-  readonly romSha256: string;
-  /** Node platform the executable was built for; must equal the host platform. */
-  readonly platform: NodeJS.Platform;
-  /** Node architecture the executable was built for; must equal the host architecture. */
-  readonly architecture: string;
-  /** Non-empty build configuration label, such as a compiler profile. */
-  readonly buildConfiguration: string;
-  /** Additional files verified by hash before launch; paths are unique. */
-  readonly resources: readonly AresRuntimeResource[];
-}
 
 /** Spawn parameters kept independent from Node so lifecycle policy can be tested deterministically. */
 export interface AresProcessLaunch {
@@ -88,19 +51,14 @@ export interface AresProcessHandle {
    * @returns The same settled exit status on every call.
    */
   waitForExit(): Promise<AresProcessExit>;
-  /**
-   * Sends a signal to a running process. No-op after exit.
-   * @param signal Graceful `SIGTERM` or forced `SIGKILL`.
-   */
-  kill(signal: "SIGTERM" | "SIGKILL"): void;
+  /** Give a desktop application the opportunity to flush pending settings. */
+  requestQuit(frontend: AresFrontend): void;
+  /** Stop an unresponsive child once its graceful exit deadline has expired. */
+  forceKill(): void;
 }
 
 /** Platform operations injected for deterministic tests and future non-Node native hosts. */
 export interface AresProcessRuntime {
-  /** Host platform compared against the manifest before launch. */
-  readonly platform: NodeJS.Platform;
-  /** Host architecture compared against the manifest before launch. */
-  readonly architecture: string;
   /**
    * Hashes a file's full contents.
    * @param file Absolute file path.
@@ -132,18 +90,20 @@ export interface AresProcessRuntime {
   delay(milliseconds: number): Promise<void>;
 }
 
-/** Configuration for one restartable, manifest-verified ares process. */
+/** Options for a restartable ares process paired with the current debug build. */
 export interface AresProcessHostOptions {
-  /** Absolute path to the executable whose hash is pinned by the manifest. */
+  /** Absolute path to a native executable or its macOS app bundle. */
   readonly executable: string;
-  /** Absolute ROM file path. The manifest hashes the entire file, including any copier header. */
+  /** Override filename detection for a renamed desktop or headless build. */
+  readonly frontend?: AresFrontend;
+  /** Absolute path to the cartridge file, including any copier header. */
   readonly rom: string;
-  /** Absolute working directory containing the declared runtime resources. */
-  readonly runtimeDirectory: string;
+  /** Full-file hash of the selected build, rechecked on every process launch. */
+  readonly romSha256: string;
+  /** Writable settings location. Defaults to ~/.uttori-asm/ares. */
+  readonly settingsDirectory?: string;
   /** Absolute persistent SRAM/state root, independent of runtime builds. Omitted preserves existing frontend defaults. */
   readonly saveDirectory?: string;
-  /** Validated identity for this executable, ROM, platform, and native protocol. */
-  readonly manifest: AresRuntimeManifest;
   /** Emulator system name. Defaults to Super Famicom. */
   readonly system?: string;
   /** Skip the emulator boot sequence when supported. Defaults to true. */
@@ -154,7 +114,7 @@ export interface AresProcessHostOptions {
   readonly startupTimeoutMs?: number;
   /** Positive integer native request deadline in milliseconds. Defaults to 3,000. */
   readonly requestTimeoutMs?: number;
-  /** Positive integer wait after SIGTERM in milliseconds, before SIGKILL. Defaults to 2,000. */
+  /** Positive integer wait for a normal exit in milliseconds, before SIGKILL. Defaults to 2,000. */
   readonly shutdownTimeoutMs?: number;
   /** Positive integer delay between startup connection attempts in milliseconds. Defaults to 25. */
   readonly connectRetryMs?: number;
@@ -167,7 +127,6 @@ export interface AresProcessHostOptions {
 }
 
 const sha256Pattern = /^[\dA-Fa-f]{64}$/;
-const revisionPattern = /^[\dA-Fa-f]{40}$/;
 
 /**
  * Validates a hex SHA-256 digest.
@@ -183,19 +142,6 @@ const checkedSha256 = (value: string, name: string): string => {
 };
 
 /**
- * Validates a full 40-digit git revision.
- * @param value Candidate revision.
- * @param name Field name used in the error message.
- * @returns Lowercased revision.
- */
-const checkedRevision = (value: string, name: string): string => {
-  if (!revisionPattern.test(value)) {
-    throw new Error(`${name} must be a 40-digit git revision.`);
-  }
-  return value.toLowerCase();
-};
-
-/**
  * Requires an absolute host path.
  * @param value Candidate path.
  * @param name Field name used in the error message.
@@ -206,24 +152,6 @@ const checkedAbsolutePath = (value: string, name: string): string => {
     throw new Error(`${name} must be an absolute path.`);
   }
   return path.normalize(value);
-};
-
-/**
- * Rejects manifest resource paths that are absolute, non-normalized, backslashed, or escape the runtime root.
- * @param value Manifest resource path.
- * @returns The unchanged path.
- */
-const checkedResourcePath = (value: string): string => {
-  if (
-    value === "." ||
-    value.includes("\\") ||
-    path.posix.isAbsolute(value) ||
-    path.posix.normalize(value) !== value ||
-    value.split("/").includes("..")
-  ) {
-    throw new Error(`Ares resource path '${value}' must be normalized and relative.`);
-  }
-  return value;
 };
 
 /**
@@ -304,32 +232,20 @@ class NodeAresProcessHandle implements AresProcessHandle {
     return this.#exit;
   }
 
-  /**
-   * Signals the child unless it has already closed.
-   * @param signal Graceful `SIGTERM` or forced `SIGKILL`.
-   */
-  kill(signal: "SIGTERM" | "SIGKILL"): void {
+  /** @inheritdoc */
+  requestQuit(frontend: AresFrontend): void {
     if (!this.#exited) {
-      this.#child.kill(signal);
+      requestAresQuit(this.#child, frontend);
+    }
+  }
+
+  /** @inheritdoc */
+  forceKill(): void {
+    if (!this.#exited) {
+      this.#child.kill("SIGKILL");
     }
   }
 }
-
-/**
- * Streams a file through SHA-256.
- * @param file File path.
- * @returns Lowercase hex digest.
- */
-const nodeSha256 = async (file: string): Promise<string> => {
-  const digest = createHash("sha256");
-  for await (const chunk of createReadStream(file)) {
-    if (!Buffer.isBuffer(chunk)) {
-      throw new Error(`Expected binary bytes while hashing ${file}.`);
-    }
-    digest.update(chunk);
-  }
-  return digest.digest("hex");
-};
 
 /**
  * Binds an ephemeral 127.0.0.1 port and closes it again. Another process may claim the port before ares binds it.
@@ -360,9 +276,7 @@ const reserveLoopbackPort = async (): Promise<number> => {
 
 /** Default Node platform operations. The RSP listener itself remains numeric-loopback-only. */
 export const nodeAresProcessRuntime = Object.freeze<AresProcessRuntime>({
-  platform: process.platform,
-  architecture: process.arch,
-  sha256: nodeSha256,
+  sha256: aresFileSha256,
   reserveLoopbackPort,
   launch: (options) => new NodeAresProcessHandle(options),
   connect: (port, timeoutMs) =>
@@ -378,154 +292,15 @@ export const nodeAresProcessRuntime = Object.freeze<AresProcessRuntime>({
     }),
 });
 
-/**
- * Tests for a non-null, non-array object.
- * @param value Untrusted value.
- * @returns True when `value` can be read as a string-keyed record.
- */
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Requires a manifest object or resource entry.
- * @param value Untrusted value.
- * @returns The value as a record.
- */
-const manifestRecord = (value: unknown): Record<string, unknown> => {
-  if (!isRecord(value)) {
-    throw new Error("Ares runtime manifest must be an object.");
-  }
-  return value;
-};
-
-const NODE_PLATFORMS = [
-  "aix",
-  "android",
-  "darwin",
-  "freebsd",
-  "haiku",
-  "linux",
-  "openbsd",
-  "sunos",
-  "win32",
-  "cygwin",
-  "netbsd",
-] as const satisfies readonly NodeJS.Platform[];
-
-/**
- * Narrows a manifest platform string to a known Node platform.
- * @param value Manifest platform.
- * @returns Matching Node platform.
- */
-const manifestPlatform = (value: string): NodeJS.Platform => {
-  const platform = NODE_PLATFORMS.find((candidate) => candidate === value);
-  if (!platform) {
-    throw new Error(`Ares manifest platform '${value}' is not a Node platform.`);
-  }
-  return platform;
-};
-
-/**
- * Requires a non-empty manifest string.
- * @param value Untrusted field value.
- * @param name Field name used in the error message.
- * @returns The string.
- */
-const manifestString = (value: unknown, name: string): string => {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${name} must be a non-empty string.`);
-  }
-  return value;
-};
-
-/**
- * Parses and freezes an untrusted versioned ares runtime manifest.
- * @param value Parsed JSON-like value.
- * @returns Validated immutable runtime identity.
- */
-export const parseAresRuntimeManifest = (value: unknown): AresRuntimeManifest => {
-  const manifest = manifestRecord(value);
-  if (manifest.schemaVersion !== ARES_RUNTIME_MANIFEST_VERSION) {
-    throw new Error(`Unsupported ares runtime manifest version ${String(manifest.schemaVersion)}.`);
-  }
-  if (manifest.emulator !== "ares") {
-    throw new Error("Runtime manifest is not for ares.");
-  }
-  if (
-    manifest.frontend !== undefined &&
-    manifest.frontend !== "headless" &&
-    manifest.frontend !== "desktop"
-  ) {
-    throw new Error("Ares runtime frontend must be 'headless' or 'desktop'.");
-  }
-  const buildConfiguration = manifestString(
-    manifest.buildConfiguration,
-    "Ares build configuration",
-  );
-  if (!Array.isArray(manifest.resources)) {
-    throw new Error("Ares runtime manifest resources must be an array.");
-  }
-  const resources = Object.freeze(
-    manifest.resources.map((entry, index) => {
-      const resource = manifestRecord(entry);
-      const resourcePath = checkedResourcePath(
-        manifestString(resource.path, `Ares resource ${index} path`),
-      );
-      return Object.freeze({
-        path: resourcePath,
-        sha256: checkedSha256(
-          manifestString(resource.sha256, `Resource '${resourcePath}' SHA-256`),
-          `Resource '${resourcePath}' SHA-256`,
-        ),
-      });
-    }),
-  );
-  if (new Set(resources.map((resource) => resource.path)).size !== resources.length) {
-    throw new Error("Ares runtime manifest contains duplicate resource paths.");
-  }
-  return Object.freeze({
-    schemaVersion: ARES_RUNTIME_MANIFEST_VERSION,
-    emulator: "ares",
-    ...(manifest.frontend === undefined ? {} : { frontend: manifest.frontend }),
-    upstreamRevision: checkedRevision(
-      manifestString(manifest.upstreamRevision, "Ares upstream revision"),
-      "Ares upstream revision",
-    ),
-    headlessBaseRevision: checkedRevision(
-      manifestString(manifest.headlessBaseRevision, "Ares headless base revision"),
-      "Ares headless base revision",
-    ),
-    forkRevision: checkedRevision(
-      manifestString(manifest.forkRevision, "Ares fork revision"),
-      "Ares fork revision",
-    ),
-    headlessPatchSha256: checkedSha256(
-      manifestString(manifest.headlessPatchSha256, "Ares headless patch SHA-256"),
-      "Ares headless patch SHA-256",
-    ),
-    patchSha256: checkedSha256(
-      manifestString(manifest.patchSha256, "Ares patch SHA-256"),
-      "Ares patch SHA-256",
-    ),
-    executableSha256: checkedSha256(
-      manifestString(manifest.executableSha256, "Ares executable SHA-256"),
-      "Ares executable SHA-256",
-    ),
-    romSha256: checkedSha256(manifestString(manifest.romSha256, "ROM SHA-256"), "ROM SHA-256"),
-    platform: manifestPlatform(manifestString(manifest.platform, "Ares manifest platform")),
-    architecture: manifestString(manifest.architecture, "Ares manifest architecture"),
-    buildConfiguration,
-    resources,
-  });
-};
-
-/** Owns one verified ares process and creates private RSP clients for a neutral backend. */
+/** Owns one ares process and its private RSP clients. */
 export class AresProcessHost {
   readonly #executable: string;
   readonly #rom: string;
-  readonly #runtimeDirectory: string;
+  readonly #settingsDirectory: string;
   readonly #saveDirectory: string | undefined;
-  readonly #manifest: AresRuntimeManifest;
+  readonly #frontend: AresFrontend;
+  /** Digest of the entire cartridge file, including any copier header. */
+  readonly romSha256: string;
   readonly #system: string;
   readonly #fastBoot: boolean;
   readonly #env: Readonly<Record<string, string | undefined>>;
@@ -542,31 +317,20 @@ export class AresProcessHost {
   #outputBytes = 0;
   #lifecycleTail: Promise<void> = Promise.resolve();
 
-  /**
-   * Validates paths, manifest, and bounds without launching or hashing anything.
-   * @param options Paths, manifest, bounds, and platform runtime.
-   */
+  /** Validate paths and bounds before taking ownership of a child process. */
   constructor(options: AresProcessHostOptions) {
-    this.#executable = checkedAbsolutePath(options.executable, "Ares executable");
+    this.#executable = aresExecutable(checkedAbsolutePath(options.executable, "Ares executable"));
+    this.#frontend = aresFrontend(this.#executable, options.frontend);
     this.#rom = checkedAbsolutePath(options.rom, "Ares ROM");
-    this.#runtimeDirectory = checkedAbsolutePath(
-      options.runtimeDirectory,
-      "Ares runtime directory",
+    this.romSha256 = checkedSha256(options.romSha256, "ROM SHA-256");
+    this.#settingsDirectory = checkedAbsolutePath(
+      options.settingsDirectory ?? aresSettingsDirectory(),
+      "Ares settings directory",
     );
-    this.#manifest = parseAresRuntimeManifest(options.manifest);
     this.#saveDirectory =
       options.saveDirectory === undefined
         ? undefined
         : checkedAbsolutePath(options.saveDirectory, "Ares save directory");
-    const executableRelative = path.relative(this.#runtimeDirectory, this.#executable);
-    if (
-      executableRelative === "" ||
-      executableRelative === ".." ||
-      executableRelative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(executableRelative)
-    ) {
-      throw new Error("Ares executable must be contained within its portable runtime directory.");
-    }
     this.#system = options.system ?? "Super Famicom";
     if (this.#system.length === 0) {
       throw new Error("Ares system name must be non-empty.");
@@ -594,14 +358,6 @@ export class AresProcessHost {
   }
 
   /**
-   * Manifest parsed at construction.
-   * @returns Normalized immutable launch identity.
-   */
-  get manifest(): AresRuntimeManifest {
-    return this.#manifest;
-  }
-
-  /**
    * Process id of the owned emulator.
    * @returns PID of the current emulator process, or undefined when none is running.
    */
@@ -618,7 +374,7 @@ export class AresProcessHost {
   }
 
   /**
-   * Starts a fresh verified emulator for reset connects or reconnects to the preserved process.
+   * Starts a fresh emulator for reset connects or reconnects to the preserved process.
    * @param options Backend reset policy.
    * @returns Connected, not-yet-started private RSP client.
    */
@@ -644,7 +400,7 @@ export class AresProcessHost {
   }
 
   /**
-   * Sends SIGTERM, then SIGKILL after `shutdownTimeoutMs`. Serialized with `createClient`.
+   * Requests a normal exit, then sends SIGKILL after `shutdownTimeoutMs`. Serialized with `createClient`.
    * @returns Bounded graceful/forced cleanup of the owned emulator process.
    */
   terminate(): Promise<void> {
@@ -652,21 +408,23 @@ export class AresProcessHost {
   }
 
   async #launch(): Promise<void> {
-    await this.#verifyIdentity();
-    const desktop = this.#manifest.frontend === "desktop";
+    // A reset can launch after a rebuild. Never debug a ROM that no longer matches its map.
+    await this.#verifyHash(this.#rom, this.romSha256, "ROM");
+    await mkdir(this.#settingsDirectory, { recursive: true });
+    const desktop = this.#frontend === "desktop";
     // An explicit project pin survives settings/runtime replacement. Without one,
     // desktop settings still own the location so legacy SRAM/slots remain visible.
     if (this.#saveDirectory) {
       await mkdir(this.#saveDirectory, { recursive: true });
     } else if (!desktop) {
-      await mkdir(path.join(this.#runtimeDirectory, "saves"), { recursive: true });
+      await mkdir(path.join(this.#settingsDirectory, "saves"), { recursive: true });
     }
     const port = await this.#runtime.reserveLoopbackPort();
     const args = [
       "--system",
       this.#system,
       "--settings-file",
-      path.join(this.#runtimeDirectory, "settings.bml"),
+      path.join(this.#settingsDirectory, "settings.bml"),
       ...(desktop
         ? [
             `Developer/DebugServerPort=${port}`,
@@ -683,7 +441,7 @@ export class AresProcessHost {
           ].flatMap((setting) => ["--setting", setting])
         : [
             ...(!this.#saveDirectory
-              ? ["--setting", `Paths/Saves=${path.join(this.#runtimeDirectory, "saves")}`]
+              ? ["--setting", `Paths/Saves=${path.join(this.#settingsDirectory, "saves")}`]
               : []),
             "--gdb-port",
             String(port),
@@ -704,7 +462,7 @@ export class AresProcessHost {
     const processHandle = this.#runtime.launch({
       command: this.#executable,
       args,
-      cwd: this.#runtimeDirectory,
+      cwd: this.#settingsDirectory,
       env: { ...this.#env, [DEBUG_SIDECAR_SESSION_ENV]: undefined },
       onOutput: (stream, data) => this.#captureOutput(stream, data),
     });
@@ -741,33 +499,6 @@ export class AresProcessHost {
     );
   }
 
-  async #verifyIdentity(): Promise<void> {
-    if (this.#runtime.platform !== this.#manifest.platform) {
-      throw new Error(
-        `Ares manifest platform '${this.#manifest.platform}' does not match '${this.#runtime.platform}'.`,
-      );
-    }
-    if (this.#runtime.architecture !== this.#manifest.architecture) {
-      throw new Error(
-        `Ares manifest architecture '${this.#manifest.architecture}' does not match '${this.#runtime.architecture}'.`,
-      );
-    }
-    const runtimeInfo = await stat(this.#runtimeDirectory).catch(() => undefined);
-    if (runtimeInfo && !runtimeInfo.isDirectory()) {
-      throw new Error("Ares runtime path exists but is not a directory.");
-    }
-    await this.#verifyHash(this.#executable, this.#manifest.executableSha256, "executable");
-    await this.#verifyHash(this.#rom, this.#manifest.romSha256, "ROM");
-    for (const resource of this.#manifest.resources) {
-      // path.join already normalizes manifest separators. Keep the path as one argument.
-      await this.#verifyHash(
-        path.join(this.#runtimeDirectory, resource.path),
-        resource.sha256,
-        `resource '${resource.path}'`,
-      );
-    }
-  }
-
   async #verifyHash(file: string, expected: string, context: string): Promise<void> {
     let actual: string;
     try {
@@ -792,11 +523,11 @@ export class AresProcessHost {
     if (!processHandle || processHandle.exited) {
       return;
     }
-    processHandle.kill("SIGTERM");
+    processHandle.requestQuit(this.#frontend);
     if (await waitWithTimeout(processHandle.waitForExit(), this.#shutdownTimeoutMs)) {
       return;
     }
-    processHandle.kill("SIGKILL");
+    processHandle.forceKill();
     await processHandle.waitForExit();
   }
 

@@ -273,8 +273,9 @@ breakpoint, trace, pending-request, and deadline limits fail closed. Child stdou
 Stderr is separately bounded and token-redacted.
 
 The ares sidecar translates a narrow maintained-fork RSP surface. It is MIT clean-room code and
-distributes no emulator. Runtime manifests pin executable, patch, ROM, resource, and build
-identities. See the [ares distribution inventory](https://github.com/uttori/asm/blob/master/packages/debug-sidecar-ares/RUNTIME.md).
+distributes no emulator. Run starts the configured ares executable directly. Debug verifies the
+ROM against the build and identifies the capture producer by the executable hash.
+See [ares setup](https://github.com/uttori/asm/blob/master/packages/debug-sidecar-ares/RUNTIME.md).
 
 macOS arm64 is the first live-native validated host. Hosted portable workflows validate the
 TypeScript protocol and editor architecture. They do not prove an emulator runtime until a separate
@@ -300,7 +301,7 @@ bytes.
 
 - Plugins are trusted in-process code, not a sandbox. VS Code loads workspace-configured plugins only
   after Workspace Trust.
-- ROMs, traces, projects, maps, sidecar messages, process output, and runtime manifests are untrusted
+- ROMs, traces, projects, maps, sidecar messages, and process output are untrusted
   data and validated before use.
 - GPL implementation code stays in separately licensed emulator repositories. This repository may
   hold clean-room adapters, patch metadata, license notices, and tests that invoke an external

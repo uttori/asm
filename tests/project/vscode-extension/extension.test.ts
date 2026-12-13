@@ -311,6 +311,7 @@ test("VS Code manifest exposes 65xx and SNES language modes", (t) => {
     Object.keys(properties).toSorted(),
     [
       "asm.architecture",
+      "asm.ares.path",
       "asm.analysisProject",
       "asm.analysis.maxWorkItems",
       "asm.analysis.maxMemoryMiB",
@@ -363,7 +364,9 @@ test("VS Code manifest exposes 65xx and SNES language modes", (t) => {
   ]);
   t.false("enum" in properties["asm.architecture"]);
   t.is(manifest.capabilities.untrustedWorkspaces.supported, "limited");
+  t.like(properties["asm.ares.path"], { type: "string", scope: "machine-overridable", default: "" });
   t.deepEqual(manifest.capabilities.untrustedWorkspaces.restrictedConfigurations, [
+    "asm.ares.path",
     "asm.configFile",
     "asm.plugins",
   ]);

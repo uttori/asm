@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import test from "ava";
@@ -12,16 +13,18 @@ import {
   createDebugSidecarSessionToken,
 } from "#debug-adapter";
 
-import { AresProcessHost, parseAresRuntimeManifest } from "../src/ares-process-host.js";
+import { AresProcessHost } from "../src/ares-process-host.js";
 import { AresRspDebugBackend, ARES_RSP_CAPABILITIES } from "../src/ares-rsp-backend.js";
 
+const executable = path.resolve(
+  process.env.UTTORI_ARES_LIVE_EXECUTABLE ?? "fixtures/external/ares/build/headless/ares-headless",
+);
+const settingsDirectory =
+  process.env.UTTORI_ARES_LIVE_SETTINGS ?? path.join(os.homedir(), ".uttori-asm/ares-test");
 const live = process.env.UTTORI_ARES_RICH_LIVE === "1" ? test.serial : test.serial.skip;
 live(
   "built stdio sidecar negotiates runtime capabilities and preserves full trace details",
   async (t) => {
-    const runtimeDirectory = path.resolve(
-      process.env.UTTORI_ARES_RICH_RUNTIME ?? "Local Only/ares-rich-trace-runtime",
-    );
     const backend = new SidecarDebugBackend({
       backend: "ares-rsp",
       capabilities: ARES_RSP_CAPABILITIES,
@@ -34,16 +37,14 @@ live(
             command: process.execPath,
             args: [
               path.resolve("packages/debug-sidecar-ares/out/sidecar.mjs"),
-              "--manifest",
-              path.join(runtimeDirectory, "ares-runtime-manifest.json"),
               "--ares",
-              path.join(runtimeDirectory, "bin/ares-headless"),
+              executable,
               "--rom",
               path.resolve(
                 process.env.UTTORI_ARES_LIVE_ROM ?? "Local Only/Secret of Mana (USA).sfc",
               ),
-              "--runtime-dir",
-              runtimeDirectory,
+              "--settings-dir",
+              settingsDirectory,
             ],
             session,
             shutdownTimeoutMs: 3000,
@@ -106,20 +107,14 @@ live(
 live(
   "native rich trace captures executed WRAM bytes and bus accesses; SRAM/ARAM peeks are available",
   async (t) => {
-    const runtimeDirectory = path.resolve(
-      process.env.UTTORI_ARES_RICH_RUNTIME ?? "Local Only/ares-rich-trace-runtime",
-    );
     const rom = path.resolve(
       process.env.UTTORI_ARES_LIVE_ROM ?? "Local Only/Secret of Mana (USA).sfc",
     );
-    const manifest = parseAresRuntimeManifest(
-      JSON.parse(readFileSync(path.join(runtimeDirectory, "ares-runtime-manifest.json"), "utf8")),
-    );
     const host = new AresProcessHost({
-      executable: path.join(runtimeDirectory, "bin/ares-headless"),
+      executable,
       rom,
-      runtimeDirectory,
-      manifest,
+      settingsDirectory,
+      romSha256: createHash("sha256").update(readFileSync(rom)).digest("hex"),
       startupTimeoutMs: 10000,
       requestTimeoutMs: 3000,
       shutdownTimeoutMs: 2000,
@@ -210,7 +205,10 @@ live(
             architecture: "snes.65816",
             addressSpace: "snes.cpu",
             romContentSha256: createHash("sha256").update(readFileSync(rom)).digest("hex"),
-            producer: { id: "ares", revision: manifest.executableSha256 },
+            producer: {
+              id: "ares",
+              revision: createHash("sha256").update(readFileSync(executable)).digest("hex"),
+            },
             chunks: chunks.map(
               ({ architecture: _architecture, addressSpace: _addressSpace, ...chunk }) => chunk,
             ),

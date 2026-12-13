@@ -19,13 +19,8 @@ const proof = JSON.parse(
   fs.readFileSync(path.join(verification, "compressed-relocation.json"), "utf8"),
 );
 assert.equal(proof.success, true);
-const runtime = path.join(application, "fixtures/external/ares/runtime");
-const manifest = JSON.parse(
-  fs.readFileSync(path.join(runtime, "ares-runtime-manifest.json"), "utf8"),
-);
-const executable = path.join(runtime, "ares.app/Contents/MacOS/ares");
-assert.equal(sourceContentHash(fs.readFileSync(executable)), manifest.executableSha256);
-const revision = `${manifest.forkRevision}:${manifest.patchSha256}:${manifest.executableSha256}`;
+const executable = process.env.UTTORI_ARES_LIVE_EXECUTABLE ?? path.join(application, "fixtures/external/ares/build/desktop-ui/ares.app/Contents/MacOS/ares");
+const revision = sourceContentHash(fs.readFileSync(executable));
 const rom = fs.readFileSync(proof.afterRom);
 assert.equal(sourceContentHash(rom), proof.expectedSha256);
 const directory = fs.mkdtempSync(path.join(verification, "manual-runtime-"));
@@ -111,7 +106,7 @@ const report = {
   directory,
   pid: child.pid,
   romSha256: proof.expectedSha256,
-  executableSha256: manifest.executableSha256,
+  executableSha256: revision,
   sourceHead: proof.head,
   started: new Date().toISOString(),
   freshBoot: true,

@@ -103,6 +103,12 @@ test("VS Code contributes and activates the inline Uttori ASM debugger", (t) => 
     debuggerContribution?.configurationAttributes.launch.properties.sourceProject.type,
     "boolean",
   );
+  t.like(debuggerContribution?.configurationAttributes.launch.properties, {
+    emulator: { type: "string" },
+    aresFrontend: { enum: ["desktop", "headless"] },
+    settingsDirectory: { type: "string" },
+    saveDirectory: { type: "string" },
+  });
   t.is(debuggerContribution?.initialConfigurations[0]?.request, "launch");
   t.deepEqual(debuggerContribution?.configurationAttributes.launch.properties.backend.enum, [
     "replay",
@@ -136,5 +142,5 @@ test("VS Code contributes and activates the inline Uttori ASM debugger", (t) => 
     path.join(root, "packages/vscode-extension/src/extension.ts"),
     "utf8",
   );
-  t.regex(extension, /registerDebugging\(context\.extensionPath, context, buildForLaunch\)/);
+  t.regex(extension, /registerDebugging\(context\.extensionPath, buildForLaunch\)/);
 });

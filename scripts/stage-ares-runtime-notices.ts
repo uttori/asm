@@ -1,16 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-
-import { parseAresRuntimeManifest } from "../packages/debug-sidecar-ares/src/ares-process-host.js";
 
 interface Options {
   readonly source: string;
@@ -24,15 +15,15 @@ interface NoticeSource {
 
 const workspace = process.cwd();
 const defaults: Options = {
-  source: path.join(workspace, "Local Only/ares-current-port"),
-  runtime: path.join(workspace, "Local Only/ares-current-live-runtime"),
+  source: path.join(workspace, "fixtures/external/ares"),
+  runtime: path.join(workspace, "fixtures/external/ares/build"),
 };
 
 const usage = `Usage: npm run fixture:ares:notices -- [options]
 
 Options:
-  --source <path>       Pinned ares source checkout
-  --runtime <path>      Portable runtime root containing the manifest
+  --source <path>       ares source checkout used for this build
+  --runtime <path>      Build directory for license notices
   --help                Show this help
 `;
 
@@ -87,21 +78,15 @@ assertDirectory(options.runtime, "Ares runtime root");
 
 const source = realpathSync(options.source);
 const runtime = realpathSync(options.runtime);
-const manifestFile = path.join(runtime, "ares-runtime-manifest.json");
-assertFile(manifestFile, "Ares runtime manifest");
-
-const manifest = parseAresRuntimeManifest(JSON.parse(readFileSync(manifestFile, "utf8")));
 const sourceRevision = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
   encoding: "utf8",
   stdio: ["ignore", "pipe", "pipe"],
 }).trim();
-if (sourceRevision !== manifest.forkRevision) {
-  throw new Error(
-    `Source revision mismatch: manifest '${manifest.forkRevision}', checkout '${sourceRevision}'.`,
-  );
-}
-
 const notices: readonly NoticeSource[] = [
+  {
+    destination: "LICENSES/FFmpeg-LGPL-2.1.txt",
+    source: path.join(source, "desktop-ui/recording/FFmpeg-LGPL-2.1.txt"),
+  },
   { destination: "LICENSES/ares-LICENSE.txt", source: path.join(source, "LICENSE") },
   {
     destination: "LICENSES/libchdr-LICENSE.txt",
@@ -145,24 +130,12 @@ const noticeResources = notices
     sha256: sha256(path.join(runtime, destination)),
   }))
   .toSorted((left, right) => left.path.localeCompare(right.path));
-const runtimeResources = manifest.resources.filter(
-  ({ path: resourcePath }) => !resourcePath.startsWith("LICENSES/"),
-);
-const updatedManifest = {
-  ...manifest,
-  resources: [...runtimeResources, ...noticeResources].toSorted((left, right) =>
-    left.path.localeCompare(right.path),
-  ),
-};
-parseAresRuntimeManifest(updatedManifest);
-writeFileSync(manifestFile, `${JSON.stringify(updatedManifest, undefined, 2)}\n`, "utf8");
-
 process.stdout.write(
   `${JSON.stringify(
     {
       status: "pass",
       sourceRevision,
-      manifest: manifestFile,
+      runtime,
       notices: noticeResources,
     },
     undefined,

@@ -54,7 +54,7 @@ npm publish ./release/uttori-asm-1.0.0.tgz --access public --ignore-scripts
 ```
 
 For a standalone archive check, run `npm run make-types` first. The check builds the CLI,
-validates its receipt, stages only the executable, notices, license, README, two schemas and
+stages only the executable, notices, license, README, two schemas and
 generated manifest, then packs once. It installs the result offline outside the repository
 with no sibling dependencies. Separate internal tests cover private imports, browser support,
 types and plugin contracts.
@@ -367,10 +367,9 @@ The following never belong in a commit, npm tarball, VSIX, test snapshot, benchm
 
 - commercial ROM bytes or extracted copyrighted assets.
 - files from `Local Only/`.
-- session tokens, private runtime manifests, or machine-specific credentials.
+- session tokens or machine-specific credentials.
 - generated analysis and source trees derived from a private ROM.
-- emulator binaries/libraries unless an explicit distribution review and allow-listed manifest
-  authorizes them.
+- emulator binaries or libraries outside a separately reviewed native distribution.
 
 See [External fixtures](fixtures/external/README.md) for redistributable and ROM-backed setup.
 

@@ -67,9 +67,9 @@ export async function runPausedRuntimeSmoke(folder: vscode.WorkspaceFolder): Pro
         program,
         debugMap,
         sourceRoot: process.env.UTTORI_VSCODE_PAUSED_SOURCE,
-        runtimeManifest: path.join(runtime!, "ares-runtime-manifest.json"),
+
         emulator: path.join(runtime!, "desktop-ui/ares.app/Contents/MacOS/ares"),
-        runtimeDirectory: runtime,
+        settingsDirectory: runtime,
         saveDirectory: saves,
         aresSystem: "Super Famicom",
         fastBoot: true,

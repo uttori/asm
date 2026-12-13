@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { fixtureGitIdentity } from "../tests/helpers/git.js";
 import { npmDocumentationFailures } from "./check-documentation.js";
-import { checkRuntimeBundle, runtimeBundles } from "./runtime-bundles.mjs";
 
 /** Only these inputs may cross from the checkout into the npm staging directory. */
 export const cliFiles = {
@@ -127,11 +126,8 @@ export function cliManifest(root: string) {
   };
 }
 
-/** Validate the receipt before copying any files. A fresh directory prevents leftovers from a previous release. */
+/** Stage only the release allowlist in a fresh directory after the CLI build. */
 export function stageCli(root: string, stage: string): void {
-  const runtime = runtimeBundles.find((bundle) => bundle.output === cliFiles["out/cli.mjs"]);
-  assert.ok(runtime);
-  checkRuntimeBundle(runtime, root);
   fs.mkdirSync(stage);
   fs.mkdirSync(path.join(stage, "out"));
   for (const [name, source] of Object.entries(cliFiles)) {

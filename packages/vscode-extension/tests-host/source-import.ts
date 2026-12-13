@@ -55,12 +55,10 @@ export async function runSourceImportSmoke(
     folder.uri,
   );
   assert.equal(built.verification.outputSha256, originalHash);
-  await vscode.commands.executeCommand("uttori.tests.runtime", folder.uri.toString(), {
-    backend: "ares",
-    runtimeManifest: path.join(runtime, "ares-runtime-manifest.json"),
-    emulator: path.join(runtime, "desktop-ui/ares.app/Contents/MacOS/ares"),
-    runtimeDirectory: runtime,
-  });
+  await vscode.commands.executeCommand(
+    "uttori.tests.runtime",
+    path.join(runtime, "desktop-ui/ares.app"),
+  );
   const events = new Map<string, string[]>();
   const tracker = vscode.debug.registerDebugAdapterTrackerFactory("uttori-asm", {
     createDebugAdapterTracker(session) {

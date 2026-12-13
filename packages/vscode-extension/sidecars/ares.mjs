@@ -515,7 +515,7 @@ var require_has_flag = __commonJS({
 var require_supports_color = __commonJS({
   "node_modules/supports-color/index.js"(exports, module) {
     "use strict";
-    var os = __require("os");
+    var os2 = __require("os");
     var tty = __require("tty");
     var hasFlag = require_has_flag();
     var { env } = process;
@@ -563,7 +563,7 @@ var require_supports_color = __commonJS({
         return min;
       }
       if (process.platform === "win32") {
-        const osRelease = os.release().split(".");
+        const osRelease = os2.release().split(".");
         if (Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
           return Number(osRelease[2]) >= 14931 ? 3 : 2;
         }
@@ -801,7 +801,7 @@ var require_src = __commonJS({
 // packages/debug-sidecar-ares/src/sidecar.ts
 import { createHash as createHash3 } from "node:crypto";
 import { readFile as readFile3 } from "node:fs/promises";
-import path4 from "node:path";
+import path5 from "node:path";
 
 // packages/debug-adapter/src/contracts.ts
 var DEBUG_BACKEND_PROTOCOL_VERSION = 1;
@@ -2378,8 +2378,8 @@ var verifyContext = async (directory, identity, scope, signal) => {
     if (!isRecord2(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
       throw new Error("Invalid capture context artifact descriptor.");
     }
-    const file = path.join(directory, name), stat2 = await lstat2(file);
-    if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.size !== artifact.bytes || name === "start.bst" && (stat2.size < 538 || stat2.size > 32 * 1048576) || name.startsWith("wram-") && (nes || stat2.size !== 131072) || name.startsWith("ram-") && (!nes || stat2.size !== 2048) || name === "start-extra.bin" && (!nes || stat2.size !== 38) || name === "end-state.bin" && (!nes || stat2.size < 2048 || stat2.size > 32 * 1048576) || name === "inputs.bin" && stat2.size % 18 || name === "checker-inputs.bin" && stat2.size % 12) {
+    const file = path.join(directory, name), stat = await lstat2(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== artifact.bytes || name === "start.bst" && (stat.size < 538 || stat.size > 32 * 1048576) || name.startsWith("wram-") && (nes || stat.size !== 131072) || name.startsWith("ram-") && (!nes || stat.size !== 2048) || name === "start-extra.bin" && (!nes || stat.size !== 38) || name === "end-state.bin" && (!nes || stat.size < 2048 || stat.size > 32 * 1048576) || name === "inputs.bin" && stat.size % 18 || name === "checker-inputs.bin" && stat.size % 12) {
       throw new Error(`Capture context artifact size/type mismatch: ${name}.`);
     }
     if (await digestFile(file, signal) !== artifact.sha256) {
@@ -3081,11 +3081,9 @@ var DebugSidecarServer = class {
 
 // packages/debug-sidecar-ares/src/ares-process-host.ts
 import { spawn } from "node:child_process";
-import { createHash as createHash2 } from "node:crypto";
-import { createReadStream as createReadStream2 } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import net2 from "node:net";
-import path2 from "node:path";
+import path3 from "node:path";
 
 // packages/debug-sidecar-ares/src/gdb-rsp-client.ts
 var asError2 = (error) => error instanceof Error ? error : new Error(String(error));
@@ -3472,6 +3470,61 @@ var GdbRspClient = class {
   }
 };
 
+// packages/debug-sidecar-ares/src/launch.ts
+import childProcess from "node:child_process";
+import { createHash as createHash2 } from "node:crypto";
+import { createReadStream as createReadStream2 } from "node:fs";
+import os from "node:os";
+import path2 from "node:path";
+function aresExecutable(selected) {
+  return selected.toLowerCase().endsWith(".app") ? path2.join(selected, "Contents", "MacOS", "ares") : selected;
+}
+function aresFrontend(executable, override) {
+  if (override !== void 0) {
+    if (override !== "desktop" && override !== "headless") {
+      throw new Error("The ares frontend must be desktop or headless.");
+    }
+    return override;
+  }
+  return /^ares-headless(?:[.-]|$)/i.test(path2.basename(executable)) ? "headless" : "desktop";
+}
+function aresSettingsDirectory() {
+  return path2.join(os.homedir(), ".uttori-asm", "ares");
+}
+var quitMacApplication = `ObjC.import("AppKit");
+function run(args) {
+  const pid = Number(args[0]);
+  const executable = ObjC.unwrap($(args[1]).stringByResolvingSymlinksInPath);
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!app || app.isNil()) return;
+  if (ObjC.unwrap(app.executableURL.URLByResolvingSymlinksInPath.path) !== executable) return;
+  app.terminate;
+}`;
+function requestAresQuit(child, frontend) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  if (frontend !== "desktop" || os.platform() !== "darwin" || !child.pid) {
+    child.kill("SIGTERM");
+    return;
+  }
+  childProcess.execFile(
+    "/usr/bin/osascript",
+    ["-l", "JavaScript", "-e", quitMacApplication, String(child.pid), child.spawnfile],
+    { env: { PATH: "/usr/bin:/bin" }, timeout: 1500, shell: false }
+  );
+}
+var aresFileSha256 = async (file) => {
+  const digest = createHash2("sha256");
+  for await (const chunk of createReadStream2(file)) {
+    if (!Buffer.isBuffer(chunk)) {
+      throw new Error(`Expected binary bytes while hashing ${file}.`);
+    }
+    digest.update(chunk);
+  }
+  return digest.digest("hex");
+};
+
 // packages/debug-sidecar-ares/src/node-tcp-gdb-rsp-transport.ts
 import net from "node:net";
 var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
@@ -3613,32 +3666,18 @@ var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
 };
 
 // packages/debug-sidecar-ares/src/ares-process-host.ts
-var ARES_RUNTIME_MANIFEST_VERSION = 1;
 var sha256Pattern = /^[\dA-Fa-f]{64}$/;
-var revisionPattern = /^[\dA-Fa-f]{40}$/;
 var checkedSha256 = (value, name) => {
   if (!sha256Pattern.test(value)) {
     throw new Error(`${name} must be a 64-digit SHA-256 value.`);
   }
   return value.toLowerCase();
 };
-var checkedRevision = (value, name) => {
-  if (!revisionPattern.test(value)) {
-    throw new Error(`${name} must be a 40-digit git revision.`);
-  }
-  return value.toLowerCase();
-};
 var checkedAbsolutePath = (value, name) => {
-  if (!path2.isAbsolute(value)) {
+  if (!path3.isAbsolute(value)) {
     throw new Error(`${name} must be an absolute path.`);
   }
-  return path2.normalize(value);
-};
-var checkedResourcePath = (value) => {
-  if (value === "." || value.includes("\\") || path2.posix.isAbsolute(value) || path2.posix.normalize(value) !== value || value.split("/").includes("..")) {
-    throw new Error(`Ares resource path '${value}' must be normalized and relative.`);
-  }
-  return value;
+  return path3.normalize(value);
 };
 var errorValue = (error) => error instanceof Error ? error : new Error(String(error));
 var waitWithTimeout = async (promise, timeoutMs) => new Promise((resolve) => {
@@ -3694,25 +3733,18 @@ var NodeAresProcessHandle = class {
   waitForExit() {
     return this.#exit;
   }
-  /**
-   * Signals the child unless it has already closed.
-   * @param signal Graceful `SIGTERM` or forced `SIGKILL`.
-   */
-  kill(signal) {
+  /** @inheritdoc */
+  requestQuit(frontend) {
     if (!this.#exited) {
-      this.#child.kill(signal);
+      requestAresQuit(this.#child, frontend);
     }
   }
-};
-var nodeSha256 = async (file) => {
-  const digest = createHash2("sha256");
-  for await (const chunk of createReadStream2(file)) {
-    if (!Buffer.isBuffer(chunk)) {
-      throw new Error(`Expected binary bytes while hashing ${file}.`);
+  /** @inheritdoc */
+  forceKill() {
+    if (!this.#exited) {
+      this.#child.kill("SIGKILL");
     }
-    digest.update(chunk);
   }
-  return digest.digest("hex");
 };
 var reserveLoopbackPort = async () => {
   const server = net2.createServer();
@@ -3737,9 +3769,7 @@ var reserveLoopbackPort = async () => {
   return address2.port;
 };
 var nodeAresProcessRuntime = Object.freeze({
-  platform: process.platform,
-  architecture: process.arch,
-  sha256: nodeSha256,
+  sha256: aresFileSha256,
   reserveLoopbackPort,
   launch: (options) => new NodeAresProcessHandle(options),
   connect: (port, timeoutMs) => NodeTcpGdbRspTransport.connect({
@@ -3752,116 +3782,14 @@ var nodeAresProcessRuntime = Object.freeze({
     timer.unref();
   })
 });
-var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var manifestRecord = (value) => {
-  if (!isRecord5(value)) {
-    throw new Error("Ares runtime manifest must be an object.");
-  }
-  return value;
-};
-var NODE_PLATFORMS = [
-  "aix",
-  "android",
-  "darwin",
-  "freebsd",
-  "haiku",
-  "linux",
-  "openbsd",
-  "sunos",
-  "win32",
-  "cygwin",
-  "netbsd"
-];
-var manifestPlatform = (value) => {
-  const platform = NODE_PLATFORMS.find((candidate) => candidate === value);
-  if (!platform) {
-    throw new Error(`Ares manifest platform '${value}' is not a Node platform.`);
-  }
-  return platform;
-};
-var manifestString = (value, name) => {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${name} must be a non-empty string.`);
-  }
-  return value;
-};
-var parseAresRuntimeManifest = (value) => {
-  const manifest = manifestRecord(value);
-  if (manifest.schemaVersion !== ARES_RUNTIME_MANIFEST_VERSION) {
-    throw new Error(`Unsupported ares runtime manifest version ${String(manifest.schemaVersion)}.`);
-  }
-  if (manifest.emulator !== "ares") {
-    throw new Error("Runtime manifest is not for ares.");
-  }
-  if (manifest.frontend !== void 0 && manifest.frontend !== "headless" && manifest.frontend !== "desktop") {
-    throw new Error("Ares runtime frontend must be 'headless' or 'desktop'.");
-  }
-  const buildConfiguration = manifestString(
-    manifest.buildConfiguration,
-    "Ares build configuration"
-  );
-  if (!Array.isArray(manifest.resources)) {
-    throw new Error("Ares runtime manifest resources must be an array.");
-  }
-  const resources = Object.freeze(
-    manifest.resources.map((entry, index) => {
-      const resource = manifestRecord(entry);
-      const resourcePath = checkedResourcePath(
-        manifestString(resource.path, `Ares resource ${index} path`)
-      );
-      return Object.freeze({
-        path: resourcePath,
-        sha256: checkedSha256(
-          manifestString(resource.sha256, `Resource '${resourcePath}' SHA-256`),
-          `Resource '${resourcePath}' SHA-256`
-        )
-      });
-    })
-  );
-  if (new Set(resources.map((resource) => resource.path)).size !== resources.length) {
-    throw new Error("Ares runtime manifest contains duplicate resource paths.");
-  }
-  return Object.freeze({
-    schemaVersion: ARES_RUNTIME_MANIFEST_VERSION,
-    emulator: "ares",
-    ...manifest.frontend === void 0 ? {} : { frontend: manifest.frontend },
-    upstreamRevision: checkedRevision(
-      manifestString(manifest.upstreamRevision, "Ares upstream revision"),
-      "Ares upstream revision"
-    ),
-    headlessBaseRevision: checkedRevision(
-      manifestString(manifest.headlessBaseRevision, "Ares headless base revision"),
-      "Ares headless base revision"
-    ),
-    forkRevision: checkedRevision(
-      manifestString(manifest.forkRevision, "Ares fork revision"),
-      "Ares fork revision"
-    ),
-    headlessPatchSha256: checkedSha256(
-      manifestString(manifest.headlessPatchSha256, "Ares headless patch SHA-256"),
-      "Ares headless patch SHA-256"
-    ),
-    patchSha256: checkedSha256(
-      manifestString(manifest.patchSha256, "Ares patch SHA-256"),
-      "Ares patch SHA-256"
-    ),
-    executableSha256: checkedSha256(
-      manifestString(manifest.executableSha256, "Ares executable SHA-256"),
-      "Ares executable SHA-256"
-    ),
-    romSha256: checkedSha256(manifestString(manifest.romSha256, "ROM SHA-256"), "ROM SHA-256"),
-    platform: manifestPlatform(manifestString(manifest.platform, "Ares manifest platform")),
-    architecture: manifestString(manifest.architecture, "Ares manifest architecture"),
-    buildConfiguration,
-    resources
-  });
-};
 var AresProcessHost = class {
   #executable;
   #rom;
-  #runtimeDirectory;
+  #settingsDirectory;
   #saveDirectory;
-  #manifest;
+  #frontend;
+  /** Digest of the entire cartridge file, including any copier header. */
+  romSha256;
   #system;
   #fastBoot;
   #env;
@@ -3877,23 +3805,17 @@ var AresProcessHost = class {
   #outputParts = [];
   #outputBytes = 0;
   #lifecycleTail = Promise.resolve();
-  /**
-   * Validates paths, manifest, and bounds without launching or hashing anything.
-   * @param options Paths, manifest, bounds, and platform runtime.
-   */
+  /** Validate paths and bounds before taking ownership of a child process. */
   constructor(options) {
-    this.#executable = checkedAbsolutePath(options.executable, "Ares executable");
+    this.#executable = aresExecutable(checkedAbsolutePath(options.executable, "Ares executable"));
+    this.#frontend = aresFrontend(this.#executable, options.frontend);
     this.#rom = checkedAbsolutePath(options.rom, "Ares ROM");
-    this.#runtimeDirectory = checkedAbsolutePath(
-      options.runtimeDirectory,
-      "Ares runtime directory"
+    this.romSha256 = checkedSha256(options.romSha256, "ROM SHA-256");
+    this.#settingsDirectory = checkedAbsolutePath(
+      options.settingsDirectory ?? aresSettingsDirectory(),
+      "Ares settings directory"
     );
-    this.#manifest = parseAresRuntimeManifest(options.manifest);
     this.#saveDirectory = options.saveDirectory === void 0 ? void 0 : checkedAbsolutePath(options.saveDirectory, "Ares save directory");
-    const executableRelative = path2.relative(this.#runtimeDirectory, this.#executable);
-    if (executableRelative === "" || executableRelative === ".." || executableRelative.startsWith(`..${path2.sep}`) || path2.isAbsolute(executableRelative)) {
-      throw new Error("Ares executable must be contained within its portable runtime directory.");
-    }
     this.#system = options.system ?? "Super Famicom";
     if (this.#system.length === 0) {
       throw new Error("Ares system name must be non-empty.");
@@ -3920,13 +3842,6 @@ var AresProcessHost = class {
     }
   }
   /**
-   * Manifest parsed at construction.
-   * @returns Normalized immutable launch identity.
-   */
-  get manifest() {
-    return this.#manifest;
-  }
-  /**
    * Process id of the owned emulator.
    * @returns PID of the current emulator process, or undefined when none is running.
    */
@@ -3941,7 +3856,7 @@ var AresProcessHost = class {
     return this.#compactOutput().toString("utf8");
   }
   /**
-   * Starts a fresh verified emulator for reset connects or reconnects to the preserved process.
+   * Starts a fresh emulator for reset connects or reconnects to the preserved process.
    * @param options Backend reset policy.
    * @returns Connected, not-yet-started private RSP client.
    */
@@ -3966,26 +3881,27 @@ var AresProcessHost = class {
     });
   }
   /**
-   * Sends SIGTERM, then SIGKILL after `shutdownTimeoutMs`. Serialized with `createClient`.
+   * Requests a normal exit, then sends SIGKILL after `shutdownTimeoutMs`. Serialized with `createClient`.
    * @returns Bounded graceful/forced cleanup of the owned emulator process.
    */
   terminate() {
     return this.#serializeLifecycle(() => this.#terminateCurrent());
   }
   async #launch() {
-    await this.#verifyIdentity();
-    const desktop = this.#manifest.frontend === "desktop";
+    await this.#verifyHash(this.#rom, this.romSha256, "ROM");
+    await mkdir(this.#settingsDirectory, { recursive: true });
+    const desktop = this.#frontend === "desktop";
     if (this.#saveDirectory) {
       await mkdir(this.#saveDirectory, { recursive: true });
     } else if (!desktop) {
-      await mkdir(path2.join(this.#runtimeDirectory, "saves"), { recursive: true });
+      await mkdir(path3.join(this.#settingsDirectory, "saves"), { recursive: true });
     }
     const port = await this.#runtime.reserveLoopbackPort();
     const args = [
       "--system",
       this.#system,
       "--settings-file",
-      path2.join(this.#runtimeDirectory, "settings.bml"),
+      path3.join(this.#settingsDirectory, "settings.bml"),
       ...desktop ? [
         `Developer/DebugServerPort=${port}`,
         "Developer/DebugServerEnabled=true",
@@ -3999,7 +3915,7 @@ var AresProcessHost = class {
         "General/RunAhead=false",
         "General/Rewind=false"
       ].flatMap((setting) => ["--setting", setting]) : [
-        ...!this.#saveDirectory ? ["--setting", `Paths/Saves=${path2.join(this.#runtimeDirectory, "saves")}`] : [],
+        ...!this.#saveDirectory ? ["--setting", `Paths/Saves=${path3.join(this.#settingsDirectory, "saves")}`] : [],
         "--gdb-port",
         String(port),
         "--gdb-ipv4",
@@ -4009,7 +3925,7 @@ var AresProcessHost = class {
       ],
       // ares concatenates the system name onto this root instead of joining paths.
       // Include its separator explicitly to avoid siblings such as savesSuper Famicom.
-      ...this.#saveDirectory ? ["--setting", `Paths/Saves=${path2.join(this.#saveDirectory, path2.sep)}`] : [],
+      ...this.#saveDirectory ? ["--setting", `Paths/Saves=${path3.join(this.#saveDirectory, path3.sep)}`] : [],
       this.#rom
     ];
     this.#outputParts = [];
@@ -4017,7 +3933,7 @@ var AresProcessHost = class {
     const processHandle = this.#runtime.launch({
       command: this.#executable,
       args,
-      cwd: this.#runtimeDirectory,
+      cwd: this.#settingsDirectory,
       env: { ...this.#env, [DEBUG_SIDECAR_SESSION_ENV]: void 0 },
       onOutput: (stream, data) => this.#captureOutput(stream, data)
     });
@@ -4052,31 +3968,6 @@ var AresProcessHost = class {
       `Ares RSP listener on 127.0.0.1:${port} was not ready within ${this.#startupTimeoutMs} ms: ${lastError.message}`
     );
   }
-  async #verifyIdentity() {
-    if (this.#runtime.platform !== this.#manifest.platform) {
-      throw new Error(
-        `Ares manifest platform '${this.#manifest.platform}' does not match '${this.#runtime.platform}'.`
-      );
-    }
-    if (this.#runtime.architecture !== this.#manifest.architecture) {
-      throw new Error(
-        `Ares manifest architecture '${this.#manifest.architecture}' does not match '${this.#runtime.architecture}'.`
-      );
-    }
-    const runtimeInfo = await stat(this.#runtimeDirectory).catch(() => void 0);
-    if (runtimeInfo && !runtimeInfo.isDirectory()) {
-      throw new Error("Ares runtime path exists but is not a directory.");
-    }
-    await this.#verifyHash(this.#executable, this.#manifest.executableSha256, "executable");
-    await this.#verifyHash(this.#rom, this.#manifest.romSha256, "ROM");
-    for (const resource of this.#manifest.resources) {
-      await this.#verifyHash(
-        path2.join(this.#runtimeDirectory, resource.path),
-        resource.sha256,
-        `resource '${resource.path}'`
-      );
-    }
-  }
   async #verifyHash(file, expected, context) {
     let actual;
     try {
@@ -4100,11 +3991,11 @@ var AresProcessHost = class {
     if (!processHandle || processHandle.exited) {
       return;
     }
-    processHandle.kill("SIGTERM");
+    processHandle.requestQuit(this.#frontend);
     if (await waitWithTimeout(processHandle.waitForExit(), this.#shutdownTimeoutMs)) {
       return;
     }
-    processHandle.kill("SIGKILL");
+    processHandle.forceKill();
     await processHandle.waitForExit();
   }
   async #exitError(processHandle, context) {
@@ -4152,7 +4043,7 @@ var AresProcessHost = class {
 
 // packages/debug-sidecar-ares/src/ares-rsp-backend.ts
 import { readFile as readFile2 } from "node:fs/promises";
-import path3 from "node:path";
+import path4 from "node:path";
 
 // packages/core/src/source-location.ts
 function createSourceSpan(start, end, line) {
@@ -9396,11 +9287,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord6(value) {
+function isRecord5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord6(configured) ? configured : {};
+  const value = isRecord5(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -19747,7 +19638,9 @@ var AresRspDebugBackend = class {
       this.#captureV2 = supported.split(";").includes("uttoriCaptureV2+");
       this.#busCaptureSupported = false;
       if (!supported.includes("qXfer:features:read+") || !supported.includes("xmlRegisters+") || !supported.includes("uttoriNamedMemory+") || !supported.includes("uttoriInstructionTrace+")) {
-        throw new Error("ares RSP server does not advertise the required debugger extensions.");
+        throw new Error(
+          "ares RSP server does not advertise the required debugger extensions. Select a debugger-enabled build or use Run in Emulator."
+        );
       }
       const target = await this.#readTargetDescription(client);
       this.#nes = target.includes("dev.ares.ricoh2a03.core");
@@ -20101,7 +19994,7 @@ var AresRspDebugBackend = class {
     if (request.operation === "context") {
       const identity = this.#nativeFileIdentity;
       if (!identity) {
-        throw new Error("Capture context requires a verified local ares runtime.");
+        throw new Error("Capture context requires a local ares process.");
       }
       if (request.action === "stop" || request.action === "mark") {
         if (!this.#stopped) {
@@ -20112,13 +20005,13 @@ var AresRspDebugBackend = class {
       const fields2 = ["qUttoriContext", request.action];
       if ("directory" in request) {
         const restoringContext = request.action === "replay" || request.action === "restore";
-        const mismatchedRecordingBuild = !restoringContext && request.producer.revision !== identity.executableSha256 && request.producer.revision !== identity.producerRevision;
+        const mismatchedRecordingBuild = !restoringContext && request.producer.revision !== identity.executableSha256;
         if (request.romContentSha256 !== identity.romSha256 || this.#nes && (!request.romFileSha256 || request.romFileSha256 !== identity.romFileSha256) || request.producer.id !== "ares" || mismatchedRecordingBuild) {
-          throw new Error("Capture context ROM/build does not match the verified runtime.");
+          throw new Error("Capture context ROM/build does not match the active emulator.");
         }
         let contextProducer = request.producer;
         if (restoringContext) {
-          const recordedIdentity = (await readFile2(path3.join(request.directory, "identity.txt"), "utf8")).trimEnd().split("\n");
+          const recordedIdentity = (await readFile2(path4.join(request.directory, "identity.txt"), "utf8")).trimEnd().split("\n");
           const recordedRevision = recordedIdentity[2];
           if (recordedIdentity.length !== (this.#nes ? 4 : 3) || recordedIdentity[0] !== request.romContentSha256 || recordedIdentity[1] !== request.producer.id || !recordedRevision || this.#nes && recordedIdentity[3] !== request.romFileSha256) {
             throw new Error(
@@ -20204,9 +20097,9 @@ var AresRspDebugBackend = class {
         this.#requireStopped();
         const identity = this.#nativeFileIdentity;
         if (!identity) {
-          throw new Error("Native file capture requires a verified local runtime host.");
+          throw new Error("Native file capture requires a local ares process.");
         }
-        if (request.romContentSha256 !== identity.romSha256 || this.#nes && (!request.romFileSha256 || request.romFileSha256 !== identity.romFileSha256) || request.producer.id !== "ares" || request.producer.revision !== identity.executableSha256 && request.producer.revision !== identity.producerRevision) {
+        if (request.romContentSha256 !== identity.romSha256 || this.#nes && (!request.romFileSha256 || request.romFileSha256 !== identity.romFileSha256) || request.producer.id !== "ares" || request.producer.revision !== identity.executableSha256) {
           throw new Error(
             "Native capture identity does not match the verified ROM and executable."
           );
@@ -20655,12 +20548,12 @@ var AresRspDebugBackend = class {
 var usage = `Usage: uttori-asm-debug-sidecar-ares [options]
 
 Required:
-  --manifest path       Versioned ares runtime manifest JSON
-  --ares path           Separately installed ares executable (manifest selects frontend)
-  --rom path            SNES ROM matching the selected build or manifest SHA-256
-  --runtime-dir path    Portable root containing bin, resources, settings, and saves
+  --ares path           Path to ares or a macOS app bundle
+  --rom path            Cartridge file
 
 Optional:
+  --frontend name       desktop or headless (default inferred from executable)
+  --settings-dir path   Writable settings directory (default ~/.uttori-asm/ares)
   --save-dir path       Persistent SRAM/state root, independent of runtime updates
   --rom-sha256 hash     Expected ROM SHA-256 from a verified build (64 hex digits)
   --rom-content-sha256 hash  Verified payload hash for a SNES original with a copier header
@@ -20669,12 +20562,12 @@ Optional:
   --help                Show this help
 `;
 var optionNames = /* @__PURE__ */ new Set([
-  "--manifest",
+  "--frontend",
   "--ares",
   "--rom",
   "--rom-sha256",
   "--rom-content-sha256",
-  "--runtime-dir",
+  "--settings-dir",
   "--save-dir",
   "--system"
 ]);
@@ -20707,8 +20600,9 @@ var parseAresSidecarArguments = (arguments_) => {
     if (!value) {
       throw new Error(`Missing required ares sidecar option '${name}'.`);
     }
-    return path4.resolve(value);
+    return path5.resolve(value);
   };
+  const executable = aresExecutable(required("--ares"));
   const system = values.get("--system");
   const romSha256 = values.get("--rom-sha256");
   if (romSha256 !== void 0 && !/^[\da-f]{64}$/i.test(romSha256)) {
@@ -20721,10 +20615,10 @@ var parseAresSidecarArguments = (arguments_) => {
   return {
     ...romSha256 ? { romSha256: romSha256.toLowerCase() } : {},
     ...romContentSha256 ? { romContentSha256: romContentSha256.toLowerCase() } : {},
-    manifest: required("--manifest"),
-    executable: required("--ares"),
+    executable,
+    frontend: aresFrontend(executable, values.get("--frontend")),
     rom: required("--rom"),
-    runtimeDirectory: required("--runtime-dir"),
+    ...values.has("--settings-dir") ? { settingsDirectory: required("--settings-dir") } : {},
     ...values.has("--save-dir") ? { saveDirectory: required("--save-dir") } : {},
     ...system ? { system } : {},
     fastBoot
@@ -20743,23 +20637,19 @@ var runAresSidecar = async (arguments_, environment = process.env) => {
   const options = parseAresSidecarArguments(arguments_);
   const session = environment[DEBUG_SIDECAR_SESSION_ENV];
   assertDebugSidecarSessionToken(session);
-  const runtimeManifest = parseAresRuntimeManifest(
-    JSON.parse(await readFile3(options.manifest, "utf8"))
-  );
-  const manifest = {
-    ...runtimeManifest,
-    romSha256: options.romSha256 ?? runtimeManifest.romSha256
-  };
+  const executableSha256 = await aresFileSha256(options.executable);
+  const romSha256 = options.romSha256 ?? await aresFileSha256(options.rom);
   const host = new AresProcessHost({
     executable: options.executable,
+    frontend: options.frontend,
     rom: options.rom,
-    runtimeDirectory: options.runtimeDirectory,
+    romSha256,
+    settingsDirectory: options.settingsDirectory,
     saveDirectory: options.saveDirectory,
-    manifest,
     system: options.system,
     fastBoot: options.fastBoot
   });
-  let contentSha256 = manifest.romSha256;
+  let contentSha256 = romSha256;
   let nesPrgFileOffset;
   if (/^(famicom|nes|fc)$/i.test(options.system ?? "")) {
     const romBytes = await readFile3(options.rom);
@@ -20780,9 +20670,8 @@ var runAresSidecar = async (arguments_, environment = process.env) => {
     createClient: (connect) => host.createClient(connect),
     nativeFileIdentity: {
       romSha256: contentSha256,
-      romFileSha256: manifest.romSha256,
-      executableSha256: manifest.executableSha256,
-      producerRevision: `${manifest.forkRevision}:${manifest.patchSha256}:${manifest.executableSha256}`
+      romFileSha256: romSha256,
+      executableSha256
     },
     terminate: () => host.terminate()
   });

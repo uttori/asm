@@ -15,7 +15,7 @@ export const resolveEditorTraceDetail = (
   if (requested === "full" && !instructionDetails) {
     throw new Error(
       "Full instruction capture requires a runtime that supplies instruction bytes and CPU state. " +
-        "The active runtime only supports PC-only capture. Check runtimeManifest and emulator in the active launch configuration, " +
+        "The active runtime only supports PC-only capture. Check asm.ares.path or the emulator in the active launch configuration, " +
         "then restart debugging with a rich-trace runtime, or explicitly set asm.debug.traceDetail to pc.",
     );
   }

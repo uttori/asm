@@ -20,7 +20,6 @@ import {
   type DebugConfigurationProvider,
   type DebugSession,
   type Event,
-  type ExtensionContext,
   type WorkspaceFolder,
   type OutputChannel,
 } from "vscode";
@@ -43,24 +42,21 @@ import {
   LosslessCaptureFileRecorder,
   NativeCaptureFileRecorder,
 } from "#debug-adapter";
+import { aresExecutable, aresFrontend, aresFileSha256 } from "#debug-sidecar-ares/launch";
 import { ARES_RSP_BACKEND_ID, ARES_RSP_CAPABILITIES } from "#debug-sidecar-ares/profile";
-import { parseAresRuntimeManifest } from "#debug-sidecar-ares/runtime-manifest";
 import { DEFAULT_RUNTIME_TRACE_MAX_BYTES, RomImage } from "#disassembler";
 import { parseSourceProject, readSourceProjectLocalInputs } from "#disassembler/source-project";
 import type { SnesSourceBuild } from "#plugin-snes/disassembler";
 
 import { isAcceptedDebugMap, isStoredDebugMap } from "../analysis/debug-maps.js";
-import {
-  missingRuntimePath,
-  runtimeBindingFromLaunch,
-  runtimeExecutable,
-} from "../runtime/binding.js";
+import { runtimeBindingFromLaunch, type EmulatorRuntimeBinding } from "../runtime/binding.js";
 import {
   onDidChangeRuntimeCapture,
   runtimeCapturePhase,
   setRuntimeCapturePhase,
 } from "../runtime/capture-state.js";
 import { LiveBusAnalysis } from "../runtime/live-bus-analysis.js";
+import { checkedEmulator, runAres } from "../runtime/run.js";
 import { acquireTraceLease } from "../runtime/trace-lease.js";
 import {
   RuntimeTraceFileRecorder,
@@ -106,199 +102,52 @@ export interface BuiltDebugArtifacts {
   readonly debugMapFingerprint?: string;
 }
 
-/**
- * Machine-local live-backend selection and filesystem paths, with optional ares launch settings.
- */
-export interface EmulatorRuntimeBinding {
-  /** Live backend kind; only ares is supported for interactive capture. */
-  readonly backend: "ares";
-  /** Absolute path to the runtime manifest describing the installed core. */
-  readonly runtimeManifest: string;
-  /** Absolute path to the emulator executable launched for debugging. */
-  readonly emulator: string;
-  /** Directory containing runtime assets referenced by the manifest. */
-  readonly runtimeDirectory: string;
-  /** Persistent SRAM/state root, retained when the selected runtime changes. */
-  readonly saveDirectory?: string;
-  /** Optional ares system id override for multi-system manifests. */
-  readonly aresSystem?: string;
-  /** Skip ares boot animation when the runtime supports fast boot. */
-  readonly fastBoot?: boolean;
-}
-
-/**
- * Versioned global-state key for emulator selections indexed by workspace-folder URI; paths stay
- * outside project configuration.
- */
-const EMULATOR_RUNTIME_BINDINGS_KEY = "uttoriAsm.emulatorRuntimeBindings.v1";
-
-/** Saved emulator selections keyed by the full workspace-folder URI string. */
-type EmulatorRuntimeBindings = Partial<Record<string, EmulatorRuntimeBinding>>;
-
-/**
- * Prefer the workspace containing the resource, otherwise use the first open folder; return
- * undefined for an empty workspace.
- * @param [resource] Resource whose workspace should own the runtime selection.
- * @returns Containing folder, first open folder, or undefined without a workspace.
- */
+/** Use the folder that owns the build in a multi-root workspace. */
 const runtimeWorkspace = (resource?: Uri): WorkspaceFolder | undefined =>
   (resource ? workspace.getWorkspaceFolder(resource) : undefined) ??
   workspace.workspaceFolders?.[0];
 
-/**
- * Use the full folder URI as the storage key so bindings distinguish workspace locations and URI
- * schemes.
- * @param folder Workspace folder owning the machine-local binding.
- * @returns Complete URI string used as the storage key.
- */
-const runtimeWorkspaceKey = (folder: WorkspaceFolder): string => folder.uri.toString();
-
-/**
- * Return the workspace binding saved in extension storage, falling back to an unambiguous live
- * launch configuration.
- * Returns undefined without a workspace or usable selection; runtime files are validated later.
- * @param context Extension storage containing saved machine-local bindings.
- * @param [resource] Resource used to choose the owning workspace.
- * @returns Saved or unambiguous launch binding, when available.
- * @see https://code.visualstudio.com/api/references/vscode-api#ExtensionContext.globalState
- * @see https://code.visualstudio.com/api/references/vscode-api#workspace.getConfiguration
- */
-export const configuredEmulatorRuntime = (
-  context: ExtensionContext,
-  resource?: Uri,
-): EmulatorRuntimeBinding | undefined => {
+/** Resolve a single toolbar launch override before falling back to the configured ares path. */
+export const configuredEmulatorRuntime = (resource?: Uri): EmulatorRuntimeBinding | undefined => {
   const folder = runtimeWorkspace(resource);
   if (!folder) {
     return undefined;
   }
-  const saved = context.globalState.get<EmulatorRuntimeBindings>(EMULATOR_RUNTIME_BINDINGS_KEY, {})[
-    runtimeWorkspaceKey(folder)
-  ];
-  const launch = runtimeBindingFromLaunch(
+  return runtimeBindingFromLaunch(
     workspace.getConfiguration("launch", folder.uri).get<unknown[]>("configurations", []),
     folder.uri.fsPath,
+    workspace.getConfiguration("asm", folder.uri).get<string>("ares.path"),
   );
-  // Older machine-local bindings have no save pin. Keep their runtime selection
-  // while adopting an explicit, unambiguous workspace save location.
-  if (saved && !saved.saveDirectory && launch?.saveDirectory) {
-    return { ...saved, saveDirectory: launch.saveDirectory };
-  }
-  return saved ?? launch;
 };
 
-/**
- * Prompt for one file or directory; return undefined on cancellation and throw if the selected
- * URI is not file-backed.
- * @param title Dialog title also used in validation errors.
- * @param options Allowed file/folder selections and optional extension filters.
- * @returns Local filesystem path, or undefined on cancellation.
- * @see https://code.visualstudio.com/api/references/vscode-api#window.showOpenDialog
- */
-const chooseLocalPath = async (
-  title: string,
-  options: {
-    readonly files: boolean;
-    readonly folders: boolean;
-    readonly filters?: Record<string, string[]>;
-  },
-): Promise<string | undefined> => {
-  const selected = await window.showOpenDialog({
-    title,
+/** Remember the selected path in user settings, keeping machine-specific paths out of the project. */
+export const configureEmulatorRuntime = async (
+  resource?: Uri,
+): Promise<EmulatorRuntimeBinding | undefined> => {
+  if (!workspace.isTrusted) {
+    throw new Error("Configuring ares requires a trusted workspace.");
+  }
+  const folder = runtimeWorkspace(resource);
+  if (!folder) {
+    throw new Error("Open a workspace folder before configuring ares.");
+  }
+  const selection = await window.showOpenDialog({
+    title: "Select ares",
     canSelectMany: false,
-    canSelectFiles: options.files,
-    canSelectFolders: options.folders,
-    ...(options.filters ? { filters: options.filters } : {}),
+    canSelectFiles: true,
+    canSelectFolders: process.platform === "darwin",
   });
-  const uri = selected?.[0];
+  const uri = selection?.[0];
   if (!uri) {
     return undefined;
   }
   if (uri.scheme !== "file") {
-    throw new Error(`${title} must be on the local filesystem.`);
+    throw new Error("Select an ares executable on the local filesystem.");
   }
-  return uri.fsPath;
-};
-
-/**
- * Selects and validates the external runtime used by the bundled debug sidecar.
- * @param context Extension storage host.
- * @param resource Resource used to select a workspace binding.
- * @returns Saved binding, or undefined on cancel.
- * @see https://code.visualstudio.com/api/references/vscode-api#ExtensionContext.globalState
- * @see https://code.visualstudio.com/api/references/vscode-api#workspace.getConfiguration
- */
-export const configureEmulatorRuntime = async (
-  context: ExtensionContext,
-  resource?: Uri,
-): Promise<EmulatorRuntimeBinding | undefined> => {
-  if (!workspace.isTrusted) {
-    throw new Error("Configuring an emulator runtime requires a trusted workspace.");
-  }
-  const folder = runtimeWorkspace(resource);
-  if (!folder) {
-    throw new Error("Open a workspace folder before configuring an emulator runtime.");
-  }
-  const selectedBackend = await window.showQuickPick(
-    [
-      {
-        label: "ares",
-        description:
-          "65816 debugging and runtime capture. Select a desktop manifest for a game window.",
-        backend: "ares" as const,
-      },
-    ],
-    { placeHolder: "Select the live emulator backend" },
-  );
-  if (!selectedBackend) {
-    return undefined;
-  }
-  const runtimeManifest = await chooseLocalPath("Select the emulator runtime manifest", {
-    files: true,
-    folders: false,
-    filters: { "Runtime manifest": ["json"] },
-  });
-  if (!runtimeManifest) {
-    return undefined;
-  }
-  const emulator = await chooseLocalPath("Select the emulator executable", {
-    files: true,
-    folders: true,
-  });
-  if (!emulator) {
-    return undefined;
-  }
-  const runtimeDirectory = await chooseLocalPath("Select the emulator runtime directory", {
-    files: false,
-    folders: true,
-  });
-  if (!runtimeDirectory) {
-    return undefined;
-  }
-
-  const manifest: unknown = JSON.parse(fs.readFileSync(runtimeManifest, "utf8"));
-  parseAresRuntimeManifest(manifest);
-  const saveDirectory = configuredEmulatorRuntime(context, folder.uri)?.saveDirectory;
-  const binding: EmulatorRuntimeBinding = {
-    backend: "ares",
-    runtimeManifest,
-    emulator,
-    runtimeDirectory,
-    ...(saveDirectory ? { saveDirectory } : {}),
-    aresSystem: "Super Famicom",
-    fastBoot: true,
-  };
-  const bindings = context.globalState.get<EmulatorRuntimeBindings>(
-    EMULATOR_RUNTIME_BINDINGS_KEY,
-    {},
-  );
-  await context.globalState.update(EMULATOR_RUNTIME_BINDINGS_KEY, {
-    ...bindings,
-    [runtimeWorkspaceKey(folder)]: binding,
-  });
-  void window.showInformationMessage(
-    `Assembly: ${selectedBackend.label} runtime configured for ${folder.name}.`,
-  );
-  return binding;
+  const emulator = await checkedEmulator(uri.fsPath);
+  await workspace.getConfiguration("asm", folder.uri).update("ares.path", uri.fsPath, true);
+  void window.showInformationMessage(`Assembly: ares configured at ${uri.fsPath}.`);
+  return { backend: "ares", emulator };
 };
 
 /**
@@ -322,9 +171,9 @@ export const liveDebugConfiguration = (
   ...(artifacts.outputSha256 ? { outputSha256: artifacts.outputSha256 } : {}),
   ...(artifacts.debugMapFingerprint ? { debugMapFingerprint: artifacts.debugMapFingerprint } : {}),
   sourceRoot: folder?.uri.fsPath ?? path.dirname(artifacts.outputPath),
-  runtimeManifest: binding.runtimeManifest,
-  emulator: runtimeExecutable(binding),
-  runtimeDirectory: binding.runtimeDirectory,
+  emulator: aresExecutable(binding.emulator),
+  ...(binding.aresFrontend ? { aresFrontend: binding.aresFrontend } : {}),
+  ...(binding.settingsDirectory ? { settingsDirectory: binding.settingsDirectory } : {}),
   ...(binding.saveDirectory ? { saveDirectory: binding.saveDirectory } : {}),
   ...(binding.aresSystem ? { aresSystem: binding.aresSystem } : {}),
   ...(binding.fastBoot === undefined ? {} : { fastBoot: binding.fastBoot }),
@@ -337,14 +186,16 @@ export const liveDebugConfiguration = (
 interface UttoriDebugConfiguration extends DebugConfiguration {
   /** True when the private original may contain a header outside the debug map's payload. */
   readonly sourceOriginal?: boolean;
+  /** Digest reported by the builder for the selected program. */
+  readonly outputSha256?: string;
   readonly program: string;
   readonly debugMap: string;
   readonly sourceRoot?: string;
   readonly replay?: string;
   readonly backend?: "replay" | "ares";
-  readonly runtimeManifest?: string;
+  readonly aresFrontend?: string;
   readonly emulator?: string;
-  readonly runtimeDirectory?: string;
+  readonly settingsDirectory?: string;
   /** Explicit save root independent of disposable executable/resources directories. */
   readonly saveDirectory?: string;
   readonly sidecar?: string;
@@ -466,11 +317,13 @@ function isUttoriDebugConfiguration(value: DebugConfiguration): value is UttoriD
     typeof value.debugMap === "string" &&
     value.debugMap.length > 0 &&
     (value.backend === undefined || value.backend === "replay" || value.backend === "ares") &&
+    optionalString(value.outputSha256) &&
+    (value.sourceOriginal === undefined || typeof value.sourceOriginal === "boolean") &&
     optionalString(value.sourceRoot) &&
     optionalString(value.replay) &&
-    optionalString(value.runtimeManifest) &&
+    optionalString(value.aresFrontend) &&
     optionalString(value.emulator) &&
-    optionalString(value.runtimeDirectory) &&
+    optionalString(value.settingsDirectory) &&
     optionalString(value.saveDirectory) &&
     optionalString(value.sidecar) &&
     optionalString(value.aresSystem) &&
@@ -591,32 +444,21 @@ const traceMetadata = (session: DebugSession, trace: TraceCapability): EditorTra
   };
 };
 
-/**
- * Identify replay by the map fingerprint and live runtimes by revision, patch hash, and
- * executable hash read from the manifest.
- * Missing identity fields and unreadable manifests fail capture setup.
- * @param session Session configuration selecting replay or a live runtime.
- * @param map Validated debug map supplying replay identity.
- * @returns Producer ID and revision derived from persisted build identities.
- */
-const traceProducer = (session: DebugSession, map: DebugMap): EditorTraceMetadata["producer"] => {
+/** Capture provenance follows the executable bytes, including locally rebuilt forks. */
+async function traceProducer(
+  session: DebugSession,
+  map: DebugMap,
+): Promise<EditorTraceMetadata["producer"]> {
   const configuration = debugConfiguration(session);
-  const folder = session.workspaceFolder;
-  const kind = configuration.backend ?? "replay";
-  if (kind === "replay") {
+  if (configuration.backend !== "ares") {
     return {
       id: "debug-map-replay",
       revision: stringField(map.fingerprint.value, "debugMap.fingerprint.value"),
     };
   }
-  const manifestFile = requiredLivePath(configuration.runtimeManifest, "runtimeManifest", folder);
-  const parsed: unknown = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  const manifest = isRecord(parsed) ? parsed : {};
-  const patch = stringField(manifest.patchSha256, "runtimeManifest.patchSha256");
-  const revision = stringField(manifest.forkRevision, "runtimeManifest.forkRevision");
-  const executable = stringField(manifest.executableSha256, "runtimeManifest.executableSha256");
-  return { id: kind, revision: `${revision}:${patch}:${executable}` };
-};
+  const executable = requiredLivePath(configuration.emulator, "emulator", session.workspaceFolder);
+  return { id: "ares", revision: await aresFileSha256(aresExecutable(executable)) };
+}
 
 /**
  * Query backend trace capabilities, selecting the sole stream or prompting for a processor.
@@ -1147,13 +989,8 @@ const createLiveBackend = (
   if (configuration.backend !== "ares") {
     throw new Error(`Unsupported live Uttori ASM backend '${String(configuration.backend)}'.`);
   }
-  const manifest = requiredLivePath(configuration.runtimeManifest, "runtimeManifest", folder);
-  const emulator = requiredLivePath(configuration.emulator, "emulator", folder);
-  const runtimeDirectory = requiredLivePath(
-    configuration.runtimeDirectory,
-    "runtimeDirectory",
-    folder,
-  );
+  const emulator = aresExecutable(requiredLivePath(configuration.emulator, "emulator", folder));
+  const frontend = aresFrontend(emulator, configuration.aresFrontend);
   const bundledSidecar = path.join(extensionRoot, "sidecars", "ares.mjs");
   const sidecar = configuration.sidecar
     ? resolvedPath(configuration.sidecar, folder)
@@ -1165,17 +1002,21 @@ const createLiveBackend = (
       const session = createDebugSidecarSessionToken();
       const args = [
         sidecar,
-        "--manifest",
-        manifest,
+        "--frontend",
+        frontend,
         "--ares",
         emulator,
         "--rom",
         program,
         "--rom-sha256",
         romSha256,
-        "--runtime-dir",
-        runtimeDirectory,
       ];
+      if (configuration.settingsDirectory !== undefined) {
+        args.push(
+          "--settings-dir",
+          requiredLivePath(configuration.settingsDirectory, "settingsDirectory", folder),
+        );
+      }
       if (snesPayloadSha256) {
         args.push("--rom-content-sha256", snesPayloadSha256);
       }
@@ -1196,7 +1037,7 @@ const createLiveBackend = (
       const transport = new NodeStdioSidecarTransport({
         command: process.execPath,
         args,
-        cwd: runtimeDirectory,
+        cwd: path.dirname(program),
         env: { ELECTRON_RUN_AS_NODE: "1" },
         session,
         shutdownTimeoutMs: 3_000,
@@ -1395,10 +1236,7 @@ type BuildForLaunch = (folder: WorkspaceFolder) => Promise<BuiltDebugArtifacts |
  * @see https://code.visualstudio.com/api/references/vscode-api#DebugConfigurationProvider
  */
 class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
-  constructor(
-    private readonly context?: ExtensionContext,
-    private readonly buildForLaunch?: BuildForLaunch,
-  ) {}
+  constructor(private readonly buildForLaunch?: BuildForLaunch) {}
 
   /**
    * Supplies a usable map-backed replay launch when `launch.json` is initially empty.
@@ -1429,11 +1267,10 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
         );
         const { rom, romFileSha256, originalDebugMapSha256 } = readSourceProjectLocalInputs(root);
         const debugMapPath = path.join(root, ".uttori-local/original.debug.json");
-        const debugMapExists = await fs.promises.access(debugMapPath).then(
-          () => true,
-          () => false,
-        );
-        if (!debugMapExists) {
+        // Direct playback needs only the original cartridge. Debug and replay still need
+        // the map that was generated for it at import.
+        const needsMap = configuration.backend !== "ares" || configuration.noDebug !== true;
+        if (needsMap && !fs.existsSync(debugMapPath)) {
           throw new Error(
             `The original ROM debug map is missing at ${debugMapPath}. Restore it from the initial import.`,
           );
@@ -1446,6 +1283,7 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
           throw new Error(`The original ROM file changed after import: ${rom}`);
         }
         if (
+          needsMap &&
           originalDebugMapSha256 &&
           createHash("sha256")
             .update(await fs.promises.readFile(debugMapPath))
@@ -1488,34 +1326,9 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
         }
         artifacts = built;
       }
-      // Portable profiles reuse this folder's private runtime or prompt on the first launch.
-      let live: DebugConfiguration | undefined;
-      if (this.context && configuration.backend === "ares" && !configuration.runtimeManifest) {
-        const resource = Uri.file(root);
-        let binding = configuredEmulatorRuntime(this.context, resource);
-        const missing = binding && missingRuntimePath(binding);
-        if (missing) {
-          const choice = await window.showErrorMessage(
-            `The configured ares runtime path is missing: ${missing}`,
-            "Configure Emulator Runtime",
-          );
-          if (!choice) {
-            return undefined;
-          }
-          binding = undefined;
-        }
-        binding ??= await configureEmulatorRuntime(this.context, resource);
-        if (!binding) {
-          return undefined;
-        }
-        live = liveDebugConfiguration(
-          {
-            ...binding,
-            saveDirectory: binding.saveDirectory ?? path.join(root, ".uttori-local/saves"),
-          },
-          artifacts,
-          folder,
-        );
+      const live = await this.liveDefaults(configuration, folder, root);
+      if (!live) {
+        return undefined;
       }
       return {
         ...live,
@@ -1529,6 +1342,10 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
         sourceRoot: root,
       };
     }
+    const live = await this.liveDefaults(configuration, folder);
+    if (!live) {
+      return undefined;
+    }
     const root = folder?.uri.fsPath ?? "${workspaceFolder}";
     const configuredProgram =
       typeof configuration.program === "string" ? configuration.program : undefined;
@@ -1538,6 +1355,7 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
       typeof configuration.sourceRoot === "string" ? configuration.sourceRoot : undefined;
     const program = configuredProgram ?? path.join(root, "build", "rebuilt-content.sfc");
     return {
+      ...live,
       ...configuration,
       type: typeof configuration.type === "string" ? configuration.type : UTTORI_ASM_DEBUG_TYPE,
       request: typeof configuration.request === "string" ? configuration.request : "launch",
@@ -1547,6 +1365,67 @@ class UttoriDebugConfigurationProvider implements DebugConfigurationProvider {
       debugMap: configuredMap ?? `${program}.debug.json.gz`,
       sourceRoot: configuredSourceRoot ?? root,
     };
+  }
+
+  /** A specific launch owns its overrides. Never borrow a different profile's executable. */
+  private async liveDefaults(
+    configuration: DebugConfiguration,
+    folder?: WorkspaceFolder,
+    root?: string,
+  ): Promise<Partial<DebugConfiguration> | undefined> {
+    if (configuration.backend !== "ares") {
+      return {};
+    }
+    if (!workspace.isTrusted) {
+      throw new Error("Running ares requires a trusted workspace.");
+    }
+    if (configuration.emulator !== undefined && typeof configuration.emulator !== "string") {
+      throw new Error("The emulator path must be a string.");
+    }
+    let emulator: string | undefined =
+      typeof configuration.emulator === "string"
+        ? configuration.emulator
+        : workspace.getConfiguration("asm", folder?.uri).get<string>("ares.path");
+    if (!emulator) {
+      emulator = (await configureEmulatorRuntime(folder?.uri))?.emulator;
+    }
+    if (!emulator) {
+      return undefined;
+    }
+    return { emulator, ...(root ? { saveDirectory: path.join(root, ".uttori-local/saves") } : {}) };
+  }
+
+  /** Run Without Debugging reaches this hook after VS Code has expanded launch variables. */
+  async resolveDebugConfigurationWithSubstitutedVariables(
+    folder: WorkspaceFolder | undefined,
+    configuration: DebugConfiguration,
+  ): Promise<DebugConfiguration | undefined> {
+    if (configuration.backend !== "ares" || configuration.noDebug !== true) {
+      return configuration;
+    }
+    if (!workspace.isTrusted || !isUttoriDebugConfiguration(configuration)) {
+      throw new Error("Running ares requires a trusted workspace and valid launch paths.");
+    }
+    const emulator = requiredLivePath(configuration.emulator, "emulator", folder);
+    await runAres(
+      {
+        backend: "ares",
+        emulator,
+        aresFrontend: aresFrontend(emulator, configuration.aresFrontend),
+        aresSystem: configuration.aresSystem,
+        fastBoot: configuration.fastBoot,
+        saveDirectory:
+          configuration.saveDirectory && resolvedPath(configuration.saveDirectory, folder),
+        settingsDirectory:
+          configuration.settingsDirectory && resolvedPath(configuration.settingsDirectory, folder),
+      },
+      resolvedPath(configuration.program, folder),
+      configuration.outputSha256,
+      undefined,
+      configuration.sourceOriginal,
+    );
+    // The game is already running. Returning undefined cancels creation of a DAP session.
+    return undefined;
   }
 }
 
@@ -1581,20 +1460,17 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
     let loaded: Awaited<ReturnType<typeof loadConfiguration>>;
     try {
       if (session.configuration.backend === "ares") {
-        const runtimeManifest =
-          typeof session.configuration.runtimeManifest === "string"
-            ? session.configuration.runtimeManifest
-            : undefined;
-        const manifestText = await fs.promises.readFile(
-          requiredLivePath(runtimeManifest, "runtimeManifest", session.workspaceFolder),
-          "utf8",
+        if (!workspace.isTrusted) {
+          throw new Error("Live Uttori ASM debugging requires a trusted workspace.");
+        }
+        const config = debugConfiguration(session);
+        const executable = await checkedEmulator(
+          requiredLivePath(config.emulator, "emulator", session.workspaceFolder),
         );
-        const manifestValue: unknown = JSON.parse(manifestText);
-        const manifest = parseAresRuntimeManifest(manifestValue);
         log(
-          manifest.frontend === "desktop"
-            ? "ares desktop: a game window will open with video, audio, and controller input. Launch pauses at entry. Continue (F5) starts the game. Configure controls in ares Settings → Input."
-            : "ares headless: no game window, video, or controller input. Choose a desktop runtime manifest for interactive play.",
+          aresFrontend(executable, config.aresFrontend) === "desktop"
+            ? "ares desktop: paused at entry. Continue (F5) starts the game."
+            : "ares headless: no game window, video, or controller input.",
         );
       }
       loaded = await loadConfiguration(session, this.#extensionRoot, log);
@@ -1608,7 +1484,7 @@ class UttoriDebugAdapterFactory implements DebugAdapterDescriptorFactory {
     sessionContexts.set(session.id, {
       map: loaded.map,
       romContentSha256: loaded.romContentSha256,
-      producer: traceProducer(session, loaded.map),
+      producer: await traceProducer(session, loaded.map),
     });
     let instructionAnnotation: DebugAdapterSessionOptions["instructionAnnotation"];
     // Analysis presentation is optional and must never prevent debugger startup.
@@ -1637,7 +1513,6 @@ const updateCaptureContext = () =>
 /**
  * Registers the Uttori ASM debug configuration and inline adapter factories.
  * @param extensionRoot Absolute installed extension root containing bundled sidecars.
- * @param context Storage for the machine-local emulator binding.
  * @param buildForLaunch Bundled workspace builder used by buildBeforeLaunch profiles.
  * @returns Extension subscriptions.
  * @see https://code.visualstudio.com/api/references/vscode-api#debug.registerDebugConfigurationProvider
@@ -1646,7 +1521,6 @@ const updateCaptureContext = () =>
  */
 export const registerDebugging = (
   extensionRoot: string,
-  context?: ExtensionContext,
   buildForLaunch?: BuildForLaunch,
 ): readonly { dispose(): unknown }[] => {
   debuggingExtensionRoot = extensionRoot;
@@ -1665,7 +1539,7 @@ export const registerDebugging = (
     output,
     debug.registerDebugConfigurationProvider(
       UTTORI_ASM_DEBUG_TYPE,
-      new UttoriDebugConfigurationProvider(context, buildForLaunch),
+      new UttoriDebugConfigurationProvider(buildForLaunch),
     ),
     debug.registerDebugAdapterDescriptorFactory(
       UTTORI_ASM_DEBUG_TYPE,

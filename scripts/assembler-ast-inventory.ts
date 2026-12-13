@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Assembler } from "../packages/core/src/assembler.js";
@@ -10,7 +11,14 @@ import { createSnesAssemblerEnvironment } from "../packages/plugin-snes/src/inde
 export async function assemblerAstInventory() {
   const rows: {
     key: string;
+    target: string;
     family: string;
+    consumer: string;
+    sourceLocation: string;
+    owner: string;
+    retirementMilestone: string;
+    /** Registry handlers include aliases that do not have their own catalog entry. */
+    registeredContributions?: { keyword: string; contribution: string }[];
     supportedForms: readonly unknown[];
     positiveFixtures: string[];
     negativeFixtures: string[];
@@ -392,7 +400,6 @@ export async function assemblerAstInventory() {
     qualification: {
       environment: "UTTORI_AST_QUALIFY=1",
       guard: "packages/core/src/internal-instrumentation.ts",
-      receipt: "docs/assembler-ast-b12-results-2026-10-18.json",
       forbidden: [
         "legacy-evaluation",
         "legacy-scanner",
@@ -541,7 +548,9 @@ export async function assemblerAstInventory() {
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const inventory = await assemblerAstInventory();
-  fs.writeFileSync("docs/assembler-ast-coverage.json", `${JSON.stringify(inventory, null, 2)}\n`);
+  const output = process.argv[2] ?? ".verification/assembler-ast-coverage.json";
+  fs.mkdirSync(path.dirname(output), { recursive: true });
+  fs.writeFileSync(output, `${JSON.stringify(inventory, null, 2)}\n`);
   console.log(
     `${inventory.consumers} consumers; ${inventory.supportedForms} supported catalog forms`,
   );

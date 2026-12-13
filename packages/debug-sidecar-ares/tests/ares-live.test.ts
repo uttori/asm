@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -22,13 +22,12 @@ import {
   type DebugBackendConformanceFixture,
 } from "#debug-adapter";
 
-import { AresProcessHost, parseAresRuntimeManifest } from "../src/ares-process-host.js";
+import { AresProcessHost } from "../src/ares-process-host.js";
 import {
   ARES_RSP_BACKEND_ID,
   ARES_RSP_CAPABILITIES,
   AresRspDebugBackend,
 } from "../src/ares-rsp-backend.js";
-import { aresLiveManifest } from "./fixtures/ares-live-manifest.js";
 
 /** Returns the indexed element, or undefined when the index is past the end. */
 const elementAt = <T>(items: readonly T[], index: number): T | undefined =>
@@ -185,31 +184,16 @@ cx4CaptureTest(
 );
 
 const workspace = process.env.UTTORI_ARES_WORKSPACE ?? process.cwd();
-const liveRuntimeDirectory =
-  process.env.UTTORI_ARES_LIVE_RUNTIME ??
-  path.join(workspace, "Local Only/ares-phase10-live-runtime");
+const liveSettings =
+  process.env.UTTORI_ARES_LIVE_SETTINGS ?? path.join(os.homedir(), ".uttori-asm/ares-test");
 const liveExecutable =
-  process.env.UTTORI_ARES_LIVE_EXECUTABLE ?? path.join(liveRuntimeDirectory, "bin/ares-headless");
+  process.env.UTTORI_ARES_LIVE_EXECUTABLE ??
+  path.join(workspace, "fixtures/external/ares/build/headless/ares-headless");
 const liveRom =
   process.env.UTTORI_ARES_LIVE_ROM ?? path.join(workspace, "Local Only/Secret of Mana (USA).sfc");
-const liveManifestFile =
-  process.env.UTTORI_ARES_LIVE_MANIFEST ??
-  path.join(liveRuntimeDirectory, "ares-runtime-manifest.json");
-const liveManifest = process.env.UTTORI_ARES_LIVE_MANIFEST
-  ? parseAresRuntimeManifest(JSON.parse(readFileSync(liveManifestFile, "utf8")))
-  : aresLiveManifest;
-const superFxRuntimeDirectory =
-  process.env.UTTORI_ARES_SUPERFX_RUNTIME ??
-  path.join(workspace, "Local Only/ares-current-live-runtime");
-const superFxExecutable =
-  process.env.UTTORI_ARES_SUPERFX_EXECUTABLE ??
-  path.join(superFxRuntimeDirectory, "bin/ares-headless");
+const superFxExecutable = process.env.UTTORI_ARES_SUPERFX_EXECUTABLE ?? liveExecutable;
 const superFxRom =
   process.env.UTTORI_ARES_SUPERFX_ROM ?? path.join(workspace, "Local Only/fixtures/roms/yi.sfc");
-const superFxManifestFile =
-  process.env.UTTORI_ARES_SUPERFX_MANIFEST ??
-  path.join(superFxRuntimeDirectory, "ares-superfx-runtime-manifest.json");
-
 const conformanceFixture: DebugBackendConformanceFixture = {
   architectures: [
     {
@@ -278,8 +262,8 @@ const createLiveBackend = () => {
   const host = new AresProcessHost({
     executable: liveExecutable,
     rom: liveRom,
-    runtimeDirectory: liveRuntimeDirectory,
-    manifest: liveManifest,
+    settingsDirectory: liveSettings,
+    romSha256: createHash("sha256").update(readFileSync(liveRom)).digest("hex"),
     startupTimeoutMs: 10_000,
     requestTimeoutMs: 3_000,
     shutdownTimeoutMs: 2_000,
@@ -297,8 +281,8 @@ const createSuperFxLiveBackend = () => {
   const host = new AresProcessHost({
     executable: superFxExecutable,
     rom: superFxRom,
-    runtimeDirectory: superFxRuntimeDirectory,
-    manifest: parseAresRuntimeManifest(JSON.parse(readFileSync(superFxManifestFile, "utf8"))),
+    settingsDirectory: liveSettings,
+    romSha256: createHash("sha256").update(readFileSync(superFxRom)).digest("hex"),
     startupTimeoutMs: 10_000,
     requestTimeoutMs: 3_000,
     shutdownTimeoutMs: 2_000,
@@ -315,9 +299,7 @@ const createSuperFxLiveBackend = () => {
 const createLiveSidecarBackend = async (
   entry = path.join(workspace, "packages/debug-sidecar-ares/src/sidecar.ts"),
 ): Promise<SidecarDebugBackend> => {
-  await mkdir(liveRuntimeDirectory, { recursive: true });
-  const manifest = path.join(liveRuntimeDirectory, "ares-runtime-manifest.json");
-  await writeFile(manifest, `${JSON.stringify(liveManifest, undefined, 2)}\n`, "utf8");
+  await mkdir(liveSettings, { recursive: true });
   return new SidecarDebugBackend({
     backend: ARES_RSP_BACKEND_ID,
     capabilities: ARES_RSP_CAPABILITIES,
@@ -328,14 +310,12 @@ const createLiveSidecarBackend = async (
         args: [
           ...(entry.endsWith(".ts") ? ["--conditions=uttori-source", "--import=tsx"] : []),
           entry,
-          "--manifest",
-          manifest,
           "--ares",
           liveExecutable,
           "--rom",
           liveRom,
-          "--runtime-dir",
-          liveRuntimeDirectory,
+          "--settings-dir",
+          liveSettings,
         ],
         session,
         shutdownTimeoutMs: 3_000,
@@ -462,7 +442,7 @@ const traceBatch = (body: unknown) => {
   };
 };
 
-liveTest("pinned ares proof launches through the production host and translator", async (t) => {
+liveTest("ares launches through the production host and translator", async (t) => {
   const { backend, host } = createLiveBackend();
   const events: string[] = [];
   let resolveStop: (() => void) | undefined;
@@ -563,7 +543,7 @@ superFxLiveTest(
   },
 );
 
-liveTest("pinned ares proof passes the frozen live backend conformance suite", async (t) => {
+liveTest("ares passes the frozen live backend conformance suite", async (t) => {
   const report = await runDebugBackendConformance({
     backend: "ares-rsp-live-macos-arm64",
     createBackend: () => createLiveBackend().backend,
@@ -577,7 +557,7 @@ liveTest("pinned ares proof passes the frozen live backend conformance suite", a
   );
 });
 
-liveTest("pinned ares crash is contained and a fresh verified process reconnects", async (t) => {
+liveTest("ares crash is contained and a fresh process reconnects", async (t) => {
   const { backend, host } = createLiveBackend();
   let resolveTermination: (() => void) | undefined;
   let restartable = false;
@@ -619,22 +599,19 @@ liveTest("pinned ares crash is contained and a fresh verified process reconnects
   }
 });
 
-liveTest(
-  "pinned ares proof passes conformance through the authenticated stdio sidecar",
-  async (t) => {
-    const report = await runDebugBackendConformance({
-      backend: "ares-sidecar-live-macos-arm64",
-      createBackend: createLiveSidecarBackend,
-      fixture: conformanceFixture,
-      timeoutMs: 15_000,
-    });
-    t.true(report.passed, JSON.stringify(report.scenarios, undefined, 2));
-    t.deepEqual(
-      report.scenarios.map(({ id, status }) => ({ id, status })),
-      DEBUG_BACKEND_CONFORMANCE_SCENARIOS.map((id) => ({ id, status: "pass" })),
-    );
-  },
-);
+liveTest("ares passes conformance through the authenticated stdio sidecar", async (t) => {
+  const report = await runDebugBackendConformance({
+    backend: "ares-sidecar-live-macos-arm64",
+    createBackend: createLiveSidecarBackend,
+    fixture: conformanceFixture,
+    timeoutMs: 15_000,
+  });
+  t.true(report.passed, JSON.stringify(report.scenarios, undefined, 2));
+  t.deepEqual(
+    report.scenarios.map(({ id, status }) => ({ id, status })),
+    DEBUG_BACKEND_CONFORMANCE_SCENARIOS.map((id) => ({ id, status: "pass" })),
+  );
+});
 
 liveTest("built ares sidecar artifact passes the frozen live conformance suite", async (t) => {
   const entry = path.join(workspace, "packages/debug-sidecar-ares/out/sidecar.mjs");

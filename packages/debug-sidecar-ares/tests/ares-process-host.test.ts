@@ -3,18 +3,16 @@ import os from "node:os";
 import path from "node:path";
 
 import test, { type ExecutionContext } from "ava";
+import sinon from "sinon";
 
 import { DEBUG_SIDECAR_SESSION_ENV, type DebugSubscription } from "#debug-adapter";
 
 import {
-  ARES_RUNTIME_MANIFEST_VERSION,
   AresProcessHost,
-  parseAresRuntimeManifest,
   type AresProcessExit,
   type AresProcessHandle,
   type AresProcessLaunch,
   type AresProcessRuntime,
-  type AresRuntimeManifest,
 } from "../src/ares-process-host.js";
 import type { GdbRspTransport } from "../src/gdb-rsp-client.js";
 
@@ -23,25 +21,7 @@ const elementAt = <T>(items: readonly T[], index: number): T | undefined =>
   index >= 0 && index < items.length ? items[index] : undefined;
 
 const SHA_A = "a".repeat(64);
-const SHA_B = "b".repeat(64);
 const SHA_C = "c".repeat(64);
-const SHA_D = "d".repeat(64);
-
-const manifest = (): AresRuntimeManifest => ({
-  schemaVersion: ARES_RUNTIME_MANIFEST_VERSION,
-  emulator: "ares",
-  upstreamRevision: "1".repeat(40),
-  headlessBaseRevision: "2".repeat(40),
-  forkRevision: "3".repeat(40),
-  headlessPatchSha256: SHA_D,
-  patchSha256: SHA_A,
-  executableSha256: SHA_B,
-  romSha256: SHA_C,
-  platform: "darwin",
-  architecture: "arm64",
-  buildConfiguration: "RelWithDebInfo; SNES-only; headless",
-  resources: [{ path: "Database/Super Famicom.bml", sha256: SHA_D }],
-});
 
 class FakeTransport implements GdbRspTransport {
   readonly dataListeners = new Set<(data: Uint8Array) => void>();
@@ -76,15 +56,15 @@ class FakeTransport implements GdbRspTransport {
 
 class FakeProcess implements AresProcessHandle {
   readonly pid: number;
-  readonly signals: Array<"SIGTERM" | "SIGKILL"> = [];
+  readonly shutdownRequests: Array<"desktop" | "headless" | "SIGKILL"> = [];
   readonly #exit: Promise<AresProcessExit>;
-  readonly #ignoreTerm: boolean;
+  readonly #ignoreQuit: boolean;
   #resolveExit: (exit: AresProcessExit) => void = () => undefined;
   #exited = false;
 
-  constructor(pid: number, ignoreTerm = false) {
+  constructor(pid: number, ignoreQuit = false) {
     this.pid = pid;
-    this.#ignoreTerm = ignoreTerm;
+    this.#ignoreQuit = ignoreQuit;
     this.#exit = new Promise((resolve) => {
       this.#resolveExit = resolve;
     });
@@ -98,12 +78,16 @@ class FakeProcess implements AresProcessHandle {
     return this.#exit;
   }
 
-  kill(signal: "SIGTERM" | "SIGKILL"): void {
-    this.signals.push(signal);
-    if (signal === "SIGTERM" && this.#ignoreTerm) {
-      return;
+  requestQuit(frontend: "headless" | "desktop"): void {
+    this.shutdownRequests.push(frontend);
+    if (!this.#ignoreQuit) {
+      this.exit({ code: 0, signal: null });
     }
-    this.exit({ code: null, signal });
+  }
+
+  forceKill(): void {
+    this.shutdownRequests.push("SIGKILL");
+    this.exit({ code: null, signal: "SIGKILL" });
   }
 
   exit(exit: AresProcessExit): void {
@@ -116,8 +100,6 @@ class FakeProcess implements AresProcessHandle {
 }
 
 class FakeRuntime implements AresProcessRuntime {
-  platform: NodeJS.Platform = "darwin";
-  architecture = "arm64";
   readonly launches: AresProcessLaunch[] = [];
   readonly processes: FakeProcess[] = [];
   readonly transports: FakeTransport[] = [];
@@ -125,7 +107,7 @@ class FakeRuntime implements AresProcessRuntime {
   readonly hashes = new Map<string, string>();
   connectFailures = 0;
   connectCalls = 0;
-  ignoreTerm = false;
+  ignoreQuit = false;
   exitOnLaunch: AresProcessExit | undefined;
   outputOnLaunch: Uint8Array | undefined;
   nextPort = 43_210;
@@ -142,7 +124,7 @@ class FakeRuntime implements AresProcessRuntime {
 
   launch(options: AresProcessLaunch): AresProcessHandle {
     this.launches.push(options);
-    const process = new FakeProcess(1_000 + this.processes.length, this.ignoreTerm);
+    const process = new FakeProcess(1_000 + this.processes.length, this.ignoreQuit);
     this.processes.push(process);
     if (this.outputOnLaunch) {
       options.onOutput("stderr", this.outputOnLaunch);
@@ -171,16 +153,13 @@ class FakeRuntime implements AresProcessRuntime {
 }
 
 const setup = async (t: ExecutionContext) => {
-  const runtimeDirectory = await mkdtemp(path.join(os.tmpdir(), "uttori-ares-host-"));
-  t.teardown(() => rm(runtimeDirectory, { recursive: true, force: true }));
-  const executable = path.join(runtimeDirectory, "ares-headless");
-  const rom = path.join(runtimeDirectory, "test.sfc");
-  const resource = path.join(runtimeDirectory, "Database", "Super Famicom.bml");
+  const settingsDirectory = await mkdtemp(path.join(os.tmpdir(), "uttori-ares-host-"));
+  t.teardown(() => rm(settingsDirectory, { recursive: true, force: true }));
+  const executable = path.join(settingsDirectory, "ares-headless");
+  const rom = path.join(settingsDirectory, "test.sfc");
   const runtime = new FakeRuntime();
-  runtime.hashes.set(executable, SHA_B);
   runtime.hashes.set(rom, SHA_C);
-  runtime.hashes.set(resource, SHA_D);
-  return { runtimeDirectory, executable, rom, resource, runtime };
+  return { settingsDirectory, executable, rom, runtime };
 };
 
 test("ares process host verifies identity, isolates launch arguments, and reconnects", async (t) => {
@@ -189,26 +168,25 @@ test("ares process host verifies identity, isolates launch arguments, and reconn
   const outputs: string[] = [];
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
     onOutput: (stream, text) => outputs.push(`${stream}:${text}`),
   });
-  t.is(host.manifest.emulator, "ares");
 
   const first = await host.createClient({ reset: true });
   t.is(host.pid, 1_000);
   t.is(fixture.runtime.connectCalls, 2);
-  t.deepEqual(fixture.runtime.hashCalls, [fixture.executable, fixture.rom, fixture.resource]);
+  t.deepEqual(fixture.runtime.hashCalls, [fixture.rom]);
   const launch = elementAt(fixture.runtime.launches, 0);
-  t.is(launch?.cwd, fixture.runtimeDirectory);
+  t.is(launch?.cwd, fixture.settingsDirectory);
   t.is(launch?.env[DEBUG_SIDECAR_SESSION_ENV], undefined);
   t.deepEqual(launch?.args, [
     "--system",
     "Super Famicom",
     "--settings-file",
-    path.join(fixture.runtimeDirectory, "settings.bml"),
+    path.join(fixture.settingsDirectory, "settings.bml"),
     "--setting",
-    `Paths/Saves=${path.join(fixture.runtimeDirectory, "saves")}`,
+    `Paths/Saves=${path.join(fixture.settingsDirectory, "saves")}`,
     "--gdb-port",
     "43210",
     "--gdb-ipv4",
@@ -227,7 +205,7 @@ test("ares process host verifies identity, isolates launch arguments, and reconn
   t.is(host.pid, 1_000);
   await second.close();
   await host.terminate();
-  t.deepEqual(fixture.runtime.processes[0]?.signals, ["SIGTERM"]);
+  t.deepEqual(fixture.runtime.processes[0]?.shutdownRequests, ["headless"]);
   t.is(host.pid, undefined);
 });
 
@@ -244,7 +222,8 @@ test("persistent save roots survive runtime replacement for desktop and headless
       const host = new AresProcessHost({
         ...fixture,
         saveDirectory,
-        manifest: { ...manifest(), frontend },
+        frontend,
+        romSha256: SHA_C,
       });
       const client = await host.createClient({ reset: true });
       const saveSettings = fixture.runtime.launches[0]!.args.filter((arg) =>
@@ -252,9 +231,9 @@ test("persistent save roots survive runtime replacement for desktop and headless
       );
       t.deepEqual(saveSettings, [`Paths/Saves=${saveDirectory}${path.sep}`]);
       t.deepEqual(await readFile(sentinel), bytes);
-      await t.throwsAsync(stat(path.join(fixture.runtimeDirectory, "saves")), { code: "ENOENT" });
+      await t.throwsAsync(stat(path.join(fixture.settingsDirectory, "saves")), { code: "ENOENT" });
       t.throws(
-        () => new AresProcessHost({ ...fixture, saveDirectory: "relative", manifest: manifest() }),
+        () => new AresProcessHost({ ...fixture, saveDirectory: "relative", romSha256: SHA_C }),
         { message: /absolute path/ },
       );
       await client.close();
@@ -263,24 +242,57 @@ test("persistent save roots survive runtime replacement for desktop and headless
   }
 });
 
+test.serial(
+  "desktop debug restarts reuse the user input profile and request normal quit",
+  async (t) => {
+    const fixture = await setup(t);
+    const home = sinon.stub(os, "homedir").returns(fixture.settingsDirectory);
+    t.teardown(() => home.restore());
+    const host = new AresProcessHost({
+      ...fixture,
+      settingsDirectory: undefined,
+      frontend: "desktop",
+      romSha256: SHA_C,
+    });
+    const settings = path.join(fixture.settingsDirectory, ".uttori-asm", "ares", "settings.bml");
+    const bindings =
+      "SuperFamicom\n  Input\n    Controller.Port.1\n      Gamepad\n        Up: 0x1/0/92;;\n";
+    const first = await host.createClient({ reset: true });
+    await writeFile(settings, bindings);
+    await first.close();
+    const second = await host.createClient({ reset: true });
+    await second.close();
+    await host.terminate();
+    t.is(fixture.runtime.launches.length, 2);
+    for (const { args } of fixture.runtime.launches) {
+      t.is(args[args.indexOf("--settings-file") + 1], settings);
+    }
+    t.deepEqual(
+      fixture.runtime.processes.map((p) => p.shutdownRequests),
+      [["desktop"], ["desktop"]],
+    );
+    t.is(await readFile(settings, "utf8"), bindings);
+  },
+);
+
 test("desktop ares uses GUI settings, awaits entry, and keeps execution running when VS Code has focus", async (t) => {
   const fixture = await setup(t);
-  const settingsFile = path.join(fixture.runtimeDirectory, "settings.bml");
+  const settingsFile = path.join(fixture.settingsDirectory, "settings.bml");
   const settings = "Paths\n  Saves: /existing/shared-saves/\n";
   await writeFile(settingsFile, settings);
   const host = new AresProcessHost({
     ...fixture,
-    manifest: { ...manifest(), frontend: "desktop" },
+    frontend: "desktop",
+    romSha256: SHA_C,
   });
   const client = await host.createClient({ reset: true });
-  t.is(host.manifest.frontend, "desktop");
   const args = fixture.runtime.launches[0]!.args;
   // Runtime upgrades must keep ares's configured SRAM and numbered state slots
   // visible, instead of injecting a fresh per-build save directory.
   t.is(args[args.indexOf("--settings-file") + 1], settingsFile);
   t.false(args.some((argument) => argument.startsWith("Paths/Saves=")));
   t.is(await readFile(settingsFile, "utf8"), settings);
-  await t.throwsAsync(stat(path.join(fixture.runtimeDirectory, "saves")), { code: "ENOENT" });
+  await t.throwsAsync(stat(path.join(fixture.settingsDirectory, "saves")), { code: "ENOENT" });
   for (const setting of [
     "Boot/AwaitGDBClient=true",
     "Developer/DebugServerEnabled=true",
@@ -296,17 +308,15 @@ test("desktop ares uses GUI settings, awaits entry, and keeps execution running 
   }
   await client.close();
   await host.terminate();
-  t.throws(() => parseAresRuntimeManifest({ ...manifest(), frontend: "typo" }), {
-    message: /frontend/,
-  });
+  t.deepEqual(fixture.runtime.processes[0]?.shutdownRequests, ["desktop"]);
 });
 
-test("ares process host fails before launch on a manifest/hash mismatch", async (t) => {
+test("ares process host fails before launch on a ROM hash mismatch", async (t) => {
   const fixture = await setup(t);
   fixture.runtime.hashes.set(fixture.rom, SHA_A);
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
   });
   const error = await t.throwsAsync(host.createClient({ reset: true }));
@@ -316,14 +326,14 @@ test("ares process host fails before launch on a manifest/hash mismatch", async 
 
 test("ares process host reports an unavailable identity before launch", async (t) => {
   const fixture = await setup(t);
-  fixture.runtime.hashes.delete(fixture.executable);
+  fixture.runtime.hashes.delete(fixture.rom);
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
   });
   const error = await t.throwsAsync(host.createClient({ reset: true }));
-  t.regex(error.message, /Unable to verify ares executable/);
+  t.regex(error.message, /Unable to verify ares ROM/);
   t.is(fixture.runtime.launches.length, 0);
 });
 
@@ -337,7 +347,7 @@ test("ares process host preserves bounded process-exit diagnostics", async (t) =
   await t.throwsAsync(
     new AresProcessHost({
       ...spawnFailure,
-      manifest: manifest(),
+      romSha256: SHA_C,
       runtime: spawnFailure.runtime,
     }).createClient({ reset: true }),
     { message: /code null before RSP connected: spawn failed/ },
@@ -349,7 +359,7 @@ test("ares process host preserves bounded process-exit diagnostics", async (t) =
   await t.throwsAsync(
     new AresProcessHost({
       ...fatalSignal,
-      manifest: manifest(),
+      romSha256: SHA_C,
       runtime: fatalSignal.runtime,
       maxOutputBytes: 12,
     }).createClient({ reset: true }),
@@ -361,7 +371,7 @@ test("ares process host preserves bounded process-exit diagnostics", async (t) =
   await t.throwsAsync(
     new AresProcessHost({
       ...cleanExit,
-      manifest: manifest(),
+      romSha256: SHA_C,
       runtime: cleanExit.runtime,
     }).createClient({ reset: true }),
     { message: /code 2 before RSP connected\.$/ },
@@ -370,10 +380,10 @@ test("ares process host preserves bounded process-exit diagnostics", async (t) =
 
 test("ares process host bounds shutdown and escalates a hung process", async (t) => {
   const fixture = await setup(t);
-  fixture.runtime.ignoreTerm = true;
+  fixture.runtime.ignoreQuit = true;
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
     shutdownTimeoutMs: 1,
   });
@@ -387,7 +397,7 @@ test("ares process host bounds shutdown and escalates a hung process", async (t)
   } finally {
     clearTimeout(processHandle);
   }
-  t.deepEqual(fixture.runtime.processes[0]?.signals, ["SIGTERM", "SIGKILL"]);
+  t.deepEqual(fixture.runtime.processes[0]?.shutdownRequests, ["headless", "SIGKILL"]);
 });
 
 test("ares process host cleans up a fresh process when RSP readiness fails", async (t) => {
@@ -395,42 +405,27 @@ test("ares process host cleans up a fresh process when RSP readiness fails", asy
   fixture.runtime.connectFailures = Number.MAX_SAFE_INTEGER;
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
     startupTimeoutMs: 1,
   });
   const error = await t.throwsAsync(host.createClient({ reset: true }));
   t.regex(error.message, /was not ready within 1 ms/);
-  t.deepEqual(fixture.runtime.processes[0]?.signals, ["SIGTERM"]);
+  t.deepEqual(fixture.runtime.processes[0]?.shutdownRequests, ["headless"]);
   t.is(host.pid, undefined);
 });
 
-test("ares process host rejects non-portable resource paths", (t) => {
-  const options = {
-    executable: "/tmp/ares-headless",
-    rom: "/tmp/test.sfc",
-    runtimeDirectory: "/tmp/ares-runtime",
-    manifest: { ...manifest(), resources: [{ path: "../outside", sha256: SHA_D }] },
-  };
-  t.throws(() => new AresProcessHost(options), { message: /normalized and relative/ });
-});
-
-test("ares process host rejects unavailable reconnect and host identity drift", async (t) => {
+test("ares process host rejects unavailable reconnect", async (t) => {
   const fixture = await setup(t);
   const options = {
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
   };
   const host = new AresProcessHost(options);
   await t.throwsAsync(host.createClient({ reset: false }), { message: /no preserved process/ });
   await host.terminate();
 
-  fixture.runtime.platform = "linux";
-  await t.throwsAsync(host.createClient({ reset: true }), { message: /platform 'darwin'/ });
-  fixture.runtime.platform = "darwin";
-  fixture.runtime.architecture = "x64";
-  await t.throwsAsync(host.createClient({ reset: true }), { message: /architecture 'arm64'/ });
   t.is(fixture.runtime.launches.length, 0);
 });
 
@@ -440,20 +435,19 @@ test("ares process host requires absolute launch paths", (t) => {
       new AresProcessHost({
         executable: "ares-headless",
         rom: "/tmp/test.sfc",
-        runtimeDirectory: "/tmp/runtime",
-        manifest: manifest(),
+        settingsDirectory: "/tmp/runtime",
+        romSha256: SHA_C,
       }),
     { message: /executable must be an absolute path/ },
   );
-  t.throws(
+  t.notThrows(
     () =>
       new AresProcessHost({
-        executable: "/tmp/other/ares-headless",
-        rom: "/tmp/test.sfc",
-        runtimeDirectory: "/tmp/runtime",
-        manifest: manifest(),
+        executable: path.resolve("custom/ares"),
+        rom: path.resolve("game.sfc"),
+        settingsDirectory: path.resolve("user/settings"),
+        romSha256: SHA_C,
       }),
-    { message: /contained within its portable runtime directory/ },
   );
 });
 
@@ -461,8 +455,8 @@ test("ares process host validates optional launch policy", (t) => {
   const options = {
     executable: "/tmp/runtime/bin/ares-headless",
     rom: "/tmp/test.sfc",
-    runtimeDirectory: "/tmp/runtime",
-    manifest: manifest(),
+    settingsDirectory: "/tmp/runtime",
+    romSha256: SHA_C,
   };
   t.throws(() => new AresProcessHost({ ...options, system: "" }), {
     message: /system name must be non-empty/,
@@ -479,7 +473,7 @@ test("ares process host applies explicit launch overrides", async (t) => {
   const fixture = await setup(t);
   const host = new AresProcessHost({
     ...fixture,
-    manifest: manifest(),
+    romSha256: SHA_C,
     runtime: fixture.runtime,
     system: "Super Famicom (override)",
     fastBoot: false,

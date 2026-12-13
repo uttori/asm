@@ -1,3 +1,4 @@
+import childProcess, { ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
@@ -9,7 +10,6 @@ import type {
   DebugAdapterDescriptorFactory,
   DebugConfigurationProvider,
   DebugSession,
-  ExtensionContext,
   Uri as VsCodeUri,
   WorkspaceFolder,
 } from "vscode";
@@ -30,16 +30,6 @@ function isUri(value: object): value is VsCodeUri {
     typeof value.fsPath === "string" &&
     "toString" in value &&
     typeof value.toString === "function"
-  );
-}
-
-function isExtensionContext(value: object): value is ExtensionContext {
-  return (
-    "subscriptions" in value &&
-    Array.isArray(value.subscriptions) &&
-    "globalState" in value &&
-    typeof value.globalState === "object" &&
-    value.globalState !== null
   );
 }
 
@@ -91,28 +81,8 @@ function isRecorder(value: object): value is LosslessCaptureFileRecorder {
 
 import { test } from "../../../../tests/ava-helper.js";
 
-const aresManifest = {
-  schemaVersion: 1,
-  emulator: "ares",
-  upstreamRevision: "7b51c8ab719e403a150aa700e0933d9e93a06851",
-  headlessBaseRevision: "fc44d4542557e69421b2609b74b5aa7cb57bac2d",
-  forkRevision: "d87030d70a9c0bf51b5de99f56a5a94a00d16e4c",
-  headlessPatchSha256: "8ce2373d63f7ec4b18e204b9e39c532fa65eca028072efa98ea508fbfb9a7b0f",
-  patchSha256: "ebf137b334335fc42d8ee3c22739734bda3a3d67b06aa376de97cc74f0ee238d",
-  executableSha256: "4a6e4ab960c282c16f1688f86aa49d9a992bd5a418cd74a6666412060c6389cd",
-  romSha256: "4c15013131351e694e05f22e38bb1b3e4031dedac77ec75abecebe8520d82d5f",
-  platform: "darwin",
-  architecture: "arm64",
-  buildConfiguration: "RelWithDebInfo; ares-headless; SNES-only",
-  resources: [
-    {
-      path: "Database/Super Famicom.bml",
-      sha256: "7167f5f8b86786639829ee67769d2959553261938bf896ce28db8f39a3cc08dc",
-    },
-  ],
-};
-
 const host = {
+  aresPath: "",
   trusted: true,
   folders: undefined as
     | { uri: { fsPath: string; toString(): string; scheme: string }; name: string }[]
@@ -179,7 +149,12 @@ registerHooks({
             getWorkspaceFolder: (resource) =>
               host.folders?.find((folder) => resource.fsPath.startsWith(folder.uri.fsPath)) ?? host.folders?.[0],
             getConfiguration: (section) => ({
+              update: async (key, value, global) => {
+                if (section !== "asm" || key !== "ares.path" || global !== true) throw Error("Unexpected setting");
+                host.aresPath = value;
+              },
               get: (key, fallback) => {
+                if (section === "asm" && key === "ares.path") return host.aresPath;
                 if (section === "launch" && key === "configurations") {
                   return host.launchConfigurations;
                 }
@@ -256,6 +231,7 @@ const { runtimeCapturePhase, onDidChangeRuntimeCapture } =
 const { saveNesPPUSnapshot } = await import("../../src/debug/nes-ppu.js");
 
 const reset = (): void => {
+  host.aresPath = "";
   host.trusted = true;
   host.folders = undefined;
   host.launchConfigurations = [];
@@ -351,59 +327,27 @@ const uri = (file: string): VsCodeUri => {
   return value;
 };
 
-const context = (bindings: Record<string, unknown> = {}): ExtensionContext => {
-  const store: Record<string, unknown> = { "uttoriAsm.emulatorRuntimeBindings.v1": bindings };
-  const value = {
-    subscriptions: [],
-    globalState: {
-      get: (key: string, fallback?: unknown) => (key in store ? store[key] : fallback),
-      update: async (key: string, next: unknown) => {
-        store[key] = next;
-      },
-    },
-  };
-  if (!isExtensionContext(value)) {
-    throw new Error("extension context stub");
-  }
-  return value;
-};
-
 test.serial(
-  "configuredEmulatorRuntime uses workspace bindings then a unique launch fallback",
+  "toolbar commands use a unique launch override before the configured ares path",
   (t) => {
     reset();
-    t.is(configuredEmulatorRuntime(context()), undefined);
-    const folder = { uri: uri("/project"), name: "project" };
-    if (!isWorkspaceFolder(folder)) {
-      throw new Error("workspace folder stub");
-    }
+    t.is(configuredEmulatorRuntime(), undefined);
+    const folder = workspaceFolder("/project");
     host.folders = [folder];
-    const saved = {
-      backend: "ares" as const,
-      runtimeManifest: "/runtime/manifest.json",
-      emulator: "/runtime/ares",
-      runtimeDirectory: "/runtime",
-    };
-    t.deepEqual(
-      configuredEmulatorRuntime(context({ [folder.uri.toString()]: saved }), folder.uri),
-      saved,
-    );
+    host.aresPath = path.resolve("default-ares");
+    t.is(configuredEmulatorRuntime(folder.uri)?.emulator, host.aresPath);
     host.launchConfigurations = [
       {
         type: "uttori-asm",
         request: "launch",
         backend: "ares",
-        runtimeManifest: "${workspaceFolder}/runtime/manifest.json",
         emulator: "runtime/bin/ares",
-        runtimeDirectory: "runtime",
         fastBoot: false,
       },
     ];
-    t.deepEqual(configuredEmulatorRuntime(context(), folder.uri), {
+    t.deepEqual(configuredEmulatorRuntime(folder.uri), {
       backend: "ares",
-      runtimeManifest: "/project/runtime/manifest.json",
-      emulator: "/project/runtime/bin/ares",
-      runtimeDirectory: "/project/runtime",
+      emulator: path.resolve("/project/runtime/bin/ares"),
       fastBoot: false,
     });
     const configuredLaunch = host.launchConfigurations[0];
@@ -416,13 +360,12 @@ test.serial(
         saveDirectory: "${workspaceFolder}/.uttori-local/saves",
       },
     ];
-    t.deepEqual(
-      configuredEmulatorRuntime(context({ [folder.uri.toString()]: saved }), folder.uri),
-      {
-        ...saved,
-        saveDirectory: "/project/.uttori-local/saves",
-      },
-    );
+    t.deepEqual(configuredEmulatorRuntime(folder.uri), {
+      backend: "ares",
+      emulator: path.resolve("/project/runtime/bin/ares"),
+      fastBoot: false,
+      saveDirectory: path.resolve("/project/.uttori-local/saves"),
+    });
   },
 );
 
@@ -432,9 +375,7 @@ test.serial("liveDebugConfiguration names backends and resolves sourceRoot", (t)
   const ares = liveDebugConfiguration(
     {
       backend: "ares",
-      runtimeManifest: "/manifest.json",
       emulator: "/ares",
-      runtimeDirectory: "/runtime",
       aresSystem: "Super Famicom",
       fastBoot: true,
       saveDirectory: "/workspace/.uttori-local/saves",
@@ -451,9 +392,7 @@ test.serial("liveDebugConfiguration names backends and resolves sourceRoot", (t)
   const plain = liveDebugConfiguration(
     {
       backend: "ares",
-      runtimeManifest: "/manifest.json",
       emulator: "/ares",
-      runtimeDirectory: "/runtime",
     },
     artifacts,
     undefined,
@@ -508,15 +447,15 @@ test.serial(
 );
 
 test.serial(
-  "configureEmulatorRuntime validates trust, folder, cancellation and ares manifests",
+  "ares picker validates trust, cancellation and local executables before saving the user setting",
   async (t) => {
     reset();
     host.trusted = false;
-    await t.throwsAsync(configureEmulatorRuntime(context()), {
+    await t.throwsAsync(configureEmulatorRuntime(), {
       message: /trusted workspace/,
     });
     host.trusted = true;
-    await t.throwsAsync(configureEmulatorRuntime(context()), {
+    await t.throwsAsync(configureEmulatorRuntime(), {
       message: /Open a workspace folder/,
     });
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-debug-runtime-"));
@@ -526,47 +465,17 @@ test.serial(
       throw new Error("workspace folder stub");
     }
     host.folders = [game];
-    host.quickPick = undefined;
-    t.is(await configureEmulatorRuntime(context()), undefined);
-    host.quickPick = { label: "ares", backend: "ares" };
     host.dialogs = [undefined];
-    t.is(await configureEmulatorRuntime(context()), undefined);
-    host.dialogs = [[{ scheme: "file", fsPath: path.join(directory, "missing.json") }], undefined];
-    t.is(await configureEmulatorRuntime(context()), undefined);
-    const manifestFile = path.join(directory, "manifest.json");
-    fs.writeFileSync(manifestFile, JSON.stringify(aresManifest));
-    host.dialogs = [[{ scheme: "untitled", fsPath: manifestFile }]];
-    await t.throwsAsync(configureEmulatorRuntime(context()), {
-      message: /local filesystem/,
-    });
-    const saved = context();
-    host.launchConfigurations = [
-      {
-        type: "uttori-asm",
-        request: "launch",
-        backend: "ares",
-        runtimeManifest: "/old/manifest.json",
-        emulator: "/old/ares",
-        runtimeDirectory: "/old",
-        saveDirectory: "${workspaceFolder}/.uttori-local/saves",
-      },
-    ];
-    host.dialogs = [
-      [{ scheme: "file", fsPath: manifestFile }],
-      [{ scheme: "file", fsPath: path.join(directory, "ares") }],
-      [{ scheme: "file", fsPath: path.join(directory, "runtime") }],
-    ];
-    const binding = await configureEmulatorRuntime(saved, uri(directory));
-    t.deepEqual(binding, {
-      backend: "ares",
-      runtimeManifest: manifestFile,
-      emulator: path.join(directory, "ares"),
-      runtimeDirectory: path.join(directory, "runtime"),
-      saveDirectory: path.join(directory, ".uttori-local/saves"),
-      aresSystem: "Super Famicom",
-      fastBoot: true,
-    });
-    t.true(host.messages.some((message) => message.includes("ares runtime configured")));
+    t.is(await configureEmulatorRuntime(), undefined);
+    host.dialogs = [[{ scheme: "untitled", fsPath: directory }]];
+    await t.throwsAsync(configureEmulatorRuntime(), { message: /local filesystem/ });
+    host.dialogs = [[uri(path.join(directory, "missing"))]];
+    await t.throwsAsync(configureEmulatorRuntime(), { message: /Cannot run ares/ });
+    t.is(host.aresPath, "");
+    host.dialogs = [[uri(process.execPath)]];
+    const binding = await configureEmulatorRuntime(uri(directory));
+    t.deepEqual(binding, { backend: "ares", emulator: process.execPath });
+    t.is(host.aresPath, process.execPath);
   },
 );
 
@@ -723,26 +632,22 @@ test.serial("registerDebugging exposes commands and cancels live analysis", (t) 
 });
 
 test.serial(
-  "F5 builds the selected assembly folder and remembers its private runtime",
+  "F5 builds the selected assembly folder and remembers the selected ares path",
   async (t) => {
     reset();
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "uttori-native-launch-"));
     t.teardown(() => fs.rmSync(root, { recursive: true, force: true }));
     const folder = { uri: uri(root), name: "native", index: 1 };
     host.folders = [{ uri: uri("/other"), name: "other" }, folder];
-    const manifest = path.join(root, "manifest.json");
-    const emulator = path.join(root, "ares");
-    fs.writeFileSync(manifest, JSON.stringify(aresManifest));
-    fs.writeFileSync(emulator, "");
+    const emulator = process.execPath;
     const artifacts = {
       outputPath: path.join(root, "new.sfc"),
       debugMapPath: path.join(root, "new.debug.json.gz"),
       outputSha256: "rom",
       debugMapFingerprint: "map",
     };
-    const saved = context();
     const build = sinon.stub().resolves(artifacts);
-    const subscriptions = registerDebugging("/extension", saved, build);
+    const subscriptions = registerDebugging("/extension", build);
     t.teardown(() => subscriptions.forEach((item) => item.dispose()));
     const launch = {
       type: "uttori-asm",
@@ -758,7 +663,7 @@ test.serial(
     t.true(build.notCalled);
     host.trusted = true;
     host.quickPick = { label: "ares", backend: "ares" };
-    host.dialogs = [manifest, emulator, root].map((file) => [uri(file)]);
+    host.dialogs = [[uri(emulator)]];
     const result = await resolve();
     t.true(build.calledOnceWithExactly(folder));
     t.like(result, {
@@ -767,14 +672,18 @@ test.serial(
       outputSha256: "rom",
       debugMapFingerprint: "map",
       sourceRoot: root,
-      runtimeManifest: manifest,
+
       emulator,
-      runtimeDirectory: root,
       saveDirectory: path.join(root, ".uttori-local/saves"),
     });
     host.quickPick = undefined;
     t.deepEqual(await resolve(), result);
-    t.is(configuredEmulatorRuntime(saved, uri("/other")), undefined);
+    t.is(configuredEmulatorRuntime(uri("/other"))?.emulator, emulator);
+    const custom = await host.configurationProvider!.resolveDebugConfiguration!(folder, {
+      ...launch,
+      emulator: "/another/ares",
+    });
+    t.is(custom?.emulator, "/another/ares");
     t.false(host.executed.includes("asm.source.buildProject"));
     build.resolves(undefined);
     t.is(await resolve(), undefined);
@@ -818,5 +727,64 @@ test.serial(
     await t.throwsAsync(async () => resolve(folder, configuration), { message: /trust/ });
     host.trusted = true;
     await t.throwsAsync(async () => resolve(undefined, configuration), { message: /workspace/ });
+  },
+);
+
+test.serial(
+  "Run Without Debugging uses the expanded ares path and never opens the debug map",
+  async (t) => {
+    reset();
+    const folder = workspaceFolder(fs.mkdtempSync(path.join(os.tmpdir(), "uttori-direct-")));
+    t.teardown(() => fs.rmSync(folder.uri.fsPath, { recursive: true, force: true }));
+    const subscriptions = registerDebugging("/extension");
+    t.teardown(() => subscriptions.forEach((item) => item.dispose()));
+    host.aresPath = process.execPath;
+    const configuration = {
+      type: "uttori-asm",
+      request: "launch",
+      name: "Direct",
+      backend: "ares",
+      noDebug: true,
+      program: "game.sfc",
+      settingsDirectory: "settings",
+    };
+    const program = path.join(folder.uri.fsPath, configuration.program);
+    fs.writeFileSync(program, "test cartridge");
+    const provider = host.configurationProvider!;
+    const resolved = await provider.resolveDebugConfiguration!(folder, configuration);
+    t.is(resolved?.emulator, process.execPath);
+    const launch = () =>
+      provider.resolveDebugConfigurationWithSubstitutedVariables!(folder, resolved!);
+    const spawn = sinon.stub(childProcess, "spawn").callsFake(() => {
+      const child = new ChildProcess();
+      queueMicrotask(() => child.emit("spawn"));
+      return child;
+    });
+    t.teardown(() => spawn.restore());
+    host.trusted = false;
+    await t.throwsAsync(async () => launch(), { message: /trusted/ });
+    t.true(spawn.notCalled);
+    host.trusted = true;
+    t.is(await launch(), undefined);
+    const settings = path.join(folder.uri.fsPath, configuration.settingsDirectory);
+    t.true(
+      spawn.calledOnceWithExactly(
+        process.execPath,
+        [
+          "--system",
+          "Super Famicom",
+          "--settings-file",
+          path.join(settings, "settings.bml"),
+          program,
+        ],
+        { cwd: settings, stdio: "ignore", shell: false },
+      ),
+    );
+    const debugLaunch = { ...resolved!, noDebug: false };
+    t.is(
+      await provider.resolveDebugConfigurationWithSubstitutedVariables!(folder, debugLaunch),
+      debugLaunch,
+    );
+    t.true(spawn.calledOnce);
   },
 );

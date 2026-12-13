@@ -1,4 +1,4 @@
-/** Execute original replay and a moved-table scenario in the pinned native ares runtime. */
+/** Execute original replay and a moved-table scenario in the local ares build. */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -74,16 +74,9 @@ const name = process.argv[3] ?? defaultCapture;
 assert.ok(/^[\w-]+\.act2$/.test(name));
 const context = path.join(root, "disassembly/captures", `${name}.context`);
 const manifest = JSON.parse(fs.readFileSync(path.join(context, "manifest.json"), "utf8"));
-const runtime = path.join(application, "fixtures/external/ares/runtime");
-const runtimeManifest = JSON.parse(
-  fs.readFileSync(path.join(runtime, "ares-runtime-manifest.json"), "utf8"),
-);
-const executable = path.join(runtime, "ares.app/Contents/MacOS/ares");
-assert.equal(sourceContentHash(fs.readFileSync(executable)), runtimeManifest.executableSha256);
-assert.equal(
-  manifest.producer.revision,
-  `${runtimeManifest.forkRevision}:${runtimeManifest.patchSha256}:${runtimeManifest.executableSha256}`,
-);
+const executable = process.env.UTTORI_ARES_LIVE_EXECUTABLE ?? path.join(application, "fixtures/external/ares/build/desktop-ui/ares.app/Contents/MacOS/ares");
+const executableSha256 = sourceContentHash(fs.readFileSync(executable));
+assert.equal(manifest.producer.revision, executableSha256);
 const directory = fs.mkdtempSync(path.join(root, `.verification/runtime-${mode}-`));
 let sourceRom = path.join(root, "Secret of Mana (USA).sfc");
 let codeReport, expansionReport, compressedReport;
@@ -243,7 +236,7 @@ const report = {
   mode,
   capture: name,
   romSha256,
-  executableSha256: runtimeManifest.executableSha256,
+  executableSha256,
   directory,
   started: new Date().toISOString(),
   checks: [],

@@ -32,16 +32,12 @@ test("language server bundling rejects undefined imports and preserves the previ
     "junction",
   );
   const buildScript = path.join(directory, "esbuild.mjs");
-  // Preserve production-relative paths so the real inventory and transitive receipt writer execute.
   fs.copyFileSync(path.resolve("packages/language-server/esbuild.mjs"), buildScript);
   fs.mkdirSync(path.join(root, "scripts"));
-  // Receipts cover both resolution maps, even for a synthetic server without private imports.
-  for (const file of ["package.json", "package-lock.json", "tsconfig.editor-paths.json"]) {
-    fs.writeFileSync(path.join(root, file), "{}\n");
-  }
-  for (const file of ["bundle-notices.mjs", "runtime-bundles.mjs"]) {
-    fs.copyFileSync(path.resolve("scripts", file), path.join(root, "scripts", file));
-  }
+  fs.copyFileSync(
+    path.resolve("scripts/bundle-notices.mjs"),
+    path.join(root, "scripts/bundle-notices.mjs"),
+  );
   fs.writeFileSync(
     path.join(directory, "src/server.ts"),
     'import { defaultLd65ConfigText } from "./linker-config.js";\nconsole.log(defaultLd65ConfigText());\n',
@@ -74,6 +70,11 @@ test("language server bundling rejects undefined imports and preserves the previ
   });
   t.is(rebuilt.status, 0, rebuilt.stderr);
   t.false(fs.existsSync(retired), "Successful builds remove retired executables");
+  const names = ["server", "build-worker", "index-worker", "asset-preview-worker"];
+  t.deepEqual(
+    fs.readdirSync(path.dirname(output)).toSorted(),
+    names.flatMap((name) => [name + ".mjs", name + ".mjs.licenses.txt"]).toSorted(),
+  );
   const run = spawnSync(process.execPath, [output], { encoding: "utf8", timeout: 10_000 });
   t.is(run.status, 0, run.stderr);
   t.is(run.stdout.trim(), "valid linker config");

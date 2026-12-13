@@ -3,6 +3,7 @@
  * @see https://code.visualstudio.com/api/get-started/extension-anatomy#extension-entry-file
  * @see https://code.visualstudio.com/api/language-extensions/language-server-extension-guide#language-client
  */
+import type { ChildProcess } from "node:child_process";
 import * as path from "node:path";
 
 import {
@@ -60,6 +61,7 @@ import { LinkedBuildController } from "./linked-build.js";
 import type { HomeSnapshot } from "./project/home-model.js";
 import { ProjectOutlineProvider } from "./project/outline-tree.js";
 import { HomeProvider } from "./project/panel.js";
+import { runAres, stopWatchedAres } from "./runtime/run.js";
 import { SourceController } from "./source/controller.js";
 import { hasNestedProjectBoundary } from "./source/project-path.js";
 
@@ -150,12 +152,6 @@ let editorInformationController: AnalysisAnnotationController | undefined;
  * @see https://code.visualstudio.com/api/references/vscode-api#LogOutputChannel
  */
 let outputChannel: LogOutputChannel | undefined;
-/**
- * Active host context used by debounced Run and Watch rebuilds.
- * @see https://code.visualstudio.com/api/references/vscode-api#ExtensionContext
- */
-let extensionContext: ExtensionContext | undefined;
-
 /** One source target supplies Build, Run, Debug and Watch artifact pairs. */
 let sourceController: SourceController | undefined;
 /** Opt-in relocatable builds use the same artifact contract as absolute builds. */
@@ -172,12 +168,10 @@ function watchIsEnabled(): boolean {
 
 /** Whether watch mode only builds or also performs a deterministic emulator reload. */
 let watchMode: "build" | "emulator" = "build";
-/**
- * Live session owned by Run and Watch, if it has started.
- * @see https://code.visualstudio.com/api/references/vscode-api#debug.startDebugging
- * @see https://code.visualstudio.com/api/references/vscode-api#debug.stopDebugging
- */
-let watchedDebugSession: import("vscode").DebugSession | undefined;
+/** Only Run and Watch owns a child that the next successful build can replace. */
+let watchedAres: ChildProcess | undefined;
+/** Compare with the last successful launch even when an intervening build failed to run. */
+let watchedRom: string | undefined;
 /**
  * The entry document URI rebuilt on save while watching.
  * @see https://code.visualstudio.com/api/references/vscode-api#Uri
@@ -249,7 +243,6 @@ const analysisConfigurationIdentity = (): string =>
  * @see https://code.visualstudio.com/api/language-extensions/language-server-extension-guide#language-client
  */
 export function activate(context: ExtensionContext): void {
-  extensionContext = context;
   registerPaletteEditor(context);
   const binaryDrafts = new BinaryDrafts();
   context.subscriptions.push(binaryDrafts);
@@ -437,7 +430,7 @@ export function activate(context: ExtensionContext): void {
   );
 
   context.subscriptions.push(
-    ...registerDebugging(context.extensionPath, context, buildForLaunch),
+    ...registerDebugging(context.extensionPath, buildForLaunch),
     outputChannel,
     statusItem,
     projectStatusItem,
@@ -492,18 +485,8 @@ export function activate(context: ExtensionContext): void {
         analysisAnnotationController.invalidate();
       }
     }),
-    vscodeDebug.onDidStartDebugSession((session) => {
-      if (session.configuration.uttoriRunAndWatch === true) {
-        watchedDebugSession = session;
-      }
-      analysisAnnotationController.refresh();
-    }),
-    vscodeDebug.onDidTerminateDebugSession((session) => {
-      if (watchedDebugSession?.id === session.id) {
-        watchedDebugSession = undefined;
-      }
-      analysisAnnotationController.refresh();
-    }),
+    vscodeDebug.onDidStartDebugSession(() => analysisAnnotationController.refresh()),
+    vscodeDebug.onDidTerminateDebugSession(() => analysisAnnotationController.refresh()),
     commands.registerCommand("asm.build", () => runBuild(resolveBuildEntryUri())),
     commands.registerCommand("asm.assetPreview.open", (request: unknown) =>
       assetPreviewController.open(request),
@@ -512,11 +495,11 @@ export function activate(context: ExtensionContext): void {
       analysisAnnotationController.toggle(),
     ),
     commands.registerCommand("asm.toggleWatch", toggleWatch),
-    commands.registerCommand("asm.runEmulator", () => buildAndLaunch(context, true)),
-    commands.registerCommand("asm.debugEmulator", () => buildAndLaunch(context, false)),
-    commands.registerCommand("asm.runAndWatch", () => runAndWatch(context)),
+    commands.registerCommand("asm.runEmulator", () => buildAndLaunch("run")),
+    commands.registerCommand("asm.debugEmulator", () => buildAndLaunch("debug")),
+    commands.registerCommand("asm.runAndWatch", () => runAndWatch()),
     commands.registerCommand("asm.configureEmulatorRuntime", () =>
-      configureEmulatorRuntime(context, window.activeTextEditor?.document.uri),
+      configureEmulatorRuntime(window.activeTextEditor?.document.uri),
     ),
     commands.registerCommand("asm.initConfig", () => initConfig()),
     commands.registerCommand("asm.openConfig", () => panelProvider.openConfiguration()),
@@ -825,14 +808,14 @@ export function activate(context: ExtensionContext): void {
  * @see https://code.visualstudio.com/api/references/vscode-api#Disposable.dispose
  */
 export async function deactivate(): Promise<void> {
-  saveListener?.dispose();
-  if (watchTimer) {
-    clearTimeout(watchTimer);
-  }
-  extensionContext = undefined;
+  const running = watchedAres;
+  stopWatch();
   const clients = [...languageClients.values()];
   languageClients.clear();
-  await Promise.all(clients.map((languageClient) => languageClient.stop()));
+  await Promise.all([
+    ...clients.map((languageClient) => languageClient.stop()),
+    ...(running ? [stopWatchedAres(running)] : []),
+  ]);
 }
 
 /**
@@ -872,6 +855,9 @@ function stopWatch(): void {
   ++watchEpoch;
   watchEnabled = false;
   watchMode = "build";
+  // Stop watching leaves the current game with the user. A later watch owns only its own launches.
+  watchedAres = undefined;
+  watchedRom = undefined;
   saveListener?.dispose();
   saveListener = undefined;
   watchEntryUri = undefined;
@@ -898,86 +884,89 @@ const completeArtifacts = (result: BuildResult): BuiltDebugArtifacts | undefined
       }
     : undefined;
 
-/**
- * Launch the successful build with the saved or newly selected runtime; watched launches first
- * stop the previous watched session.
- * Returns false when artifacts are missing, runtime selection is cancelled, or VS Code declines
- * startup. noDebug selects run-only mode.
- * @param context Active extension storage/lifecycle context.
- * @param result Successful build response containing exact artifact paths.
- * @param noDebug Whether to run without debugger features.
- * @param watched Whether to replace and tag the Run and Watch session.
- * @returns Whether VS Code started the session; false for incomplete/cancelled setup.
- * @see https://code.visualstudio.com/api/references/vscode-api#debug.startDebugging
- * @see https://code.visualstudio.com/api/references/vscode-api#debug.stopDebugging
- */
+/** Run starts ares directly. Only Debug needs the map and a VS Code debug session. */
 async function launchLiveBuild(
-  context: ExtensionContext,
   result: BuildResult,
-  noDebug: boolean,
-  watched: boolean,
+  mode: "run" | "watch" | "debug",
 ): Promise<boolean> {
-  const artifacts = completeArtifacts(result);
-  if (!artifacts) {
+  if (!workspace.isTrusted) {
+    void window.showErrorMessage("Running ares requires a trusted workspace.");
+    return false;
+  }
+  if (!result.ok || !result.outputPath) {
+    return false;
+  }
+  const epoch = watchEpoch;
+  const resource = Uri.file(result.outputPath);
+  const folder = workspace.getWorkspaceFolder(resource) ?? workspace.workspaceFolders?.[0];
+  try {
+    let binding = configuredEmulatorRuntime(resource);
+    if (!binding && (await configureEmulatorRuntime(resource))) {
+      // Reapply launch-specific settings and save paths even on the first run.
+      binding = configuredEmulatorRuntime(resource);
+    }
+    if (!binding || (mode === "watch" && epoch !== watchEpoch)) {
+      return false;
+    }
+    const sourceRoot = sourceControllerForBuild(resource)?.root;
+    const launch = {
+      ...binding,
+      saveDirectory:
+        binding.saveDirectory ??
+        (sourceRoot ? path.join(sourceRoot, ".uttori-local/saves") : undefined),
+    };
+    if (mode !== "debug") {
+      const child = await runAres(
+        launch,
+        result.outputPath,
+        result.outputSha256,
+        mode === "watch" ? watchedAres : undefined,
+      );
+      if (mode === "watch") {
+        // The active project may have changed while the previous process was shutting down.
+        if (epoch !== watchEpoch) {
+          await stopWatchedAres(child);
+          return false;
+        }
+        watchedAres = child;
+        watchedRom = result.outputSha256;
+      }
+      outputChannel?.info(`Launched ares (${child.pid}) for ${result.outputPath}`);
+      return true;
+    }
+    const artifacts = completeArtifacts(result);
+    if (!artifacts) {
+      throw new Error("The build did not return a debug map.");
+    }
+    return await vscodeDebug.startDebugging(folder, {
+      ...liveDebugConfiguration(launch, artifacts, folder),
+      ...(sourceRoot ? { sourceRoot } : {}),
+    });
+  } catch (error) {
     void window.showErrorMessage(
-      "Assembly: successful build did not return a debug artifact pair.",
+      `Assembly: ${error instanceof Error ? error.message : String(error)}`,
     );
     return false;
   }
-  const resource = Uri.file(artifacts.outputPath);
-  const folder = workspace.getWorkspaceFolder(resource) ?? workspace.workspaceFolders?.[0];
-  const binding =
-    configuredEmulatorRuntime(context, resource) ??
-    (await configureEmulatorRuntime(context, resource));
-  if (!binding) {
-    return false;
-  }
-  const sourceRoot = sourceControllerForBuild(resource)?.root;
-  if (watched && watchedDebugSession) {
-    await vscodeDebug.stopDebugging(watchedDebugSession);
-  }
-  const configuration = {
-    ...liveDebugConfiguration(
-      {
-        ...binding,
-        saveDirectory:
-          binding.saveDirectory ??
-          (sourceRoot ? path.join(sourceRoot, ".uttori-local/saves") : undefined),
-      },
-      artifacts,
-      folder,
-    ),
-    ...(sourceRoot ? { sourceRoot } : {}),
-    ...(watched ? { uttoriRunAndWatch: true } : {}),
-  };
-  return vscodeDebug.startDebugging(folder, configuration, { noDebug });
 }
 
-/**
- * Build the resolved entry and launch its exact artifacts only after success; noDebug selects
- * running without debugger features.
- * @param context Active extension storage/lifecycle context.
- * @param noDebug Whether to run without debugger features.
- * @returns Completion after the build and any successful-build launch attempt.
- */
-async function buildAndLaunch(context: ExtensionContext, noDebug: boolean): Promise<void> {
+/** A project switch invalidates an in-flight launch even if the previous build succeeds. */
+async function buildAndLaunch(mode: "run" | "debug"): Promise<void> {
   const epoch = watchEpoch;
   const result = await runBuild(resolveBuildEntryUri());
-  if (epoch !== watchEpoch || !result.ok) {
-    return;
+  if (epoch === watchEpoch && result.ok) {
+    await launchLiveBuild(result, mode);
   }
-  await launchLiveBuild(context, result, noDebug, false);
 }
 
 /**
  * Enable emulator rebuild-on-save and attempt the first build/launch.
  * Build failure leaves watch active for recovery on save; cancelled or unsuccessful runtime
  * startup disables it.
- * @param context Active extension storage/lifecycle context.
  * @returns Completion after watch setup and the initial build/launch attempt.
  * @see https://code.visualstudio.com/api/references/vscode-api#workspace.onDidSaveTextDocument
  */
-async function runAndWatch(context: ExtensionContext): Promise<void> {
+async function runAndWatch(): Promise<void> {
   if (watchEnabled) {
     stopWatch();
   }
@@ -1014,7 +1003,7 @@ async function runAndWatch(context: ExtensionContext): Promise<void> {
     );
     return;
   }
-  if (!(await launchLiveBuild(context, result, false, true))) {
+  if (!(await launchLiveBuild(result, "watch")) && epoch === watchEpoch) {
     stopWatch();
   }
 }
@@ -1121,10 +1110,16 @@ function scheduleWatchBuild(): void {
           if (
             result.ok &&
             watchMode === "emulator" &&
-            !(result.outputChanged === false && result.debugMapChanged === false) &&
-            extensionContext
+            (!watchedAres ||
+              (result.outputSha256
+                ? watchedRom !== result.outputSha256
+                : result.outputChanged !== false))
           ) {
-            await launchLiveBuild(extensionContext, result, false, true);
+            await launchLiveBuild(result, "watch");
+            // A save can arrive while waiting for the previous game to shut down.
+            if (epoch !== watchEpoch) {
+              continue;
+            }
           }
           return;
         }

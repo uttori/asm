@@ -237,7 +237,7 @@ export class AresRspDebugBackend {
                 !supported.includes("xmlRegisters+") ||
                 !supported.includes("uttoriNamedMemory+") ||
                 !supported.includes("uttoriInstructionTrace+")) {
-                throw new Error("ares RSP server does not advertise the required debugger extensions.");
+                throw new Error("ares RSP server does not advertise the required debugger extensions. Select a debugger-enabled build or use Run in Emulator.");
             }
             const target = await this.#readTargetDescription(client);
             this.#nes = target.includes("dev.ares.ricoh2a03.core");
@@ -613,7 +613,7 @@ export class AresRspDebugBackend {
         if (request.operation === "context") {
             const identity = this.#nativeFileIdentity;
             if (!identity) {
-                throw new Error("Capture context requires a verified local ares runtime.");
+                throw new Error("Capture context requires a local ares process.");
             }
             if (request.action === "stop" || request.action === "mark") {
                 if (!this.#stopped) {
@@ -627,15 +627,13 @@ export class AresRspDebugBackend {
                 // authenticated. A different running build is admitted; native state loading and
                 // replay endpoint checks determine compatibility. New recordings still bind this runtime.
                 const restoringContext = request.action === "replay" || request.action === "restore";
-                const mismatchedRecordingBuild = !restoringContext &&
-                    request.producer.revision !== identity.executableSha256 &&
-                    request.producer.revision !== identity.producerRevision;
+                const mismatchedRecordingBuild = !restoringContext && request.producer.revision !== identity.executableSha256;
                 if (request.romContentSha256 !== identity.romSha256 ||
                     (this.#nes &&
                         (!request.romFileSha256 || request.romFileSha256 !== identity.romFileSha256)) ||
                     request.producer.id !== "ares" ||
                     mismatchedRecordingBuild) {
-                    throw new Error("Capture context ROM/build does not match the verified runtime.");
+                    throw new Error("Capture context ROM/build does not match the active emulator.");
                 }
                 let contextProducer = request.producer;
                 if (restoringContext) {
@@ -728,14 +726,13 @@ export class AresRspDebugBackend {
                 this.#requireStopped();
                 const identity = this.#nativeFileIdentity;
                 if (!identity) {
-                    throw new Error("Native file capture requires a verified local runtime host.");
+                    throw new Error("Native file capture requires a local ares process.");
                 }
                 if (request.romContentSha256 !== identity.romSha256 ||
                     (this.#nes &&
                         (!request.romFileSha256 || request.romFileSha256 !== identity.romFileSha256)) ||
                     request.producer.id !== "ares" ||
-                    (request.producer.revision !== identity.executableSha256 &&
-                        request.producer.revision !== identity.producerRevision)) {
+                    request.producer.revision !== identity.executableSha256) {
                     throw new Error("Native capture identity does not match the verified ROM and executable.");
                 }
                 await this.capture({ operation: "file-capabilities", scope });

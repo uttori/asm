@@ -88,8 +88,8 @@ var require_is = __commonJS({
       if (value instanceof Promise) {
         return value;
       } else if (thenable(value)) {
-        return new Promise((resolve10, reject2) => {
-          value.then((resolved) => resolve10(resolved), (error2) => reject2(error2));
+        return new Promise((resolve9, reject2) => {
+          value.then((resolved) => resolve9(resolved), (error2) => reject2(error2));
         });
       } else {
         return Promise.resolve(value);
@@ -1316,8 +1316,8 @@ var require_semaphore = __commonJS({
         this._waiting = [];
       }
       lock(thunk) {
-        return new Promise((resolve10, reject2) => {
-          this._waiting.push({ thunk, resolve: resolve10, reject: reject2 });
+        return new Promise((resolve9, reject2) => {
+          this._waiting.push({ thunk, resolve: resolve9, reject: reject2 });
           this.runNext();
         });
       }
@@ -2944,9 +2944,9 @@ ${JSON.stringify(message, null, 4)}`);
           if (typeof cancellationStrategy.sender.enableCancellation === "function") {
             cancellationStrategy.sender.enableCancellation(requestMessage);
           }
-          return new Promise(async (resolve10, reject2) => {
+          return new Promise(async (resolve9, reject2) => {
             const resolveWithCleanup = (r) => {
-              resolve10(r);
+              resolve9(r);
               cancellationStrategy.sender.cleanup(id);
               disposable?.dispose();
             };
@@ -6699,8 +6699,8 @@ var require_async = __commonJS({
           this.cancelTimeout();
         }
         if (!this.completionPromise) {
-          this.completionPromise = new Promise((resolve10) => {
-            this.onSuccess = resolve10;
+          this.completionPromise = new Promise((resolve9) => {
+            this.onSuccess = resolve9;
           }).then(() => {
             this.completionPromise = void 0;
             this.onSuccess = void 0;
@@ -6756,8 +6756,8 @@ var require_async = __commonJS({
         this._waiting = [];
       }
       lock(thunk) {
-        return new Promise((resolve10, reject2) => {
-          this._waiting.push({ thunk, resolve: resolve10, reject: reject2 });
+        return new Promise((resolve9, reject2) => {
+          this._waiting.push({ thunk, resolve: resolve9, reject: reject2 });
           this.runNext();
         });
       }
@@ -6875,12 +6875,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve10) => {
+        index = await new Promise((resolve9) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve10(-1);
+              resolve9(-1);
             } else {
-              resolve10(convertBatch(index));
+              resolve9(convertBatch(index));
             }
           });
         });
@@ -6909,12 +6909,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve10) => {
+        index = await new Promise((resolve9) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve10(-1);
+              resolve9(-1);
             } else {
-              resolve10(convertBatch(index));
+              resolve9(convertBatch(index));
             }
           });
         });
@@ -6942,12 +6942,12 @@ var require_async = __commonJS({
         if (token !== void 0 && token.isCancellationRequested) {
           break;
         }
-        index = await new Promise((resolve10) => {
+        index = await new Promise((resolve9) => {
           (0, vscode_languageserver_protocol_1.RAL)().timer.setImmediate(() => {
             if (token !== void 0 && token.isCancellationRequested) {
-              resolve10(-1);
+              resolve9(-1);
             } else {
-              resolve10(runBatch(index));
+              resolve9(runBatch(index));
             }
           });
         });
@@ -9663,8 +9663,8 @@ var require_progressPart = __commonJS({
             this._client.sendNotification(vscode_languageserver_protocol_1.WorkDoneProgressCancelNotification.type, { token: this._token });
           });
           this.report(params);
-          return new Promise((resolve10, reject2) => {
-            this._resolve = resolve10;
+          return new Promise((resolve9, reject2) => {
+            this._resolve = resolve9;
             this._reject = reject2;
           });
         });
@@ -11367,11 +11367,11 @@ var require_commonjs3 = __commonJS({
       return (f) => f.length === len && f !== "." && f !== "..";
     };
     var defaultPlatform = typeof process === "object" && process ? typeof process.env === "object" && process.env && process.env.__MINIMATCH_TESTING_PLATFORM__ || process.platform : "posix";
-    var path55 = {
+    var path56 = {
       win32: { sep: "\\" },
       posix: { sep: "/" }
     };
-    exports2.sep = defaultPlatform === "win32" ? path55.win32.sep : path55.posix.sep;
+    exports2.sep = defaultPlatform === "win32" ? path56.win32.sep : path56.posix.sep;
     exports2.minimatch.sep = exports2.sep;
     exports2.GLOBSTAR = /* @__PURE__ */ Symbol("globstar **");
     exports2.minimatch.GLOBSTAR = exports2.GLOBSTAR;
@@ -14233,13 +14233,13 @@ var require_configuration = __commonJS({
         });
       }
       extractSettingsInformation(keys) {
-        function ensurePath(config, path55) {
+        function ensurePath(config, path56) {
           let current = config;
-          for (let i = 0; i < path55.length - 1; i++) {
-            let obj = current[path55[i]];
+          for (let i = 0; i < path56.length - 1; i++) {
+            let obj = current[path56[i]];
             if (!obj) {
               obj = /* @__PURE__ */ Object.create(null);
-              current[path55[i]] = obj;
+              current[path56[i]] = obj;
             }
             current = obj;
           }
@@ -14257,8 +14257,8 @@ var require_configuration = __commonJS({
             config = vscode_1.workspace.getConfiguration(void 0, resource).get(key3);
           }
           if (config) {
-            const path55 = keys[i].split(".");
-            ensurePath(result, path55)[path55[path55.length - 1]] = toJSONObject(config);
+            const path56 = keys[i].split(".");
+            ensurePath(result, path56)[path56[path56.length - 1]] = toJSONObject(config);
           }
         }
         return result;
@@ -17435,7 +17435,7 @@ var require_workspaceFolder = __commonJS({
     exports2.arrayDiff = arrayDiff;
     var vscode_1 = require("vscode");
     var vscode_languageserver_protocol_1 = require_api2();
-    function access(target, key3) {
+    function access2(target, key3) {
       if (target === void 0 || target === null) {
         return void 0;
       }
@@ -17490,7 +17490,7 @@ var require_workspaceFolder = __commonJS({
           const middleware = client2.middleware.workspace;
           return middleware && middleware.workspaceFolders ? middleware.workspaceFolders(token, workspaceFolders) : workspaceFolders(token);
         });
-        const value = access(access(access(capabilities, "workspace"), "workspaceFolders"), "changeNotifications");
+        const value = access2(access2(access2(capabilities, "workspace"), "workspaceFolders"), "changeNotifications");
         let id;
         if (typeof value === "string") {
           id = value;
@@ -17622,7 +17622,7 @@ var require_fileOperations = __commonJS({
       }
       return target[key3];
     }
-    function access(target, key3) {
+    function access2(target, key3) {
       return target[key3];
     }
     function assign(target, key3, value) {
@@ -17662,7 +17662,7 @@ var require_fileOperations = __commonJS({
       }
       initialize(capabilities) {
         const options = capabilities.workspace?.fileOperations;
-        const capability = options !== void 0 ? access(options, this._serverCapability) : void 0;
+        const capability = options !== void 0 ? access2(options, this._serverCapability) : void 0;
         if (capability?.filters !== void 0) {
           try {
             this.register({
@@ -17707,13 +17707,13 @@ var require_fileOperations = __commonJS({
       async filter(event, prop) {
         const fileMatches = await Promise.all(event.files.map(async (item) => {
           const uri = prop(item);
-          const path55 = uri.fsPath.replace(/\\/g, "/");
+          const path56 = uri.fsPath.replace(/\\/g, "/");
           for (const filters of this._filters.values()) {
             for (const filter of filters) {
               if (filter.scheme !== void 0 && filter.scheme !== uri.scheme) {
                 continue;
               }
-              if (filter.matcher.match(path55)) {
+              if (filter.matcher.match(path56)) {
                 if (filter.kind === void 0) {
                   return true;
                 }
@@ -17727,7 +17727,7 @@ var require_fileOperations = __commonJS({
                 }
               } else if (filter.kind === proto.FileOperationPatternKind.folder) {
                 const fileType = await _FileOperationFeature.getFileType(uri);
-                if (fileType === code.FileType.Directory && filter.matcher.match(`${path55}/`)) {
+                if (fileType === code.FileType.Directory && filter.matcher.match(`${path56}/`)) {
                   return true;
                 }
               }
@@ -19094,7 +19094,7 @@ ${this.data2String(data)}` : message;
         if (this._onStart !== void 0) {
           return this._onStart;
         }
-        const [promise, resolve10, reject2] = this.createOnStartPromise();
+        const [promise, resolve9, reject2] = this.createOnStartPromise();
         this._onStart = promise;
         this._diagnostics = void 0;
         for (const [method, handler] of this._notificationHandlers) {
@@ -19202,7 +19202,7 @@ ${this.data2String(data)}` : message;
           });
           connection.listen();
           await this.initialize(connection);
-          resolve10();
+          resolve9();
         } catch (error) {
           if (this._onStart === promise) {
             this.$state = ClientState.StartFailed;
@@ -19213,13 +19213,13 @@ ${this.data2String(data)}` : message;
         return promise;
       }
       createOnStartPromise() {
-        let resolve10;
+        let resolve9;
         let reject2;
         const promise = new Promise((_resolve, _reject) => {
-          resolve10 = _resolve;
+          resolve9 = _resolve;
           reject2 = _reject;
         });
-        return [promise, resolve10, reject2];
+        return [promise, resolve9, reject2];
       }
       async initialize(connection) {
         this.refreshTrace(connection, false);
@@ -20019,7 +20019,7 @@ ${error.message}`, void 0, handlerResult.handled === true ? false : "force");
         errorHandler(data[0], data[1], data[2]);
       });
       connection.onClose(closeHandler);
-      const closed = new Promise((resolve10) => connection.onClose(() => resolve10()));
+      const closed = new Promise((resolve9) => connection.onClose(() => resolve9()));
       const result = {
         closed,
         listen: () => connection.listen(),
@@ -20238,10 +20238,10 @@ var require_ril = __commonJS({
         return api_1.Disposable.create(() => this.stream.off("end", listener));
       }
       write(data, encoding) {
-        return new Promise((resolve10, reject2) => {
+        return new Promise((resolve9, reject2) => {
           const callback = (error) => {
             if (error === void 0 || error === null) {
-              resolve10();
+              resolve9();
             } else {
               reject2(error);
             }
@@ -20380,9 +20380,9 @@ var require_main3 = __commonJS({
     exports2.createMessageConnection = createMessageConnection;
     var ril_1 = __importDefault(require_ril());
     ril_1.default.install();
-    var path55 = __importStar(require("path"));
-    var os3 = __importStar(require("os"));
-    var fs30 = __importStar(require("fs"));
+    var path56 = __importStar(require("path"));
+    var os4 = __importStar(require("os"));
+    var fs29 = __importStar(require("fs"));
     var crypto_1 = require("crypto");
     var net_1 = require("net");
     var api_1 = require_api();
@@ -20523,7 +20523,7 @@ var require_main3 = __commonJS({
       }
       let randomLength = 32;
       const fixedLength = "/lsp-.sock".length;
-      const tmpDir = fs30.realpathSync(XDG_RUNTIME_DIR ?? os3.tmpdir());
+      const tmpDir = fs29.realpathSync(XDG_RUNTIME_DIR ?? os4.tmpdir());
       const limit = safeIpcPathLengths.get(process.platform);
       if (limit !== void 0) {
         randomLength = Math.min(limit - tmpDir.length - fixedLength, randomLength);
@@ -20532,14 +20532,14 @@ var require_main3 = __commonJS({
         throw new Error(`Unable to generate a random pipe name with ${randomLength} characters.`);
       }
       const randomSuffix = (0, crypto_1.randomBytes)(Math.floor(randomLength / 2)).toString("hex");
-      return path55.join(tmpDir, `lsp-${randomSuffix}.sock`);
+      return path56.join(tmpDir, `lsp-${randomSuffix}.sock`);
     }
     function createClientPipeTransport(pipeName, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve10, _reject) => {
-        connectResolve = resolve10;
+      const connected = new Promise((resolve9, _reject) => {
+        connectResolve = resolve9;
       });
-      return new Promise((resolve10, reject2) => {
+      return new Promise((resolve9, reject2) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -20550,7 +20550,7 @@ var require_main3 = __commonJS({
         server.on("error", reject2);
         server.listen(pipeName, () => {
           server.removeListener("error", reject2);
-          resolve10({
+          resolve9({
             onConnected: () => {
               return connected;
             },
@@ -20570,10 +20570,10 @@ var require_main3 = __commonJS({
     }
     function createClientSocketTransport(port, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve10, _reject) => {
-        connectResolve = resolve10;
+      const connected = new Promise((resolve9, _reject) => {
+        connectResolve = resolve9;
       });
-      return new Promise((resolve10, reject2) => {
+      return new Promise((resolve9, reject2) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -20590,7 +20590,7 @@ var require_main3 = __commonJS({
             return;
           }
           const boundPort = address3.port;
-          resolve10({
+          resolve9({
             port: () => boundPort,
             onConnected: () => {
               return connected;
@@ -22124,8 +22124,8 @@ var require_main5 = __commonJS({
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.SettingMonitor = exports2.LanguageClient = exports2.TransportKind = void 0;
     var cp = __importStar(require("child_process"));
-    var fs30 = __importStar(require("fs"));
-    var path55 = __importStar(require("path"));
+    var fs29 = __importStar(require("fs"));
+    var path56 = __importStar(require("path"));
     var readline = __importStar(require("readline"));
     var vscode_1 = require("vscode");
     var Is2 = __importStar(require_is());
@@ -22263,7 +22263,7 @@ var require_main5 = __commonJS({
       async restart() {
         await this.stop();
         if (this.isInDebugMode) {
-          await new Promise((resolve10) => setTimeout(resolve10, 1e3));
+          await new Promise((resolve9) => setTimeout(resolve9, 1e3));
           await this.start();
         } else {
           await this.start();
@@ -22281,15 +22281,15 @@ var require_main5 = __commonJS({
           }
         });
       }
-      checkProcessDied(childProcess) {
-        if (!childProcess || childProcess.pid === void 0) {
+      checkProcessDied(childProcess3) {
+        if (!childProcess3 || childProcess3.pid === void 0) {
           return;
         }
         setTimeout(() => {
           try {
-            if (childProcess.pid !== void 0) {
-              process.kill(childProcess.pid, 0);
-              (0, processes_1.terminate)(childProcess);
+            if (childProcess3.pid !== void 0) {
+              process.kill(childProcess3.pid, 0);
+              (0, processes_1.terminate)(childProcess3);
             }
           } catch (error) {
           }
@@ -22445,7 +22445,7 @@ var require_main5 = __commonJS({
               }
             } else {
               let pipeName = void 0;
-              return new Promise((resolve10, reject2) => {
+              return new Promise((resolve9, reject2) => {
                 const args = (node.args && node.args.slice()) ?? [];
                 if (transport === TransportKind2.ipc) {
                   args.push("--node-ipc");
@@ -22468,9 +22468,9 @@ var require_main5 = __commonJS({
                   pipeStderr(sp.stderr, this.outputChannel);
                   if (transport === TransportKind2.ipc) {
                     pipeStdout(sp.stdout, this.outputChannel);
-                    resolve10({ reader: new node_1.IPCMessageReader(this._serverProcess), writer: new node_1.IPCMessageWriter(this._serverProcess) });
+                    resolve9({ reader: new node_1.IPCMessageReader(this._serverProcess), writer: new node_1.IPCMessageWriter(this._serverProcess) });
                   } else {
-                    resolve10({ reader: new node_1.StreamMessageReader(sp.stdout), writer: new node_1.StreamMessageWriter(sp.stdin) });
+                    resolve9({ reader: new node_1.StreamMessageReader(sp.stdout), writer: new node_1.StreamMessageWriter(sp.stdin) });
                   }
                 } else if (transport === TransportKind2.pipe) {
                   (0, node_1.createClientPipeTransport)(pipeName).then((transport2) => {
@@ -22479,7 +22479,7 @@ var require_main5 = __commonJS({
                     this._serverProcess = sp;
                     pipeStderr(sp.stderr, this.outputChannel);
                     pipeStdout(sp.stdout, this.outputChannel);
-                    waitForConnection(sp, transport2).then(resolve10, reject2);
+                    waitForConnection(sp, transport2).then(resolve9, reject2);
                   }, reject2);
                 } else if (Transport.isSocket(transport)) {
                   (0, node_1.createClientSocketTransport)(transport.port).then((transport2) => {
@@ -22489,7 +22489,7 @@ var require_main5 = __commonJS({
                     this._serverProcess = sp;
                     pipeStderr(sp.stderr, this.outputChannel);
                     pipeStdout(sp.stdout, this.outputChannel);
-                    waitForConnection(sp, transport2).then(resolve10, reject2);
+                    waitForConnection(sp, transport2).then(resolve9, reject2);
                   }, reject2);
                 }
               });
@@ -22567,19 +22567,19 @@ var require_main5 = __commonJS({
         }
       }
       _getRuntimePath(runtime, serverWorkingDirectory) {
-        if (path55.isAbsolute(runtime)) {
+        if (path56.isAbsolute(runtime)) {
           return runtime;
         }
         const mainRootPath = this._mainGetRootPath();
         if (mainRootPath !== void 0) {
-          const result = path55.join(mainRootPath, runtime);
-          if (fs30.existsSync(result)) {
+          const result = path56.join(mainRootPath, runtime);
+          if (fs29.existsSync(result)) {
             return result;
           }
         }
         if (serverWorkingDirectory !== void 0) {
-          const result = path55.join(serverWorkingDirectory, runtime);
-          if (fs30.existsSync(result)) {
+          const result = path56.join(serverWorkingDirectory, runtime);
+          if (fs29.existsSync(result)) {
             return result;
           }
         }
@@ -22603,7 +22603,7 @@ var require_main5 = __commonJS({
         }
         if (cwd) {
           return new Promise((s) => {
-            fs30.lstat(cwd, (err2, stats) => {
+            fs29.lstat(cwd, (err2, stats) => {
               s(!err2 && stats.isDirectory() ? cwd : void 0);
             });
           });
@@ -22643,11 +22643,11 @@ var require_main5 = __commonJS({
       }
     };
     exports2.SettingMonitor = SettingMonitor;
-    function waitForConnection(childProcess, transport) {
-      return new Promise((resolve10, reject2) => {
+    function waitForConnection(childProcess3, transport) {
+      return new Promise((resolve9, reject2) => {
         const removeListeners = () => {
-          childProcess.removeListener("exit", onExit);
-          childProcess.removeListener("error", onError);
+          childProcess3.removeListener("exit", onExit);
+          childProcess3.removeListener("error", onError);
         };
         const onExit = (code, signal) => {
           removeListeners();
@@ -22659,11 +22659,11 @@ var require_main5 = __commonJS({
           transport.close();
           reject2(error);
         };
-        childProcess.once("exit", onExit);
-        childProcess.once("error", onError);
+        childProcess3.once("exit", onExit);
+        childProcess3.once("error", onError);
         transport.onConnected().then((protocol) => {
           removeListeners();
-          resolve10({ reader: protocol[0], writer: protocol[1] });
+          resolve9({ reader: protocol[0], writer: protocol[1] });
         }, (error) => {
           removeListeners();
           reject2(error);
@@ -23129,10 +23129,10 @@ var normalizeRuntimePPUEffect;
 var init_runtime_ppu_effect = __esm({
   "packages/disassembler/src/model/runtime-ppu-effect.ts"() {
     "use strict";
-    normalizeRuntimePPUEffect = (effect, access) => {
-      const accessAddress = access.address;
-      const accessValue = access.value;
-      const accessDirection = access.direction;
+    normalizeRuntimePPUEffect = (effect, access2) => {
+      const accessAddress = access2.address;
+      const accessValue = access2.value;
+      const accessDirection = access2.direction;
       if (typeof accessAddress !== "number" || typeof accessValue !== "number" || typeof accessDirection !== "string") {
         throw new Error("Invalid native PPU effect identity or flags.");
       }
@@ -23305,12 +23305,12 @@ function isMemoryAccess(entry) {
   }
   const addressSpace = entry.addressSpace;
   const address3 = entry.address;
-  const access = entry.access;
+  const access2 = entry.access;
   const width = entry.width;
   const value = entry.value;
   const actor = entry.actor;
   const channel = entry.channel;
-  return typeof addressSpace === "string" && addressSpace !== "" && isSafeInteger(address3) && address3 >= 0 && (access === "read" || access === "write" || access === "fetch") && isSafeInteger(width) && width >= 1 && width <= 8 && (value === void 0 || isSafeInteger(value) && value >= 0) && (actor === void 0 || actor === "cpu" || actor === "dma" || actor === "hdma") && (channel === void 0 || isInteger3(channel) && channel >= 0 && channel <= 7 && (actor === "dma" || actor === "hdma"));
+  return typeof addressSpace === "string" && addressSpace !== "" && isSafeInteger(address3) && address3 >= 0 && (access2 === "read" || access2 === "write" || access2 === "fetch") && isSafeInteger(width) && width >= 1 && width <= 8 && (value === void 0 || isSafeInteger(value) && value >= 0) && (actor === void 0 || actor === "cpu" || actor === "dma" || actor === "hdma") && (channel === void 0 || isInteger3(channel) && channel >= 0 && channel <= 7 && (actor === "dma" || actor === "hdma"));
 }
 var validateRuntimeInstructionDetails;
 var init_trace_detail = __esm({
@@ -23376,11 +23376,11 @@ var init_trace_detail = __esm({
         if (rawAccesses !== void 0 && (!isUnknownArray(rawAccesses) || rawAccesses.length > 256)) {
           throw new Error("Trace instruction memory accesses exceed the 256-operation bound.");
         }
-        const memoryAccesses = rawAccesses === void 0 ? void 0 : rawAccesses.map((access) => {
-          if (!isMemoryAccess(access)) {
+        const memoryAccesses = rawAccesses === void 0 ? void 0 : rawAccesses.map((access2) => {
+          if (!isMemoryAccess(access2)) {
             throw new Error("Trace contains an invalid bus operation.");
           }
-          const normalized = canonicalValue(access);
+          const normalized = canonicalValue(access2);
           if (!isMemoryAccess(normalized)) {
             throw new Error("Trace contains an invalid normalized bus operation.");
           }
@@ -25524,19 +25524,19 @@ function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ n
       const relative4 = pending.pop();
       const file = researchPath(root, relative4);
       const overlay = overlays.get(relative4);
-      const stat3 = import_node_fs3.default.existsSync(file) ? import_node_fs3.default.lstatSync(file) : void 0;
-      if (!stat3 && overlay === void 0) {
+      const stat4 = import_node_fs3.default.existsSync(file) ? import_node_fs3.default.lstatSync(file) : void 0;
+      if (!stat4 && overlay === void 0) {
         throw new Error(
           `Research input does not exist: ${file}. Restore the selected path or correct researchRoots in .uttori/project.json.`
         );
       }
-      if (stat3?.isDirectory()) {
+      if (stat4?.isDirectory()) {
         for (const entry of import_node_fs3.default.readdirSync(file).toSorted().toReversed()) {
           pending.push(`${relative4}/${entry}`);
         }
         continue;
       }
-      if (stat3 && !stat3.isFile()) {
+      if (stat4 && !stat4.isFile()) {
         throw new Error(
           `Research input is not a regular file: ${file}. Select JSON files or directories in researchRoots.`
         );
@@ -25551,7 +25551,7 @@ function readResearchInputs(root, roots, identity2, overlays = /* @__PURE__ */ n
         );
       }
       names.add(name2);
-      const size = overlay === void 0 ? stat3.size : Buffer.byteLength(overlay);
+      const size = overlay === void 0 ? stat4.size : Buffer.byteLength(overlay);
       totalBytes += size;
       checkLimit("researchDocumentBytes", size, file, "bytes in this document");
       checkLimit("researchBytes", totalBytes, file, "bytes across selected documents");
@@ -26548,14 +26548,14 @@ var init_sqlite_graph_query = __esm({
       for (const row of db.prepare("SELECT kind,payload FROM analysis WHERE kind IN ('cfg-node','cfg-edge')").iterate()) {
         if (row.kind === "cfg-node") {
           const node = requireNode(row.payload);
-          const path55 = node.evidencePath.length ? node.evidencePath : [node.id];
+          const path56 = node.evidencePath.length ? node.evidencePath : [node.id];
           let owner2 = node.functionEntry;
-          for (let i = path55.length - 1; i >= 0; i--) {
+          for (let i = path56.length - 1; i >= 0; i--) {
             if (owner2) {
               break;
             }
-            if (entries.has(path55[i])) {
-              owner2 = path55[i];
+            if (entries.has(path56[i])) {
+              owner2 = path56[i];
               break;
             }
           }
@@ -28654,8 +28654,8 @@ PRAGMA user_version=4;
     };
     parseRecord = (payload) => parseSqlitePayload(payload);
     sqliteFileIdentity = (file) => {
-      const stat3 = import_node_fs5.default.statSync(file, { bigint: true });
-      return `${stat3.dev}:${stat3.ino}`;
+      const stat4 = import_node_fs5.default.statSync(file, { bigint: true });
+      return `${stat4.dev}:${stat4.ino}`;
     };
     SqliteAnalysisStore = class _SqliteAnalysisStore {
       /** Connection-scoped sharing bounds repeated provenance allocation in metadata query views. */
@@ -31213,14 +31213,14 @@ var init_instruction_annotations = __esm({
           };
           const key3 = canonicalJsonCompact(value);
           const accesses = instruction2.memoryAccesses ??= /* @__PURE__ */ new Map();
-          let access = accesses.get(key3);
-          if (!access) {
-            access = { value, count: 0, recordIds: /* @__PURE__ */ new Set(), evidence: /* @__PURE__ */ new Set() };
-            accesses.set(key3, access);
+          let access2 = accesses.get(key3);
+          if (!access2) {
+            access2 = { value, count: 0, recordIds: /* @__PURE__ */ new Set(), evidence: /* @__PURE__ */ new Set() };
+            accesses.set(key3, access2);
           }
-          access.count += record9.count;
-          access.recordIds.add(record9.id);
-          addAll(access.evidence, record9.evidence);
+          access2.count += record9.count;
+          access2.recordIds.add(record9.id);
+          addAll(access2.evidence, record9.evidence);
           instruction2.evidence = addAll(instruction2.evidence, record9.evidence);
         }
       }
@@ -31416,17 +31416,17 @@ var init_static_analysis = __esm({
     init_canonical_json();
     init_evidence_pool();
     init_research_mapping();
-    materializeEvidencePath = (path55) => {
+    materializeEvidencePath = (path56) => {
       const values = [];
-      values.length = path55?.length ?? 0;
-      for (let current = path55; current; current = current.parent) {
+      values.length = path56?.length ?? 0;
+      for (let current = path56; current; current = current.parent) {
         values[current.length - 1] = current.id;
       }
       return values;
     };
     evidencePaths = /* @__PURE__ */ new WeakMap();
-    withEvidencePath = (record9, path55) => {
-      evidencePaths.set(record9, path55);
+    withEvidencePath = (record9, path56) => {
+      evidencePaths.set(record9, path56);
       Object.defineProperty(record9, "evidencePath", { enumerable: true, get: readEvidencePath });
       return record9;
     };
@@ -31837,7 +31837,7 @@ var init_static_analysis = __esm({
           ownership.add(offset, nodeId, ownerSlot);
         }
         const outgoingState = adapter.transfer(instruction2, incomingState);
-        const path55 = {
+        const path56 = {
           id: nodeId,
           parent: item.path,
           length: (item.path?.length ?? 0) + 1
@@ -31861,7 +31861,7 @@ var init_static_analysis = __esm({
               entryPoint: item.entryPoint,
               evidence: nodeEvidence
             },
-            path55
+            path56
           )
         );
         if (item.predecessor && item.edgeKind) {
@@ -31930,7 +31930,7 @@ var init_static_analysis = __esm({
             context,
             entryPoint: item.entryPoint,
             evidence: targetEvidence,
-            path: path55,
+            path: path56,
             edgeKind: kind,
             predecessor: nodeId,
             indirect: target.indirect,
@@ -31950,7 +31950,7 @@ var init_static_analysis = __esm({
                     evidence: targetEvidence,
                     evidencePredecessor: nodeId
                   },
-                  path55
+                  path56
                 )
               );
             }
@@ -31990,7 +31990,7 @@ var init_static_analysis = __esm({
               context: item.context.slice(0, -1),
               entryPoint: item.entryPoint,
               evidence: nodeEvidence,
-              path: path55,
+              path: path56,
               edgeKind: "return",
               predecessor: nodeId
             });
@@ -32002,7 +32002,7 @@ var init_static_analysis = __esm({
             context: item.context,
             entryPoint: item.entryPoint,
             evidence: nodeEvidence,
-            path: path55,
+            path: path56,
             edgeKind: "fallthrough",
             predecessor: nodeId
           });
@@ -32424,12 +32424,12 @@ var init_runtime_trace = __esm({
           }))) {
             reserve(2);
           }
-          for (const access of detail.memoryAccesses ?? []) {
-            if (access.access === "fetch") {
+          for (const access2 of detail.memoryAccesses ?? []) {
+            if (access2.access === "fetch") {
               continue;
             }
-            const accessKind = access.access;
-            const accessKey = canonicalJson({ instructionAddress: address3, ...access });
+            const accessKind = access2.access;
+            const accessKey = canonicalJson({ instructionAddress: address3, ...access2 });
             const accessCacheable = accessKey.length <= 1024;
             let memoryId = accessCacheable ? memoryIdentities.get(accessKey) : void 0;
             if (memoryId === void 0) {
@@ -32446,13 +32446,13 @@ var init_runtime_trace = __esm({
                 kind: "runtime-memory-access",
                 instructionAddressSpace: addressSpace,
                 instructionAddress: address3,
-                accessedAddressSpace: access.addressSpace,
-                accessedAddress: access.address,
+                accessedAddressSpace: access2.addressSpace,
+                accessedAddress: access2.address,
                 access: accessKind,
-                width: access.width,
-                ...access.value === void 0 ? {} : { value: access.value },
-                ...access.actor === void 0 ? {} : { actor: access.actor },
-                ...access.channel === void 0 ? {} : { channel: access.channel }
+                width: access2.width,
+                ...access2.value === void 0 ? {} : { value: access2.value },
+                ...access2.actor === void 0 ? {} : { actor: access2.actor },
+                ...access2.channel === void 0 ? {} : { channel: access2.channel }
               }
             }))) {
               reserve(1);
@@ -33016,16 +33016,16 @@ var init_runtime_graphics = __esm({
           omittedWrites++;
         }
       };
-      const push = (access) => {
-        if ((access.address & 4194304) !== 0) {
+      const push = (access2) => {
+        if ((access2.address & 4194304) !== 0) {
           return;
         }
-        const port = access.address & 65535;
+        const port = access2.address & 65535;
         if (port < 8448 || port > 8511) {
           return;
         }
-        const { value } = access;
-        if (access.direction === "read") {
+        const { value } = access2;
+        if (access2.direction === "read") {
           if (port === 8505 || port === 8506) {
             advanceVram(port - 8505);
           } else if (port === 8507) {
@@ -33070,11 +33070,11 @@ var init_runtime_graphics = __esm({
         if (port !== 8472 && port !== 8473 && port !== 8482 && port !== 8452) {
           return;
         }
-        const data = { value, sourceSequence: access.sequence };
+        const data = { value, sourceSequence: access2.sequence };
         const base = {
-          sequence: access.sequence,
-          actor: access.actor,
-          channel: access.channel,
+          sequence: access2.sequence,
+          actor: access2.actor,
+          channel: access2.channel,
           port,
           value,
           forcedBlank
@@ -33173,11 +33173,11 @@ var init_runtime_ppu = __esm({
       let portWrites = 0, written = 0, blocked = 0, latched = 0, byteWrites = 0, renderingRestricted = 0;
       const writes = [];
       return {
-        push: (access) => {
-          if (!access.ppu) {
+        push: (access2) => {
+          if (!access2.ppu) {
             return;
           }
-          const effect = access.ppu;
+          const effect = access2.ppu;
           portWrites++;
           if (effect.outcome === "written") {
             written++;
@@ -33197,12 +33197,12 @@ var init_runtime_ppu = __esm({
           }
           if (writes.length < 64) {
             writes.push({
-              sequence: access.sequence,
-              actor: access.actor,
-              channel: access.channel,
-              port: access.address & 65535,
+              sequence: access2.sequence,
+              actor: access2.actor,
+              channel: access2.channel,
+              port: access2.address & 65535,
               ppu: {
-                ...normalizeRuntimePPUEffect(effect, access),
+                ...normalizeRuntimePPUEffect(effect, access2),
                 hcounter: effect.hcounter,
                 vcounter: effect.vcounter
               }
@@ -33579,10 +33579,10 @@ ${JSON.stringify(meta)}
             if (!isBusTraceEvent(item)) {
               throw new Error("Invalid bus trace event.");
             }
-            const access = item;
-            const sequence = unsigned2(access.sequence);
-            const ordinal = unsigned2(access.ordinal);
-            const cycle = unsigned2(access.cycle);
+            const access2 = item;
+            const sequence = unsigned2(access2.sequence);
+            const ordinal = unsigned2(access2.ordinal);
+            const cycle = unsigned2(access2.cycle);
             if (streamEvents === Number.MAX_SAFE_INTEGER || sequence !== streamEvents + 1) {
               throw new Error(
                 "Bus trace event sequence is not contiguous or exceeds the safe count range."
@@ -33592,39 +33592,39 @@ ${JSON.stringify(meta)}
               throw new Error("Bus trace master clock moved backwards.");
             }
             const hasOwner = ordinal > 0;
-            if (hasOwner !== (access.context === "instruction")) {
+            if (hasOwner !== (access2.context === "instruction")) {
               throw new Error("Bus trace instruction context and ordinal disagree.");
             }
-            if (ordinal > 0 && (ordinal < lastOrdinal || ordinal === lastOrdinal && access.pc !== lastPc)) {
+            if (ordinal > 0 && (ordinal < lastOrdinal || ordinal === lastOrdinal && access2.pc !== lastPc)) {
               throw new Error("Bus trace instruction ownership moved backwards or changed PC.");
             }
-            if (!Number.isInteger(access.hcounter) || access.hcounter < 0 || access.hcounter >= 1368 || !Number.isInteger(access.vcounter) || access.vcounter < 0 || access.vcounter >= 313) {
+            if (!Number.isInteger(access2.hcounter) || access2.hcounter < 0 || access2.hcounter >= 1368 || !Number.isInteger(access2.vcounter) || access2.vcounter < 0 || access2.vcounter >= 313) {
               throw new Error("Bus trace raster position is out of range.");
             }
             previousCycle = cycle;
-            firstCycle ??= access.cycle;
+            firstCycle ??= access2.cycle;
             if (ordinal > 0) {
               lastOrdinal = ordinal;
-              lastPc = access.pc;
+              lastPc = access2.pc;
             }
             streamEvents++;
-            if ("kind" in access) {
-              if (!transfers || access.kind !== "transfer") {
+            if ("kind" in access2) {
+              if (!transfers || access2.kind !== "transfer") {
                 throw new Error("Transfer markers require the negotiated transfer scope.");
               }
-              const marker = validateRuntimeTransferBoundary(access);
+              const marker = validateRuntimeTransferBoundary(access2);
               transfers.push(marker);
               markerEvents++;
               hashLines.push(JSON.stringify(marker) + "\n");
               continue;
             }
-            const port = access.address & 65535;
-            const dataPort = access.direction === "write" && !(access.address & 4194304) && [8452, 8472, 8473, 8482].includes(port);
-            if (access.ppu !== void 0 !== Boolean(ppu && dataPort)) {
+            const port = access2.address & 65535;
+            const dataPort = access2.direction === "write" && !(access2.address & 4194304) && [8452, 8472, 8473, 8482].includes(port);
+            if (access2.ppu !== void 0 !== Boolean(ppu && dataPort)) {
               throw new Error("Missing or out-of-scope native PPU effect.");
             }
-            const effect = access.ppu;
-            if (access.ppu && (!Number.isInteger(access.ppu.hcounter) || access.ppu.hcounter < 0 || access.ppu.hcounter >= 1368 || !Number.isInteger(access.ppu.vcounter) || access.ppu.vcounter < 0 || access.ppu.vcounter >= 313)) {
+            const effect = access2.ppu;
+            if (access2.ppu && (!Number.isInteger(access2.ppu.hcounter) || access2.ppu.hcounter < 0 || access2.ppu.hcounter >= 1368 || !Number.isInteger(access2.ppu.vcounter) || access2.ppu.vcounter < 0 || access2.ppu.vcounter >= 313)) {
               throw new Error("Invalid PPU decision raster.");
             }
             const fact = {
@@ -33632,24 +33632,24 @@ ${JSON.stringify(meta)}
               // validation and fail, rather than masquerade as an omitted effect.
               ...effect !== void 0 ? { ppu: effect } : {},
               addressSpace: meta.addressSpace,
-              address: access.address,
-              pc: access.pc,
-              value: access.value,
-              direction: access.direction,
-              actor: access.actor,
-              channel: access.channel,
-              phase: access.phase,
-              context: access.context
+              address: access2.address,
+              pc: access2.pc,
+              value: access2.value,
+              direction: access2.direction,
+              actor: access2.actor,
+              channel: access2.channel,
+              phase: access2.phase,
+              context: access2.context
             };
             const normalizedEffect = validateRuntimeBusFact(fact);
             if (normalizedEffect) {
               fact.ppu = normalizedEffect;
             }
-            transfers?.push(access);
+            transfers?.push(access2);
             if (ppu) {
-              ppu.push(access);
+              ppu.push(access2);
             } else {
-              graphics.push(access);
+              graphics.push(access2);
             }
             const factJson = JSON.stringify(fact);
             let key3 = factKeys.get(factJson);
@@ -33673,31 +33673,31 @@ ${JSON.stringify(meta)}
                 throw new Error(`Bus trace exceeds the ${limit} distinct-fact budget.`);
               }
             }
-            let line = `["${access.sequence}","${access.ordinal}","${access.cycle}",${factJson},${access.hcounter},${access.vcounter}`;
-            if (access.ppu) {
-              line += `,${access.ppu.hcounter},${access.ppu.vcounter}`;
+            let line = `["${access2.sequence}","${access2.ordinal}","${access2.cycle}",${factJson},${access2.hcounter},${access2.vcounter}`;
+            if (access2.ppu) {
+              line += `,${access2.ppu.hcounter},${access2.ppu.vcounter}`;
             }
             hashLines.push(line + "]\n");
             observed++;
-            contexts[access.context]++;
-            const groupKey = `${access.actor}:${access.channel}:${access.phase}`;
+            contexts[access2.context]++;
+            const groupKey = `${access2.actor}:${access2.channel}:${access2.phase}`;
             let group = activity.get(groupKey);
             if (!group) {
               group = {
-                actor: access.actor,
-                channel: access.channel,
-                phase: access.phase,
+                actor: access2.actor,
+                channel: access2.channel,
+                phase: access2.phase,
                 reads: 0,
                 writes: 0,
                 unowned: 0,
-                firstSequence: access.sequence,
-                lastSequence: access.sequence,
-                firstCycle: access.cycle,
-                lastCycle: access.cycle
+                firstSequence: access2.sequence,
+                lastSequence: access2.sequence,
+                firstCycle: access2.cycle,
+                lastCycle: access2.cycle
               };
               activity.set(groupKey, group);
             }
-            if (access.direction === "read") {
+            if (access2.direction === "read") {
               group.reads++;
             } else {
               group.writes++;
@@ -33705,8 +33705,8 @@ ${JSON.stringify(meta)}
             if (ordinal === 0) {
               group.unowned++;
             }
-            group.lastSequence = access.sequence;
-            group.lastCycle = access.cycle;
+            group.lastSequence = access2.sequence;
+            group.lastCycle = access2.cycle;
           }
           hash4.update(hashLines.join(""));
           if (context.onProgress) {
@@ -34730,11 +34730,11 @@ function decodeCaptureChunk(bytes, session, scope = "snes.65816.instructions") {
   };
   if (scope === "snes.cpu-bus") {
     const accesses = [];
-    for (const access of decodeBusAccesses(b, first, count3)) {
-      if ("kind" in access) {
+    for (const access2 of decodeBusAccesses(b, first, count3)) {
+      if ("kind" in access2) {
         throw new Error("Bus capture chunk contains a transfer marker.");
       }
-      accesses.push(access);
+      accesses.push(access2);
     }
     return {
       ...identity2,
@@ -35956,8 +35956,8 @@ var init_capture_context = __esm({
         if (!isRecord19(artifact) || typeof artifact.bytes !== "number" || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0 || typeof artifact.sha256 !== "string" || !/^[\da-f]{64}$/.test(artifact.sha256)) {
           throw new Error("Invalid capture context artifact descriptor.");
         }
-        const file = import_node_path13.default.join(directory, name2), stat3 = await (0, import_promises5.lstat)(file);
-        if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size !== artifact.bytes || name2 === "start.bst" && (stat3.size < 538 || stat3.size > 32 * 1048576) || name2.startsWith("wram-") && (nes || stat3.size !== 131072) || name2.startsWith("ram-") && (!nes || stat3.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat3.size !== 38) || name2 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576) || name2 === "inputs.bin" && stat3.size % 18 || name2 === "checker-inputs.bin" && stat3.size % 12) {
+        const file = import_node_path13.default.join(directory, name2), stat4 = await (0, import_promises5.lstat)(file);
+        if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size !== artifact.bytes || name2 === "start.bst" && (stat4.size < 538 || stat4.size > 32 * 1048576) || name2.startsWith("wram-") && (nes || stat4.size !== 131072) || name2.startsWith("ram-") && (!nes || stat4.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat4.size !== 38) || name2 === "end-state.bin" && (!nes || stat4.size < 2048 || stat4.size > 32 * 1048576) || name2 === "inputs.bin" && stat4.size % 18 || name2 === "checker-inputs.bin" && stat4.size % 12) {
           throw new Error(`Capture context artifact size/type mismatch: ${name2}.`);
         }
         if (await digestFile(file, signal) !== artifact.sha256) {
@@ -36070,16 +36070,16 @@ function isRecord20(value) {
 }
 async function verifyRuntimeCaptureCompanion(file, recovery, signal) {
   const directory = `${file}.context`;
-  const stat3 = await (0, import_promises6.lstat)(directory).catch((error) => {
+  const stat4 = await (0, import_promises6.lstat)(directory).catch((error) => {
     if (error.code === "ENOENT") {
       return void 0;
     }
     throw error;
   });
-  if (!stat3) {
+  if (!stat4) {
     return;
   }
-  if (!stat3.isDirectory() || stat3.isSymbolicLink()) {
+  if (!stat4.isDirectory() || stat4.isSymbolicLink()) {
     throw new Error("Capture companion must be a regular directory.");
   }
   const manifestFile = import_node_path14.default.join(directory, "manifest.json");
@@ -36260,12 +36260,12 @@ async function openCartridgePorts(file, maxBytes, isComplete) {
     ["dsp1", "st018"].map(async (chip2) => {
       const name3 = chip2 + "-ports.bin";
       const ports2 = import_node_path15.default.join(directory, name3);
-      const stat4 = await (0, import_promises7.lstat)(ports2).catch((error) => {
+      const stat5 = await (0, import_promises7.lstat)(ports2).catch((error) => {
         if (error.code !== "ENOENT") {
           throw error;
         }
       });
-      return stat4 && { chip: chip2, name: name3, ports: ports2, stat: stat4 };
+      return stat5 && { chip: chip2, name: name3, ports: ports2, stat: stat5 };
     })
   );
   const present = devices.filter((entry) => entry !== void 0);
@@ -36276,7 +36276,7 @@ async function openCartridgePorts(file, maxBytes, isComplete) {
   if (present.length > 1) {
     throw new Error("Conflicting cartridge port streams.");
   }
-  const { chip, name: name2, ports, stat: stat3 } = device;
+  const { chip, name: name2, ports, stat: stat4 } = device;
   const st018 = chip === "st018";
   const width = st018 ? 4 : 3;
   const rowBytes = st018 ? ST018_PORT_ROW_BYTES : DSP1_PORT_ROW_BYTES;
@@ -36296,7 +36296,7 @@ async function openCartridgePorts(file, maxBytes, isComplete) {
   const firmware = machine[chip + "Firmware"];
   const verify = st018 ? verifySt018PortDescriptor : verifyDsp1PortDescriptor;
   verify(firmware, manifest.scope, artifact.bytes, boundaries[chip + "PortRows"]);
-  if (typeof firmware !== "string" || !stat3.isFile() || stat3.size > maxBytes || stat3.size !== artifact.bytes) {
+  if (typeof firmware !== "string" || !stat4.isFile() || stat4.size > maxBytes || stat4.size !== artifact.bytes) {
     throw new Error("Invalid cartridge port stream.");
   }
   const start = captureU64(object(boundaries.start).masterClock), end = captureU64(object(boundaries.end).masterClock);
@@ -36311,10 +36311,10 @@ async function openCartridgePorts(file, maxBytes, isComplete) {
     if (pos < size) {
       return true;
     }
-    if (consumed === stat3.size) {
+    if (consumed === stat4.size) {
       return false;
     }
-    size = Math.min(buffer.length, stat3.size - consumed);
+    size = Math.min(buffer.length, stat4.size - consumed);
     for (let n = 0; n < size; ) {
       const read2 = (0, import_node_fs9.readSync)(fd, buffer, n, size - n, null);
       if (!read2) {
@@ -36927,11 +36927,11 @@ var init_runtime_bus_project = __esm({
     init_project_store();
     init_project_transaction();
     captureFileIdentity = (file) => {
-      const stat3 = import_node_fs11.default.statSync(file, { bigint: true });
-      if (!stat3.isFile()) {
+      const stat4 = import_node_fs11.default.statSync(file, { bigint: true });
+      if (!stat4.isFile()) {
         throw new Error("Capture input must be a regular file.");
       }
-      return `${stat3.dev}:${stat3.ino}:${stat3.size}:${stat3.mtimeNs}:${stat3.ctimeNs}`;
+      return `${stat4.dev}:${stat4.ino}:${stat4.size}:${stat4.mtimeNs}:${stat4.ctimeNs}`;
     };
     importRuntimeBusTraceSourceIntoProject = async (source, directory, context, options = {}) => {
       options.signal?.throwIfAborted();
@@ -37111,8 +37111,8 @@ function readCaptureImportNotes(directory, sha2564) {
   if (!import_node_fs12.default.existsSync(file)) {
     return void 0;
   }
-  const stat3 = import_node_fs12.default.lstatSync(file);
-  if (!stat3.isFile() || stat3.isSymbolicLink() || stat3.size > 16 * 1024 * 1024) {
+  const stat4 = import_node_fs12.default.lstatSync(file);
+  if (!stat4.isFile() || stat4.isSymbolicLink() || stat4.size > 16 * 1024 * 1024) {
     throw new Error("Capture notes exceed their 16 MiB regular-file budget.");
   }
   const notes = JSON.parse(import_node_fs12.default.readFileSync(file, "utf8"));
@@ -37845,13 +37845,13 @@ async function readDeviceAssets(directory, manifestValue, romFile, maxBytes, sig
   );
   const digest2 = (0, import_node_crypto19.createHash)("sha256"), buffer = Buffer.allocUnsafe(DEVICE_ASSET_ROW_BYTES * 4096);
   try {
-    const stat3 = await fd.stat();
-    if (!stat3.isFile() || stat3.size !== artifact.bytes) {
+    const stat4 = await fd.stat();
+    if (!stat4.isFile() || stat4.size !== artifact.bytes) {
       throw new Error("Device asset stream size mismatch.");
     }
-    for (let offset = 0; offset < stat3.size; ) {
+    for (let offset = 0; offset < stat4.size; ) {
       signal?.throwIfAborted();
-      const size = Math.min(buffer.length, stat3.size - offset);
+      const size = Math.min(buffer.length, stat4.size - offset);
       for (let n = 0; n < size; ) {
         const { bytesRead } = await fd.read(buffer, n, size - n, null);
         if (!bytesRead) {
@@ -37865,7 +37865,7 @@ async function readDeviceAssets(directory, manifestValue, romFile, maxBytes, sig
       }
       offset += size;
     }
-    if ((await fd.stat()).size !== stat3.size || digest2.digest("hex") !== artifact.sha256) {
+    if ((await fd.stat()).size !== stat4.size || digest2.digest("hex") !== artifact.sha256) {
       throw new Error("Device asset stream hash mismatch.");
     }
   } finally {
@@ -38176,7 +38176,7 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var path54 = __toESM(require("node:path"), 1);
+var path55 = __toESM(require("node:path"), 1);
 var import_vscode32 = require("vscode");
 var import_node = __toESM(require_main5(), 1);
 
@@ -38219,7 +38219,7 @@ function sourceGit(root, args, options = {}) {
   if (options.indexFile) {
     env2.GIT_INDEX_FILE = options.indexFile;
   }
-  return new Promise((resolve10, reject2) => {
+  return new Promise((resolve9, reject2) => {
     const child = (0, import_node_child_process.spawn)("git", [...args], {
       cwd: root,
       env: env2,
@@ -38262,7 +38262,7 @@ function sourceGit(root, args, options = {}) {
       if (!(options.acceptedCodes ?? [0]).includes(result.code)) {
         reject2(new SourceGitError(args, result));
       } else {
-        resolve10(result);
+        resolve9(result);
       }
     });
     child.stdin.end(options.input);
@@ -41305,12 +41305,12 @@ function parseTree(text2, errors = [], options = ParseOptionsConfigs.DEFAULT) {
   }
   return result;
 }
-function findNodeAtLocation(root, path55) {
+function findNodeAtLocation(root, path56) {
   if (!root) {
     return void 0;
   }
   let node = root;
-  for (let segment of path55) {
+  for (let segment of path56) {
     if (typeof segment === "string") {
       if (node.type !== "object" || !Array.isArray(node.children)) {
         return void 0;
@@ -41984,25 +41984,25 @@ var stateText = (observation) => {
   const fields2 = Object.entries(observation.state).toSorted(([left], [right]) => left.localeCompare(right)).map(([name2, value]) => `${name2}=${stateValue(value, true, true)}`).join(",");
   return `${observation.source} state ${fields2 || "\u2205"}${observation.count === void 0 ? "" : ` x${observation.count}`}`;
 };
-var accessText = (access) => {
+var accessText = (access2) => {
   let mode = "?";
-  if (access.access === "read") {
+  if (access2.access === "read") {
     mode = "R";
-  } else if (access.access === "write") {
+  } else if (access2.access === "write") {
     mode = "W";
-  } else if (access.access === "read-write") {
+  } else if (access2.access === "read-write") {
     mode = "RW";
   }
   let actor = "";
-  if (access.actor) {
-    actor = access.actor;
-    if (access.channel !== void 0) {
-      actor += ` channel ${access.channel}`;
+  if (access2.actor) {
+    actor = access2.actor;
+    if (access2.channel !== void 0) {
+      actor += ` channel ${access2.channel}`;
     }
     actor += " ";
   }
-  const value = access.value === void 0 ? "" : `=${informationHex(access.value)}`;
-  return `${actor}${mode} ${access.accessedAddressSpace}:${informationHex(access.accessedAddress)}${value} ${access.width}B x${access.count}`;
+  const value = access2.value === void 0 ? "" : `=${informationHex(access2.value)}`;
+  return `${actor}${mode} ${access2.accessedAddressSpace}:${informationHex(access2.accessedAddress)}${value} ${access2.width}B x${access2.count}`;
 };
 var formatInstructionAnnotationDetails = (annotation) => {
   const lines = [
@@ -42032,8 +42032,8 @@ Evidence: ${evidence.join(", ")}`
   }
   if (annotation.memoryAccesses.length > 0) {
     lines.push("Runtime memory:");
-    for (const access of annotation.memoryAccesses) {
-      lines.push(`  ${accessText(access)}`);
+    for (const access2 of annotation.memoryAccesses) {
+      lines.push(`  ${accessText(access2)}`);
     }
   }
   if (annotation.stateTransitions.length > 0) {
@@ -43102,13 +43102,13 @@ var EditorInformationWorker = class {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    return new Promise((resolve10, reject2) => {
+    return new Promise((resolve9, reject2) => {
       const timer = setTimeout(
         () => this.#fail(new Error("Source information request timed out.")),
         this.#timeout
       );
       timer.unref();
-      this.#pending.set(id, { resolve: resolve10, reject: reject2, timer });
+      this.#pending.set(id, { resolve: resolve9, reject: reject2, timer });
       try {
         this.#worker.postMessage({ type: "query", id, method, args });
       } catch (error) {
@@ -43505,10 +43505,10 @@ var AnalysisWorkerClient = class _AnalysisWorkerClient {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    const promise = new Promise((resolve10, reject2) => {
+    const promise = new Promise((resolve9, reject2) => {
       this.#queue.push({
         message: { id, directory, operation: operation2, sourceRoot, ...options },
-        resolve: resolve10,
+        resolve: resolve9,
         reject: reject2,
         coalesceKey,
         generation: this.#generation
@@ -44337,8 +44337,8 @@ function isRecord23(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function readJson(file, limit) {
-  const stat3 = await import_promises12.default.stat(file);
-  if (!stat3.isFile() || stat3.size > limit) {
+  const stat4 = await import_promises12.default.stat(file);
+  if (!stat4.isFile() || stat4.size > limit) {
     throw new Error("Build metadata exceeds its size budget.");
   }
   return JSON.parse(await import_promises12.default.readFile(file, "utf8"));
@@ -45350,7 +45350,7 @@ var DebugAdapterSession = class {
     if (!this.#configurationHandshake) {
       return;
     }
-    const configured = new Promise((resolve10, reject2) => {
+    const configured = new Promise((resolve9, reject2) => {
       const timer = setTimeout(() => {
         this.#configurationDone = void 0;
         this.#cancelConfiguration = void 0;
@@ -45360,7 +45360,7 @@ var DebugAdapterSession = class {
         clearTimeout(timer);
         this.#configurationDone = void 0;
         this.#cancelConfiguration = void 0;
-        resolve10();
+        resolve9();
       };
       this.#cancelConfiguration = () => {
         clearTimeout(timer);
@@ -46141,8 +46141,8 @@ var DebugAdapterSession = class {
     let resolvePause;
     let rejectPause;
     const stopped = new Promise(
-      (resolve10, reject2) => {
-        resolvePause = resolve10;
+      (resolve9, reject2) => {
+        resolvePause = resolve9;
         rejectPause = reject2;
       }
     );
@@ -46681,8 +46681,8 @@ var NodeStdioSidecarTransport = class {
     positiveInteger2(this.#shutdownTimeoutMs, "Sidecar shutdown timeout");
     positiveInteger2(this.#maxStderrBytes, "Sidecar stderr limit");
     this.#onStderr = options.onStderr;
-    this.#exit = new Promise((resolve10) => {
-      this.#resolveExit = resolve10;
+    this.#exit = new Promise((resolve9) => {
+      this.#resolveExit = resolve9;
     });
     this.#child = (0, import_node_child_process3.spawn)(options.command, [...options.args ?? []], {
       cwd: options.cwd,
@@ -46730,13 +46730,13 @@ var NodeStdioSidecarTransport = class {
     if (this.#notified || this.#exited) {
       return Promise.reject(this.#terminalError ?? new Error("Sidecar process has exited."));
     }
-    return new Promise((resolve10, reject2) => {
+    return new Promise((resolve9, reject2) => {
       try {
         this.#child.stdin.write(Buffer.from(data), (error) => {
           if (error) {
             reject2(error);
           } else {
-            resolve10();
+            resolve9();
           }
         });
       } catch (error) {
@@ -46831,12 +46831,12 @@ var NodeStdioSidecarTransport = class {
     if (this.#exited) {
       return true;
     }
-    return new Promise((resolve10) => {
-      const timer = setTimeout(() => resolve10(false), timeoutMs);
+    return new Promise((resolve9) => {
+      const timer = setTimeout(() => resolve9(false), timeoutMs);
       timer.unref();
       void this.#exit.then(() => {
         clearTimeout(timer);
-        return resolve10(true);
+        return resolve9(true);
       });
     });
   }
@@ -47379,12 +47379,12 @@ function assertInstructionState(state) {
     }
   }
 }
-function assertBusAccess(access) {
-  if (!isRecord27(access)) {
+function assertBusAccess(access2) {
+  if (!isRecord27(access2)) {
     throw new Error("Invalid trace bus operation.");
   }
-  const actor = access.actor === void 0 ? "cpu" : access.actor;
-  if (typeof access.addressSpace !== "string" || !access.addressSpace || typeof access.address !== "number" || !Number.isSafeInteger(access.address) || access.address < 0 || access.access !== "read" && access.access !== "write" && access.access !== "fetch" || typeof access.width !== "number" || !Number.isInteger(access.width) || access.width < 1 || access.width > 8 || access.value !== void 0 && (typeof access.value !== "number" || !Number.isSafeInteger(access.value) || access.value < 0) || access.actor !== void 0 && actor !== "cpu" && actor !== "dma" && actor !== "hdma" || access.channel !== void 0 && (typeof access.channel !== "number" || !Number.isInteger(access.channel) || access.channel < 0 || access.channel > 7 || actor !== "dma" && actor !== "hdma")) {
+  const actor = access2.actor === void 0 ? "cpu" : access2.actor;
+  if (typeof access2.addressSpace !== "string" || !access2.addressSpace || typeof access2.address !== "number" || !Number.isSafeInteger(access2.address) || access2.address < 0 || access2.access !== "read" && access2.access !== "write" && access2.access !== "fetch" || typeof access2.width !== "number" || !Number.isInteger(access2.width) || access2.width < 1 || access2.width > 8 || access2.value !== void 0 && (typeof access2.value !== "number" || !Number.isSafeInteger(access2.value) || access2.value < 0) || access2.actor !== void 0 && actor !== "cpu" && actor !== "dma" && actor !== "hdma" || access2.channel !== void 0 && (typeof access2.channel !== "number" || !Number.isInteger(access2.channel) || access2.channel < 0 || access2.channel > 7 || actor !== "dma" && actor !== "hdma")) {
     throw new Error("Invalid trace bus operation.");
   }
 }
@@ -47408,8 +47408,8 @@ function assertTraceDetail(detail) {
     throw new Error("Invalid trace memory access bound.");
   }
   if (isUnknownArray5(memoryAccesses)) {
-    for (const access of memoryAccesses) {
-      assertBusAccess(access);
+    for (const access2 of memoryAccesses) {
+      assertBusAccess(access2);
     }
   }
 }
@@ -48184,12 +48184,12 @@ var DebugSidecarClient = class {
       );
     }
     this.#queuedWriteBytes += frame.length;
-    return new Promise((resolve10, reject2) => {
+    return new Promise((resolve9, reject2) => {
       const timer = setTimeout(
         () => this.#fail(new Error(`Sidecar request '${command}' timed out.`)),
         this.#requestTimeoutMs
       );
-      this.#pending.set(sequence, { resolve: resolve10, reject: reject2, timer });
+      this.#pending.set(sequence, { resolve: resolve9, reject: reject2, timer });
       const write = this.#writeTail.then(() => {
         if (this.#closed) {
           throw new Error("Sidecar client is closed.");
@@ -48363,7 +48363,7 @@ var CaptureContextRecorder = class {
           if (result.contextState !== "draining") {
             throw new Error(`Capture context stop failed: ${result.contextState}.`);
           }
-          await new Promise((resolve10) => setTimeout(resolve10, 10));
+          await new Promise((resolve9) => setTimeout(resolve9, 10));
         }
       }
       if (request.operation === "abort" || request.operation === "file-abort") {
@@ -48397,17 +48397,17 @@ var CaptureContextRecorder = class {
         throw new Error(`Unexpected capture context artifact: ${name2}.`);
       }
       const file = import_node_path23.default.join(this.directory, name2);
-      const stat3 = await (0, import_promises13.lstat)(file);
-      if (!stat3.isFile() || stat3.isSymbolicLink()) {
+      const stat4 = await (0, import_promises13.lstat)(file);
+      if (!stat4.isFile() || stat4.isSymbolicLink()) {
         throw new Error("Capture context artifacts must be regular files.");
       }
-      if (name2.startsWith("wram-") && (nes || stat3.size !== 131072) || name2.startsWith("ram-") && (!nes || stat3.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat3.size !== 38) || name2 === "end-state.bin" && (!nes || stat3.size < 2048 || stat3.size > 32 * 1048576)) {
+      if (name2.startsWith("wram-") && (nes || stat4.size !== 131072) || name2.startsWith("ram-") && (!nes || stat4.size !== 2048) || name2 === "start-extra.bin" && (!nes || stat4.size !== 38) || name2 === "end-state.bin" && (!nes || stat4.size < 2048 || stat4.size > 32 * 1048576)) {
         throw new Error("Capture RAM snapshot does not match its machine profile.");
       }
-      if (name2 === "inputs.bin" && stat3.size % 18) {
+      if (name2 === "inputs.bin" && stat4.size % 18) {
         throw new Error("Controller evidence has an incomplete row.");
       }
-      if (name2 === "checker-inputs.bin" && (nes || stat3.size % 12)) {
+      if (name2 === "checker-inputs.bin" && (nes || stat4.size % 12)) {
         throw new Error("Checker input evidence has an invalid machine or row size.");
       }
       const sha2564 = await digestFile2(file);
@@ -48417,7 +48417,7 @@ var CaptureContextRecorder = class {
       } finally {
         await handle2.close();
       }
-      files[name2] = { bytes: stat3.size, sha256: sha2564 };
+      files[name2] = { bytes: stat4.size, sha256: sha2564 };
     }
     for (const name2 of [
       "start.bst",
@@ -48550,7 +48550,7 @@ var CaptureContextRecorder = class {
 };
 
 // packages/debug-adapter/src/capture-file.ts
-var pause = () => new Promise((resolve10) => setTimeout(resolve10, 10));
+var pause = () => new Promise((resolve9) => setTimeout(resolve9, 10));
 function captureOutputFormat(value) {
   const format2 = value ?? "json";
   if (format2 !== "json" && format2 !== "act2") {
@@ -49044,7 +49044,7 @@ var NativeCaptureFileRecorder = class _NativeCaptureFileRecorder {
           await this.#context?.finish(summary);
           return summary;
         }
-        await new Promise((resolve10) => setTimeout(resolve10, 50));
+        await new Promise((resolve9) => setTimeout(resolve9, 50));
       }
       throw new Error("Native capture cancelled. The partial archive remains incomplete.");
     } catch (error) {
@@ -50166,14 +50166,14 @@ var PngCodec = class {
     if (this.#disposed) {
       return Promise.reject(new Error("PNG editor closed."));
     }
-    return new Promise((resolve10, reject2) => {
+    return new Promise((resolve9, reject2) => {
       this.#queue.push({
         id: this.#nextId++,
         bytes,
         ...indexes ? { indexes } : {},
         resolve: (value) => {
           if (accept(value)) {
-            resolve10(value);
+            resolve9(value);
           } else {
             reject2(new Error("PNG conversion worker returned an invalid result."));
           }
@@ -57546,7 +57546,7 @@ function deriveFramePlacements(layout2, frame) {
     }
     external.set(e.romAddress, e);
   }
-  const resolve10 = (ref) => {
+  const resolve9 = (ref) => {
     if (isUnknownArray6(ref)) {
       const segmentName = ref[0];
       const tile = ref[1];
@@ -57588,7 +57588,7 @@ function deriveFramePlacements(layout2, frame) {
       }
       display.paletteGroup = block.paletteGroup;
     }
-    const references = block.tiles.map(resolve10);
+    const references = block.tiles.map(resolve9);
     return expandIndexedGrid({
       ...block,
       columns: block.size / 8,
@@ -57844,8 +57844,8 @@ function isFrameLayout(value) {
   return typeof value === "object" && value !== null && "segments" in value && "paletteRefs" in value;
 }
 async function read(file) {
-  const stat3 = await import_promises16.default.lstat(file);
-  if (!stat3.isFile() || stat3.size > 2 * 1024 * 1024) {
+  const stat4 = await import_promises16.default.lstat(file);
+  if (!stat4.isFile() || stat4.size > 2 * 1024 * 1024) {
     throw new Error("PNG layout must be a regular file of at most 2 MiB.");
   }
   return import_promises16.default.readFile(file);
@@ -58031,8 +58031,8 @@ var PngDocument = class _PngDocument {
   }
   /** Stat before reading prevents unbounded allocation even for malformed containers or external replacements. */
   static async read(uri) {
-    const stat3 = await import_promises17.default.lstat(uri.fsPath);
-    if (!stat3.isFile() || stat3.size > ASSET_LIMITS.pngBytes) {
+    const stat4 = await import_promises17.default.lstat(uri.fsPath);
+    if (!stat4.isFile() || stat4.size > ASSET_LIMITS.pngBytes) {
       throw new Error("PNG editing requires a regular file of at most 32 MiB.");
     }
     return import_promises17.default.readFile(uri.fsPath);
@@ -58448,11 +58448,66 @@ function registerPngEditor(context, drafts) {
 }
 
 // packages/vscode-extension/src/debug/session.ts
-var import_node_crypto28 = require("node:crypto");
-var fs21 = __toESM(require("node:fs"), 1);
-var path40 = __toESM(require("node:path"), 1);
+var import_node_crypto29 = require("node:crypto");
+var fs20 = __toESM(require("node:fs"), 1);
+var path41 = __toESM(require("node:path"), 1);
 var import_vscode17 = require("vscode");
 init_src();
+
+// packages/debug-sidecar-ares/src/launch.ts
+var import_node_child_process4 = __toESM(require("node:child_process"), 1);
+var import_node_crypto26 = require("node:crypto");
+var import_node_fs16 = require("node:fs");
+var import_node_os3 = __toESM(require("node:os"), 1);
+var import_node_path26 = __toESM(require("node:path"), 1);
+function aresExecutable(selected) {
+  return selected.toLowerCase().endsWith(".app") ? import_node_path26.default.join(selected, "Contents", "MacOS", "ares") : selected;
+}
+function aresFrontend(executable, override) {
+  if (override !== void 0) {
+    if (override !== "desktop" && override !== "headless") {
+      throw new Error("The ares frontend must be desktop or headless.");
+    }
+    return override;
+  }
+  return /^ares-headless(?:[.-]|$)/i.test(import_node_path26.default.basename(executable)) ? "headless" : "desktop";
+}
+function aresSettingsDirectory() {
+  return import_node_path26.default.join(import_node_os3.default.homedir(), ".uttori-asm", "ares");
+}
+var quitMacApplication = `ObjC.import("AppKit");
+function run(args) {
+  const pid = Number(args[0]);
+  const executable = ObjC.unwrap($(args[1]).stringByResolvingSymlinksInPath);
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+  if (!app || app.isNil()) return;
+  if (ObjC.unwrap(app.executableURL.URLByResolvingSymlinksInPath.path) !== executable) return;
+  app.terminate;
+}`;
+function requestAresQuit(child, frontend) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  if (frontend !== "desktop" || import_node_os3.default.platform() !== "darwin" || !child.pid) {
+    child.kill("SIGTERM");
+    return;
+  }
+  import_node_child_process4.default.execFile(
+    "/usr/bin/osascript",
+    ["-l", "JavaScript", "-e", quitMacApplication, String(child.pid), child.spawnfile],
+    { env: { PATH: "/usr/bin:/bin" }, timeout: 1500, shell: false }
+  );
+}
+var aresFileSha256 = async (file) => {
+  const digest2 = (0, import_node_crypto26.createHash)("sha256");
+  for await (const chunk of (0, import_node_fs16.createReadStream)(file)) {
+    if (!Buffer.isBuffer(chunk)) {
+      throw new Error(`Expected binary bytes while hashing ${file}.`);
+    }
+    digest2.update(chunk);
+  }
+  return digest2.digest("hex");
+};
 
 // packages/debug-sidecar-ares/src/profile.ts
 var ARES_RSP_BACKEND_ID = "ares-rsp";
@@ -58578,451 +58633,56 @@ var ARES_NES_CAPABILITIES = Object.freeze({
   ]
 });
 
-// packages/debug-sidecar-ares/src/ares-process-host.ts
-var import_node_child_process4 = require("node:child_process");
-var import_node_crypto26 = require("node:crypto");
-var import_node_fs16 = require("node:fs");
-var import_node_net2 = __toESM(require("node:net"), 1);
-var import_node_path26 = __toESM(require("node:path"), 1);
-
-// packages/debug-sidecar-ares/src/node-tcp-gdb-rsp-transport.ts
-var import_node_net = __toESM(require("node:net"), 1);
-var NodeTcpGdbRspTransport = class _NodeTcpGdbRspTransport {
-  #socket;
-  #shutdownTimeoutMs;
-  #dataListeners = /* @__PURE__ */ new Set();
-  #closeListeners = /* @__PURE__ */ new Set();
-  #terminalError;
-  #closed = false;
-  #notified = false;
-  constructor(socket, shutdownTimeoutMs) {
-    this.#socket = socket;
-    this.#shutdownTimeoutMs = shutdownTimeoutMs;
-    this.#socket.setNoDelay(true);
-    this.#socket.on("data", (data) => {
-      const bytes = typeof data === "string" ? Buffer.from(data) : data;
-      for (const listener of this.#dataListeners) {
-        listener(bytes);
-      }
-    });
-    this.#socket.on("error", (error) => {
-      this.#terminalError = error;
-    });
-    this.#socket.on("close", () => this.#notifyClosed(this.#terminalError));
-  }
-  /**
-   * Opens a bounded connection to a numeric loopback address.
-   * @param options Loopback endpoint and deadlines.
-   * @returns Connected transport.
-   */
-  static async connect(options) {
-    const host = options.host ?? "127.0.0.1";
-    if (host !== "127.0.0.1" && host !== "::1") {
-      throw new Error("RSP transport host must be a numeric loopback address.");
-    }
-    if (!Number.isSafeInteger(options.port) || options.port < 1 || options.port > 65535) {
-      throw new Error("RSP transport port must be an integer between 1 and 65535.");
-    }
-    const connectTimeoutMs = options.connectTimeoutMs ?? 3e3;
-    const shutdownTimeoutMs = options.shutdownTimeoutMs ?? 1e3;
-    for (const [name2, value] of [
-      ["RSP connect timeout", connectTimeoutMs],
-      ["RSP shutdown timeout", shutdownTimeoutMs]
-    ]) {
-      if (!Number.isSafeInteger(value) || value <= 0) {
-        throw new Error(`${name2} must be a positive safe integer.`);
-      }
-    }
-    const socket = new import_node_net.default.Socket();
-    await new Promise((resolve10, reject2) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        socket.destroy();
-        reject2(new Error(`RSP connection to ${host}:${options.port} timed out.`));
-      }, connectTimeoutMs);
-      const cleanup = () => {
-        clearTimeout(timeout);
-        socket.off("connect", connected);
-        socket.off("error", failed);
-      };
-      const connected = () => {
-        cleanup();
-        resolve10();
-      };
-      const failed = (error) => {
-        cleanup();
-        socket.destroy();
-        reject2(error);
-      };
-      socket.once("connect", connected);
-      socket.once("error", failed);
-      socket.connect(options.port, host);
-    });
-    return new _NodeTcpGdbRspTransport(socket, shutdownTimeoutMs);
-  }
-  /** @inheritdoc */
-  write(data) {
-    if (this.#closed) {
-      return Promise.reject(new Error("RSP TCP transport is closed."));
-    }
-    return new Promise((resolve10, reject2) => {
-      this.#socket.write(data, (error) => {
-        if (error) {
-          reject2(error);
-        } else {
-          resolve10();
-        }
-      });
-    });
-  }
-  /** @inheritdoc */
-  onData(listener) {
-    this.#dataListeners.add(listener);
-    return { dispose: () => this.#dataListeners.delete(listener) };
-  }
-  /** @inheritdoc */
-  onClose(listener) {
-    if (this.#notified) {
-      queueMicrotask(() => listener(this.#terminalError));
-      return { dispose: () => void 0 };
-    }
-    this.#closeListeners.add(listener);
-    return { dispose: () => this.#closeListeners.delete(listener) };
-  }
-  /** @inheritdoc */
-  async close() {
-    if (this.#closed) {
-      return;
-    }
-    this.#closed = true;
-    if (this.#socket.destroyed) {
-      this.#notifyClosed(this.#terminalError);
-      return;
-    }
-    await new Promise((resolve10) => {
-      const timeout = setTimeout(() => {
-        this.#socket.destroy();
-        resolve10();
-      }, this.#shutdownTimeoutMs);
-      this.#socket.once("close", () => {
-        clearTimeout(timeout);
-        resolve10();
-      });
-      this.#socket.end();
-    });
-  }
-  #notifyClosed(error) {
-    if (this.#notified) {
-      return;
-    }
-    this.#notified = true;
-    this.#closed = true;
-    for (const listener of this.#closeListeners) {
-      listener(error);
-    }
-    this.#closeListeners.clear();
-    this.#dataListeners.clear();
-  }
-};
-
-// packages/debug-sidecar-ares/src/ares-process-host.ts
-var ARES_RUNTIME_MANIFEST_VERSION = 1;
-var sha256Pattern = /^[\dA-Fa-f]{64}$/;
-var revisionPattern = /^[\dA-Fa-f]{40}$/;
-var checkedSha256 = (value, name2) => {
-  if (!sha256Pattern.test(value)) {
-    throw new Error(`${name2} must be a 64-digit SHA-256 value.`);
-  }
-  return value.toLowerCase();
-};
-var checkedRevision = (value, name2) => {
-  if (!revisionPattern.test(value)) {
-    throw new Error(`${name2} must be a 40-digit git revision.`);
-  }
-  return value.toLowerCase();
-};
-var checkedResourcePath = (value) => {
-  if (value === "." || value.includes("\\") || import_node_path26.default.posix.isAbsolute(value) || import_node_path26.default.posix.normalize(value) !== value || value.split("/").includes("..")) {
-    throw new Error(`Ares resource path '${value}' must be normalized and relative.`);
-  }
-  return value;
-};
-var NodeAresProcessHandle = class {
-  #child;
-  #exit;
-  #exited = false;
-  /**
-   * Spawns the child immediately without a shell.
-   * @param options Command, arguments, environment, and output sink.
-   */
-  constructor(options) {
-    let spawnError;
-    this.#child = (0, import_node_child_process4.spawn)(options.command, [...options.args], {
-      cwd: options.cwd,
-      env: { ...process.env, ...options.env },
-      shell: false,
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true
-    });
-    this.#child.stdout?.on("data", (data) => options.onOutput("stdout", data));
-    this.#child.stderr?.on("data", (data) => options.onOutput("stderr", data));
-    this.#child.once("error", (error) => {
-      spawnError = error;
-    });
-    this.#exit = new Promise((resolve10) => {
-      this.#child.once("close", (code, signal) => {
-        this.#exited = true;
-        resolve10({ code, signal, ...spawnError ? { error: spawnError } : {} });
-      });
-    });
-  }
-  /** OS process id, or undefined when spawning failed. */
-  get pid() {
-    return this.#child.pid;
-  }
-  /** True after the child's `close` event. */
-  get exited() {
-    return this.#exited;
-  }
-  /**
-   * Waits for the child's `close` event.
-   * @returns Exit status, including any earlier spawn error.
-   */
-  waitForExit() {
-    return this.#exit;
-  }
-  /**
-   * Signals the child unless it has already closed.
-   * @param signal Graceful `SIGTERM` or forced `SIGKILL`.
-   */
-  kill(signal) {
-    if (!this.#exited) {
-      this.#child.kill(signal);
-    }
-  }
-};
-var nodeSha256 = async (file) => {
-  const digest2 = (0, import_node_crypto26.createHash)("sha256");
-  for await (const chunk of (0, import_node_fs16.createReadStream)(file)) {
-    if (!Buffer.isBuffer(chunk)) {
-      throw new Error(`Expected binary bytes while hashing ${file}.`);
-    }
-    digest2.update(chunk);
-  }
-  return digest2.digest("hex");
-};
-var reserveLoopbackPort = async () => {
-  const server = import_node_net2.default.createServer();
-  await new Promise((resolve10, reject2) => {
-    server.once("error", reject2);
-    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, resolve10);
-  });
-  const address3 = server.address();
-  if (!address3 || typeof address3 === "string") {
-    server.close();
-    throw new Error("Unable to reserve an IPv4 loopback port for ares.");
-  }
-  await new Promise(
-    (resolve10, reject2) => server.close((error) => {
-      if (error) {
-        reject2(error);
-      } else {
-        resolve10();
-      }
-    })
-  );
-  return address3.port;
-};
-var nodeAresProcessRuntime = Object.freeze({
-  platform: process.platform,
-  architecture: process.arch,
-  sha256: nodeSha256,
-  reserveLoopbackPort,
-  launch: (options) => new NodeAresProcessHandle(options),
-  connect: (port, timeoutMs) => NodeTcpGdbRspTransport.connect({
-    host: "127.0.0.1",
-    port,
-    connectTimeoutMs: timeoutMs
-  }),
-  delay: (milliseconds) => new Promise((resolve10) => {
-    const timer = setTimeout(resolve10, milliseconds);
-    timer.unref();
-  })
-});
-var isRecord37 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var manifestRecord = (value) => {
-  if (!isRecord37(value)) {
-    throw new Error("Ares runtime manifest must be an object.");
-  }
-  return value;
-};
-var NODE_PLATFORMS = [
-  "aix",
-  "android",
-  "darwin",
-  "freebsd",
-  "haiku",
-  "linux",
-  "openbsd",
-  "sunos",
-  "win32",
-  "cygwin",
-  "netbsd"
-];
-var manifestPlatform = (value) => {
-  const platform = NODE_PLATFORMS.find((candidate) => candidate === value);
-  if (!platform) {
-    throw new Error(`Ares manifest platform '${value}' is not a Node platform.`);
-  }
-  return platform;
-};
-var manifestString = (value, name2) => {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`${name2} must be a non-empty string.`);
-  }
-  return value;
-};
-var parseAresRuntimeManifest = (value) => {
-  const manifest = manifestRecord(value);
-  if (manifest.schemaVersion !== ARES_RUNTIME_MANIFEST_VERSION) {
-    throw new Error(`Unsupported ares runtime manifest version ${String(manifest.schemaVersion)}.`);
-  }
-  if (manifest.emulator !== "ares") {
-    throw new Error("Runtime manifest is not for ares.");
-  }
-  if (manifest.frontend !== void 0 && manifest.frontend !== "headless" && manifest.frontend !== "desktop") {
-    throw new Error("Ares runtime frontend must be 'headless' or 'desktop'.");
-  }
-  const buildConfiguration = manifestString(
-    manifest.buildConfiguration,
-    "Ares build configuration"
-  );
-  if (!Array.isArray(manifest.resources)) {
-    throw new Error("Ares runtime manifest resources must be an array.");
-  }
-  const resources = Object.freeze(
-    manifest.resources.map((entry, index) => {
-      const resource = manifestRecord(entry);
-      const resourcePath = checkedResourcePath(
-        manifestString(resource.path, `Ares resource ${index} path`)
-      );
-      return Object.freeze({
-        path: resourcePath,
-        sha256: checkedSha256(
-          manifestString(resource.sha256, `Resource '${resourcePath}' SHA-256`),
-          `Resource '${resourcePath}' SHA-256`
-        )
-      });
-    })
-  );
-  if (new Set(resources.map((resource) => resource.path)).size !== resources.length) {
-    throw new Error("Ares runtime manifest contains duplicate resource paths.");
-  }
-  return Object.freeze({
-    schemaVersion: ARES_RUNTIME_MANIFEST_VERSION,
-    emulator: "ares",
-    ...manifest.frontend === void 0 ? {} : { frontend: manifest.frontend },
-    upstreamRevision: checkedRevision(
-      manifestString(manifest.upstreamRevision, "Ares upstream revision"),
-      "Ares upstream revision"
-    ),
-    headlessBaseRevision: checkedRevision(
-      manifestString(manifest.headlessBaseRevision, "Ares headless base revision"),
-      "Ares headless base revision"
-    ),
-    forkRevision: checkedRevision(
-      manifestString(manifest.forkRevision, "Ares fork revision"),
-      "Ares fork revision"
-    ),
-    headlessPatchSha256: checkedSha256(
-      manifestString(manifest.headlessPatchSha256, "Ares headless patch SHA-256"),
-      "Ares headless patch SHA-256"
-    ),
-    patchSha256: checkedSha256(
-      manifestString(manifest.patchSha256, "Ares patch SHA-256"),
-      "Ares patch SHA-256"
-    ),
-    executableSha256: checkedSha256(
-      manifestString(manifest.executableSha256, "Ares executable SHA-256"),
-      "Ares executable SHA-256"
-    ),
-    romSha256: checkedSha256(manifestString(manifest.romSha256, "ROM SHA-256"), "ROM SHA-256"),
-    platform: manifestPlatform(manifestString(manifest.platform, "Ares manifest platform")),
-    architecture: manifestString(manifest.architecture, "Ares manifest architecture"),
-    buildConfiguration,
-    resources
-  });
-};
-
 // packages/vscode-extension/src/debug/session.ts
 init_src2();
 
 // packages/vscode-extension/src/runtime/binding.ts
-var fs19 = __toESM(require("node:fs"), 1);
-var path36 = __toESM(require("node:path"), 1);
-function runtimeExecutable({ emulator, runtimeDirectory }) {
-  const binary = path36.join("Contents", "MacOS", "ares");
-  const selected = emulator.endsWith(".app") ? path36.join(emulator, binary) : emulator;
-  if (!selected.endsWith(path36.join(".app", binary))) {
-    return selected;
+var import_node_path27 = __toESM(require("node:path"), 1);
+function localPath(value, root) {
+  if (typeof value !== "string" || !value.trim()) {
+    return void 0;
   }
-  const linked = path36.join(runtimeDirectory, "desktop-ui", "ares.app", binary);
-  try {
-    if (fs19.realpathSync(linked) === fs19.realpathSync(selected)) {
-      return linked;
-    }
-  } catch {
-  }
-  return selected;
+  const expanded = value.replaceAll("${workspaceFolder}", root);
+  return expanded.includes("${") ? void 0 : import_node_path27.default.resolve(root, expanded);
 }
-function missingRuntimePath(binding) {
-  return [binding.runtimeManifest, binding.emulator, binding.runtimeDirectory].find(
-    (file) => !fs19.existsSync(file)
-  );
-}
-function isRecord38(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-var runtimeBindingFromLaunch = (configurations, root) => {
+function runtimeBindingFromLaunch(configurations, root, configuredPath) {
+  const fallback = localPath(configuredPath, root);
   const bindings = /* @__PURE__ */ new Map();
-  for (const configuration of configurations) {
-    if (!isRecord38(configuration)) {
+  for (const candidate of configurations) {
+    if (!candidate || typeof candidate !== "object") {
       continue;
     }
-    const config = configuration;
+    const config = { ...candidate };
     if (config.type !== "uttori-asm" || config.request !== "launch" || config.backend !== "ares") {
       continue;
     }
-    const resolve10 = (value) => {
-      if (typeof value !== "string" || !value.trim()) {
-        return void 0;
+    const emulator = localPath(config.emulator ?? configuredPath, root);
+    const saveDirectory = localPath(config.saveDirectory, root);
+    const settingsDirectory = localPath(config.settingsDirectory, root);
+    if (!emulator || config.saveDirectory !== void 0 && !saveDirectory || config.settingsDirectory !== void 0 && !settingsDirectory) {
+      if (fallback) {
+        throw new Error(
+          "Could not resolve an ares launch path. Use an absolute path or ${workspaceFolder} for toolbar commands."
+        );
       }
-      const expanded = value.replaceAll("${workspaceFolder}", root);
-      return expanded.includes("${") ? void 0 : path36.resolve(root, expanded);
-    };
-    const runtimeManifest = resolve10(config.runtimeManifest);
-    const emulator = resolve10(config.emulator);
-    const runtimeDirectory = resolve10(config.runtimeDirectory);
-    const saveDirectory = resolve10(config.saveDirectory);
-    if (!runtimeManifest || !emulator || !runtimeDirectory) {
-      continue;
-    }
-    if (config.saveDirectory !== void 0 && !saveDirectory) {
-      continue;
+      return void 0;
     }
     const binding = {
       backend: "ares",
-      runtimeManifest,
-      emulator,
-      runtimeDirectory,
+      emulator: aresExecutable(emulator),
+      ...typeof config.aresFrontend === "string" ? { aresFrontend: aresFrontend(emulator, config.aresFrontend) } : {},
       ...saveDirectory ? { saveDirectory } : {},
+      ...settingsDirectory ? { settingsDirectory } : {},
       ...typeof config.aresSystem === "string" ? { aresSystem: config.aresSystem } : {},
       ...typeof config.fastBoot === "boolean" ? { fastBoot: config.fastBoot } : {}
     };
     bindings.set(JSON.stringify(binding), binding);
   }
-  return bindings.size === 1 ? [...bindings.values()][0] : void 0;
-};
+  if (bindings.size === 1) {
+    return bindings.values().next().value;
+  }
+  return fallback ? { backend: "ares", emulator: aresExecutable(fallback) } : void 0;
+}
 
 // packages/vscode-extension/src/runtime/capture-state.ts
 var import_vscode14 = require("vscode");
@@ -59057,7 +58717,7 @@ var LiveBusAnalysis = class {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["ignore", "ignore", "pipe", "ipc"]
     });
-    this.completion = new Promise((resolve10, reject2) => {
+    this.completion = new Promise((resolve9, reject2) => {
       this.#reject = reject2;
       this.#worker.on(
         "message",
@@ -59079,7 +58739,7 @@ var LiveBusAnalysis = class {
           } else if (message.type === "result" && message.value) {
             this.#settled = true;
             clearTimeout(this.#cancelTimer);
-            resolve10(message.value);
+            resolve9(message.value);
           } else if (message.type === "error") {
             this.#fail(new Error(message.error));
           }
@@ -59148,6 +58808,91 @@ var LiveBusAnalysis = class {
   }
 };
 
+// packages/vscode-extension/src/runtime/run.ts
+var import_node_child_process6 = __toESM(require("node:child_process"), 1);
+var import_node_crypto27 = require("node:crypto");
+var import_node_events = require("node:events");
+var import_node_fs17 = require("node:fs");
+var import_promises18 = require("node:fs/promises");
+var import_node_path28 = __toESM(require("node:path"), 1);
+var desktopRuns = /* @__PURE__ */ new WeakSet();
+async function checkedEmulator(selected) {
+  const executable = aresExecutable(selected);
+  try {
+    if (!(await (0, import_promises18.stat)(executable)).isFile()) {
+      throw new Error("Expected a file.");
+    }
+    await (0, import_promises18.access)(executable, import_node_fs17.constants.X_OK);
+  } catch (error) {
+    throw new Error(
+      `Cannot run ares at '${executable}'. Check asm.ares.path or the launch configuration.`,
+      { cause: error }
+    );
+  }
+  return executable;
+}
+async function stopWatchedAres(child) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  child.ref();
+  const timeout = AbortSignal.timeout(5e3);
+  const exited = (0, import_node_events.once)(child, "exit", { signal: timeout });
+  try {
+    requestAresQuit(child, desktopRuns.has(child) ? "desktop" : "headless");
+    await exited;
+  } catch (error) {
+    throw new Error("The watched ares process did not stop. Close it before restarting.", {
+      cause: error
+    });
+  } finally {
+    child.unref();
+  }
+}
+async function runAres(binding, program, expectedSha256, previous, sourceOriginal = false) {
+  const executable = await checkedEmulator(binding.emulator);
+  const rom = await (0, import_promises18.readFile)(program);
+  const nes = rom.length >= 4 && rom.readUInt32BE(0) === 1313166106;
+  const payload = sourceOriginal && !nes && rom.length % 32768 === 512 ? rom.subarray(512) : rom;
+  if (expectedSha256 && (0, import_node_crypto27.createHash)("sha256").update(payload).digest("hex") !== expectedSha256) {
+    throw new Error("ROM differs from the selected build.");
+  }
+  const settings = binding.settingsDirectory ?? aresSettingsDirectory();
+  await (0, import_promises18.mkdir)(settings, { recursive: true });
+  const system = nes ? "Famicom" : binding.aresSystem ?? "Super Famicom";
+  const args = ["--system", system, "--settings-file", import_node_path28.default.join(settings, "settings.bml")];
+  const headless = aresFrontend(executable, binding.aresFrontend) === "headless";
+  if (headless) {
+    if (binding.fastBoot !== false) {
+      args.push("--fast-boot");
+    }
+  } else if (binding.fastBoot !== void 0) {
+    args.push("--setting", `Boot/Fast=${binding.fastBoot}`);
+  }
+  let saves = binding.saveDirectory;
+  if (!saves && headless) {
+    saves = import_node_path28.default.join(settings, "saves");
+  }
+  if (saves) {
+    await (0, import_promises18.mkdir)(saves, { recursive: true });
+    args.push("--setting", `Paths/Saves=${import_node_path28.default.join(saves, import_node_path28.default.sep)}`);
+  }
+  if (previous) {
+    await stopWatchedAres(previous);
+  }
+  const child = import_node_child_process6.default.spawn(executable, [...args, program], {
+    cwd: settings,
+    stdio: "ignore",
+    shell: false
+  });
+  await (0, import_node_events.once)(child, "spawn");
+  if (!headless) {
+    desktopRuns.add(child);
+  }
+  child.unref();
+  return child;
+}
+
 // packages/vscode-extension/src/runtime/trace-lease.ts
 var owner;
 var acquireTraceLease = () => {
@@ -59166,16 +58911,16 @@ var acquireTraceLease = () => {
 };
 
 // packages/vscode-extension/src/runtime/trace-recorder.ts
-var import_promises18 = require("node:fs/promises");
+var import_promises19 = require("node:fs/promises");
 var resolveEditorTraceDetail = (requested, instructionDetails) => {
   if (requested === "full" && !instructionDetails) {
     throw new Error(
-      "Full instruction capture requires a runtime that supplies instruction bytes and CPU state. The active runtime only supports PC-only capture. Check runtimeManifest and emulator in the active launch configuration, then restart debugging with a rich-trace runtime, or explicitly set asm.debug.traceDetail to pc."
+      "Full instruction capture requires a runtime that supplies instruction bytes and CPU state. The active runtime only supports PC-only capture. Check asm.ares.path or the emulator in the active launch configuration, then restart debugging with a rich-trace runtime, or explicitly set asm.debug.traceDetail to pc."
     );
   }
   return requested;
 };
-var delay = (milliseconds) => new Promise((resolve10) => setTimeout(resolve10, milliseconds));
+var delay = (milliseconds) => new Promise((resolve9) => setTimeout(resolve9, milliseconds));
 var assertIdentity = (value, name2) => {
   if (!value) {
     throw new Error(`${name2} must not be empty.`);
@@ -59224,7 +58969,7 @@ var RuntimeTraceFileRecorder = class _RuntimeTraceFileRecorder {
     if (!Number.isSafeInteger(options.maxBatchEvents) || options.maxBatchEvents < 1) {
       throw new Error("Trace batch maximum must be a positive safe integer.");
     }
-    const handle = await (0, import_promises18.open)(options.file, "w");
+    const handle = await (0, import_promises19.open)(options.file, "w");
     const header = {
       format: "uttori-asm-instruction-trace",
       schemaVersion: 1,
@@ -59363,13 +59108,13 @@ var RuntimeTraceFileRecorder = class _RuntimeTraceFileRecorder {
 };
 
 // packages/vscode-extension/src/source/evidence-selection.ts
-var import_node_path27 = __toESM(require("node:path"), 1);
+var import_node_path29 = __toESM(require("node:path"), 1);
 var import_vscode15 = require("vscode");
-function isRecord39(value) {
+function isRecord37(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isRomManifest(value) {
-  return isRecord39(value) && isRecord39(value.rom) && typeof value.rom.contentSha256 === "string";
+  return isRecord37(value) && isRecord37(value.rom) && typeof value.rom.contentSha256 === "string";
 }
 async function chooseLiveBusProject(romContentSha256) {
   if (!import_vscode15.workspace.isTrusted) {
@@ -59382,7 +59127,7 @@ async function chooseLiveBusProject(romContentSha256) {
       throw new Error("Analysis manifest is unavailable.");
     }
     if (manifest.rom.contentSha256 === romContentSha256) {
-      choices.push({ label: import_node_path27.default.basename(directory), description: directory, directory });
+      choices.push({ label: import_node_path29.default.basename(directory), description: directory, directory });
     }
   }
   if (choices.length === 1) {
@@ -59396,14 +59141,14 @@ async function chooseLiveBusProject(romContentSha256) {
 
 // packages/vscode-extension/src/debug/analysis-annotations.ts
 var locationKey2 = (addressSpace, address3) => `${addressSpace}:${address3}`;
-function isRecord40(value) {
+function isRecord38(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isDebugManifest(value) {
-  return isRecord40(value) && typeof value.target === "string" && isRecord40(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number";
+  return isRecord38(value) && typeof value.target === "string" && isRecord38(value.rom) && typeof value.rom.contentSha256 === "string" && typeof value.rom.contentSize === "number";
 }
 function isDebugAnnotation(value) {
-  return isRecord40(value) && typeof value.addressSpace === "string" && typeof value.address === "number" && typeof value.text === "string" && Array.isArray(value.outputOffsets) && value.outputOffsets.every((offset) => typeof offset === "number") && Array.isArray(value.architectures) && value.architectures.every((architecture) => typeof architecture === "string");
+  return isRecord38(value) && typeof value.addressSpace === "string" && typeof value.address === "number" && typeof value.text === "string" && Array.isArray(value.outputOffsets) && value.outputOffsets.every((offset) => typeof offset === "number") && Array.isArray(value.architectures) && value.architectures.every((architecture) => typeof architecture === "string");
 }
 var append2 = (map, key3, value) => {
   const entries = map.get(key3);
@@ -59465,7 +59210,7 @@ var createDebugInstructionAnnotation = async (map) => {
         } catch {
         }
       }
-      for (const { address: address3, resolve: resolve10 } of page) {
+      for (const { address: address3, resolve: resolve9 } of page) {
         const candidates = [
           ...byAddress.get(locationKey2(address3.addressSpace, address3.address)) ?? [],
           ...address3.outputOffset === void 0 ? [] : byOutputOffset.get(address3.outputOffset) ?? []
@@ -59477,7 +59222,7 @@ var createDebugInstructionAnnotation = async (map) => {
             ).map((entry) => entry.text).filter(Boolean)
           )
         ];
-        resolve10(joinInformation(summaries2, " | ", 220) || void 0);
+        resolve9(joinInformation(summaries2, " | ", 220) || void 0);
       }
     }
   };
@@ -59490,9 +59235,9 @@ var createDebugInstructionAnnotation = async (map) => {
     if (cached.size >= 4096) {
       cached.clear();
     }
-    const promise = new Promise((resolve10) => {
+    const promise = new Promise((resolve9) => {
       const schedule = pending.length === 0;
-      pending.push({ address: address3, resolve: resolve10 });
+      pending.push({ address: address3, resolve: resolve9 });
       if (schedule) {
         queueMicrotask(() => {
           void flush();
@@ -59505,9 +59250,9 @@ var createDebugInstructionAnnotation = async (map) => {
 };
 
 // packages/vscode-extension/src/debug/nes-ppu.ts
-var import_node_crypto27 = require("node:crypto");
-var import_promises19 = require("node:fs/promises");
-var import_node_path28 = __toESM(require("node:path"), 1);
+var import_node_crypto28 = require("node:crypto");
+var import_promises20 = require("node:fs/promises");
+var import_node_path30 = __toESM(require("node:path"), 1);
 var import_vscode16 = require("vscode");
 
 // packages/plugin-65xx/src/instructions/schema.ts
@@ -62274,25 +62019,25 @@ async function saveNesPPUSnapshot(session, metadata, root) {
   const snapshot = decodeNesPPUSnapshot(bytes);
   const identity2 = {
     ...metadata,
-    snapshotSha256: (0, import_node_crypto27.createHash)("sha256").update(bytes).digest("hex")
+    snapshotSha256: (0, import_node_crypto28.createHash)("sha256").update(bytes).digest("hex")
   };
-  const directory = import_node_path28.default.join(root, ".uttori-local", "graphics", "snapshots");
-  await (0, import_promises19.mkdir)(directory, { recursive: true });
-  const staging = await (0, import_promises19.mkdtemp)(import_node_path28.default.join(directory, ".pending-"));
-  const destination = import_node_path28.default.join(
+  const directory = import_node_path30.default.join(root, ".uttori-local", "graphics", "snapshots");
+  await (0, import_promises20.mkdir)(directory, { recursive: true });
+  const staging = await (0, import_promises20.mkdtemp)(import_node_path30.default.join(directory, ".pending-"));
+  const destination = import_node_path30.default.join(
     directory,
-    import_node_path28.default.basename(staging).replace(".pending-", `ppu-${Date.now()}-`)
+    import_node_path30.default.basename(staging).replace(".pending-", `ppu-${Date.now()}-`)
   );
   const html = nesPPUHtml(snapshot, identity2);
   try {
-    await (0, import_promises19.writeFile)(import_node_path28.default.join(staging, "ppu.bin"), bytes, { flag: "wx" });
-    await (0, import_promises19.writeFile)(import_node_path28.default.join(staging, "identity.json"), JSON.stringify(identity2, null, 2) + "\n", {
+    await (0, import_promises20.writeFile)(import_node_path30.default.join(staging, "ppu.bin"), bytes, { flag: "wx" });
+    await (0, import_promises20.writeFile)(import_node_path30.default.join(staging, "identity.json"), JSON.stringify(identity2, null, 2) + "\n", {
       flag: "wx"
     });
-    await (0, import_promises19.writeFile)(import_node_path28.default.join(staging, "index.html"), html, { flag: "wx" });
-    await (0, import_promises19.rename)(staging, destination);
+    await (0, import_promises20.writeFile)(import_node_path30.default.join(staging, "index.html"), html, { flag: "wx" });
+    await (0, import_promises20.rename)(staging, destination);
   } catch (error) {
-    await (0, import_promises19.rm)(staging, { recursive: true, force: true });
+    await (0, import_promises20.rm)(staging, { recursive: true, force: true });
     throw error;
   }
   const panel = import_vscode16.window.createWebviewPanel("uttori.nes.ppu", "NES PPU evidence", import_vscode16.ViewColumn.Beside, {
@@ -62953,11 +62698,11 @@ var NES_65XX_ADDRESS_SPACE_ID = "65xx.ines-address-space";
 var NES_65XX_OUTPUT_FORMAT_ID = "65xx.ines-output";
 var NES_65XX_LIFECYCLE_ID = "65xx.nes-lifecycle";
 var INES_MAGIC = [78, 69, 83, 26];
-function isRecord41(value) {
+function isRecord39(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function createNes65xxTargetOptions(configured) {
-  const value = isRecord41(configured) ? configured : {};
+  const value = isRecord39(configured) ? configured : {};
   const sourceStyle = value.sourceStyle ?? "ca65";
   if (sourceStyle !== "asar" && sourceStyle !== "ca65") {
     throw new Error("NES sourceStyle must be 'asar' or 'ca65'.");
@@ -65713,37 +65458,37 @@ var createSnesDebugAddressResolvers = (map, output) => {
 };
 
 // packages/vscode-extension/src/debug/source-root.ts
-var import_node_fs17 = __toESM(require("node:fs"), 1);
-var import_node_path29 = __toESM(require("node:path"), 1);
+var import_node_fs18 = __toESM(require("node:fs"), 1);
+var import_node_path31 = __toESM(require("node:path"), 1);
 var sourceMatches = (root, source) => {
-  if (import_node_path29.default.isAbsolute(source.path)) {
+  if (import_node_path31.default.isAbsolute(source.path)) {
     return false;
   }
-  const resolved = import_node_path29.default.resolve(root, source.path);
-  const relative4 = import_node_path29.default.relative(root, resolved);
-  if (!relative4 || relative4.startsWith(`..${import_node_path29.default.sep}`) || import_node_path29.default.isAbsolute(relative4)) {
+  const resolved = import_node_path31.default.resolve(root, source.path);
+  const relative4 = import_node_path31.default.relative(root, resolved);
+  if (!relative4 || relative4.startsWith(`..${import_node_path31.default.sep}`) || import_node_path31.default.isAbsolute(relative4)) {
     return false;
   }
   try {
-    const stat3 = import_node_fs17.default.statSync(resolved);
-    return stat3.isFile() && stat3.size === source.size;
+    const stat4 = import_node_fs18.default.statSync(resolved);
+    return stat4.isFile() && stat4.size === source.size;
   } catch {
     return false;
   }
 };
 var resolveDebugSourceRoot = (options) => {
-  const configuredRoot = import_node_path29.default.resolve(options.configuredRoot);
+  const configuredRoot = import_node_path31.default.resolve(options.configuredRoot);
   const candidates = [
     configuredRoot,
-    ...options.workspaceRoot ? [import_node_path29.default.resolve(options.workspaceRoot)] : [],
-    import_node_path29.default.dirname(import_node_path29.default.resolve(options.debugMapFile)),
+    ...options.workspaceRoot ? [import_node_path31.default.resolve(options.workspaceRoot)] : [],
+    import_node_path31.default.dirname(import_node_path31.default.resolve(options.debugMapFile)),
     // Generated ROMs/maps commonly live in build/, with mapped sources in its parent.
-    import_node_path29.default.dirname(import_node_path29.default.dirname(import_node_path29.default.resolve(options.debugMapFile))),
-    import_node_path29.default.dirname(import_node_path29.default.resolve(options.programFile)),
-    import_node_path29.default.dirname(import_node_path29.default.dirname(import_node_path29.default.resolve(options.programFile)))
+    import_node_path31.default.dirname(import_node_path31.default.dirname(import_node_path31.default.resolve(options.debugMapFile))),
+    import_node_path31.default.dirname(import_node_path31.default.resolve(options.programFile)),
+    import_node_path31.default.dirname(import_node_path31.default.dirname(import_node_path31.default.resolve(options.programFile)))
   ];
   const unique2 = [...new Set(candidates)];
-  const relativeSources = options.map.sources.filter((source) => !import_node_path29.default.isAbsolute(source.path)).slice(0, 128);
+  const relativeSources = options.map.sources.filter((source) => !import_node_path31.default.isAbsolute(source.path)).slice(0, 128);
   if (relativeSources.length === 0) {
     return configuredRoot;
   }
@@ -65767,108 +65512,43 @@ var UTTORI_TRACE_START_COMMAND = "asm.trace.start";
 var UTTORI_TRACE_STOP_COMMAND = "asm.trace.stop";
 var UTTORI_TRACE_STOP_ANALYZE_COMMAND = "asm.trace.stopAnalyze";
 var IMPORT_CAPTURE_COMMAND = "asm.source.importCapture";
-var EMULATOR_RUNTIME_BINDINGS_KEY = "uttoriAsm.emulatorRuntimeBindings.v1";
 var runtimeWorkspace = (resource) => (resource ? import_vscode17.workspace.getWorkspaceFolder(resource) : void 0) ?? import_vscode17.workspace.workspaceFolders?.[0];
-var runtimeWorkspaceKey = (folder) => folder.uri.toString();
-var configuredEmulatorRuntime = (context, resource) => {
+var configuredEmulatorRuntime = (resource) => {
   const folder = runtimeWorkspace(resource);
   if (!folder) {
     return void 0;
   }
-  const saved = context.globalState.get(EMULATOR_RUNTIME_BINDINGS_KEY, {})[runtimeWorkspaceKey(folder)];
-  const launch = runtimeBindingFromLaunch(
+  return runtimeBindingFromLaunch(
     import_vscode17.workspace.getConfiguration("launch", folder.uri).get("configurations", []),
-    folder.uri.fsPath
+    folder.uri.fsPath,
+    import_vscode17.workspace.getConfiguration("asm", folder.uri).get("ares.path")
   );
-  if (saved && !saved.saveDirectory && launch?.saveDirectory) {
-    return { ...saved, saveDirectory: launch.saveDirectory };
-  }
-  return saved ?? launch;
 };
-var chooseLocalPath = async (title, options) => {
-  const selected = await import_vscode17.window.showOpenDialog({
-    title,
+var configureEmulatorRuntime = async (resource) => {
+  if (!import_vscode17.workspace.isTrusted) {
+    throw new Error("Configuring ares requires a trusted workspace.");
+  }
+  const folder = runtimeWorkspace(resource);
+  if (!folder) {
+    throw new Error("Open a workspace folder before configuring ares.");
+  }
+  const selection = await import_vscode17.window.showOpenDialog({
+    title: "Select ares",
     canSelectMany: false,
-    canSelectFiles: options.files,
-    canSelectFolders: options.folders,
-    ...options.filters ? { filters: options.filters } : {}
+    canSelectFiles: true,
+    canSelectFolders: process.platform === "darwin"
   });
-  const uri = selected?.[0];
+  const uri = selection?.[0];
   if (!uri) {
     return void 0;
   }
   if (uri.scheme !== "file") {
-    throw new Error(`${title} must be on the local filesystem.`);
+    throw new Error("Select an ares executable on the local filesystem.");
   }
-  return uri.fsPath;
-};
-var configureEmulatorRuntime = async (context, resource) => {
-  if (!import_vscode17.workspace.isTrusted) {
-    throw new Error("Configuring an emulator runtime requires a trusted workspace.");
-  }
-  const folder = runtimeWorkspace(resource);
-  if (!folder) {
-    throw new Error("Open a workspace folder before configuring an emulator runtime.");
-  }
-  const selectedBackend = await import_vscode17.window.showQuickPick(
-    [
-      {
-        label: "ares",
-        description: "65816 debugging and runtime capture. Select a desktop manifest for a game window.",
-        backend: "ares"
-      }
-    ],
-    { placeHolder: "Select the live emulator backend" }
-  );
-  if (!selectedBackend) {
-    return void 0;
-  }
-  const runtimeManifest = await chooseLocalPath("Select the emulator runtime manifest", {
-    files: true,
-    folders: false,
-    filters: { "Runtime manifest": ["json"] }
-  });
-  if (!runtimeManifest) {
-    return void 0;
-  }
-  const emulator = await chooseLocalPath("Select the emulator executable", {
-    files: true,
-    folders: true
-  });
-  if (!emulator) {
-    return void 0;
-  }
-  const runtimeDirectory = await chooseLocalPath("Select the emulator runtime directory", {
-    files: false,
-    folders: true
-  });
-  if (!runtimeDirectory) {
-    return void 0;
-  }
-  const manifest = JSON.parse(fs21.readFileSync(runtimeManifest, "utf8"));
-  parseAresRuntimeManifest(manifest);
-  const saveDirectory = configuredEmulatorRuntime(context, folder.uri)?.saveDirectory;
-  const binding = {
-    backend: "ares",
-    runtimeManifest,
-    emulator,
-    runtimeDirectory,
-    ...saveDirectory ? { saveDirectory } : {},
-    aresSystem: "Super Famicom",
-    fastBoot: true
-  };
-  const bindings = context.globalState.get(
-    EMULATOR_RUNTIME_BINDINGS_KEY,
-    {}
-  );
-  await context.globalState.update(EMULATOR_RUNTIME_BINDINGS_KEY, {
-    ...bindings,
-    [runtimeWorkspaceKey(folder)]: binding
-  });
-  void import_vscode17.window.showInformationMessage(
-    `Assembly: ${selectedBackend.label} runtime configured for ${folder.name}.`
-  );
-  return binding;
+  const emulator = await checkedEmulator(uri.fsPath);
+  await import_vscode17.workspace.getConfiguration("asm", folder.uri).update("ares.path", uri.fsPath, true);
+  void import_vscode17.window.showInformationMessage(`Assembly: ares configured at ${uri.fsPath}.`);
+  return { backend: "ares", emulator };
 };
 var liveDebugConfiguration = (binding, artifacts, folder) => ({
   type: UTTORI_ASM_DEBUG_TYPE,
@@ -65879,10 +65559,10 @@ var liveDebugConfiguration = (binding, artifacts, folder) => ({
   debugMap: artifacts.debugMapPath,
   ...artifacts.outputSha256 ? { outputSha256: artifacts.outputSha256 } : {},
   ...artifacts.debugMapFingerprint ? { debugMapFingerprint: artifacts.debugMapFingerprint } : {},
-  sourceRoot: folder?.uri.fsPath ?? path40.dirname(artifacts.outputPath),
-  runtimeManifest: binding.runtimeManifest,
-  emulator: runtimeExecutable(binding),
-  runtimeDirectory: binding.runtimeDirectory,
+  sourceRoot: folder?.uri.fsPath ?? path41.dirname(artifacts.outputPath),
+  emulator: aresExecutable(binding.emulator),
+  ...binding.aresFrontend ? { aresFrontend: binding.aresFrontend } : {},
+  ...binding.settingsDirectory ? { settingsDirectory: binding.settingsDirectory } : {},
   ...binding.saveDirectory ? { saveDirectory: binding.saveDirectory } : {},
   ...binding.aresSystem ? { aresSystem: binding.aresSystem } : {},
   ...binding.fastBoot === void 0 ? {} : { fastBoot: binding.fastBoot }
@@ -65891,7 +65571,7 @@ var activeTraceRecording;
 var debuggingExtensionRoot = "";
 var liveAnalyses = /* @__PURE__ */ new Set();
 var sessionContexts = /* @__PURE__ */ new Map();
-var resolvedPath = (value, folder) => path40.isAbsolute(value) ? value : path40.resolve(folder?.uri.fsPath ?? process.cwd(), value);
+var resolvedPath = (value, folder) => path41.isAbsolute(value) ? value : path41.resolve(folder?.uri.fsPath ?? process.cwd(), value);
 var requiredLivePath = (value, name2, folder) => {
   if (!value) {
     throw new Error(`Live Uttori ASM debugging requires '${name2}'.`);
@@ -65904,14 +65584,14 @@ var stringField = (value, name2) => {
   }
   return value;
 };
-function isRecord42(value) {
+function isRecord40(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function optionalString2(value) {
   return value === void 0 || typeof value === "string";
 }
 function isUttoriDebugConfiguration(value) {
-  return typeof value.program === "string" && value.program.length > 0 && typeof value.debugMap === "string" && value.debugMap.length > 0 && (value.backend === void 0 || value.backend === "replay" || value.backend === "ares") && optionalString2(value.sourceRoot) && optionalString2(value.replay) && optionalString2(value.runtimeManifest) && optionalString2(value.emulator) && optionalString2(value.runtimeDirectory) && optionalString2(value.saveDirectory) && optionalString2(value.sidecar) && optionalString2(value.aresSystem) && (value.fastBoot === void 0 || typeof value.fastBoot === "boolean");
+  return typeof value.program === "string" && value.program.length > 0 && typeof value.debugMap === "string" && value.debugMap.length > 0 && (value.backend === void 0 || value.backend === "replay" || value.backend === "ares") && optionalString2(value.outputSha256) && (value.sourceOriginal === void 0 || typeof value.sourceOriginal === "boolean") && optionalString2(value.sourceRoot) && optionalString2(value.replay) && optionalString2(value.aresFrontend) && optionalString2(value.emulator) && optionalString2(value.settingsDirectory) && optionalString2(value.saveDirectory) && optionalString2(value.sidecar) && optionalString2(value.aresSystem) && (value.fastBoot === void 0 || typeof value.fastBoot === "boolean");
 }
 function debugConfiguration(session) {
   const configuration = session.configuration;
@@ -65931,23 +65611,23 @@ function parsedReplayScript(text2) {
   return value;
 }
 function isTraceCapability(value) {
-  return isRecord42(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.maxBufferedEvents === "number" && typeof value.maxBatchEvents === "number" && (value.instructionDetails === void 0 || typeof value.instructionDetails === "boolean");
+  return isRecord40(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.maxBufferedEvents === "number" && typeof value.maxBatchEvents === "number" && (value.instructionDetails === void 0 || typeof value.instructionDetails === "boolean");
 }
 function isNativeFilePosition(value) {
-  return isRecord42(value) && (value.fileState === "preparing" || value.fileState === "writing" || value.fileState === "complete" || value.fileState === "incomplete") && typeof value.fileBytes === "string" && typeof value.fileBatches === "string";
+  return isRecord40(value) && (value.fileState === "preparing" || value.fileState === "writing" || value.fileState === "complete" || value.fileState === "incomplete") && typeof value.fileBytes === "string" && typeof value.fileBatches === "string";
 }
 function isEditorTraceBatch(value) {
-  return isRecord42(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.sequenceStart === "number" && Array.isArray(value.addresses) && value.addresses.every((address3) => typeof address3 === "number") && typeof value.droppedEvents === "number" && typeof value.active === "boolean" && (value.details === void 0 || Array.isArray(value.details)) && (value.unattributedMemoryAccesses === void 0 || typeof value.unattributedMemoryAccesses === "number");
+  return isRecord40(value) && typeof value.architecture === "string" && typeof value.addressSpace === "string" && typeof value.sequenceStart === "number" && Array.isArray(value.addresses) && value.addresses.every((address3) => typeof address3 === "number") && typeof value.droppedEvents === "number" && typeof value.active === "boolean" && (value.details === void 0 || Array.isArray(value.details)) && (value.unattributedMemoryAccesses === void 0 || typeof value.unattributedMemoryAccesses === "number");
 }
 function isReplayScript(value) {
-  if (!isRecord42(value) || !Array.isArray(value.snapshots)) {
+  if (!isRecord40(value) || !Array.isArray(value.snapshots)) {
     return false;
   }
   if (value.architectures !== void 0 && !Array.isArray(value.architectures)) {
     return false;
   }
   return value.snapshots.every(
-    (snapshot) => isRecord42(snapshot) && Array.isArray(snapshot.threads) && Array.isArray(snapshot.frames) && isRecord42(snapshot.registers) && Array.isArray(snapshot.memory)
+    (snapshot) => isRecord40(snapshot) && Array.isArray(snapshot.threads) && Array.isArray(snapshot.frames) && isRecord40(snapshot.registers) && Array.isArray(snapshot.memory)
   );
 }
 var traceMetadata = (session, trace) => {
@@ -65967,27 +65647,20 @@ var traceMetadata = (session, trace) => {
     producer: loaded.producer
   };
 };
-var traceProducer = (session, map) => {
+async function traceProducer(session, map) {
   const configuration = debugConfiguration(session);
-  const folder = session.workspaceFolder;
-  const kind = configuration.backend ?? "replay";
-  if (kind === "replay") {
+  if (configuration.backend !== "ares") {
     return {
       id: "debug-map-replay",
       revision: stringField(map.fingerprint.value, "debugMap.fingerprint.value")
     };
   }
-  const manifestFile = requiredLivePath(configuration.runtimeManifest, "runtimeManifest", folder);
-  const parsed = JSON.parse(fs21.readFileSync(manifestFile, "utf8"));
-  const manifest = isRecord42(parsed) ? parsed : {};
-  const patch = stringField(manifest.patchSha256, "runtimeManifest.patchSha256");
-  const revision = stringField(manifest.forkRevision, "runtimeManifest.forkRevision");
-  const executable = stringField(manifest.executableSha256, "runtimeManifest.executableSha256");
-  return { id: kind, revision: `${revision}:${patch}:${executable}` };
-};
+  const executable = requiredLivePath(configuration.emulator, "emulator", session.workspaceFolder);
+  return { id: "ares", revision: await aresFileSha256(aresExecutable(executable)) };
+}
 var chooseTrace = async (session) => {
   const result = await session.customRequest("uttori/traceCapabilities");
-  const traces = isRecord42(result) && Array.isArray(result.traces) ? result.traces : [];
+  const traces = isRecord40(result) && Array.isArray(result.traces) ? result.traces : [];
   if (!traces.every(isTraceCapability) || traces.length === 0) {
     throw new Error("The active backend has no instruction trace stream.");
   }
@@ -66011,7 +65684,7 @@ var defaultTraceUri = (session, extension, bus) => {
   }
   const timestamp = (/* @__PURE__ */ new Date()).toISOString().replaceAll(":", "-");
   const prefix = bus ? "bus-trace" : "instruction-trace";
-  return import_vscode17.Uri.file(path40.join(root, `${prefix}-${timestamp}.${extension}`));
+  return import_vscode17.Uri.file(path41.join(root, `${prefix}-${timestamp}.${extension}`));
 };
 var startRuntimeTraceWithLease = async () => {
   if (activeTraceRecording) {
@@ -66093,7 +65766,7 @@ var startRuntimeTraceWithLease = async () => {
       status.show();
       try {
         live = new LiveBusAnalysis(
-          path40.join(debuggingExtensionRoot, "out", "live-bus-analysis-process.cjs"),
+          path41.join(debuggingExtensionRoot, "out", "live-bus-analysis-process.cjs"),
           {
             file: destination.fsPath,
             projectDirectory: liveProject,
@@ -66374,14 +66047,9 @@ var createLiveBackend = (configuration, folder, extensionRoot, program, romSha25
   if (configuration.backend !== "ares") {
     throw new Error(`Unsupported live Uttori ASM backend '${String(configuration.backend)}'.`);
   }
-  const manifest = requiredLivePath(configuration.runtimeManifest, "runtimeManifest", folder);
-  const emulator = requiredLivePath(configuration.emulator, "emulator", folder);
-  const runtimeDirectory = requiredLivePath(
-    configuration.runtimeDirectory,
-    "runtimeDirectory",
-    folder
-  );
-  const bundledSidecar = path40.join(extensionRoot, "sidecars", "ares.mjs");
+  const emulator = aresExecutable(requiredLivePath(configuration.emulator, "emulator", folder));
+  const frontend = aresFrontend(emulator, configuration.aresFrontend);
+  const bundledSidecar = path41.join(extensionRoot, "sidecars", "ares.mjs");
   const sidecar = configuration.sidecar ? resolvedPath(configuration.sidecar, folder) : bundledSidecar;
   return new SidecarDebugBackend({
     backend: ARES_RSP_BACKEND_ID,
@@ -66390,17 +66058,21 @@ var createLiveBackend = (configuration, folder, extensionRoot, program, romSha25
       const session = createDebugSidecarSessionToken();
       const args = [
         sidecar,
-        "--manifest",
-        manifest,
+        "--frontend",
+        frontend,
         "--ares",
         emulator,
         "--rom",
         program,
         "--rom-sha256",
-        romSha256,
-        "--runtime-dir",
-        runtimeDirectory
+        romSha256
       ];
+      if (configuration.settingsDirectory !== void 0) {
+        args.push(
+          "--settings-dir",
+          requiredLivePath(configuration.settingsDirectory, "settingsDirectory", folder)
+        );
+      }
       if (snesPayloadSha256) {
         args.push("--rom-content-sha256", snesPayloadSha256);
       }
@@ -66420,7 +66092,7 @@ var createLiveBackend = (configuration, folder, extensionRoot, program, romSha25
       const transport = new NodeStdioSidecarTransport({
         command: process.execPath,
         args,
-        cwd: runtimeDirectory,
+        cwd: path41.dirname(program),
         env: { ELECTRON_RUN_AS_NODE: "1" },
         session,
         shutdownTimeoutMs: 3e3,
@@ -66437,7 +66109,7 @@ var loadConfiguration = async (session, extensionRoot, log) => {
   const requestedMap = resolvedPath(configuration.debugMap, folder);
   const legacy = `${program}.debug.json`;
   let mapFile = requestedMap;
-  if (!fs21.existsSync(requestedMap)) {
+  if (!fs20.existsSync(requestedMap)) {
     if (requestedMap === legacy) {
       mapFile = legacy + ".gz";
     } else if (requestedMap === legacy + ".gz") {
@@ -66445,8 +66117,8 @@ var loadConfiguration = async (session, extensionRoot, log) => {
     }
   }
   const [file, parsedMap] = await Promise.all([
-    fs21.promises.readFile(program),
-    fs21.promises.readFile(mapFile).then((bytes) => parseDebugMapBytes(bytes))
+    fs20.promises.readFile(program),
+    fs20.promises.readFile(mapFile).then((bytes) => parseDebugMapBytes(bytes))
   ]);
   if (!isStoredDebugMap2(parsedMap)) {
     throw new Error("Invalid debug map.");
@@ -66464,11 +66136,11 @@ var loadConfiguration = async (session, extensionRoot, log) => {
   }
   const map = parsedMap;
   const romContent = map.target === "65xx.nes" ? output.subarray(16) : output;
-  const romContentSha256 = (0, import_node_crypto28.createHash)("sha256").update(romContent).digest("hex");
+  const romContentSha256 = (0, import_node_crypto29.createHash)("sha256").update(romContent).digest("hex");
   const kind = configuration.backend ?? "replay";
   const backend = kind === "replay" ? new ReplayDebugBackend(
     configuration.replay ? parsedReplayScript(
-      await fs21.promises.readFile(resolvedPath(configuration.replay, folder), "utf8")
+      await fs20.promises.readFile(resolvedPath(configuration.replay, folder), "utf8")
     ) : createDebugMapReplayScript(map, output)
   ) : createLiveBackend(
     configuration,
@@ -66476,7 +66148,7 @@ var loadConfiguration = async (session, extensionRoot, log) => {
     extensionRoot,
     program,
     // The hashed ROM content is the complete file unless a header or NES container was removed.
-    romContent.length === file.length ? romContentSha256 : (0, import_node_crypto28.createHash)("sha256").update(file).digest("hex"),
+    romContent.length === file.length ? romContentSha256 : (0, import_node_crypto29.createHash)("sha256").update(file).digest("hex"),
     map.target === "snes.sfc" && output.length !== file.length ? map.output.sha256 : void 0,
     map.target,
     log
@@ -66551,11 +66223,9 @@ var InlineDebugAdapter = class {
   }
 };
 var UttoriDebugConfigurationProvider = class {
-  constructor(context, buildForLaunch2) {
-    this.context = context;
+  constructor(buildForLaunch2) {
     this.buildForLaunch = buildForLaunch2;
   }
-  context;
   buildForLaunch;
   /**
    * Supplies a usable map-backed replay launch when `launch.json` is initially empty.
@@ -66577,29 +66247,26 @@ var UttoriDebugConfigurationProvider = class {
           throw new Error("Open the Git source project folder before launching its original ROM.");
         }
         const project = parseSourceProject(
-          JSON.parse(await fs21.promises.readFile(path40.join(root2, ".uttori/project.json"), "utf8"))
+          JSON.parse(await fs20.promises.readFile(path41.join(root2, ".uttori/project.json"), "utf8"))
         );
         const { rom, romFileSha256, originalDebugMapSha256 } = readSourceProjectLocalInputs(root2);
-        const debugMapPath = path40.join(root2, ".uttori-local/original.debug.json");
-        const debugMapExists = await fs21.promises.access(debugMapPath).then(
-          () => true,
-          () => false
-        );
-        if (!debugMapExists) {
+        const debugMapPath = path41.join(root2, ".uttori-local/original.debug.json");
+        const needsMap = configuration.backend !== "ares" || configuration.noDebug !== true;
+        if (needsMap && !fs20.existsSync(debugMapPath)) {
           throw new Error(
             `The original ROM debug map is missing at ${debugMapPath}. Restore it from the initial import.`
           );
         }
-        const file = await fs21.promises.readFile(rom);
+        const file = await fs20.promises.readFile(rom);
         const image = project.target === "snes.sfc" ? new RomImage(file) : void 0;
-        const fullHash = image?.identity.sha256 ?? (0, import_node_crypto28.createHash)("sha256").update(file).digest("hex");
+        const fullHash = image?.identity.sha256 ?? (0, import_node_crypto29.createHash)("sha256").update(file).digest("hex");
         if (romFileSha256 && fullHash !== romFileSha256) {
           throw new Error(`The original ROM file changed after import: ${rom}`);
         }
-        if (originalDebugMapSha256 && (0, import_node_crypto28.createHash)("sha256").update(await fs21.promises.readFile(debugMapPath)).digest("hex") !== originalDebugMapSha256) {
+        if (needsMap && originalDebugMapSha256 && (0, import_node_crypto29.createHash)("sha256").update(await fs20.promises.readFile(debugMapPath)).digest("hex") !== originalDebugMapSha256) {
           throw new Error(`The original debug map changed after import: ${debugMapPath}`);
         }
-        const contentHash = image?.identity.contentSha256 ?? (0, import_node_crypto28.createHash)("sha256").update(file.subarray(16)).digest("hex");
+        const contentHash = image?.identity.contentSha256 ?? (0, import_node_crypto29.createHash)("sha256").update(file.subarray(16)).digest("hex");
         if (contentHash !== project.romSha256) {
           throw new Error(`The original ROM binding does not match this project: ${rom}`);
         }
@@ -66632,36 +66299,12 @@ var UttoriDebugConfigurationProvider = class {
         }
         artifacts = built;
       }
-      let live;
-      if (this.context && configuration.backend === "ares" && !configuration.runtimeManifest) {
-        const resource = import_vscode17.Uri.file(root2);
-        let binding = configuredEmulatorRuntime(this.context, resource);
-        const missing = binding && missingRuntimePath(binding);
-        if (missing) {
-          const choice = await import_vscode17.window.showErrorMessage(
-            `The configured ares runtime path is missing: ${missing}`,
-            "Configure Emulator Runtime"
-          );
-          if (!choice) {
-            return void 0;
-          }
-          binding = void 0;
-        }
-        binding ??= await configureEmulatorRuntime(this.context, resource);
-        if (!binding) {
-          return void 0;
-        }
-        live = liveDebugConfiguration(
-          {
-            ...binding,
-            saveDirectory: binding.saveDirectory ?? path40.join(root2, ".uttori-local/saves")
-          },
-          artifacts,
-          folder
-        );
+      const live2 = await this.liveDefaults(configuration, folder, root2);
+      if (!live2) {
+        return void 0;
       }
       return {
-        ...live,
+        ...live2,
         ...configuration,
         type: UTTORI_ASM_DEBUG_TYPE,
         request: "launch",
@@ -66672,12 +66315,17 @@ var UttoriDebugConfigurationProvider = class {
         sourceRoot: root2
       };
     }
+    const live = await this.liveDefaults(configuration, folder);
+    if (!live) {
+      return void 0;
+    }
     const root = folder?.uri.fsPath ?? "${workspaceFolder}";
     const configuredProgram = typeof configuration.program === "string" ? configuration.program : void 0;
     const configuredMap = typeof configuration.debugMap === "string" ? configuration.debugMap : void 0;
     const configuredSourceRoot = typeof configuration.sourceRoot === "string" ? configuration.sourceRoot : void 0;
-    const program = configuredProgram ?? path40.join(root, "build", "rebuilt-content.sfc");
+    const program = configuredProgram ?? path41.join(root, "build", "rebuilt-content.sfc");
     return {
+      ...live,
       ...configuration,
       type: typeof configuration.type === "string" ? configuration.type : UTTORI_ASM_DEBUG_TYPE,
       request: typeof configuration.request === "string" ? configuration.request : "launch",
@@ -66686,6 +66334,52 @@ var UttoriDebugConfigurationProvider = class {
       debugMap: configuredMap ?? `${program}.debug.json.gz`,
       sourceRoot: configuredSourceRoot ?? root
     };
+  }
+  /** A specific launch owns its overrides. Never borrow a different profile's executable. */
+  async liveDefaults(configuration, folder, root) {
+    if (configuration.backend !== "ares") {
+      return {};
+    }
+    if (!import_vscode17.workspace.isTrusted) {
+      throw new Error("Running ares requires a trusted workspace.");
+    }
+    if (configuration.emulator !== void 0 && typeof configuration.emulator !== "string") {
+      throw new Error("The emulator path must be a string.");
+    }
+    let emulator = typeof configuration.emulator === "string" ? configuration.emulator : import_vscode17.workspace.getConfiguration("asm", folder?.uri).get("ares.path");
+    if (!emulator) {
+      emulator = (await configureEmulatorRuntime(folder?.uri))?.emulator;
+    }
+    if (!emulator) {
+      return void 0;
+    }
+    return { emulator, ...root ? { saveDirectory: path41.join(root, ".uttori-local/saves") } : {} };
+  }
+  /** Run Without Debugging reaches this hook after VS Code has expanded launch variables. */
+  async resolveDebugConfigurationWithSubstitutedVariables(folder, configuration) {
+    if (configuration.backend !== "ares" || configuration.noDebug !== true) {
+      return configuration;
+    }
+    if (!import_vscode17.workspace.isTrusted || !isUttoriDebugConfiguration(configuration)) {
+      throw new Error("Running ares requires a trusted workspace and valid launch paths.");
+    }
+    const emulator = requiredLivePath(configuration.emulator, "emulator", folder);
+    await runAres(
+      {
+        backend: "ares",
+        emulator,
+        aresFrontend: aresFrontend(emulator, configuration.aresFrontend),
+        aresSystem: configuration.aresSystem,
+        fastBoot: configuration.fastBoot,
+        saveDirectory: configuration.saveDirectory && resolvedPath(configuration.saveDirectory, folder),
+        settingsDirectory: configuration.settingsDirectory && resolvedPath(configuration.settingsDirectory, folder)
+      },
+      resolvedPath(configuration.program, folder),
+      configuration.outputSha256,
+      void 0,
+      configuration.sourceOriginal
+    );
+    return void 0;
   }
 };
 var UttoriDebugAdapterFactory = class {
@@ -66708,15 +66402,15 @@ var UttoriDebugAdapterFactory = class {
     let loaded;
     try {
       if (session.configuration.backend === "ares") {
-        const runtimeManifest = typeof session.configuration.runtimeManifest === "string" ? session.configuration.runtimeManifest : void 0;
-        const manifestText = await fs21.promises.readFile(
-          requiredLivePath(runtimeManifest, "runtimeManifest", session.workspaceFolder),
-          "utf8"
+        if (!import_vscode17.workspace.isTrusted) {
+          throw new Error("Live Uttori ASM debugging requires a trusted workspace.");
+        }
+        const config = debugConfiguration(session);
+        const executable = await checkedEmulator(
+          requiredLivePath(config.emulator, "emulator", session.workspaceFolder)
         );
-        const manifestValue = JSON.parse(manifestText);
-        const manifest = parseAresRuntimeManifest(manifestValue);
         log(
-          manifest.frontend === "desktop" ? "ares desktop: a game window will open with video, audio, and controller input. Launch pauses at entry. Continue (F5) starts the game. Configure controls in ares Settings \u2192 Input." : "ares headless: no game window, video, or controller input. Choose a desktop runtime manifest for interactive play."
+          aresFrontend(executable, config.aresFrontend) === "desktop" ? "ares desktop: paused at entry. Continue (F5) starts the game." : "ares headless: no game window, video, or controller input."
         );
       }
       loaded = await loadConfiguration(session, this.#extensionRoot, log);
@@ -66730,7 +66424,7 @@ var UttoriDebugAdapterFactory = class {
     sessionContexts.set(session.id, {
       map: loaded.map,
       romContentSha256: loaded.romContentSha256,
-      producer: traceProducer(session, loaded.map)
+      producer: await traceProducer(session, loaded.map)
     });
     let instructionAnnotation;
     const updateAnnotations = async () => {
@@ -66751,7 +66445,7 @@ var UttoriDebugAdapterFactory = class {
   }
 };
 var updateCaptureContext = () => import_vscode17.commands.executeCommand("setContext", "uttori.capturePhase", runtimeCapturePhase());
-var registerDebugging = (extensionRoot, context, buildForLaunch2) => {
+var registerDebugging = (extensionRoot, buildForLaunch2) => {
   debuggingExtensionRoot = extensionRoot;
   void updateCaptureContext();
   const output = import_vscode17.window.createOutputChannel("Uttori Emulator");
@@ -66767,7 +66461,7 @@ var registerDebugging = (extensionRoot, context, buildForLaunch2) => {
     output,
     import_vscode17.debug.registerDebugConfigurationProvider(
       UTTORI_ASM_DEBUG_TYPE,
-      new UttoriDebugConfigurationProvider(context, buildForLaunch2)
+      new UttoriDebugConfigurationProvider(buildForLaunch2)
     ),
     import_vscode17.debug.registerDebugAdapterDescriptorFactory(
       UTTORI_ASM_DEBUG_TYPE,
@@ -66816,12 +66510,12 @@ var registerDebugging = (extensionRoot, context, buildForLaunch2) => {
 };
 
 // packages/vscode-extension/src/linked-build.ts
-var import_node_path32 = __toESM(require("node:path"), 1);
+var import_node_path34 = __toESM(require("node:path"), 1);
 var import_vscode18 = require("vscode");
 
 // packages/plugin-loader-node/src/configuration.ts
-var import_node_fs18 = require("node:fs");
-var import_node_path30 = __toESM(require("node:path"), 1);
+var import_node_fs19 = require("node:fs");
+var import_node_path32 = __toESM(require("node:path"), 1);
 var PROJECT_CONFIG_FILENAME = "uttori-asm.config.json";
 var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "$schema",
@@ -66835,7 +66529,7 @@ var TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "baseImage"
 ]);
 var PLUGIN_KEYS = /* @__PURE__ */ new Set(["module", "options"]);
-var isRecord43 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord41 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var configurationError = (message, cause) => new PluginError(message, {
   code: "PLUGIN_CONFIGURATION_INVALID",
   cause
@@ -66861,7 +66555,7 @@ var optionalStringArray = (value, field) => {
 };
 var validatePluginEntry = (value, index) => {
   const entry = `plugins[${index}]`;
-  if (!isRecord43(value)) {
+  if (!isRecord41(value)) {
     throw configurationError(`Configuration entry '${entry}' must be an object.`);
   }
   const unknown2 = Object.keys(value).filter((key3) => !PLUGIN_KEYS.has(key3));
@@ -66873,7 +66567,7 @@ var validatePluginEntry = (value, index) => {
   if (typeof value.module !== "string" || value.module.trim() === "") {
     throw configurationError(`Configuration entry '${entry}.module' must be a non-empty string.`);
   }
-  if (value.options !== void 0 && !isRecord43(value.options)) {
+  if (value.options !== void 0 && !isRecord41(value.options)) {
     throw configurationError(`Configuration entry '${entry}.options' must be an object.`);
   }
   return {
@@ -66882,7 +66576,7 @@ var validatePluginEntry = (value, index) => {
   };
 };
 var validateProjectConfiguration = (value) => {
-  if (!isRecord43(value)) {
+  if (!isRecord41(value)) {
     throw configurationError("Project configuration must be a JSON object.");
   }
   const unknown2 = Object.keys(value).filter((key3) => !TOP_LEVEL_KEYS.has(key3));
@@ -66914,15 +66608,15 @@ var validateProjectConfiguration = (value) => {
 };
 var discoverProjectConfigurationPath = (cwd, configuredPath) => {
   if (configuredPath) {
-    return import_node_path30.default.resolve(cwd, configuredPath);
+    return import_node_path32.default.resolve(cwd, configuredPath);
   }
-  const candidate = import_node_path30.default.resolve(cwd, PROJECT_CONFIG_FILENAME);
-  return (0, import_node_fs18.existsSync)(candidate) ? candidate : void 0;
+  const candidate = import_node_path32.default.resolve(cwd, PROJECT_CONFIG_FILENAME);
+  return (0, import_node_fs19.existsSync)(candidate) ? candidate : void 0;
 };
 
 // packages/workflows/src/build-contracts.ts
 function assertBuildResult(value) {
-  if (!isRecord44(value) || !isText(value.outputFile)) {
+  if (!isRecord42(value) || !isText(value.outputFile)) {
     throw new Error("Invalid assembly build receipt.");
   }
   if (value.kind === "object" || value.kind === "library") {
@@ -66935,7 +66629,7 @@ function assertBuildResult(value) {
   } else if (value.kind === "linked") {
     const strings3 = ["debugMapFile", "symbolsFile", "allocationFile", "target", "architecture"];
     if (strings3.every((key3) => isText(value[key3])) && (value.recipeFile === void 0 || isText(value.recipeFile)) && [value.inputSha256, value.outputSha256, value.debugMapFingerprint].every(isHash) && typeof value.outputSize === "number" && Number.isSafeInteger(value.outputSize) && value.outputSize > 0 && typeof value.outputChanged === "boolean" && typeof value.debugMapChanged === "boolean" && Array.isArray(value.inputs) && value.inputs.length <= 65536 && value.inputs.every(
-      (input) => isRecord44(input) && isText(input.path) && isHash(input.sha256)
+      (input) => isRecord42(input) && isText(input.path) && isHash(input.sha256)
     )) {
       return;
     }
@@ -66946,25 +66640,25 @@ function readAssemblyBuildResult(value) {
   assertBuildResult(value);
   return structuredClone(value);
 }
-var isRecord44 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord42 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isText = (value) => typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
 var isHash = (value) => typeof value === "string" && /^[\da-f]{64}$/.test(value);
 
 // packages/workflows/src/build-selection.ts
-var import_node_fs19 = __toESM(require("node:fs"), 1);
-var import_node_path31 = __toESM(require("node:path"), 1);
+var import_node_fs20 = __toESM(require("node:fs"), 1);
+var import_node_path33 = __toESM(require("node:path"), 1);
 async function resolveAssemblyBuildSelection(directory, configFile, override) {
   if (override) {
-    return { manifest: import_node_path31.default.resolve(directory, override) };
+    return { manifest: import_node_path33.default.resolve(directory, override) };
   }
   const file = discoverProjectConfigurationPath(directory, configFile);
   if (!file) {
     return {};
   }
-  if (import_node_fs19.default.statSync(file).size > 16 * 1024 * 1024) {
+  if (import_node_fs20.default.statSync(file).size > 16 * 1024 * 1024) {
     throw new Error("Build selection configuration exceeds 16 MiB.");
   }
-  const bytes = await import_node_fs19.default.promises.readFile(file);
+  const bytes = await import_node_fs20.default.promises.readFile(file);
   if (bytes.length > 16 * 1024 * 1024) {
     throw new Error("Build selection configuration exceeds 16 MiB.");
   }
@@ -66973,12 +66667,12 @@ async function resolveAssemblyBuildSelection(directory, configFile, override) {
   return {
     configurationFile: file,
     configurationSha256: artifactHash(bytes),
-    ...manifest ? { manifest: import_node_path31.default.resolve(import_node_path31.default.dirname(file), manifest) } : {}
+    ...manifest ? { manifest: import_node_path33.default.resolve(import_node_path33.default.dirname(file), manifest) } : {}
   };
 }
 
 // packages/vscode-extension/src/source/process-client.ts
-var import_node_child_process6 = require("node:child_process");
+var import_node_child_process7 = require("node:child_process");
 var SourceProcessClient = class {
   constructor(file, log = () => {
   }, limits = {}) {
@@ -67007,7 +66701,7 @@ var SourceProcessClient = class {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
-    return new Promise((resolve10, reject2) => {
+    return new Promise((resolve9, reject2) => {
       const started = Date.now();
       let lastUpdate = started;
       let lastStage = "Waiting for worker startup.";
@@ -67026,7 +66720,7 @@ var SourceProcessClient = class {
       }
       let child;
       try {
-        child = (0, import_node_child_process6.fork)(this.file, [], {
+        child = (0, import_node_child_process7.fork)(this.file, [], {
           execArgv: [`--max-old-space-size=${options.maxMemoryMiB}`],
           env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
           serialization: "advanced",
@@ -67073,7 +66767,7 @@ var SourceProcessClient = class {
           reject2(error);
         } else {
           this.log(`${label}: completed in ${seconds}s. Last stage: ${lastStage}`);
-          resolve10(value);
+          resolve9(value);
         }
       };
       const cancel = () => {
@@ -67279,7 +66973,7 @@ var LinkedBuildController = class {
   #busy = false;
   /** Watch reacts to consumed sources, resources, recipes, configuration and serialized inputs. */
   tracks(file) {
-    return this.#inputs.has(import_node_path32.default.resolve(file));
+    return this.#inputs.has(import_node_path34.default.resolve(file));
   }
   #inputChanged(uri) {
     if (this.tracks(uri.fsPath)) {
@@ -67327,7 +67021,7 @@ var LinkedBuildController = class {
     report?.(`Building linked project ${manifest}.`);
     const result = await this.run({
       action: "build-linked",
-      directory: import_node_path32.default.dirname(manifest),
+      directory: import_node_path34.default.dirname(manifest),
       manifest,
       ...selection.configurationFile && selection.configurationSha256 ? {
         selection: { file: selection.configurationFile, sha256: selection.configurationSha256 }
@@ -67377,7 +67071,7 @@ var LinkedBuildController = class {
               onProgress: (message) => progress.report({ message }),
               readResult: readAssemblyBuildResult,
               onBeforePublish: (paths) => {
-                const consumed = new Set(paths.map((file) => import_node_path32.default.resolve(file)));
+                const consumed = new Set(paths.map((file) => import_node_path34.default.resolve(file)));
                 for (const file of consumed) {
                   this.#track(file);
                 }
@@ -67416,10 +67110,10 @@ var LinkedBuildController = class {
     if (!source || source.scheme !== "file") {
       throw new Error("Open a saved assembly source file first.");
     }
-    const root = import_vscode18.workspace.getWorkspaceFolder(source)?.uri.fsPath ?? import_node_path32.default.dirname(source.fsPath);
+    const root = import_vscode18.workspace.getWorkspaceFolder(source)?.uri.fsPath ?? import_node_path34.default.dirname(source.fsPath);
     const module2 = await import_vscode18.window.showInputBox({
       title: "Stable module ID",
-      value: import_node_path32.default.relative(root, source.fsPath).replace(/\.[^.]+$/, "")
+      value: import_node_path34.default.relative(root, source.fsPath).replace(/\.[^.]+$/, "")
     });
     if (!module2) {
       return;
@@ -67476,7 +67170,7 @@ var LinkedBuildController = class {
       return;
     }
     const output = await import_vscode18.window.showSaveDialog({
-      defaultUri: import_vscode18.Uri.file(import_node_path32.default.join(import_node_path32.default.dirname(inputs[0].fsPath), "library.ulib")),
+      defaultUri: import_vscode18.Uri.file(import_node_path34.default.join(import_node_path34.default.dirname(inputs[0].fsPath), "library.ulib")),
       filters: { "Uttori library": ["ulib"] }
     });
     if (!output) {
@@ -67484,7 +67178,7 @@ var LinkedBuildController = class {
     }
     await this.run({
       action: "library",
-      directory: import_node_path32.default.dirname(output.fsPath),
+      directory: import_node_path34.default.dirname(output.fsPath),
       output: output.fsPath,
       objects: inputs.map((input) => input.fsPath)
     });
@@ -67500,7 +67194,7 @@ var LinkedBuildController = class {
     }
     const result = await this.run({
       action,
-      directory: import_node_path32.default.dirname(selected.fsPath),
+      directory: import_node_path34.default.dirname(selected.fsPath),
       manifest: selected.fsPath
     });
     void import_vscode18.window.showInformationMessage(`Assembly: built ${result.outputFile}.`);
@@ -68970,8 +68664,8 @@ function iconForSymbolKind(kind) {
 }
 
 // packages/vscode-extension/src/project/panel.ts
-var import_node_fs20 = require("node:fs");
-var path44 = __toESM(require("node:path"), 1);
+var import_node_fs21 = require("node:fs");
+var path45 = __toESM(require("node:path"), 1);
 var import_vscode20 = require("vscode");
 
 // packages/vscode-extension/src/source/workflow.ts
@@ -69425,7 +69119,7 @@ function fallbackProjectStatus() {
   const folders = import_vscode20.workspace.workspaceFolders;
   if (!configFile && import_vscode20.workspace.isTrusted && folders?.length === 1) {
     const filename = "uttori-asm.config.json";
-    if ((0, import_node_fs20.existsSync)(path44.join(folders[0].uri.fsPath, filename))) {
+    if ((0, import_node_fs21.existsSync)(path45.join(folders[0].uri.fsPath, filename))) {
       configFile = filename;
     }
   }
@@ -69639,12 +69333,12 @@ var HomeProvider = class {
     const snapshot = await this.snapshot();
     const source = this.options.getSource?.();
     if (snapshot.mode === "source" && source?.root) {
-      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path44.join(source.root, ".uttori/project.json")));
+      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path45.join(source.root, ".uttori/project.json")));
       return;
     }
     const root = import_vscode20.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (root && snapshot.status.configFile) {
-      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path44.resolve(root, snapshot.status.configFile)));
+      await import_vscode20.window.showTextDocument(import_vscode20.Uri.file(path45.resolve(root, snapshot.status.configFile)));
       return;
     }
     if (!snapshot.status.configFile) {
@@ -69713,7 +69407,7 @@ var HomeProvider = class {
     });
     return {
       root,
-      name: source.session.configuration?.id || path44.basename(root),
+      name: source.session.configuration?.id || path45.basename(root),
       branch: source.session.branch,
       dirty: (source.session.status?.dirty ?? false) || unsaved,
       target: source.session.configuration?.target ?? "",
@@ -69770,7 +69464,7 @@ var HomeProvider = class {
     const next = [...current];
     for (const uri of picked) {
       const folder = import_vscode20.workspace.workspaceFolders?.[0];
-      const relative4 = folder ? path44.relative(folder.uri.fsPath, uri.fsPath) : void 0;
+      const relative4 = folder ? path45.relative(folder.uri.fsPath, uri.fsPath) : void 0;
       const value = relative4 && !relative4.startsWith("..") ? relative4 : uri.fsPath;
       if (!next.includes(value)) {
         next.push(value);
@@ -69905,17 +69599,17 @@ function asString(value) {
 }
 
 // packages/vscode-extension/src/source/controller.ts
-var import_promises23 = __toESM(require("node:fs/promises"), 1);
-var import_node_path41 = __toESM(require("node:path"), 1);
+var import_promises24 = __toESM(require("node:fs/promises"), 1);
+var import_node_path43 = __toESM(require("node:path"), 1);
 var import_vscode31 = require("vscode");
 
 // packages/vscode-extension/src/source/analysis-editor.ts
-var import_node_path34 = __toESM(require("node:path"), 1);
+var import_node_path36 = __toESM(require("node:path"), 1);
 var import_vscode22 = require("vscode");
 init_src2();
 
 // packages/vscode-extension/src/source/research-editor.ts
-var import_node_path33 = __toESM(require("node:path"), 1);
+var import_node_path35 = __toESM(require("node:path"), 1);
 var import_vscode21 = require("vscode");
 
 // packages/vscode-extension/src/source/result-readers.ts
@@ -70117,12 +69811,12 @@ async function editSourceResearch(worker, context, request) {
         "vscode.executeWorkspaceSymbolProvider",
         symbol.name
       ) ?? []).filter(
-        (item) => item.name === symbol.name && item.location.uri.scheme === "file" && item.location.uri.fsPath.startsWith(initial.root + import_node_path33.default.sep)
+        (item) => item.name === symbol.name && item.location.uri.scheme === "file" && item.location.uri.fsPath.startsWith(initial.root + import_node_path35.default.sep)
       );
       const selected = matches.length === 1 ? matches[0] : (await import_vscode21.window.showQuickPick(
         matches.map((item) => ({
           label: item.name,
-          description: import_node_path33.default.relative(initial.root, item.location.uri.fsPath),
+          description: import_node_path35.default.relative(initial.root, item.location.uri.fsPath),
           item
         })),
         { title: "Source declaration to rename" }
@@ -70162,7 +69856,7 @@ async function editSourceResearch(worker, context, request) {
       return result2;
     }
     if (action.action === "open") {
-      await import_vscode21.window.showTextDocument(import_vscode21.Uri.file(import_node_path33.default.join(initial.root, symbol.path)));
+      await import_vscode21.window.showTextDocument(import_vscode21.Uri.file(import_node_path35.default.join(initial.root, symbol.path)));
       return result2;
     }
     if (action.action === "aliases") {
@@ -70197,7 +69891,7 @@ async function editSourceResearch(worker, context, request) {
   if (result.kind !== "edit") {
     throw new Error("Research service did not produce an edit.");
   }
-  const document = await import_vscode21.workspace.openTextDocument(import_vscode21.Uri.file(import_node_path33.default.join(initial.root, result.path)));
+  const document = await import_vscode21.workspace.openTextDocument(import_vscode21.Uri.file(import_node_path35.default.join(initial.root, result.path)));
   if (context()?.root !== initial.root || sourceContentHash(document.getText()) !== result.beforeSha256) {
     throw new Error("The selected project or research changed. Prepare the edit again.");
   }
@@ -70552,7 +70246,7 @@ async function editAnalysisResearch(worker, context, change, hint) {
     action = picked.action;
   }
   if (action === "open") {
-    await import_vscode22.window.showTextDocument(import_vscode22.Uri.file(import_node_path34.default.join(initial.root, selected.path)));
+    await import_vscode22.window.showTextDocument(import_vscode22.Uri.file(import_node_path36.default.join(initial.root, selected.path)));
     return selection;
   }
   if (action === "remove") {
@@ -70625,8 +70319,8 @@ async function editAnalysisResearch(worker, context, change, hint) {
 }
 
 // packages/vscode-extension/src/source/asset-coordinator.ts
-var import_promises21 = __toESM(require("node:fs/promises"), 1);
-var import_node_path38 = __toESM(require("node:path"), 1);
+var import_promises22 = __toESM(require("node:fs/promises"), 1);
+var import_node_path40 = __toESM(require("node:path"), 1);
 var import_vscode25 = require("vscode");
 
 // packages/workflows/src/asset-interchange/public-records.ts
@@ -70781,14 +70475,14 @@ function readAssetOperation(value) {
 }
 
 // packages/workflows/src/asset-interchange/paths.ts
-var import_node_fs21 = __toESM(require("node:fs"), 1);
-var import_node_path35 = __toESM(require("node:path"), 1);
+var import_node_fs22 = __toESM(require("node:fs"), 1);
+var import_node_path37 = __toESM(require("node:path"), 1);
 function assetPath(file) {
-  const absolute = import_node_path35.default.resolve(file);
+  const absolute = import_node_path37.default.resolve(file);
   if (process.platform === "darwin") {
     for (const alias of ["/var", "/tmp"]) {
       if (absolute === alias || absolute.startsWith(alias + "/")) {
-        return import_node_path35.default.join(import_node_fs21.default.realpathSync(alias), import_node_path35.default.relative(alias, absolute));
+        return import_node_path37.default.join(import_node_fs22.default.realpathSync(alias), import_node_path37.default.relative(alias, absolute));
       }
     }
   }
@@ -70813,17 +70507,17 @@ function assertAssetEditorVersions(before, current, relevant) {
 }
 
 // packages/vscode-extension/src/source/conversion-editor.ts
-var import_promises20 = __toESM(require("node:fs/promises"), 1);
-var import_node_path37 = __toESM(require("node:path"), 1);
+var import_promises21 = __toESM(require("node:fs/promises"), 1);
+var import_node_path39 = __toESM(require("node:path"), 1);
 var import_vscode23 = require("vscode");
 
 // packages/workflows/src/asset-source-inventory.ts
-var import_node_fs22 = __toESM(require("node:fs"), 1);
-var import_node_path36 = __toESM(require("node:path"), 1);
+var import_node_fs23 = __toESM(require("node:fs"), 1);
+var import_node_path38 = __toESM(require("node:path"), 1);
 function assetSourceAssemblyInventory(root) {
-  const absoluteRoot = import_node_fs22.default.realpathSync(root);
+  const absoluteRoot = import_node_fs23.default.realpathSync(root);
   const project = parseSourceProject(
-    JSON.parse(import_node_fs22.default.readFileSync(import_node_path36.default.join(absoluteRoot, ".uttori/project.json"), "utf8"))
+    JSON.parse(import_node_fs23.default.readFileSync(import_node_path38.default.join(absoluteRoot, ".uttori/project.json"), "utf8"))
   );
   const files = [];
   let visited = 0;
@@ -70831,11 +70525,11 @@ function assetSourceAssemblyInventory(root) {
     if (depth > 64) {
       throw new Error("Source conversion assembly discovery exceeds its directory depth budget.");
     }
-    for (const entry of import_node_fs22.default.readdirSync(directory, { withFileTypes: true })) {
+    for (const entry of import_node_fs23.default.readdirSync(directory, { withFileTypes: true })) {
       if (++visited > 65536) {
         throw new Error("Source conversion assembly discovery exceeds its file budget.");
       }
-      const file = import_node_path36.default.join(directory, entry.name);
+      const file = import_node_path38.default.join(directory, entry.name);
       if (entry.isSymbolicLink()) {
         files.push(file);
       } else if (entry.isDirectory()) {
@@ -70846,7 +70540,7 @@ function assetSourceAssemblyInventory(root) {
     }
   };
   for (const sourceRoot of project.sourceRoots) {
-    visit2(import_node_path36.default.resolve(absoluteRoot, sourceRoot));
+    visit2(import_node_path38.default.resolve(absoluteRoot, sourceRoot));
   }
   return files.toSorted();
 }
@@ -70854,23 +70548,23 @@ function assetSourceAssemblyInventory(root) {
 // packages/vscode-extension/src/source/conversion-editor.ts
 async function applyAssetSourceEdit(root, plan2, validateEditors) {
   const paths = [
-    ...plan2.snapshots.map((item) => import_node_path37.default.resolve(root, item.path)),
-    ...plan2.changes.map((item) => import_node_path37.default.resolve(root, item.path))
+    ...plan2.snapshots.map((item) => import_node_path39.default.resolve(root, item.path)),
+    ...plan2.changes.map((item) => import_node_path39.default.resolve(root, item.path))
   ];
   const edit = new import_vscode23.WorkspaceEdit();
   const documents = [];
   for (const snapshot of plan2.snapshots) {
-    if (sourceContentHash(await import_promises20.default.readFile(import_node_path37.default.resolve(root, snapshot.path))) !== snapshot.sha256) {
+    if (sourceContentHash(await import_promises21.default.readFile(import_node_path39.default.resolve(root, snapshot.path))) !== snapshot.sha256) {
       throw new Error(
         `Source changed before editor publication: ${snapshot.path}. Recover the staged conversion.`
       );
     }
   }
   for (const change of plan2.changes) {
-    const uri = import_vscode23.Uri.file(import_node_path37.default.resolve(root, change.path));
+    const uri = import_vscode23.Uri.file(import_node_path39.default.resolve(root, change.path));
     let current = null;
     try {
-      current = await import_promises20.default.readFile(uri.fsPath);
+      current = await import_promises21.default.readFile(uri.fsPath);
     } catch (error) {
       if (!error || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") {
         throw error;
@@ -70917,31 +70611,31 @@ async function applyAssetSourceEdit(root, plan2, validateEditors) {
 
 // packages/vscode-extension/src/source/ui-contracts.ts
 var import_vscode24 = require("vscode");
-function isRecord45(value) {
+function isRecord43(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isSnesMapper2(value) {
   return value === "lorom" || value === "hirom" || value === "exlorom" || value === "exhirom" || value === "sfxrom" || value === "sa1rom" || value === "bigsa1rom" || value === "norom";
 }
 function isLayoutObject(value) {
-  return isRecord45(value) && typeof value.id === "string" && typeof value.kind === "string";
+  return isRecord43(value) && typeof value.id === "string" && typeof value.kind === "string";
 }
 function isSnesSourceBuild(value) {
-  return isRecord45(value) && typeof value.outputFile === "string" && typeof value.debugMapFile === "string" && typeof value.inputSha256 === "string" && Array.isArray(value.inputs) && value.inputs.every(
-    (input) => isRecord45(input) && typeof input.path === "string" && typeof input.sha256 === "string"
-  ) && typeof value.outputSize === "number" && typeof value.debugMapFingerprint === "string" && isRecord45(value.verification) && typeof value.verification.outputSha256 === "string" && typeof value.verification.debugMapSha256 === "string" && typeof value.verification.toolchainSha256 === "string" && Array.isArray(value.verification.checks) && value.verification.checks.every((check) => typeof check === "string") && isRecord45(value.contracts) && typeof value.contracts.cpuStates === "number" && typeof value.contracts.fixedExtents === "number" && (value.cacheWarnings === void 0 || Array.isArray(value.cacheWarnings) && value.cacheWarnings.every((warning) => typeof warning === "string"));
+  return isRecord43(value) && typeof value.outputFile === "string" && typeof value.debugMapFile === "string" && typeof value.inputSha256 === "string" && Array.isArray(value.inputs) && value.inputs.every(
+    (input) => isRecord43(input) && typeof input.path === "string" && typeof input.sha256 === "string"
+  ) && typeof value.outputSize === "number" && typeof value.debugMapFingerprint === "string" && isRecord43(value.verification) && typeof value.verification.outputSha256 === "string" && typeof value.verification.debugMapSha256 === "string" && typeof value.verification.toolchainSha256 === "string" && Array.isArray(value.verification.checks) && value.verification.checks.every((check) => typeof check === "string") && isRecord43(value.contracts) && typeof value.contracts.cpuStates === "number" && typeof value.contracts.fixedExtents === "number" && (value.cacheWarnings === void 0 || Array.isArray(value.cacheWarnings) && value.cacheWarnings.every((warning) => typeof warning === "string"));
 }
 function isSourceMergePreview(value) {
-  return isRecord45(value) && typeof value.head === "string" && typeof value.sourceTree === "string" && typeof value.candidate === "string" && typeof value.base === "string" && typeof value.resultTree === "string" && typeof value.messages === "string" && Array.isArray(value.conflicts) && value.conflicts.every((conflict) => typeof conflict === "string") && (value.ref === void 0 || typeof value.ref === "string");
+  return isRecord43(value) && typeof value.head === "string" && typeof value.sourceTree === "string" && typeof value.candidate === "string" && typeof value.base === "string" && typeof value.resultTree === "string" && typeof value.messages === "string" && Array.isArray(value.conflicts) && value.conflicts.every((conflict) => typeof conflict === "string") && (value.ref === void 0 || typeof value.ref === "string");
 }
 function isGenerationCommit(value) {
-  return isRecord45(value) && isRecord45(value.generation) && typeof value.generation.commit === "string" && value.generation.commit.length > 0;
+  return isRecord43(value) && isRecord43(value.generation) && typeof value.generation.commit === "string" && value.generation.commit.length > 0;
 }
 function isRelocationEdit(value) {
-  return isRecord45(value) && typeof value.path === "string" && typeof value.beforeSha256 === "string" && typeof value.before === "string" && typeof value.after === "string";
+  return isRecord43(value) && typeof value.path === "string" && typeof value.beforeSha256 === "string" && typeof value.before === "string" && typeof value.after === "string";
 }
 function relocationEdits(value) {
-  if (!isRecord45(value) || !Array.isArray(value.edits) || !value.edits.every(isRelocationEdit)) {
+  if (!isRecord43(value) || !Array.isArray(value.edits) || !value.edits.every(isRelocationEdit)) {
     throw new Error("Invalid source relocation.");
   }
   return value.edits;
@@ -71015,7 +70709,7 @@ var SourceAssetCoordinator = class {
         const abort = new AbortController();
         this.session.assetContextAbort = abort;
         try {
-          const worker = sourceContentHash(await import_promises21.default.readFile(this.session.worker.file));
+          const worker = sourceContentHash(await import_promises22.default.readFile(this.session.worker.file));
           let cached = this.#menuResults.get(key3);
           const index = this.#menuIndex;
           if (!cached && index?.root === root && index.epoch === this.session.epoch && index.selection === this.session.selectionRevision) {
@@ -71025,7 +70719,7 @@ var SourceAssetCoordinator = class {
             if (version === this.session.assetContextVersion && !abort.signal.aborted) {
               let representation = cached.representation;
               if (cached.menus) {
-                const relative4 = import_node_path38.default.relative(root, editor.document.uri.fsPath).split(import_node_path38.default.sep).join("/");
+                const relative4 = import_node_path40.default.relative(root, editor.document.uri.fsPath).split(import_node_path40.default.sep).join("/");
                 const line = editor.selection.active.line + 1;
                 const matches = cached.menus.filter(
                   (row) => row.file === relative4 && row.line <= line && row.endLine >= line
@@ -71052,7 +70746,7 @@ var SourceAssetCoordinator = class {
           );
           if (version === this.session.assetContextVersion && !editor.document.isDirty) {
             if (result?.inputs) {
-              if (worker !== sourceContentHash(await import_promises21.default.readFile(this.session.worker.file)) || (await changedBuildInputs(root, result.inputs)).length) {
+              if (worker !== sourceContentHash(await import_promises22.default.readFile(this.session.worker.file)) || (await changedBuildInputs(root, result.inputs)).length) {
                 return;
               }
               const checked2 = {
@@ -71110,7 +70804,7 @@ var SourceAssetCoordinator = class {
           "The selected editor changed before conversion. Invoke the command on the intended include again."
         );
       }
-    } else if (isRecord45(request)) {
+    } else if (isRecord43(request)) {
       if (typeof request.file !== "string" || !Number.isSafeInteger(request.line) || Number(request.line) < 1 || request.destination !== void 0 && typeof request.destination !== "string") {
         throw new Error("Conversion needs a file and one-based cursor line.");
       }
@@ -71182,7 +70876,7 @@ var SourceAssetCoordinator = class {
         selection: new import_vscode25.Range(line - 1, 0, line - 1, 0),
         preview: false
       });
-      const destinationUri = import_vscode25.Uri.file(import_node_path38.default.resolve(root, result.destination));
+      const destinationUri = import_vscode25.Uri.file(import_node_path40.default.resolve(root, result.destination));
       await import_vscode25.commands.executeCommand("revealInExplorer", destinationUri);
       const retained = result.retained.length ? ` Retained other source references: ${result.retained.join(", ")}.` : "";
       const unresolved = result.unresolvedDeclarations.length ? ` ${result.unresolvedDeclarations.length} declarations are outside the current build.` : "";
@@ -71223,13 +70917,13 @@ var SourceAssetCoordinator = class {
     let operation2;
     if (request !== void 0) {
       const selected = readAssetOperation(request);
-      if (selected.action !== `asset-${action}` || import_node_path38.default.resolve(selected.directory) !== root || selected.action === "asset-cleanup" || selected.action === "asset-recover") {
+      if (selected.action !== `asset-${action}` || import_node_path40.default.resolve(selected.directory) !== root || selected.action === "asset-cleanup" || selected.action === "asset-recover") {
         throw new Error(
           "Asset command request does not match the selected source project and action."
         );
       }
       operation2 = selected;
-      if (selected.action === "asset-apply" && (!this.session.assetReview || selected.review !== this.session.assetReview.summary.id || import_node_path38.default.resolve(selected.document) !== import_node_path38.default.resolve(this.session.assetReview.document) || import_node_path38.default.resolve(selected.manifest) !== import_node_path38.default.resolve(this.session.assetReview.manifest))) {
+      if (selected.action === "asset-apply" && (!this.session.assetReview || selected.review !== this.session.assetReview.summary.id || import_node_path40.default.resolve(selected.document) !== import_node_path40.default.resolve(this.session.assetReview.document) || import_node_path40.default.resolve(selected.manifest) !== import_node_path40.default.resolve(this.session.assetReview.manifest))) {
         throw new Error("Apply the saved asset review shown in this editor.");
       }
     } else if (action === "export") {
@@ -71339,7 +71033,7 @@ var SourceAssetCoordinator = class {
         }
         const summary = readAssetImportReview(result);
         assertAssetEditorVersions(versions, this.host.assetEditorVersions(), [
-          ...summary.files.map((file) => import_node_path38.default.resolve(root, file.path)),
+          ...summary.files.map((file) => import_node_path40.default.resolve(root, file.path)),
           operation2.document
         ]);
         this.session.assetReview = {
@@ -71359,7 +71053,7 @@ var SourceAssetCoordinator = class {
           `Asset review: ${summary.files.length} source files. Apply Reviewed Asset uses this exact plan.`
         );
       } else if (action === "apply") {
-        if (!isRecord45(result) || !isRecord45(result.review)) {
+        if (!isRecord43(result) || !isRecord43(result.review)) {
           throw new Error("Invalid asset publication result.");
         }
         readAssetImportReview(result.review);
@@ -71404,7 +71098,7 @@ var SourceAssetCoordinator = class {
             onProgress: (message) => reporter.report({ message }),
             onBeforePublish: (paths) => {
               if (this.session.root !== root || operation2.action !== "asset-convert" && operation2.action !== "asset-conversion-finish" && this.session.epoch !== epoch) {
-                const input = this.session.epochInput ? ` (${import_node_path38.default.relative(root, this.session.epochInput)}; ${this.session.epochEvent} event)` : "";
+                const input = this.session.epochInput ? ` (${import_node_path40.default.relative(root, this.session.epochInput)}; ${this.session.epochEvent} event)` : "";
                 throw new Error(
                   `Source/editor state changed during asset validation${input}. Review again.`
                 );
@@ -71462,7 +71156,7 @@ var SourceAssetCoordinator = class {
         epoch,
         versions
       );
-      recovered = isRecord45(result) && result.state === "completed";
+      recovered = isRecord43(result) && result.state === "completed";
       this.session.assetReview = void 0;
       void import_vscode25.window.showInformationMessage(
         recovered ? "Asset publication recovered. Re-export before editing again." : "No interrupted asset publication to recover."
@@ -71481,8 +71175,8 @@ var SourceAssetCoordinator = class {
 };
 
 // packages/vscode-extension/src/source/build-coordinator.ts
-var import_promises22 = __toESM(require("node:fs/promises"), 1);
-var import_node_path39 = __toESM(require("node:path"), 1);
+var import_promises23 = __toESM(require("node:fs/promises"), 1);
+var import_node_path41 = __toESM(require("node:path"), 1);
 var import_vscode27 = require("vscode");
 
 // packages/workflows/src/source-requests.ts
@@ -71506,11 +71200,11 @@ var fields = {
   research: ["research"],
   import: ["capture", "captures", "recoverPartial"]
 };
-var isRecord46 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord44 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var isAction = (value) => typeof value === "string" && Object.hasOwn(fields, value);
 var isText2 = (value) => typeof value === "string" && value.length > 0 && !value.includes("\0");
 function assertRequest(value) {
-  if (!isRecord46(value) || !isAction(value.action) || !isText2(value.directory)) {
+  if (!isRecord44(value) || !isAction(value.action) || !isText2(value.directory)) {
     throw new Error("Source operation requires a known action and project directory.");
   }
   const allowed = /* @__PURE__ */ new Set([
@@ -71549,7 +71243,7 @@ function assertRequest(value) {
     throw new Error("Invalid source progress callback.");
   }
   if (value.overlays !== void 0 && (!Array.isArray(value.overlays) || value.overlays.length > 65536 || !value.overlays.every(
-    (item) => isRecord46(item) && isText2(item.path) && item.bytes instanceof Uint8Array
+    (item) => isRecord44(item) && isText2(item.path) && item.bytes instanceof Uint8Array
   ))) {
     throw new Error("Invalid source overlays.");
   }
@@ -71580,7 +71274,7 @@ function assertRequest(value) {
   }
   if (value.graphicsQuery !== void 0) {
     const query = value.graphicsQuery;
-    if (!isRecord46(query) || !isText2(query.captureSha256)) {
+    if (!isRecord44(query) || !isText2(query.captureSha256)) {
       throw new Error("Invalid source graphics selection.");
     }
     for (const key3 of ["pc", "physicalOffset", "limit"]) {
@@ -71591,12 +71285,12 @@ function assertRequest(value) {
   }
   if (value.research !== void 0) {
     const request = value.research;
-    if (!isRecord46(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText2(request.symbolId)) {
+    if (!isRecord44(request) || request.kind !== void 0 && request.kind !== "symbols" && request.kind !== "analysis" || request.symbolId !== void 0 && !isText2(request.symbolId)) {
       throw new Error("Invalid research request.");
     }
     const change = request.change;
     if (change !== void 0) {
-      if (!isRecord46(change)) {
+      if (!isRecord44(change)) {
         throw new Error("Invalid research change.");
       }
       if (request.kind === "analysis") {
@@ -71607,7 +71301,7 @@ function assertRequest(value) {
           if (!isText2(change.id)) {
             throw new Error("Research removal requires a record ID.");
           }
-        } else if (change.kind !== "put" || !isText2(change.path) || !isText2(change.reason) || !isRecord46(change.value)) {
+        } else if (change.kind !== "put" || !isText2(change.path) || !isText2(change.reason) || !isRecord44(change.value)) {
           throw new Error("Invalid research analysis edit.");
         }
       } else if (change.kind === "aliases") {
@@ -71883,8 +71577,8 @@ var SourceBuildCoordinator = class {
     if (action === "build" && (buffers.length || binaryBuffers.length || opaqueBuffers.length)) {
       const files = [
         ...buffers.map((buffer) => buffer.path),
-        ...binaryBuffers.map((document) => import_node_path39.default.relative(root, document.uri.fsPath)),
-        ...opaqueBuffers.map((file) => import_node_path39.default.relative(root, file))
+        ...binaryBuffers.map((document) => import_node_path41.default.relative(root, document.uri.fsPath)),
+        ...opaqueBuffers.map((file) => import_node_path41.default.relative(root, file))
       ];
       throw this.host.changedBuildError(files);
     }
@@ -71905,12 +71599,12 @@ var SourceBuildCoordinator = class {
     let objectId;
     let expansionSize;
     if (action === "expand") {
-      const layoutText = await import_promises22.default.readFile(
-        import_node_path39.default.join(root, this.session.configuration.layout),
+      const layoutText = await import_promises23.default.readFile(
+        import_node_path41.default.join(root, this.session.configuration.layout),
         "utf8"
       );
       const layoutValue = JSON.parse(layoutText);
-      if (!isRecord45(layoutValue)) {
+      if (!isRecord43(layoutValue)) {
         throw new Error("Layout contract is missing a numeric ROM size.");
       }
       const romSize = layoutValue.size;
@@ -71934,13 +71628,13 @@ var SourceBuildCoordinator = class {
       }
     }
     if (action === "relocate") {
-      const file = import_node_path39.default.join(root, this.session.configuration.layout);
-      if ((await import_promises22.default.stat(file)).size > 8 * 1024 * 1024) {
+      const file = import_node_path41.default.join(root, this.session.configuration.layout);
+      if ((await import_promises23.default.stat(file)).size > 8 * 1024 * 1024) {
         throw new Error("Layout contract exceeds its size budget.");
       }
-      const layoutText = await import_promises22.default.readFile(file, "utf8");
+      const layoutText = await import_promises23.default.readFile(file, "utf8");
       const layoutValue = JSON.parse(layoutText);
-      const objects = isRecord45(layoutValue) && Array.isArray(layoutValue.objects) ? layoutValue.objects.filter(isLayoutObject) : [];
+      const objects = isRecord43(layoutValue) && Array.isArray(layoutValue.objects) ? layoutValue.objects.filter(isLayoutObject) : [];
       const choices = objects.map((object3) => ({
         label: object3.id,
         description: object3.kind
@@ -71978,7 +71672,7 @@ var SourceBuildCoordinator = class {
       if (action === "preview" || action === "prepare") {
         for (const document of binaryBuffers) {
           overlays.push({
-            path: import_node_path39.default.relative(root, document.uri.fsPath).split(import_node_path39.default.sep).join("/"),
+            path: import_node_path41.default.relative(root, document.uri.fsPath).split(import_node_path41.default.sep).join("/"),
             bytes: Buffer.from(await document.snapshot())
           });
         }
@@ -72092,8 +71786,8 @@ var SourceBuildCoordinator = class {
         const changed2 = await changedBuildInputs(root, [...buildControls, ...result.inputs]);
         const unsaved = [
           ...this.host.buffers().map((buffer) => buffer.path),
-          ...this.host.binaryBuffers().map((document) => import_node_path39.default.relative(root, document.uri.fsPath)),
-          ...this.host.opaqueBinaryBuffers().map((file) => import_node_path39.default.relative(root, file))
+          ...this.host.binaryBuffers().map((document) => import_node_path41.default.relative(root, document.uri.fsPath)),
+          ...this.host.opaqueBinaryBuffers().map((file) => import_node_path41.default.relative(root, file))
         ];
         if (this.session.root !== root) {
           throw new Error(
@@ -72111,7 +71805,7 @@ var SourceBuildCoordinator = class {
       } else if (action === "relocate" || action === "expand") {
         const edits = relocationEdits(result);
         const documents = await Promise.all(
-          edits.map((edit2) => import_vscode27.workspace.openTextDocument(import_vscode27.Uri.file(import_node_path39.default.join(root, edit2.path))))
+          edits.map((edit2) => import_vscode27.workspace.openTextDocument(import_vscode27.Uri.file(import_node_path41.default.join(root, edit2.path))))
         );
         if (this.session.root !== root || this.session.epoch !== epoch || this.host.buffers().length || this.host.binaryBuffers().length) {
           throw new Error(
@@ -72136,7 +71830,7 @@ var SourceBuildCoordinator = class {
         this.session.buildStale = true;
         await import_vscode27.commands.executeCommand("workbench.view.scm");
       } else if (action === "apply") {
-        if (isRecord45(result) && result.phase === "verified") {
+        if (isRecord43(result) && result.phase === "verified") {
           await this.host.clearCandidate(root);
           void import_vscode27.window.showInformationMessage("Regeneration built and committed.");
           return result;
@@ -72147,7 +71841,7 @@ var SourceBuildCoordinator = class {
         );
       } else if (action === "import" || action === "analyze" && !cancellation) {
         let message = "Capture imported. Choose Regenerate to analyze and review the proposed changes.";
-        if (captures && isRecord45(result) && Array.isArray(result.imports)) {
+        if (captures && isRecord43(result) && Array.isArray(result.imports)) {
           message = `${result.imports.length} captures imported. Choose Regenerate to analyze and review the proposed changes.`;
         }
         const button = "Regenerate";
@@ -72159,10 +71853,10 @@ var SourceBuildCoordinator = class {
           message = `${summary.message} Choose Regenerate to review the proposed changes.`;
           warning = summary.warning;
           this.host.output.info([summary.message, ...summary.details].join("\n"));
-          reportFile = import_node_path39.default.join(root, ".uttori-local/reports/analysis.json");
+          reportFile = import_node_path41.default.join(root, ".uttori-local/reports/analysis.json");
           try {
-            await import_promises22.default.mkdir(import_node_path39.default.dirname(reportFile), { recursive: true });
-            await import_promises22.default.writeFile(reportFile, JSON.stringify(result, null, 2) + "\n");
+            await import_promises23.default.mkdir(import_node_path41.default.dirname(reportFile), { recursive: true });
+            await import_promises23.default.writeFile(reportFile, JSON.stringify(result, null, 2) + "\n");
             this.host.output.info(`Full analysis report: ${reportFile}`);
           } catch (error) {
             this.host.output.warn(`Could not save analysis report: ${String(error)}`);
@@ -72171,9 +71865,9 @@ var SourceBuildCoordinator = class {
           }
         }
         let loggedResult = result;
-        if (isRecord45(result) && Array.isArray(result.addedCode)) {
+        if (isRecord43(result) && Array.isArray(result.addedCode)) {
           const addedBytes = result.addedCode.reduce((total, range) => {
-            if (!isRecord45(range) || typeof range.start !== "number" || typeof range.end !== "number") {
+            if (!isRecord43(range) || typeof range.start !== "number" || typeof range.end !== "number") {
               return total;
             }
             return total + range.end - range.start;
@@ -72216,7 +71910,7 @@ var SourceBuildCoordinator = class {
       const changedPrefix = "Source dependency changed during assembly: ";
       if (action === "build" && error instanceof Error && error.message.startsWith(changedPrefix)) {
         const file = error.message.slice(changedPrefix.length);
-        failure = this.host.changedBuildError([import_node_path39.default.relative(root, file)]);
+        failure = this.host.changedBuildError([import_node_path41.default.relative(root, file)]);
       }
       if (action === "build" || action === "finish" || action === "apply") {
         this.host.publishDiagnostics(failure);
@@ -72313,7 +72007,7 @@ var SourceBuildCoordinator = class {
 };
 
 // packages/vscode-extension/src/source/code-actions.ts
-var import_node_path40 = __toESM(require("node:path"), 1);
+var import_node_path42 = __toESM(require("node:path"), 1);
 var import_vscode28 = require("vscode");
 function registerSourceCodeActions(context) {
   return import_vscode28.languages.registerCodeActionsProvider(
@@ -72324,8 +72018,8 @@ function registerSourceCodeActions(context) {
         if (!project) {
           return [];
         }
-        const relative4 = import_node_path40.default.relative(project.root, document.uri.fsPath);
-        if (relative4 === ".." || relative4.startsWith(`..${import_node_path40.default.sep}`) || import_node_path40.default.isAbsolute(relative4)) {
+        const relative4 = import_node_path42.default.relative(project.root, document.uri.fsPath);
+        if (relative4 === ".." || relative4.startsWith(`..${import_node_path42.default.sep}`) || import_node_path42.default.isAbsolute(relative4)) {
           return [];
         }
         const diagnostics = requested.diagnostics.filter((item) => item.source === "Uttori source");
@@ -72363,7 +72057,7 @@ function registerSourceCodeActions(context) {
           "expansion"
         ].some((code) => codes.has(code))) {
           append3("Open layout and reference contracts", "vscode.open", [
-            import_vscode28.Uri.file(import_node_path40.default.join(project.root, project.layout))
+            import_vscode28.Uri.file(import_node_path42.default.join(project.root, project.layout))
           ]);
         }
         append3("Build and check source again", "asm.source.build");
@@ -72836,7 +72530,7 @@ var SourceController = class {
   }
   /** The selected build contract also identifies Watch when no source editor is open. */
   get buildUri() {
-    return this.session.root && this.session.configuration ? import_vscode31.Uri.file(import_node_path41.default.join(this.session.root, this.session.configuration.buildConfig)).toString() : void 0;
+    return this.session.root && this.session.configuration ? import_vscode31.Uri.file(import_node_path43.default.join(this.session.root, this.session.configuration.buildConfig)).toString() : void 0;
   }
   /** Command-palette research edits always use the explicitly selected source project. */
   async editEvidence(action) {
@@ -72915,7 +72609,7 @@ var SourceController = class {
       ];
     }
     const source = new SourceRow(
-      `Source \xB7 ${this.session.branch || import_node_path41.default.basename(this.session.root)}`,
+      `Source \xB7 ${this.session.branch || import_node_path43.default.basename(this.session.root)}`,
       [],
       "workbench.view.scm"
     );
@@ -73047,21 +72741,21 @@ var SourceController = class {
         canSelectFiles: false,
         canSelectFolders: true,
         canSelectMany: false,
-        defaultUri: import_vscode31.Uri.file(import_node_path41.default.dirname(rom.fsPath))
+        defaultUri: import_vscode31.Uri.file(import_node_path43.default.dirname(rom.fsPath))
       }))?.[0];
     } else if (mode === "New Folder") {
       destination = await import_vscode31.window.showSaveDialog({
         title: "New Git source project folder",
         saveLabel: "Create Project",
         defaultUri: import_vscode31.Uri.file(
-          import_node_path41.default.join(import_node_path41.default.dirname(rom.fsPath), `${import_node_path41.default.parse(rom.fsPath).name}-source`)
+          import_node_path43.default.join(import_node_path43.default.dirname(rom.fsPath), `${import_node_path43.default.parse(rom.fsPath).name}-source`)
         )
       });
     }
     if (!destination) {
       return;
     }
-    const nes = import_node_path41.default.extname(rom.fsPath).toLowerCase() === ".nes";
+    const nes = import_node_path43.default.extname(rom.fsPath).toLowerCase() === ".nes";
     const mapper = nes ? "Detect automatically" : await import_vscode31.window.showQuickPick(["Detect automatically", ...SNES_MAPPERS], {
       title: "SNES cartridge mapping"
     });
@@ -73173,7 +72867,7 @@ var SourceController = class {
         )
       ];
       const choices = options.map((value) => ({
-        label: import_node_path41.default.basename(value),
+        label: import_node_path43.default.basename(value),
         description: value,
         root: value
       }));
@@ -73202,7 +72896,7 @@ var SourceController = class {
       throw new Error("This folder has no .uttori/project.json source project.");
     }
     const configuration = parseSourceProject(
-      JSON.parse(await import_promises23.default.readFile(import_node_path41.default.join(resolved, ".uttori/project.json"), "utf8"))
+      JSON.parse(await import_promises24.default.readFile(import_node_path43.default.join(resolved, ".uttori/project.json"), "utf8"))
     );
     if (selectionRevision !== this.session.selectionRevision) {
       return;
@@ -73234,9 +72928,9 @@ var SourceController = class {
       if (uri.scheme !== "file") {
         return;
       }
-      let relative4 = import_node_path41.default.relative(resolved, uri.fsPath).split(import_node_path41.default.sep).join("/");
-      const gitPath = import_node_path41.default.relative(repository.gitDirectory, uri.fsPath).split(import_node_path41.default.sep).join("/");
-      if (gitPath && gitPath !== ".." && !gitPath.startsWith("../") && !import_node_path41.default.isAbsolute(gitPath)) {
+      let relative4 = import_node_path43.default.relative(resolved, uri.fsPath).split(import_node_path43.default.sep).join("/");
+      const gitPath = import_node_path43.default.relative(repository.gitDirectory, uri.fsPath).split(import_node_path43.default.sep).join("/");
+      if (gitPath && gitPath !== ".." && !gitPath.startsWith("../") && !import_node_path43.default.isAbsolute(gitPath)) {
         relative4 = `.git/${gitPath}`;
       }
       const gitEvent = relative4.startsWith(".git/");
@@ -73314,7 +73008,7 @@ var SourceController = class {
       watcher.onDidCreate(changed2),
       watcher.onDidDelete(changed2)
     ];
-    if (repository.gitDirectory !== import_node_path41.default.join(resolved, ".git")) {
+    if (repository.gitDirectory !== import_node_path43.default.join(resolved, ".git")) {
       const worktree = import_vscode31.workspace.createFileSystemWatcher(
         new import_vscode31.RelativePattern(repository.gitDirectory, "*")
       );
@@ -73350,7 +73044,7 @@ var SourceController = class {
     this.#statusRefresh = true;
     try {
       const configuration = parseSourceProject(
-        JSON.parse(await import_promises23.default.readFile(import_node_path41.default.join(root, ".uttori/project.json"), "utf8"))
+        JSON.parse(await import_promises24.default.readFile(import_node_path43.default.join(root, ".uttori/project.json"), "utf8"))
       );
       const status = await this.session.worker.run(
         { directory: root, action: "status", candidate: this.session.candidate },
@@ -73463,7 +73157,7 @@ var SourceController = class {
     return import_vscode31.workspace.textDocuments.filter(
       (document) => document.isDirty && document.uri.scheme === "file" && this.contains(document.uri.fsPath)
     ).flatMap((document) => {
-      const relative4 = import_node_path41.default.relative(this.session.root, document.uri.fsPath).split(import_node_path41.default.sep).join("/");
+      const relative4 = import_node_path43.default.relative(this.session.root, document.uri.fsPath).split(import_node_path43.default.sep).join("/");
       if (!this.authoringFile(document.uri.fsPath)) {
         return [];
       }
@@ -73500,7 +73194,7 @@ var SourceController = class {
     const diagnostics = /* @__PURE__ */ new Map();
     for (const line of message.split("\n").slice(0, 30)) {
       const match = /^(.*):(\d+): ([\w-]+): (.*)$/.exec(line);
-      const file = match?.[1] ?? import_node_path41.default.join(this.session.root, this.session.configuration.buildConfig);
+      const file = match?.[1] ?? import_node_path43.default.join(this.session.root, this.session.configuration.buildConfig);
       const row = Math.max(0, Number(match?.[2] ?? 1) - 1);
       const diagnostic = new import_vscode31.Diagnostic(
         new import_vscode31.Range(row, 0, row, 1),
@@ -73522,18 +73216,18 @@ var SourceController = class {
     if (!this.session.root) {
       return false;
     }
-    const relative4 = import_node_path41.default.relative(this.session.root, file);
-    return relative4 === "" || !relative4.startsWith(`..${import_node_path41.default.sep}`) && relative4 !== ".." && !import_node_path41.default.isAbsolute(relative4);
+    const relative4 = import_node_path43.default.relative(this.session.root, file);
+    return relative4 === "" || !relative4.startsWith(`..${import_node_path43.default.sep}`) && relative4 !== ".." && !import_node_path43.default.isAbsolute(relative4);
   }
   /** Ignore local evidence, verification reports and caches even when they share the repository root. */
   authoringFile(file) {
     if (!this.session.root || !this.session.configuration || !this.contains(file)) {
       return false;
     }
-    const relative4 = import_node_path41.default.relative(this.session.root, file).split(import_node_path41.default.sep).join("/");
+    const relative4 = import_node_path43.default.relative(this.session.root, file).split(import_node_path43.default.sep).join("/");
     if (
       // Finder metadata may change when browsing assets; it never contributes build bytes.
-      import_node_path41.default.basename(relative4) === ".DS_Store" || // These conventional subdirectories hold analysis/capture evidence or golden outputs,
+      import_node_path43.default.basename(relative4) === ".DS_Store" || // These conventional subdirectories hold analysis/capture evidence or golden outputs,
       // not editable source. Consumed files are still checked by the build receipt.
       this.session.configuration.sourceRoots.some(
         (root) => ["analysis", "build", "captures"].some(
@@ -73556,7 +73250,7 @@ var SourceController = class {
     }
     await import_vscode31.commands.executeCommand(
       "revealInExplorer",
-      import_vscode31.Uri.file(import_node_path41.default.join(this.session.root, this.session.configuration.researchRoots[0]))
+      import_vscode31.Uri.file(import_node_path43.default.join(this.session.root, this.session.configuration.researchRoots[0]))
     );
   }
   /** Restore a still-valid selection, otherwise discover the current workspace's sole source root. */
@@ -73643,11 +73337,11 @@ var SourceController = class {
 };
 
 // packages/vscode-extension/src/extension.ts
-function isRecord47(value) {
+function isRecord45(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isBuildResult(value) {
-  if (!isRecord47(value) || typeof value.ok !== "boolean") {
+  if (!isRecord45(value) || typeof value.ok !== "boolean") {
     return false;
   }
   const strings3 = [
@@ -73686,7 +73380,6 @@ function languageClientForSelectedProject() {
 }
 var editorInformationController;
 var outputChannel;
-var extensionContext;
 var sourceController;
 var linkedBuildController;
 var watchEpoch = 0;
@@ -73696,7 +73389,8 @@ function watchIsEnabled() {
   return watchEnabled;
 }
 var watchMode = "build";
-var watchedDebugSession;
+var watchedAres;
+var watchedRom;
 var watchEntryUri;
 var saveListener;
 var watchTimer;
@@ -73730,7 +73424,6 @@ var analysisConfigurationIdentity = () => JSON.stringify(
   })
 );
 function activate(context) {
-  extensionContext = context;
   registerPaletteEditor(context);
   const binaryDrafts = new BinaryDrafts();
   context.subscriptions.push(binaryDrafts);
@@ -73744,7 +73437,7 @@ function activate(context) {
     maxMemoryMiB: (directory) => import_vscode32.workspace.getConfiguration("asm", import_vscode32.Uri.file(directory)).get("analysis.maxMemoryMiB", 4096)
   });
   context.subscriptions.push(worker);
-  const serverModule = context.asAbsolutePath(path54.join("server", "server.mjs"));
+  const serverModule = context.asAbsolutePath(path55.join("server", "server.mjs"));
   const assetPreviewController = new AssetPreviewController(
     languageClientFor,
     context.globalStorageUri
@@ -73896,7 +73589,7 @@ function activate(context) {
     "**/.uttori-local/builds/{summary,current}.json"
   );
   context.subscriptions.push(
-    ...registerDebugging(context.extensionPath, context, buildForLaunch),
+    ...registerDebugging(context.extensionPath, buildForLaunch),
     outputChannel,
     statusItem,
     projectStatusItem,
@@ -73948,18 +73641,8 @@ function activate(context) {
         analysisAnnotationController.invalidate();
       }
     }),
-    import_vscode32.debug.onDidStartDebugSession((session) => {
-      if (session.configuration.uttoriRunAndWatch === true) {
-        watchedDebugSession = session;
-      }
-      analysisAnnotationController.refresh();
-    }),
-    import_vscode32.debug.onDidTerminateDebugSession((session) => {
-      if (watchedDebugSession?.id === session.id) {
-        watchedDebugSession = void 0;
-      }
-      analysisAnnotationController.refresh();
-    }),
+    import_vscode32.debug.onDidStartDebugSession(() => analysisAnnotationController.refresh()),
+    import_vscode32.debug.onDidTerminateDebugSession(() => analysisAnnotationController.refresh()),
     import_vscode32.commands.registerCommand("asm.build", () => runBuild(resolveBuildEntryUri())),
     import_vscode32.commands.registerCommand(
       "asm.assetPreview.open",
@@ -73970,12 +73653,12 @@ function activate(context) {
       () => analysisAnnotationController.toggle()
     ),
     import_vscode32.commands.registerCommand("asm.toggleWatch", toggleWatch),
-    import_vscode32.commands.registerCommand("asm.runEmulator", () => buildAndLaunch(context, true)),
-    import_vscode32.commands.registerCommand("asm.debugEmulator", () => buildAndLaunch(context, false)),
-    import_vscode32.commands.registerCommand("asm.runAndWatch", () => runAndWatch(context)),
+    import_vscode32.commands.registerCommand("asm.runEmulator", () => buildAndLaunch("run")),
+    import_vscode32.commands.registerCommand("asm.debugEmulator", () => buildAndLaunch("debug")),
+    import_vscode32.commands.registerCommand("asm.runAndWatch", () => runAndWatch()),
     import_vscode32.commands.registerCommand(
       "asm.configureEmulatorRuntime",
-      () => configureEmulatorRuntime(context, import_vscode32.window.activeTextEditor?.document.uri)
+      () => configureEmulatorRuntime(import_vscode32.window.activeTextEditor?.document.uri)
     ),
     import_vscode32.commands.registerCommand("asm.initConfig", () => initConfig()),
     import_vscode32.commands.registerCommand("asm.openConfig", () => panelProvider.openConfiguration()),
@@ -74150,8 +73833,8 @@ function activate(context) {
       owned.push(
         client2.onRequest("asm/researchBuffers", ({ root }) => {
           const buffers = import_vscode32.workspace.textDocuments.filter((document) => {
-            const relative4 = path54.relative(root, document.uri.fsPath);
-            return document.uri.scheme === "file" && document.uri.fsPath.endsWith(".json") && relative4 !== ".." && !relative4.startsWith(`..${path54.sep}`) && !path54.isAbsolute(relative4);
+            const relative4 = path55.relative(root, document.uri.fsPath);
+            return document.uri.scheme === "file" && document.uri.fsPath.endsWith(".json") && relative4 !== ".." && !relative4.startsWith(`..${path55.sep}`) && !path55.isAbsolute(relative4);
           }).map((document) => ({
             uri: document.uri.toString(),
             version: document.version,
@@ -74233,14 +73916,14 @@ function activate(context) {
   reconcileClients();
 }
 async function deactivate() {
-  saveListener?.dispose();
-  if (watchTimer) {
-    clearTimeout(watchTimer);
-  }
-  extensionContext = void 0;
+  const running = watchedAres;
+  stopWatch();
   const clients = [...languageClients.values()];
   languageClients.clear();
-  await Promise.all(clients.map((languageClient) => languageClient.stop()));
+  await Promise.all([
+    ...clients.map((languageClient) => languageClient.stop()),
+    ...running ? [stopWatchedAres(running)] : []
+  ]);
 }
 function toggleWatch() {
   if (watchEnabled) {
@@ -74258,7 +73941,7 @@ function toggleWatch() {
     }
     saveListener = import_vscode32.workspace.onDidSaveTextDocument(onDocumentSaved);
     void import_vscode32.window.showInformationMessage(
-      `Assembly: watching ${path54.basename(import_vscode32.Uri.parse(watchEntryUri).fsPath)} - rebuilding on save.`
+      `Assembly: watching ${path55.basename(import_vscode32.Uri.parse(watchEntryUri).fsPath)} - rebuilding on save.`
     );
   }
   updateStatusItem();
@@ -74267,6 +73950,8 @@ function stopWatch() {
   ++watchEpoch;
   watchEnabled = false;
   watchMode = "build";
+  watchedAres = void 0;
+  watchedRom = void 0;
   saveListener?.dispose();
   saveListener = void 0;
   watchEntryUri = void 0;
@@ -74282,47 +73967,71 @@ var completeArtifacts = (result) => result.ok && result.outputPath && result.deb
   outputSha256: result.outputSha256,
   debugMapFingerprint: result.debugMapFingerprint
 } : void 0;
-async function launchLiveBuild(context, result, noDebug, watched) {
-  const artifacts = completeArtifacts(result);
-  if (!artifacts) {
+async function launchLiveBuild(result, mode) {
+  if (!import_vscode32.workspace.isTrusted) {
+    void import_vscode32.window.showErrorMessage("Running ares requires a trusted workspace.");
+    return false;
+  }
+  if (!result.ok || !result.outputPath) {
+    return false;
+  }
+  const epoch = watchEpoch;
+  const resource = import_vscode32.Uri.file(result.outputPath);
+  const folder = import_vscode32.workspace.getWorkspaceFolder(resource) ?? import_vscode32.workspace.workspaceFolders?.[0];
+  try {
+    let binding = configuredEmulatorRuntime(resource);
+    if (!binding && await configureEmulatorRuntime(resource)) {
+      binding = configuredEmulatorRuntime(resource);
+    }
+    if (!binding || mode === "watch" && epoch !== watchEpoch) {
+      return false;
+    }
+    const sourceRoot = sourceControllerForBuild(resource)?.root;
+    const launch = {
+      ...binding,
+      saveDirectory: binding.saveDirectory ?? (sourceRoot ? path55.join(sourceRoot, ".uttori-local/saves") : void 0)
+    };
+    if (mode !== "debug") {
+      const child = await runAres(
+        launch,
+        result.outputPath,
+        result.outputSha256,
+        mode === "watch" ? watchedAres : void 0
+      );
+      if (mode === "watch") {
+        if (epoch !== watchEpoch) {
+          await stopWatchedAres(child);
+          return false;
+        }
+        watchedAres = child;
+        watchedRom = result.outputSha256;
+      }
+      outputChannel?.info(`Launched ares (${child.pid}) for ${result.outputPath}`);
+      return true;
+    }
+    const artifacts = completeArtifacts(result);
+    if (!artifacts) {
+      throw new Error("The build did not return a debug map.");
+    }
+    return await import_vscode32.debug.startDebugging(folder, {
+      ...liveDebugConfiguration(launch, artifacts, folder),
+      ...sourceRoot ? { sourceRoot } : {}
+    });
+  } catch (error) {
     void import_vscode32.window.showErrorMessage(
-      "Assembly: successful build did not return a debug artifact pair."
+      `Assembly: ${error instanceof Error ? error.message : String(error)}`
     );
     return false;
   }
-  const resource = import_vscode32.Uri.file(artifacts.outputPath);
-  const folder = import_vscode32.workspace.getWorkspaceFolder(resource) ?? import_vscode32.workspace.workspaceFolders?.[0];
-  const binding = configuredEmulatorRuntime(context, resource) ?? await configureEmulatorRuntime(context, resource);
-  if (!binding) {
-    return false;
-  }
-  const sourceRoot = sourceControllerForBuild(resource)?.root;
-  if (watched && watchedDebugSession) {
-    await import_vscode32.debug.stopDebugging(watchedDebugSession);
-  }
-  const configuration = {
-    ...liveDebugConfiguration(
-      {
-        ...binding,
-        saveDirectory: binding.saveDirectory ?? (sourceRoot ? path54.join(sourceRoot, ".uttori-local/saves") : void 0)
-      },
-      artifacts,
-      folder
-    ),
-    ...sourceRoot ? { sourceRoot } : {},
-    ...watched ? { uttoriRunAndWatch: true } : {}
-  };
-  return import_vscode32.debug.startDebugging(folder, configuration, { noDebug });
 }
-async function buildAndLaunch(context, noDebug) {
+async function buildAndLaunch(mode) {
   const epoch = watchEpoch;
   const result = await runBuild(resolveBuildEntryUri());
-  if (epoch !== watchEpoch || !result.ok) {
-    return;
+  if (epoch === watchEpoch && result.ok) {
+    await launchLiveBuild(result, mode);
   }
-  await launchLiveBuild(context, result, noDebug, false);
 }
-async function runAndWatch(context) {
+async function runAndWatch() {
   if (watchEnabled) {
     stopWatch();
   }
@@ -74359,7 +74068,7 @@ async function runAndWatch(context) {
     );
     return;
   }
-  if (!await launchLiveBuild(context, result, false, true)) {
+  if (!await launchLiveBuild(result, "watch") && epoch === watchEpoch) {
     stopWatch();
   }
 }
@@ -74374,7 +74083,7 @@ function resolveBuildEntryUri() {
   const entryPoints = import_vscode32.workspace.getConfiguration("asm", activeUri ?? folder?.uri).get("entryPoints", []);
   if (entryPoints.length > 0 && folder) {
     const first = entryPoints[0];
-    const resolved = path54.isAbsolute(first) ? import_vscode32.Uri.file(first).toString() : import_vscode32.Uri.joinPath(folder.uri, first).toString();
+    const resolved = path55.isAbsolute(first) ? import_vscode32.Uri.file(first).toString() : import_vscode32.Uri.joinPath(folder.uri, first).toString();
     outputChannel?.info(
       `Build entry from asm.entryPoints: ${first} \u2192 ${import_vscode32.Uri.parse(resolved).fsPath}`
     );
@@ -74390,7 +74099,7 @@ function sourceControllerForBuild(uri) {
   if (!root) {
     return void 0;
   }
-  const directory = uri?.scheme === "file" ? path54.dirname(uri.fsPath) : import_vscode32.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  const directory = uri?.scheme === "file" ? path55.dirname(uri.fsPath) : import_vscode32.workspace.workspaceFolders?.[0]?.uri.fsPath;
   return directory && hasNestedProjectBoundary(root, directory) ? void 0 : sourceController;
 }
 function onDocumentSaved(document) {
@@ -74428,8 +74137,11 @@ function scheduleWatchBuild() {
           if (epoch !== watchEpoch) {
             continue;
           }
-          if (result.ok && watchMode === "emulator" && !(result.outputChanged === false && result.debugMapChanged === false) && extensionContext) {
-            await launchLiveBuild(extensionContext, result, false, true);
+          if (result.ok && watchMode === "emulator" && (!watchedAres || (result.outputSha256 ? watchedRom !== result.outputSha256 : result.outputChanged !== false))) {
+            await launchLiveBuild(result, "watch");
+            if (epoch !== watchEpoch) {
+              continue;
+            }
           }
           return;
         }
@@ -74453,9 +74165,9 @@ async function initConfig() {
   let entryPoints = config.get("entryPoints", []);
   const active = import_vscode32.window.activeTextEditor?.document;
   if (entryPoints.length === 0 && active && isAssemblyDocument(active)) {
-    const relative4 = path54.relative(folder.uri.fsPath, active.fileName);
+    const relative4 = path55.relative(folder.uri.fsPath, active.fileName);
     entryPoints = [
-      relative4 && !relative4.startsWith("..") ? relative4 : path54.basename(active.fileName)
+      relative4 && !relative4.startsWith("..") ? relative4 : path55.basename(active.fileName)
     ];
   }
   const includePaths = config.get("includePaths", []);
@@ -74592,7 +74304,7 @@ async function runBuild(entry, transient = false) {
         result = response;
       }
       if (result.ok && result.debugMapPath) {
-        const root = linked ? import_vscode32.workspace.getWorkspaceFolder(import_vscode32.Uri.file(linked.outputFile))?.uri.fsPath ?? path54.dirname(linked.outputFile) : folder?.uri.fsPath ?? path54.dirname(document?.fsPath ?? result.debugMapPath);
+        const root = linked ? import_vscode32.workspace.getWorkspaceFolder(import_vscode32.Uri.file(linked.outputFile))?.uri.fsPath ?? path55.dirname(linked.outputFile) : folder?.uri.fsPath ?? path55.dirname(document?.fsPath ?? result.debugMapPath);
         editorInformationController?.buildCompleted(result.debugMapPath, root);
       }
     }
@@ -74624,11 +74336,11 @@ function resolveConfiguredPath(configuredPath, document) {
   if (!configuredPath) {
     return void 0;
   }
-  if (path54.isAbsolute(configuredPath)) {
-    return path54.normalize(configuredPath);
+  if (path55.isAbsolute(configuredPath)) {
+    return path55.normalize(configuredPath);
   }
   const folder = import_vscode32.workspace.getWorkspaceFolder(document);
-  return path54.resolve(folder?.uri.fsPath ?? path54.dirname(document.fsPath), configuredPath);
+  return path55.resolve(folder?.uri.fsPath ?? path55.dirname(document.fsPath), configuredPath);
 }
 function updateStatusItem() {
   if (!watchEnabled) {

@@ -1,7 +1,7 @@
 # ares debug sidecar
 
 Node.js process host and protocol translator for ares, used by the Uttori ASM debugger.
-Requires a separately built ares runtime matching its manifest. Stock ares is not a compatible debugger runtime.
+Live debugging needs the debugger-enabled ares fork. The editor runs ordinary games directly in ares.
 
 ## Install
 
@@ -16,27 +16,21 @@ npm run sidecar:smoke
 
 ## Runtime setup
 
-Provide the runtime manifest, matching emulator executable, ROM, and isolated runtime directory.
-The host verifies declared hashes and resources before launch. Its private connection is restricted
-to numeric loopback addresses.
-
-The debugger host supplies `UTTORI_ASM_DEBUG_SESSION` and starts:
+Supply the path to the executable or macOS `.app` and the cartridge. The host rechecks the
+cartridge hash before every launch. Debugger connections use numeric loopback addresses.
+The debugger host supplies `UTTORI_ASM_DEBUG_SESSION` and starts the sidecar with these arguments.
 
 ```sh
-node packages/debug-sidecar-ares/out/sidecar.mjs --manifest runtime.json --ares /path/to/emulator \
-  --rom game.sfc --runtime-dir /path/to/runtime
+node packages/debug-sidecar-ares/out/sidecar.mjs --ares /path/to/ares --rom game.sfc
 ```
 
-This command serves framed protocol messages on stdin/stdout. It is not an interactive terminal
-session. In VS Code, use **Assembly: Configure Emulator Runtime**, then **Debug in Emulator**.
+The sidecar serves framed messages on stdin/stdout. Use `--help` for optional settings,
+save locations and cartridge hashes. In VS Code, use **Assembly: Select ares Executable**
+and **Debug in Emulator**.
 
-The base profile exposes 65816 control. Additional trace and capture features require matching native capabilities. SPC700/Super FX emulation alone does not imply debugger support. Capabilities and runtime
-identity must match the host profile. Native platform validation is tracked separately from the
-portable JavaScript tests.
-
-Exports: the package root for host/backend APIs, `./profile` for capability data, and
-`./runtime-manifest` for manifest parsing and process hosting. Emulator binaries, ROMs, native
-resources, and their separate licenses are not included.
+The base profile exposes 65816 control. Additional trace and capture features require matching
+native capabilities. The sidecar identifies the producer by hashing the selected executable.
+Emulator binaries, ROMs and native resources are installed separately.
 
 ## Documentation and support
 

@@ -1,87 +1,84 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
+import path from "node:path";
 
-import type { EmulatorRuntimeBinding } from "../debug/session.js";
+import { aresExecutable, aresFrontend, type AresFrontend } from "#debug-sidecar-ares/launch";
 
-/** Keep a selected macOS app under its portable runtime path for sidecar validation. */
-export function runtimeExecutable({ emulator, runtimeDirectory }: EmulatorRuntimeBinding): string {
-  const binary = path.join("Contents", "MacOS", "ares");
-  const selected = emulator.endsWith(".app") ? path.join(emulator, binary) : emulator;
-  if (!selected.endsWith(path.join(".app", binary))) {
-    return selected;
-  }
-  // macOS file dialogs resolve app symlinks. Only restore a link to the exact selected binary.
-  const linked = path.join(runtimeDirectory, "desktop-ui", "ares.app", binary);
-  try {
-    if (fs.realpathSync(linked) === fs.realpathSync(selected)) {
-      return linked;
-    }
-  } catch {
-    // Leave missing or inaccessible files to the usual runtime validation.
-  }
-  return selected;
+/** A local executable and optional launch overrides shared by Run and Debug. */
+export interface EmulatorRuntimeBinding {
+  /** Selects live execution when constructing a VS Code launch. */
+  readonly backend: "ares";
+  /** Absolute path to the selected executable. */
+  readonly emulator: string;
+  /** Overrides filename detection for renamed builds. */
+  readonly aresFrontend?: AresFrontend;
+  /** Writable directory for settings.bml. Defaults to ~/.uttori-asm/ares. */
+  readonly settingsDirectory?: string;
+  /** Root under which ares creates a folder per system for saves and states. */
+  readonly saveDirectory?: string;
+  /** System for a headerless cartridge. Defaults to Super Famicom. */
+  readonly aresSystem?: string;
+  /** When omitted, desktop Run respects the user’s boot preference. */
+  readonly fastBoot?: boolean;
 }
 
-/** Report missing local runtime paths before launching a sidecar that cannot start. */
-export function missingRuntimePath(binding: EmulatorRuntimeBinding): string | undefined {
-  return [binding.runtimeManifest, binding.emulator, binding.runtimeDirectory].find(
-    (file) => !fs.existsSync(file),
-  );
-}
-
-/** Narrow launch configuration JSON to plain objects before reading fields. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** Toolbar commands run outside VS Code's launch variable substitution. */
+function localPath(value: unknown, root: string): string | undefined {
+  if (typeof value !== "string" || !value.trim()) {
+    return undefined;
+  }
+  const expanded = value.replaceAll("${workspaceFolder}", root);
+  return expanded.includes("${") ? undefined : path.resolve(root, expanded);
 }
 
 /**
- * Reuses an unambiguous explicit live launch for the Run/Debug build commands.
- * Saved picker bindings still take precedence. Runtime verification occurs at launch.
- * @param configurations Workspace launch configurations.
- * @param root Owning workspace folder.
- * @returns One complete runtime, or no implicit selection.
+ * Use one unambiguous ares launch configuration for toolbar commands. Multiple profiles
+ * can select different games or emulators, so fall back to the user's path in that case.
  */
-export const runtimeBindingFromLaunch = (
+export function runtimeBindingFromLaunch(
   configurations: readonly unknown[],
   root: string,
-): EmulatorRuntimeBinding | undefined => {
+  configuredPath?: string,
+): EmulatorRuntimeBinding | undefined {
+  const fallback = localPath(configuredPath, root);
   const bindings = new Map<string, EmulatorRuntimeBinding>();
-  for (const configuration of configurations) {
-    if (!isRecord(configuration)) {
+  for (const candidate of configurations) {
+    if (!candidate || typeof candidate !== "object") {
       continue;
     }
-    const config = configuration;
+    const config: Record<string, unknown> = { ...candidate };
     if (config.type !== "uttori-asm" || config.request !== "launch" || config.backend !== "ares") {
       continue;
     }
-    const resolve = (value: unknown): string | undefined => {
-      if (typeof value !== "string" || !value.trim()) {
-        return undefined;
+    const emulator = localPath(config.emulator ?? configuredPath, root);
+    const saveDirectory = localPath(config.saveDirectory, root);
+    const settingsDirectory = localPath(config.settingsDirectory, root);
+    // Never redirect an explicit save or settings location when a variable cannot be resolved.
+    if (
+      !emulator ||
+      (config.saveDirectory !== undefined && !saveDirectory) ||
+      (config.settingsDirectory !== undefined && !settingsDirectory)
+    ) {
+      if (fallback) {
+        throw new Error(
+          "Could not resolve an ares launch path. Use an absolute path or ${workspaceFolder} for toolbar commands.",
+        );
       }
-      const expanded = value.replaceAll("${workspaceFolder}", root);
-      return expanded.includes("${") ? undefined : path.resolve(root, expanded);
-    };
-    const runtimeManifest = resolve(config.runtimeManifest);
-    const emulator = resolve(config.emulator);
-    const runtimeDirectory = resolve(config.runtimeDirectory);
-    const saveDirectory = resolve(config.saveDirectory);
-    if (!runtimeManifest || !emulator || !runtimeDirectory) {
-      continue;
-    }
-    // An unresolved save pin must not silently fall back to runtime-local saves.
-    if (config.saveDirectory !== undefined && !saveDirectory) {
-      continue;
+      return undefined;
     }
     const binding: EmulatorRuntimeBinding = {
       backend: "ares",
-      runtimeManifest,
-      emulator,
-      runtimeDirectory,
+      emulator: aresExecutable(emulator),
+      ...(typeof config.aresFrontend === "string"
+        ? { aresFrontend: aresFrontend(emulator, config.aresFrontend) }
+        : {}),
       ...(saveDirectory ? { saveDirectory } : {}),
+      ...(settingsDirectory ? { settingsDirectory } : {}),
       ...(typeof config.aresSystem === "string" ? { aresSystem: config.aresSystem } : {}),
       ...(typeof config.fastBoot === "boolean" ? { fastBoot: config.fastBoot } : {}),
     };
     bindings.set(JSON.stringify(binding), binding);
   }
-  return bindings.size === 1 ? [...bindings.values()][0] : undefined;
-};
+  if (bindings.size === 1) {
+    return bindings.values().next().value;
+  }
+  return fallback ? { backend: "ares", emulator: aresExecutable(fallback) } : undefined;
+}
